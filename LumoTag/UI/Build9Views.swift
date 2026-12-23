@@ -154,6 +154,7 @@ struct ProgressSheet: View {
             }
             .padding(.horizontal, 22).padding(.vertical, 14)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progressSheet")
     }
 }

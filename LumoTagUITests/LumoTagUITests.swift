@@ -77,6 +77,10 @@ final class LumoTagUITests: XCTestCase {
         app.buttons["settingsButton"].tap()
         XCTAssertTrue(app.buttons["settingsTab_help"].waitForExistence(timeout: 5))
         app.buttons["settingsTab_help"].tap()
+        // Build 12 (build 8 settings): the licence text sits inside a collapsed "Licenses" disclosure.
+        let lic = app.buttons["Licenses"]
+        XCTAssertTrue(lic.waitForExistence(timeout: 3))
+        lic.tap()
         XCTAssertTrue(app.staticTexts["credits"].waitForExistence(timeout: 3))
         shot(app, "09-settings-help")
     }
