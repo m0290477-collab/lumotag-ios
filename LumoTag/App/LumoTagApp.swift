@@ -50,26 +50,38 @@ enum Screen: Identifiable, Equatable {
 struct RootView: View {
     @EnvironmentObject var store: ProfileStore
     @State private var screen: Screen?
+    @State private var showIntro = true
+    @AppStorage("lumo.introSeen") private var introSeen = false
 
     var body: some View {
         ZStack {
             ArenaBackdrop()
             if store.profile.settings.safetyAccepted {
-                HomeView(open: { screen = $0 })
+                HomeView(open: { s in SFX.shared.play(.whoosh, volume: 0.6); Haptics.shared.heavy(); screen = s })
             } else {
                 SafetyView(isGate: true) { store.profile.settings.safetyAccepted = true }
+            }
+            if showIntro && (store.profile.settings.intro || !introSeen) {
+                IntroView(long: !introSeen) {
+                    introSeen = true
+                    withAnimation(.easeOut(duration: 0.45)) { showIntro = false }
+                }
+                .transition(.opacity)
+                .zIndex(10)
             }
         }
         .onAppear {
             SFX.shared.enabled = store.profile.settings.sound
             Haptics.shared.enabled = store.profile.settings.haptics
             Music.shared.enabled = store.profile.settings.music
+            PostFX.enabled = store.profile.settings.cinematic
             Music.shared.play(.menu)
         }
         .onChange(of: store.profile.settings) { _, s in
             SFX.shared.enabled = s.sound
             Haptics.shared.enabled = s.haptics
             Music.shared.enabled = s.music
+            PostFX.enabled = s.cinematic
         }
         .fullScreenCover(item: $screen) { s in
             Group {

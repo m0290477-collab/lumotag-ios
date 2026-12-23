@@ -1,46 +1,92 @@
 import RealityKit
 import UIKit
 
-/// The first-person weapon held at the bottom-right of the screen: recoil, muzzle flash, light-cell ejection,
-/// reload and switch animations, aim-down-sights and idle sway. Lives on the camera rig (camera space).
+/// The first-person weapon (bottom-right of the screen), animated like a real viewmodel:
+/// - moving parts: slide / bolt / charging handle / pump / cylinder / hammer / trigger / magazine (from the baked model)
+/// - recoil kick + spring recovery, sway that lags behind how you turn the phone, walk bob from how you move it
+/// - aim-down-sights that lines the real sights up with the screen centre
+/// - reloads per weapon type (magazine drop + new mag, shells into a pump gun, revolver cylinder), with matching sounds
+/// - muzzle flash (star + side flames + light), smoke puffs, brass casings flying out of the ejection port.
+/// Lives on the camera rig (camera space: +x right, +y up, -z forward).
 final class WeaponRig {
     let root = Entity()                 // camera space
     private let holder = Entity()       // animated pose
     private var model: Entity?
     private var mesh: LMesh?
+    private var parts: [String: Entity] = [:]
+    private var rest: [String: Transform] = [:]
     private(set) var blaster: Blaster = Blaster.base
     private var skin: WeaponSkin?
+    weak var core: ArenaCore?
+
     private let flash: ModelEntity
+    private let flame: Entity
     private let flashLight = PointLight()
     private var flashT: Float = 0
-    private var recoil: Float = 0        // 0... kick
-    private var recoilVel: Float = 0
+    private var time: Float = 0
+
+    // recoil springs (position z, pitch, yaw, roll)
+    private var kick = SIMD4<Float>(repeating: 0)
+    private var kickVel = SIMD4<Float>(repeating: 0)
+    // sway / bob
+    private var lastCamQ: simd_quatf?
+    private var lastCamPos: SIMD3<Float>?
+    private var sway = SIMD2<Float>(0, 0)
+    private var speed: Float = 0
+    private var bobPhase: Float = 0
+    private var shakeAmt: Float = 0
+
+    // part animation clocks (seconds since the event, -1 = idle)
+    private var slideT: Float = -1
+    private var cycleT: Float = -1      // pump / bolt-action cycle after a shot
+    private var triggerT: Float = -1
+    private var cylAngle: Float = 0
+    private var cylTarget: Float = 0
+
+    // reload
     private var reload: Float = -1       // 0...1 while reloading
     private var reloadDur: Float = 1
+    private var reloadEvents: Set<Int> = []
+    private var droppedMags: [(Entity, SIMD3<Float>, SIMD3<Float>, Float)] = []
+
+    // switching
     private var raise: Float = 1         // 0 = lowered (switching) ... 1 = up
     private var raiseTarget: Float = 1
     private var pendingWeapon: (Blaster, WeaponSkin?)?
     private var adsBlend: Float = 0
-    private var time: Float = 0
-    private var shells: [(ModelEntity, SIMD3<Float>, Float)] = []
+
+    private var casings: [(ModelEntity, SIMD3<Float>, SIMD3<Float>, Float, Bool)] = []
+    private var casingCount = 0
+
     var aiming = false
     var beamColor: UIColor = UIColor(hex: 0x3DF5FF)
     /// Hide the model (sniper scope view).
     var hidden = false { didSet { holder.isEnabled = !hidden } }
 
     init() {
-        let tex = ModelLibrary.texture("fx_flash")
-        if let tex {
+        if let tex = ModelLibrary.texture("fx_flash") {
             flash = ModelEntity(mesh: .generatePlane(width: 0.12, height: 0.12), materials: [FX.sprite(tex, color: UIColor(hex: 0xFFE6A8), alpha: 1)])
         } else {
             flash = ModelEntity(mesh: .generateSphere(radius: 0.02), materials: [FX.glow(.white)])
         }
         flash.isEnabled = false
-        flashLight.light.color = UIColor(hex: 0xFFD9A0)
+        flame = Entity()
+        if let ft = ModelLibrary.texture("fx_mflame0") {
+            // two crossed cards along the barrel, so the flame reads from the side as well as head-on
+            for roll: Float in [0, .pi / 2] {
+                let card = ModelEntity(mesh: .generatePlane(width: 0.16, depth: 0.07), materials: [FX.sprite(ft, color: UIColor(hex: 0xFFD38A), alpha: 1)])
+                card.position = [0, 0, -0.08]
+                card.orientation = simd_quatf(angle: roll, axis: [0, 0, 1]) * simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
+                flame.addChild(card)
+            }
+        }
+        flame.isEnabled = false
+        flashLight.light.color = UIColor(hex: 0xFFC27A)
         flashLight.light.intensity = 0
-        flashLight.light.attenuationRadius = 1.2
+        flashLight.light.attenuationRadius = 1.6
         root.addChild(holder)
         holder.addChild(flash)
+        holder.addChild(flame)
         holder.addChild(flashLight)
     }
 
@@ -61,21 +107,34 @@ final class WeaponRig {
         blaster = b
         self.skin = skin
         reload = -1
+        slideT = -1; cycleT = -1; triggerT = -1
+        parts = [:]; rest = [:]
+        cylAngle = 0; cylTarget = 0
         if let built = ModelLibrary.entity(b.model, skin: skin) {
             let e = built.0, m = built.1
             e.scale = SIMD3<Float>(repeating: b.hold.scale)
             holder.addChild(e)
             model = e
             mesh = m
-            flash.position = m.muzzle * b.hold.scale + SIMD3<Float>(0, 0, -0.02)
-            flashLight.position = flash.position
+            for c in e.children where !c.name.isEmpty {
+                parts[c.name] = c
+                rest[c.name] = c.transform
+            }
+            let mz = m.muzzle * b.hold.scale
+            flash.position = mz + SIMD3<Float>(0, 0, -0.02)
+            flame.position = mz
+            flashLight.position = mz + SIMD3<Float>(0, 0.02, -0.04)
         } else {
             model = nil
             mesh = nil
         }
         let s: Float = b.cls == .shotgun || b.cls == .launcher ? 1.6 : (b.cls == .pistol ? 0.8 : 1.1)
         flash.scale = SIMD3<Float>(repeating: s)
+        flame.scale = SIMD3<Float>(repeating: s)
     }
+
+    private var length: Float { guard let mesh else { return 0.5 }; return mesh.bboxMax.z - mesh.bboxMin.z }
+    private var arch: String { mesh?.arch ?? "mag" }
 
     /// World-space muzzle point (for tracers).
     func muzzleWorld() -> SIMD3<Float>? {
@@ -83,100 +142,332 @@ final class WeaponRig {
         return model.convert(position: mesh.muzzle, to: nil)
     }
 
+    /// Show / hide the visible rounds (empty magazine).
+    func setLoaded(_ loaded: Bool) {
+        for p in parts.values { p.findEntity(named: "ammo")?.isEnabled = loaded }
+    }
+
+    /// Extra jolt (explosions near you, getting tagged).
+    func shake(_ k: Float) { shakeAmt = min(1.5, shakeAmt + k) }
+
     // MARK: actions
 
     func fire() {
-        recoilVel += blaster.recoil * (aiming ? 0.55 : 1)
-        flashT = 0.055
+        let k = blaster.recoil * (aiming ? 0.55 : 1)
+        kickVel += SIMD4<Float>(0.9 * k, 2.6 * k, Float.random(in: -0.6...0.6) * k, Float.random(in: -0.8...0.8) * k)
+        flashT = 0.05
         flash.isEnabled = true
+        flame.isEnabled = true
         flash.orientation = simd_quatf(angle: Float.random(in: 0...(2 * .pi)), axis: [0, 0, 1])
+        flame.orientation = simd_quatf(angle: Float.random(in: -0.4...0.4), axis: [0, 0, 1])
         let jitter = Float.random(in: 0.8...1.25)
         let base: Float = blaster.cls == .shotgun || blaster.cls == .launcher ? 1.6 : (blaster.cls == .pistol ? 0.8 : 1.1)
         flash.scale = SIMD3<Float>(repeating: base * jitter)
-        flashLight.light.intensity = 9000
-        if blaster.cls != .launcher { ejectCell() }
+        flame.scale = SIMD3<Float>(repeating: base * Float.random(in: 0.85...1.2))
+        flashLight.light.intensity = 14000 * jitter
+        slideT = 0
+        triggerT = 0
+        if parts["cylinder"] != nil { cylTarget += .pi / 3 }
+        switch arch {
+        case "pump": cycleT = 0       // pump after each shot, casing comes out at the back stroke
+        case "bolt": cycleT = 0
+        case "revolver", "cylinder": break
+        default: ejectCasing()
+        }
+        if let core, let mw = muzzleWorld() {
+            let p = core.pose()
+            core.sprite("fx_smoke", at: mw + p.fwd * 0.03, size: blaster.cls == .shotgun || blaster.cls == .launcher ? 0.12 : 0.06,
+                        color: UIColor(white: 0.85, alpha: 1), alpha: 0.28, life: Float.random(in: 0.7...1.1), grow: 3.2,
+                        velocity: p.up * 0.12 + p.fwd * 0.15, spin: Float.random(in: -1...1))
+        }
     }
 
     func startReload(duration: Double) {
         reload = 0
         reloadDur = Float(max(0.3, duration))
+        reloadEvents = []
     }
 
-    func cancelReload() { reload = -1 }
+    func cancelReload() {
+        reload = -1
+        resetParts()
+    }
 
-    /// A little glowing "light cell" pops out of the ejection port (laser-tag stand-in for a shell casing).
-    private func ejectCell() {
+    private func resetParts() {
+        for (k, e) in parts { if let t = rest[k] { e.transform = t } }
+        parts["magazine"]?.isEnabled = true
+    }
+
+    /// A brass casing (or a red shotgun shell) pops out of the ejection port.
+    private func ejectCasing() {
         guard let mesh else { return }
         let s = blaster.hold.scale
-        let port = SIMD3<Float>(mesh.bboxMax.x * s, mesh.bboxMax.y * s * 0.6, (mesh.bboxMin.z * 0.15 + mesh.bboxMax.z * 0.1) * s)
-        let c = ModelEntity(mesh: .generateBox(width: 0.006, height: 0.006, depth: 0.016, cornerRadius: 0.002),
-                            materials: [FX.glow(beamColor, alpha: 0.95)])
-        c.position = holder.position + port
+        let port = (mesh.eject ?? SIMD3<Float>(mesh.bboxMax.x * 0.5, mesh.bboxMax.y * 0.5, mesh.bboxMin.z * 0.1)) * s
+        let shell = blaster.cls == .shotgun
+        let len: Float = shell ? 0.024 : (blaster.cls == .pistol || blaster.cls == .smg ? 0.009 : 0.016)
+        let rad: Float = shell ? 0.0045 : (blaster.cls == .sniper ? 0.0035 : 0.0025)
+        var mat = PhysicallyBasedMaterial()
+        mat.baseColor = .init(tint: shell ? UIColor(red: 0.62, green: 0.08, blue: 0.06, alpha: 1) : UIColor(red: 0.86, green: 0.66, blue: 0.32, alpha: 1))
+        mat.metallic = .init(floatLiteral: shell ? 0.2 : 1)
+        mat.roughness = .init(floatLiteral: shell ? 0.5 : 0.28)
+        let c = ModelEntity(mesh: .generateBox(width: rad * 2, height: rad * 2, depth: len, cornerRadius: rad * 0.9), materials: [mat])
+        c.position = holder.convert(position: port, to: root)
+        c.orientation = holder.orientation * simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
         root.addChild(c)
-        let v = SIMD3<Float>(Float.random(in: 0.35...0.55), Float.random(in: 0.35...0.6), Float.random(in: -0.05...0.1))
-        shells.append((c, v, 0.45))
-        if shells.count > 12 { shells.first?.0.removeFromParent(); shells.removeFirst() }
+        let v = SIMD3<Float>(Float.random(in: 0.5...0.8), Float.random(in: 0.45...0.75), Float.random(in: 0.0...0.15))
+        let spin = SIMD3<Float>(Float.random(in: 8...18), Float.random(in: -6...6), Float.random(in: 10...22))
+        casingCount += 1
+        casings.append((c, v, spin, 0.55, casingCount % 2 == 0))
+        if casings.count > 14 { casings.first?.0.removeFromParent(); casings.removeFirst() }
     }
+
+    private func dropMagazine() {
+        guard let mag = parts["magazine"] else { return }
+        let clone = mag.clone(recursive: true)
+        clone.transform = Transform(matrix: mag.transformMatrix(relativeTo: root))
+        clone.scale = SIMD3<Float>(repeating: blaster.hold.scale)
+        root.addChild(clone)
+        droppedMags.append((clone, SIMD3<Float>(Float.random(in: -0.05...0.05), -0.15, 0.05), SIMD3<Float>(Float.random(in: -3...3), 0, Float.random(in: -4...4)), 0.9))
+        mag.isEnabled = false
+    }
+
+    private func sound(_ name: String, _ v: Float = 0.9) { SFX.shared.play(named: name, volume: v) }
 
     // MARK: per frame
 
     func update(dt: Float, core: ArenaCore) {
         time += dt
         // switch: lower, swap, raise
-        let rs: Float = 7
+        let rs: Float = 6.5
         if raise < raiseTarget { raise = min(raiseTarget, raise + dt * rs) }
         if raise > raiseTarget { raise = max(raiseTarget, raise - dt * rs) }
         if raise <= 0.001, let p = pendingWeapon {
             pendingWeapon = nil
             install(p.0, skin: p.1)
             raiseTarget = 1
+            sound("foley_draw", 0.7)
         }
-        // recoil spring
-        recoil += recoilVel * dt * 22
-        recoilVel *= max(0, 1 - dt * 18)
-        recoil *= max(0, 1 - dt * 9)
+
+        // camera motion -> sway (lag behind turns) and walk bob
+        let pose = core.pose()
+        let camQ = simd_quatf(simd_float3x3(columns: (pose.right, pose.up, -pose.fwd)))
+        var angVel = SIMD3<Float>(0, 0, 0)
+        if let lq = lastCamQ, dt > 0 {
+            let dq = lq.inverse * camQ
+            let ang = dq.angle > .pi ? dq.angle - 2 * .pi : dq.angle
+            if abs(ang) > 1e-5 { angVel = dq.axis * ang / dt }
+        }
+        lastCamQ = camQ
+        if let lp = lastCamPos, dt > 0 {
+            let v = (pose.pos - lp) / dt
+            let hs = min(2.5, sqrt(v.x * v.x + v.z * v.z))
+            speed += (hs - speed) * min(1, dt * 6)
+        }
+        lastCamPos = pose.pos
+        let swayTarget = SIMD2<Float>(max(-1, min(1, -angVel.y * 0.035)), max(-1, min(1, -angVel.x * 0.035)))
+        sway += (swayTarget - sway) * min(1, dt * 9)
+        let moving = min(1, speed / 1.1)
+        bobPhase += dt * (4 + 7 * moving)
+
+        // recoil springs
+        let stiff: Float = 240, damp: Float = 24
+        kickVel += (-kick * stiff - kickVel * damp) * dt
+        kick += kickVel * dt
+        shakeAmt = max(0, shakeAmt - dt * 3)
+
         // flash
         if flashT > 0 {
             flashT -= dt
-            if flashT <= 0 { flash.isEnabled = false; flashLight.light.intensity = 0 }
+            flashLight.light.intensity *= 0.6
+            if flashT <= 0 { flash.isEnabled = false; flame.isEnabled = false; flashLight.light.intensity = 0 }
         }
-        // reload
-        var dip: Float = 0, roll: Float = 0, tilt: Float = 0
+
+        animateParts(dt)
+
+        // reload pose
+        var dip: Float = 0, roll: Float = 0, tilt: Float = 0, side: Float = 0
         if reload >= 0 {
             reload += dt / reloadDur
-            let k = sin(min(1, reload) * .pi)
-            dip = k * 0.07
-            roll = k * 0.55
-            tilt = k * 0.35
-            if reload >= 1 { reload = -1 }
+            let k = smooth(min(1, reload) < 0.5 ? min(1, reload * 5) : min(1, (1 - reload) * 5))
+            switch arch {
+            case "pump":
+                dip = k * 0.03; roll = k * -0.35; tilt = k * 0.12; side = -k * 0.02
+            case "revolver", "cylinder":
+                dip = k * 0.02; roll = k * 0.6; tilt = k * 0.25; side = -k * 0.03
+            default:
+                dip = k * 0.045; roll = k * 0.45; tilt = k * 0.3
+            }
+            animateReload(min(1, reload))
+            if reload >= 1 { reload = -1; resetParts() }
         }
-        adsBlend += ((aiming ? 1 : 0) - adsBlend) * min(1, dt * 12)
+        adsBlend += ((aiming ? 1 : 0) - adsBlend) * min(1, dt * 11)
 
         let h = blaster.hold
         let hip = h.position
-        var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.04)
-        if let mesh { ads.y = -(mesh.muzzle.y * h.scale) - 0.028 }
-        var p = hip + (ads - hip) * adsBlend
-        // idle sway (breathing) + recoil push back
-        let sway = (1 - adsBlend * 0.8)
-        p.x += sin(time * 1.3) * 0.0025 * sway
-        p.y += sin(time * 2.1) * 0.002 * sway - dip - (1 - raise) * 0.16
-        p.z += recoil * 0.03
-        holder.position = p
-        let yaw = -0.07 * (1 - adsBlend)
-        let pitch = 0.05 * (1 - adsBlend) + recoil * 0.22 + tilt - (1 - raise) * 0.5
-        holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
-
-        // ejected cells (camera space)
-        var keep: [(ModelEntity, SIMD3<Float>, Float)] = []
-        for var s in shells {
-            s.2 -= dt
-            if s.2 <= 0 { s.0.removeFromParent(); continue }
-            s.1.y -= 2.4 * dt
-            s.0.position += s.1 * dt
-            s.0.orientation = s.0.orientation * simd_quatf(angle: dt * 14, axis: [1, 0.3, 0])
-            keep.append(s)
+        var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
+        if let mesh {
+            let sightY = (mesh.sight?.y ?? mesh.muzzle.y + 0.02) * h.scale
+            ads.y = -sightY - 0.002
+            let rearZ = mesh.bboxMax.z * h.scale
+            ads.z = min(h.z + 0.05, -rearZ - 0.04)
         }
-        shells = keep
+        let a = smooth(adsBlend)
+        var p = hip + (ads - hip) * a
+        let free = 1 - a * 0.85
+        // breathing idle + walk bob + sway + recoil push-back
+        p.x += (sin(time * 1.3) * 0.0022 + sin(bobPhase) * 0.007 * moving) * free + sway.x * 0.018 * free + side
+        p.y += (sin(time * 2.1) * 0.0018 - abs(cos(bobPhase)) * 0.006 * moving) * free - sway.y * 0.014 * free - dip - (1 - raise) * 0.17
+        p.z += kick.x * 0.028
+        if shakeAmt > 0 {
+            p.x += Float.random(in: -1...1) * 0.004 * shakeAmt
+            p.y += Float.random(in: -1...1) * 0.004 * shakeAmt
+        }
+        holder.position = p
+        let yaw = -0.07 * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02
+        let pitch = 0.045 * (1 - a) + kick.y * 0.03 + tilt - (1 - raise) * 0.55 + sway.y * 0.08 * free
+        let rollAll = roll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.02 * moving * free - sway.x * 0.1 * free
+        holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1])
+
+        // ejected casings (camera space)
+        var keep: [(ModelEntity, SIMD3<Float>, SIMD3<Float>, Float, Bool)] = []
+        for var c in casings {
+            c.3 -= dt
+            if c.3 <= 0 { c.0.removeFromParent(); continue }
+            if c.4 && c.3 < 0.12 && c.3 + dt >= 0.12 { sound("casing", 0.35) }
+            c.1.y -= 3.2 * dt
+            c.0.position += c.1 * dt
+            c.0.orientation = c.0.orientation * simd_quatf(angle: simd_length(c.2) * dt, axis: simd_normalize(c.2))
+            keep.append(c)
+        }
+        casings = keep
+        // dropped magazines fall out of view
+        var mags: [(Entity, SIMD3<Float>, SIMD3<Float>, Float)] = []
+        for var m in droppedMags {
+            m.3 -= dt
+            if m.3 <= 0 { m.0.removeFromParent(); continue }
+            m.1.y -= 2.8 * dt
+            m.0.position += m.1 * dt
+            m.0.orientation = m.0.orientation * simd_quatf(angle: simd_length(m.2) * dt + 1e-4, axis: simd_normalize(m.2 + SIMD3<Float>(0, 0.001, 0)))
+            mags.append(m)
+        }
+        droppedMags = mags
+    }
+
+    private func smooth(_ x: Float) -> Float { let t = max(0, min(1, x)); return t * t * (3 - 2 * t) }
+
+    private func offset(_ role: String, dz: Float = 0, dy: Float = 0, dx: Float = 0, rot: simd_quatf? = nil) {
+        guard let e = parts[role], let r = rest[role] else { return }
+        var t = r
+        t.translation = r.translation + SIMD3<Float>(dx, dy, dz)
+        if let rot { t.rotation = r.rotation * rot }
+        e.transform = t
+    }
+
+    /// Per-shot mechanics: slide / bolt carrier slams back, trigger, hammer, revolver cylinder, pump or bolt cycle.
+    private func animateParts(_ dt: Float) {
+        let L = length
+        if slideT >= 0 {
+            slideT += dt
+            let d: Float = 0.075
+            let k: Float = slideT < d * 0.35 ? slideT / (d * 0.35) : max(0, 1 - (slideT - d * 0.35) / (d * 0.65))
+            if reload < 0 {
+                offset("slide", dz: k * L * 0.13)
+                if arch == "mag" { offset("bolt", dz: k * L * 0.09) }
+            }
+            if slideT > d { slideT = -1; if reload < 0 { offset("slide"); if arch == "mag" { offset("bolt") } } }
+        }
+        if triggerT >= 0 {
+            triggerT += dt
+            let k = max(0, 1 - triggerT / 0.12)
+            offset("trigger", rot: simd_quatf(angle: 0.35 * k, axis: [1, 0, 0]))
+            offset("hammer", rot: simd_quatf(angle: -0.5 * (1 - k), axis: [1, 0, 0]))
+            if triggerT > 0.12 { triggerT = -1; offset("trigger"); offset("hammer") }
+        }
+        if abs(cylTarget - cylAngle) > 0.0001 {
+            cylAngle += (cylTarget - cylAngle) * min(1, dt * 22)
+            if reload < 0 { offset("cylinder", rot: simd_quatf(angle: cylAngle, axis: [0, 0, 1])) }
+        }
+        if cycleT >= 0 && reload < 0 {
+            cycleT += dt
+            if arch == "pump" {
+                // pump back then forward, starting just after the shot
+                let s: Float = 0.2, d: Float = 0.34
+                if cycleT > s {
+                    let u = (cycleT - s) / d
+                    let k = u < 0.5 ? smooth(u * 2) : smooth((1 - u) * 2)
+                    offset("pump", dz: k * L * 0.1)
+                    offset("bolt", dz: k * L * 0.07)
+                    if u >= 0.45 && !reloadEvents.contains(900) { reloadEvents.insert(900); ejectCasing() }
+                    if !reloadEvents.contains(901) { reloadEvents.insert(901); sound("foley_pump", 0.85) }
+                    if u >= 1 { cycleT = -1; offset("pump"); offset("bolt"); reloadEvents.remove(900); reloadEvents.remove(901) }
+                }
+            } else if arch == "bolt" {
+                let s: Float = 0.32, d: Float = 0.55
+                if cycleT > s {
+                    let u = (cycleT - s) / d
+                    let k = u < 0.5 ? smooth(u * 2) : smooth((1 - u) * 2)
+                    offset("bolt", dz: k * L * 0.11, rot: simd_quatf(angle: -0.9 * min(1, k * 3), axis: [0, 0, 1]))
+                    if u >= 0.45 && !reloadEvents.contains(900) { reloadEvents.insert(900); ejectCasing() }
+                    if !reloadEvents.contains(901) { reloadEvents.insert(901); sound("foley_bolt", 0.85) }
+                    if u >= 1 { cycleT = -1; offset("bolt"); reloadEvents.remove(900); reloadEvents.remove(901) }
+                }
+            } else {
+                cycleT = -1
+            }
+        }
+    }
+
+    private func once(_ id: Int, at t: Float, _ u: Float, _ action: () -> Void) {
+        if u >= t && !reloadEvents.contains(id) { reloadEvents.insert(id); action() }
+    }
+
+    /// Reload choreography (u = 0...1 of the reload time).
+    private func animateReload(_ u: Float) {
+        let L = length
+        switch arch {
+        case "pump":
+            // feed shells into the tube, then rack
+            for i in 0..<4 {
+                let t0 = 0.18 + Float(i) * 0.14
+                once(10 + i, at: t0, u) { sound("foley_shell", 0.8) }
+            }
+            if u > 0.78 {
+                let k = u < 0.86 ? smooth((u - 0.78) / 0.08) : smooth((0.94 - u) / 0.08)
+                offset("pump", dz: max(0, k) * L * 0.1)
+                once(20, at: 0.78, u) { sound("foley_pump", 0.9) }
+            }
+        case "revolver", "cylinder":
+            // swing the cylinder out, dump, reload, close
+            let out = u < 0.2 ? smooth(u / 0.2) : (u > 0.8 ? smooth((1 - u) / 0.2) : 1)
+            let spin = u * 9
+            offset("cylinder", dx: -out * L * 0.09, rot: simd_quatf(angle: cylAngle + spin, axis: [0, 0, 1]))
+            offset("crane", dx: -out * L * 0.09)
+            offset("barrel_hinge", rot: simd_quatf(angle: out * 0.45, axis: [1, 0, 0]))
+            once(30, at: 0.12, u) { sound("foley_open", 0.8) }
+            once(31, at: 0.4, u) { sound("foley_shell", 0.8) }
+            once(32, at: 0.55, u) { sound("foley_shell", 0.8) }
+            once(33, at: 0.82, u) { sound("foley_close", 0.9) }
+        default:
+            // magazine out (falls away), new one in, then rack the slide / charging handle / bolt
+            once(40, at: 0.14, u) { dropMagazine(); sound("foley_mag_out", 0.9) }
+            if let mag = parts["magazine"], let r = rest["magazine"] {
+                if u >= 0.42 {
+                    mag.isEnabled = true
+                    let k = smooth((u - 0.42) / 0.2)
+                    var t = r
+                    t.translation = r.translation + SIMD3<Float>(0, -(1 - k) * L * 0.32, (1 - k) * L * 0.04)
+                    mag.transform = t
+                }
+            }
+            once(41, at: 0.6, u) { sound("foley_mag_in", 0.95) }
+            if u > 0.72 && u < 0.92 {
+                let w = (u - 0.72) / 0.2
+                let k = w < 0.45 ? smooth(w / 0.45) : smooth((1 - w) / 0.55)
+                offset("slide", dz: k * L * 0.13)
+                offset("charging_handle", dz: k * L * 0.12)
+                offset("bolt", dz: k * L * 0.1, rot: arch == "bolt" ? simd_quatf(angle: -0.9 * min(1, k * 3), axis: [0, 0, 1]) : nil)
+            }
+            once(42, at: 0.73, u) { sound(arch == "pistol" ? "foley_slide" : (arch == "bolt" ? "foley_bolt" : "foley_charge"), 0.95) }
+        }
     }
 }

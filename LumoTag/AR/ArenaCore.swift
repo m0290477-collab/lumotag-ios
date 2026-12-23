@@ -23,6 +23,13 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private var floorMarker: Entity?
     private var floorTries = 0
     private var lastFloorTry: Double = -10
+    /// Height of the real floor once ARKit found it (preview stage: the grid).
+    private(set) var floorY: Float?
+    private var shadowFloor: Entity?
+    /// Cinematic post-processing (bloom, grade, vignette, grain).
+    let post = PostFX()
+    /// 1 = normal; < 1 = slow motion (final tag). The held weapon keeps real time.
+    var timeScale: Float = 1
 
     var onFrame: ((Float) -> Void)?
     var onCollabData: ((ARSession.CollaborationData) -> Void)?
@@ -54,7 +61,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         super.init()
         view.renderOptions.insert(.disableMotionBlur)
         view.renderOptions.insert(.disableDepthOfField)
-        view.renderOptions.insert(.disablePersonOcclusion)
+        // people occlusion stays ON: friends standing in front of a beam or drone hide it, like real objects
         view.scene.addAnchor(root)
         if ar, let a = camRig as? AnchorEntity {
             view.scene.addAnchor(a)
@@ -71,6 +78,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         sub = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in
             self?.tick(Float(e.deltaTime))
         }
+        weapon.core = self
+        post.attach(to: view)
+        if !ar { floorY = Self.previewFloorY }
     }
 
     deinit { sub?.cancel() }
@@ -84,6 +94,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
         c.environmentTexturing = .automatic
         c.isLightEstimationEnabled = true
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+            c.frameSemantics.insert(.personSegmentationWithDepth)
+        }
         if !images.isEmpty {
             c.detectionImages = images
             c.maximumNumberOfTrackedImages = min(images.count, 4)
@@ -215,11 +228,13 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     private func tick(_ dt: Float) {
         let d = min(dt, 1.0 / 20)
-        time += Double(d)
+        let sd = d * max(0.05, timeScale)
+        time += Double(sd)
         weapon.update(dt: d, core: self)
-        updateFX(d)
+        updateFX(sd)
         updateFloorMarker(d)
-        onFrame?(d)
+        post.hurt = max(0, post.hurt - d * 1.8)
+        onFrame?(sd)
     }
 
     // MARK: - Floor marker (AR ground ring where the action is centred)
@@ -263,13 +278,76 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 if c.y < pose().pos.y - 0.4 {
                     m.position.y = c.y + 0.004
                     floorTries = 99
+                    setFloor(c.y)
                     break
                 }
             }
         }
     }
 
+    /// Real floor found: an invisible shadow-catcher plane (drones and debris cast soft shadows on your real floor,
+    /// explosions light it up) and a soft overhead light that casts those shadows.
+    private func setFloor(_ y: Float) {
+        floorY = y
+        guard isAR, shadowFloor == nil else { return }
+        let holder = Entity()
+        let plane = ModelEntity(mesh: .generatePlane(width: 14, depth: 14), materials: [OcclusionMaterial(receivesDynamicLighting: true)])
+        holder.addChild(plane)
+        let sun = DirectionalLight()
+        sun.light.intensity = 1400
+        sun.light.color = UIColor(white: 1, alpha: 1)
+        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 6, depthBias: 2)
+        sun.look(at: [0, 0, 0], from: [0.6, 4, 0.9], relativeTo: nil)
+        holder.addChild(sun)
+        let p = pose().pos
+        holder.position = SIMD3<Float>(p.x, y + 0.002, p.z)
+        root.addChild(holder)
+        shadowFloor = holder
+    }
+
     // MARK: - Effects
+
+    /// A short burst of real light (muzzle blasts, explosions) that also lights the room floor and nearby drones.
+    func lightFlash(at p: SIMD3<Float>, color: UIColor, intensity: Float = 60000, radius: Float = 3, life: Float = 0.25) {
+        let l = PointLight()
+        l.light.color = color
+        l.light.intensity = intensity
+        l.light.attenuationRadius = radius
+        l.position = p
+        root.addChild(l)
+        var item = FXItem(entity: l, velocity: .zero, life: life, maxLife: life, kind: .light)
+        item.alpha = intensity
+        fx.append(item)
+    }
+
+    /// Wreckage: dark metal chunks with hot glowing edges that tumble, fall, bounce on the floor and cool down.
+    func debris(at p: SIMD3<Float>, color: UIColor, count: Int = 10, size: Float = 0.05, speed: Float = 1.6) {
+        var hull = PhysicallyBasedMaterial()
+        hull.baseColor = .init(tint: UIColor(white: 0.16, alpha: 1))
+        hull.metallic = .init(floatLiteral: 0.85)
+        hull.roughness = .init(floatLiteral: 0.38)
+        var hot = PhysicallyBasedMaterial()
+        hot.baseColor = .init(tint: UIColor(white: 0.1, alpha: 1))
+        hot.emissiveColor = .init(color: color)
+        hot.emissiveIntensity = 2.2
+        for i in 0..<count {
+            let s = size * Float.random(in: 0.45...1.2)
+            let e = ModelEntity(mesh: .generateBox(width: s, height: s * Float.random(in: 0.2...0.6), depth: s * Float.random(in: 0.5...1.1), cornerRadius: s * 0.08),
+                                materials: [i % 3 == 0 ? hot : hull])
+            e.position = p + SIMD3<Float>(Float.random(in: -0.04...0.04), Float.random(in: -0.04...0.04), Float.random(in: -0.04...0.04))
+            e.orientation = simd_quatf(angle: Float.random(in: 0...6.28), axis: simd_normalize(SIMD3<Float>(Float.random(in: -1...1), 1, Float.random(in: -1...1))))
+            root.addChild(e)
+            let dir = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -0.2...1.2), Float.random(in: -1...1)) + 0.0001)
+            let l = Float.random(in: 1.6...2.6)
+            var item = FXItem(entity: e, velocity: dir * speed * Float.random(in: 0.5...1.1), life: l, maxLife: l, kind: .debris)
+            item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
+            item.spin = Float.random(in: 4...14)
+            fx.append(item)
+            if i % 4 == 0 {
+                sprite("fx_fire", at: e.position, size: s * 3, color: UIColor(hex: 0xFFB547), alpha: 0.8, life: 0.5, grow: 1.8, velocity: item.velocity * 0.4)
+            }
+        }
+    }
 
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.1) {
         let len = simd_length(b - a)
@@ -337,7 +415,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
 
     /// Light explosion: fireball, smoke, shock ring, sparks.
-    func explosion(at p: SIMD3<Float>, color: UIColor, big: Bool = false) {
+    func explosion(at p: SIMD3<Float>, color: UIColor, big: Bool = false, wreck: Bool = true) {
         let s: Float = big ? 2.2 : 1
         sprite("fx_flash", at: p, size: 0.5 * s, color: .white, alpha: 1, life: 0.12, grow: 1.6)
         for _ in 0..<(big ? 7 : 4) {
@@ -352,6 +430,10 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
         sprite("fx_ring", at: p, size: 0.3 * s, color: color, alpha: 0.9, life: 0.35, grow: 4)
         burst(at: p, color: color, count: big ? 34 : 16, speed: big ? 2.4 : 1.5, size: big ? 0.02 : 0.014)
+        lightFlash(at: p, color: UIColor(hex: 0xFFB070), intensity: big ? 220000 : 90000, radius: big ? 5 : 3, life: big ? 0.5 : 0.3)
+        if wreck { debris(at: p, color: color, count: big ? 18 : 9, size: big ? 0.09 : 0.045, speed: big ? 2.2 : 1.6) }
+        let d = simd_distance(p, pose().pos)
+        if d < 2.5 { weapon.shake((big ? 1.2 : 0.6) * (1 - d / 2.5)) }
     }
 
     private func updateFX(_ dt: Float) {
@@ -372,6 +454,21 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 f.entity.scale = SIMD3<Float>(repeating: k)
             case .shrink:
                 f.entity.scale = SIMD3<Float>(repeating: k)
+            case .light:
+                if let l = f.entity as? PointLight { l.light.intensity = f.alpha * k * k }
+            case .debris:
+                f.velocity.y -= 3.6 * dt
+                f.velocity *= (1 - 0.4 * dt)
+                var np = f.entity.position + f.velocity * dt
+                if let fy = floorY, np.y < fy + 0.012 {
+                    np.y = fy + 0.012
+                    f.velocity.y = abs(f.velocity.y) * 0.32
+                    f.velocity.x *= 0.6; f.velocity.z *= 0.6
+                    f.spin *= 0.5
+                }
+                f.entity.position = np
+                f.entity.orientation = f.entity.orientation * simd_quatf(angle: f.spin * dt, axis: f.spinAxis)
+                if k < 0.25 { f.entity.scale = SIMD3<Float>(repeating: max(0.01, k * 4)) }
             case .grow:
                 f.entity.scale = SIMD3<Float>(repeating: 1 + (1 - k) * 3)
             case .sprite:
@@ -409,7 +506,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 }
 
 struct FXItem {
-    enum Kind { case beam, spark, shrink, grow, sprite }
+    enum Kind { case beam, spark, shrink, grow, sprite, light, debris }
     let entity: Entity
     var velocity: SIMD3<Float>
     var life: Float
@@ -421,6 +518,7 @@ struct FXItem {
     var color: UIColor = .white
     var spin: Float = 0
     var angle: Float = 0
+    var spinAxis = SIMD3<Float>(0, 1, 0)
 }
 
 enum FX {

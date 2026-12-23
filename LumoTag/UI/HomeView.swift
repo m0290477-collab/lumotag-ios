@@ -50,7 +50,12 @@ extension Blaster {
 }
 
 struct ArenaBackdrop: View {
-    var body: some View { BlueBackdrop() }
+    var body: some View {
+        ZStack {
+            BlueBackdrop()
+            CinematicOverlay()
+        }
+    }
 }
 
 struct MenuPanel: View {
@@ -96,6 +101,7 @@ struct PlayButtonStyle: ButtonStyle {
             .shadow(color: enabled ? Theme.play.opacity(configuration.isPressed ? 0.2 : 0.55) : .clear, radius: 12)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.fire() } }
     }
 }
 

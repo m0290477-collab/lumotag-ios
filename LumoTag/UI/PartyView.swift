@@ -347,6 +347,10 @@ private struct MatchStage: View {
             if party.phase == .playing {
                 Crosshair(locked: hud.lockedOn != nil, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
             }
+            DamageIndicatorLayer(marks: hud.damage)
+            PopupLayer(popups: hud.popups)
+            Letterbox(on: hud.letterbox || countdownValue != nil)
+            if let st = hud.streak { StreakBannerView(call: st).id(st.id).offset(y: -96) }
             VStack(spacing: 6) {
                 topBar(me: me, hud: hud)
                 if let t = hud.tracking { PillLabel(text: t, color: Theme.amber) }
@@ -366,18 +370,15 @@ private struct MatchStage: View {
             .padding(.horizontal, 14).padding(.top, 8)
             if party.phase == .playing { controls(hud: hud, me: me) }
             if party.phase == .sync { syncCard(hud: hud) }
-            if let n = countdownValue {
-                Text("\(n)").font(.system(size: 120, weight: .black, design: .rounded)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.6), radius: 12)
-                    .transition(.scale)
-                    .id(n)
-            }
+            CountdownCinematic(value: countdownValue)
             if party.phase == .results { results() }
             if glare {
                 Color.white.opacity(0.92).ignoresSafeArea().allowsHitTesting(false)
                     .overlay(Text(L.t("match.glare")).font(Theme.title(30)).foregroundStyle(.black.opacity(0.5)))
             }
         }
+        .modifier(ShakeEffect(amount: 6, animatableData: CGFloat(hud.shake)))
+        .animation(.linear(duration: 0.32), value: hud.shake)
         .environment(\.layoutDirection, .leftToRight)
         .onChange(of: party.glareUntil) { _, _ in
             withAnimation(.easeOut(duration: 0.1)) { glare = true }
@@ -518,47 +519,34 @@ private struct MatchStage: View {
             if aw != bw { return aw }
             return a.tags > b.tags
         }
+        let won = s?.winners.contains(party.myID) == true
         let title: String = {
             guard let s else { return L.t("match.results") }
+            if s.winners.contains(party.myID) { return L.lang == .ar ? "فوز!" : "VICTORY" }
+            if s.winners.isEmpty { return L.t("match.draw").uppercased() }
+            return L.lang == .ar ? "خسارة" : "DEFEAT"
+        }()
+        let subtitle: String = {
+            guard let s else { return "" }
             if s.winners.contains(party.myID) { return L.t("match.win.you") }
             if let t = s.winningTeam { return L.f("match.win.team", L.t(t == 0 ? "lobby.team.a" : "lobby.team.b")) }
             if let w = s.winners.first, let n = party.card(w)?.name { return L.f("match.win", n) }
             return L.t("match.draw")
         }()
-        return VStack(spacing: 14) {
-            Text(title).font(Theme.title(32)).foregroundStyle(Theme.gradient)
-            // podium
-            HStack(alignment: .bottom, spacing: 10) {
-                ForEach([1, 0, 2].filter { ranked.indices.contains($0) }, id: \.self) { rank in
-                    let p = ranked[rank]
-                    VStack(spacing: 6) {
-                        Circle().fill(BeamColor.by(p.colorID).color).frame(width: 30, height: 30).shadow(color: BeamColor.by(p.colorID).color, radius: 8)
-                        Text(p.name).font(Theme.body(13, .heavy)).lineLimit(1)
-                        RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [BeamColor.by(p.colorID).color.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 80, height: [110, 80, 60][rank])
-                            .overlay(Text("\(rank + 1)").font(Theme.title(30)).foregroundStyle(.white))
-                    }
-                }
-            }
-            ForEach(ranked) { p in
-                HStack {
-                    Circle().fill(BeamColor.by(p.colorID).color).frame(width: 10, height: 10)
-                    Text(p.name).font(Theme.body(15, .bold))
-                    Spacer()
-                    Text("\(L.t("match.tags")) \(p.tags)").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
-                }
-            }
-            if let a = party.lastAward {
-                HStack {
-                    PillLabel(text: L.f("match.xp", a.xp), color: Theme.violet)
-                    PillLabel(text: L.f("match.sparks", a.sparks), color: Theme.amber)
-                    if a.caches > 0 { PillLabel(text: "📦 ×\(a.caches)", color: Theme.magenta) }
-                }
-            }
-            Button(L.t("match.rematch")) { party.backToLobby() }.buttonStyle(NeonButtonStyle(color: Theme.lime))
+        let mvp = (s?.players ?? []).max { a, b in a.tags == b.tags ? a.timesTagged > b.timesTagged : a.tags < b.tags }
+        let me = s?.players.first { $0.id == party.myID }
+        var stats: [(String, String)] = []
+        for (i, p) in ranked.prefix(4).enumerated() {
+            stats.append(("\(i + 1). \(p.name)", "\(p.tags) \(L.t("match.tags"))"))
         }
-        .padding(22)
-        .frame(maxWidth: 360)
-        .background(RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.94)))
+        if let me {
+            let acc = me.beamsFired == 0 ? 0 : Int((Double(me.beamsLanded) / Double(me.beamsFired) * 100).rounded())
+            stats.append((L.lang == .ar ? "دقتك" : "Your accuracy", "\(acc)%"))
+        }
+        let model = ResultModel(title: title, win: won, subtitle: subtitle,
+                                mvpName: mvp.map { $0.name }, mvpLine: mvp.map { "\($0.tags) \(L.t("match.tags"))" },
+                                stats: stats, award: party.lastAward, xpBefore: arena.xpBefore, xpAfter: party.store.profile.xp)
+        return ResultCinematic(model: model, primary: (L.t("match.rematch"), { party.backToLobby() }), secondary: nil)
+            .id(party.lastAward?.xp ?? -1)
     }
 }

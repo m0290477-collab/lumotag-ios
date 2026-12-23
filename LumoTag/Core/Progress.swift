@@ -8,6 +8,8 @@ struct Settings: Codable, Equatable {
     var haptics = true
     var lefty = false
     var safetyAccepted = false
+    var cinematic = true
+    var intro = true
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -18,6 +20,8 @@ struct Settings: Codable, Equatable {
         haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
         lefty = (try? c.decodeIfPresent(Bool.self, forKey: .lefty)) ?? false
         safetyAccepted = (try? c.decodeIfPresent(Bool.self, forKey: .safetyAccepted)) ?? false
+        cinematic = (try? c.decodeIfPresent(Bool.self, forKey: .cinematic)) ?? true
+        intro = (try? c.decodeIfPresent(Bool.self, forKey: .intro)) ?? true
     }
 }
 

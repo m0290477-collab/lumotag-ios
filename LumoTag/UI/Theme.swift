@@ -101,6 +101,7 @@ struct NeonButtonStyle: ButtonStyle {
             .shadow(color: color.opacity(configuration.isPressed ? 0.2 : 0.55), radius: configuration.isPressed ? 4 : 14)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.tap() } }
     }
 }
 

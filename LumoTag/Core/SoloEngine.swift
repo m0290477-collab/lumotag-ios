@@ -169,6 +169,12 @@ struct SoloEngine {
 
     mutating func orbPopped() { score += 2 }
 
+    /// Combo multipliers and mission rewards.
+    mutating func bonus(_ points: Int) { score += max(0, points) }
+
+    /// Shield power-up.
+    mutating func heal(_ amount: Int) { shield = min(maxShield, shield + max(0, amount)) }
+
     /// Player takes an energy orb. Returns true when the run ends.
     @discardableResult
     mutating func takeHit(_ amount: Int) -> Bool {

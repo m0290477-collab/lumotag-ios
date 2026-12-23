@@ -13,6 +13,10 @@ struct LMesh {
         var roughness: Float
         var emissive: [Float]?
         var texture: String?
+        var normalMap: String?
+        var roughMap: String?
+        var metalMap: String?
+        var aoMap: String?
     }
     struct Part {
         var name: String
@@ -21,14 +25,24 @@ struct LMesh {
         var normals: [SIMD3<Float>]
         var uvs: [SIMD2<Float>]
         var indices: [UInt32]
+        /// Where the part turns / slides from (model space). Vertices are stored relative to it.
+        var pivot: SIMD3<Float> = .zero
+        /// "body", "slide", "magazine", "bolt", "pump", "cylinder", ... (text before "|").
+        var role: String { String(name.split(separator: "|").first ?? "body") }
+        /// The visible rounds riding in a magazine / cylinder / tube.
+        var isAmmo: Bool { name.hasSuffix("|ammo") }
     }
-    private struct PartHeader: Decodable { var name: String; var material: Material; var vertexCount: Int; var indexCount: Int }
+    private struct PartHeader: Decodable { var name: String; var material: Material; var vertexCount: Int; var indexCount: Int; var pivot: [Float]? }
     private struct Header: Decodable {
         var kind: String
         var id: String
         var bboxMin: [Float]
         var bboxMax: [Float]
         var muzzle: [Float]?
+        var sight: [Float]?
+        var eject: [Float]?
+        var grip: [Float]?
+        var arch: String?
         var parts: [PartHeader]
     }
 
@@ -37,6 +51,13 @@ struct LMesh {
     let bboxMin: SIMD3<Float>
     let bboxMax: SIMD3<Float>
     let muzzle: SIMD3<Float>
+    /// Top of the sights (iron sight / optic) — used to line the gun up when aiming down sights.
+    var sight: SIMD3<Float>? = nil
+    /// Ejection port (casings fly out of here).
+    var eject: SIMD3<Float>? = nil
+    var grip: SIMD3<Float>? = nil
+    /// Reload style: pistol, mag, pump, bolt, revolver, cylinder.
+    var arch: String = "mag"
     let parts: [Part]
     var triangleCount: Int { parts.reduce(0) { $0 + $1.indices.count / 3 } }
 
@@ -97,13 +118,17 @@ struct LMesh {
                 nrm.append(SIMD3<Float>(nf[i * 3], nf[i * 3 + 1], nf[i * 3 + 2]))
                 uv.append(SIMD2<Float>(tf[i * 2], tf[i * 2 + 1]))
             }
-            parts.append(Part(name: p.name, material: p.material, positions: pos, normals: nrm, uvs: uv, indices: idx))
+            var part = Part(name: p.name, material: p.material, positions: pos, normals: nrm, uvs: uv, indices: idx)
+            if let pv = p.pivot, pv.count == 3 { part.pivot = SIMD3<Float>(pv[0], pv[1], pv[2]) }
+            parts.append(part)
         }
         guard off == data.count else { throw LoadError.truncated }
         let mn = SIMD3<Float>(h.bboxMin[0], h.bboxMin[1], h.bboxMin[2])
         let mx = SIMD3<Float>(h.bboxMax[0], h.bboxMax[1], h.bboxMax[2])
         let mz = h.muzzle.map { SIMD3<Float>($0[0], $0[1], $0[2]) } ?? SIMD3<Float>(0, 0, mn.z)
-        return LMesh(id: h.id, kind: h.kind, bboxMin: mn, bboxMax: mx, muzzle: mz, parts: parts)
+        func v3(_ a: [Float]?) -> SIMD3<Float>? { guard let a, a.count == 3 else { return nil }; return SIMD3<Float>(a[0], a[1], a[2]) }
+        return LMesh(id: h.id, kind: h.kind, bboxMin: mn, bboxMax: mx, muzzle: mz, sight: v3(h.sight), eject: v3(h.eject), grip: v3(h.grip),
+                     arch: h.arch ?? "mag", parts: parts)
     }
 }
 
@@ -135,10 +160,25 @@ enum ModelLibrary {
 
     static func texture(_ name: String) -> TextureResource? {
         if let t = texCache[name] { return t }
-        guard let u = Bundle.main.url(forResource: name, withExtension: "png"),
+        guard let u = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg"),
               let t = try? TextureResource.load(contentsOf: u) else { return nil }
         texCache[name] = t
         return t
+    }
+
+    /// PBR map with the right colour handling (normal maps and roughness/metal/AO are not sRGB colour).
+    static func map(_ name: String, semantic: TextureResource.Semantic) -> TextureResource? {
+        let key = name + "#map"
+        if let t = texCache[key] { return t }
+        guard let u = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg"),
+              let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: semantic)) else { return nil }
+        texCache[key] = t
+        return t
+    }
+
+    /// Drop cached GPU textures that are not in use (called when leaving a match).
+    static func trimTextures(keeping: Set<String> = []) {
+        texCache = texCache.filter { k, _ in !k.hasPrefix("wt_") || keeping.contains(where: { k.hasPrefix($0) }) }
     }
 
     static func material(_ m: LMesh.Material, skin: WeaponSkin? = nil) -> RealityKit.Material {
@@ -156,11 +196,39 @@ enum ModelLibrary {
             metal = s.metallic; rough = s.roughness
         }
         var tex: MaterialParameters.Texture? = nil
-        if let tn = m.texture, let t = ModelLibrary.texture(tn) { tex = MaterialParameters.Texture(t) }
+        if let tn = m.texture, let t = ModelLibrary.map(tn, semantic: .color) { tex = MaterialParameters.Texture(t) }
+        let textured = tex != nil && m.normalMap != nil
+        if textured, let s = skin, let tint = s.tint, !isGlass {
+            // photo-real weapon: keep every map, wash the paint toward the finish colour
+            let k: Float = s.metallic > 0.8 ? 0.85 : 0.6
+            r = 1 - k + k * Float((tint >> 16) & 0xFF) / 255 * 1.25
+            g = 1 - k + k * Float((tint >> 8) & 0xFF) / 255 * 1.25
+            b = 1 - k + k * Float(tint & 0xFF) / 255 * 1.25
+            metal = 1; rough = s.roughness < 0.25 ? 0.7 : 1
+        } else if textured {
+            r = 1; g = 1; b = 1; metal = 1; rough = 1
+        }
         pbr.baseColor = PhysicallyBasedMaterial.BaseColor(tint: UIColor(red: CGFloat(min(1, r)), green: CGFloat(min(1, g)), blue: CGFloat(min(1, b)), alpha: 1),
                                                           texture: tex)
-        pbr.metallic = .init(floatLiteral: metal)
-        pbr.roughness = .init(floatLiteral: rough)
+        if textured, let mn = m.metalMap, let t = ModelLibrary.map(mn, semantic: .raw) {
+            pbr.metallic = PhysicallyBasedMaterial.Metallic(scale: metal, texture: MaterialParameters.Texture(t))
+        } else {
+            pbr.metallic = .init(floatLiteral: metal)
+        }
+        if textured, let rn = m.roughMap, let t = ModelLibrary.map(rn, semantic: .raw) {
+            pbr.roughness = PhysicallyBasedMaterial.Roughness(scale: rough, texture: MaterialParameters.Texture(t))
+        } else {
+            pbr.roughness = .init(floatLiteral: rough)
+        }
+        if let nn = m.normalMap, let t = ModelLibrary.map(nn, semantic: .normal) {
+            pbr.normal = PhysicallyBasedMaterial.Normal(texture: MaterialParameters.Texture(t))
+        }
+        if let an = m.aoMap, let t = ModelLibrary.map(an, semantic: .raw) {
+            pbr.ambientOcclusion = PhysicallyBasedMaterial.AmbientOcclusion(texture: MaterialParameters.Texture(t))
+        }
+        if isGlass {
+            pbr.blending = .transparent(opacity: .init(scale: 0.55))
+        }
         if let e = m.emissive, e.count == 3 {
             pbr.emissiveColor = .init(color: UIColor(red: CGFloat(e[0]), green: CGFloat(e[1]), blue: CGFloat(e[2]), alpha: 1))
             pbr.emissiveIntensity = 1.5
@@ -172,16 +240,30 @@ enum ModelLibrary {
         return pbr
     }
 
-    /// A model as an entity tree (one ModelEntity per part). Returns nil if the file is missing.
+    /// A model as an entity tree: one child entity per moving part ("slide", "magazine", "pump", ...) placed at the
+    /// part's pivot, holding that part's meshes. Visible rounds sit in an "ammo" child of their magazine/cylinder.
     static func entity(_ name: String, skin: WeaponSkin? = nil) -> (Entity, LMesh)? {
         guard let built = mesh(name) else { return nil }
         let m = built.0, res = built.1
         let root = Entity()
         root.name = name
+        var groups: [String: Entity] = [:]
         for (i, p) in m.parts.enumerated() {
+            let role = p.role
+            let holder: Entity
+            if let g = groups[role] {
+                holder = g
+            } else {
+                let g = Entity()
+                g.name = role
+                g.position = p.pivot
+                root.addChild(g)
+                groups[role] = g
+                holder = g
+            }
             let e = ModelEntity(mesh: res[i], materials: [material(p.material, skin: skin)])
-            e.name = p.name
-            root.addChild(e)
+            e.name = p.isAmmo ? "ammo" : p.name
+            holder.addChild(e)
         }
         return (root, m)
     }

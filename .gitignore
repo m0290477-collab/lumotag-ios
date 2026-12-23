@@ -3,3 +3,9 @@ out/
 *.xcodeproj/
 DerivedData/
 .DS_Store
+# Licensed weapon models/textures (RetroFleshed Arsenal 128: no redistribution of the raw assets).
+# They live encrypted in secure/weapons.tgz.enc and are decrypted on CI with the per-run key.
+LumoTag/Resources/WeaponTex/
+LumoTag/Resources/Models/w_*.lmsh
+LumoTag/Resources/Thumbs/thumb_w_*.png
+LumoTag/Resources/Textures/fx_mflame0.png

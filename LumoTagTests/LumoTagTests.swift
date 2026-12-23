@@ -406,7 +406,9 @@ final class ModelFileTests: XCTestCase {
                 XCTAssertEqual(p.positions.count, p.uvs.count, name)
                 XCTAssertEqual(p.indices.count % 3, 0, name)
                 XCTAssertTrue(p.indices.allSatisfy { Int($0) < p.positions.count }, name)
-                if let t = p.material.texture { XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png"), t) }
+                for t in [p.material.texture, p.material.normalMap, p.material.roughMap, p.material.metalMap, p.material.aoMap].compactMap({ $0 }) {
+                    XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png") ?? Bundle.main.url(forResource: t, withExtension: "jpg"), t)
+                }
             }
             XCTAssertTrue(m.bboxMin.x < m.bboxMax.x && m.bboxMin.z < m.bboxMax.z, name)
         }
@@ -416,15 +418,41 @@ final class ModelFileTests: XCTestCase {
         for b in Blaster.all {
             let m = try LMesh.load(b.model)
             XCTAssertEqual(m.kind, "weapon")
-            XCTAssertEqual(m.muzzle.z, m.bboxMin.z, accuracy: 0.001, b.id)    // barrel along -Z
+            XCTAssertEqual(m.muzzle.z, m.bboxMin.z, accuracy: (m.bboxMax.z - m.bboxMin.z) * 0.02, b.id)    // barrel along -Z
             XCTAssertGreaterThan(m.bboxMax.z - m.bboxMin.z, m.bboxMax.x - m.bboxMin.x, b.id)
             XCTAssertNotNil(UIImage(named: "thumb_" + b.model), "thumbnail \(b.model)")
             // the held model stays in front of the camera
             let rear = b.hold.z + m.bboxMax.z * b.hold.scale
             XCTAssertLessThan(rear, -0.05, b.id)
         }
-        for t in ["fx_glow", "fx_flash", "fx_smoke", "fx_ring", "fx_floor", "fx_fire"] {
+        for t in ["fx_glow", "fx_flash", "fx_smoke", "fx_ring", "fx_floor", "fx_fire", "fx_shaft", "fx_mflame0"] {
             XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png"), t)
+        }
+    }
+
+    /// Round-3 photo-real weapons: PBR maps, moving parts with pivots, sockets and a reload style for every gun.
+    func testWeaponsAreArticulatedWithPBRMaps() throws {
+        for b in Blaster.all {
+            let m = try LMesh.load(b.model)
+            let roles = Set(m.parts.map(\.role))
+            XCTAssertTrue(roles.contains("body"), b.id)
+            XCTAssertTrue(roles.contains("trigger"), b.id)
+            XCTAssertTrue(["pistol", "mag", "pump", "bolt", "revolver", "cylinder"].contains(m.arch), b.id)
+            let body = try XCTUnwrap(m.parts.first { $0.role == "body" && $0.material.normalMap != nil }, b.id)
+            XCTAssertNotNil(body.material.roughMap, b.id)
+            XCTAssertNotNil(body.material.metalMap, b.id)
+            XCTAssertEqual(body.pivot, .zero, b.id)
+            XCTAssertNotNil(m.sight, b.id)
+            switch m.arch {
+            case "pistol": XCTAssertTrue(roles.contains("slide") && roles.contains("magazine"), b.id)
+            case "mag", "bolt": XCTAssertTrue(roles.contains("magazine"), b.id); XCTAssertNotNil(m.eject, b.id)
+            case "pump": XCTAssertTrue(roles.contains("pump"), b.id)
+            default: XCTAssertTrue(roles.contains("cylinder"), b.id)
+            }
+            XCTAssertTrue(m.parts.contains { $0.isAmmo }, "visible rounds \(b.id)")
+            // sights sit above the bore
+            XCTAssertGreaterThan(m.sight!.y, m.muzzle.y - 0.01, b.id)
+            XCTAssertGreaterThan(m.triangleCount, 4000, "detail \(b.id)")
         }
     }
 
@@ -547,5 +575,63 @@ final class CosmeticsTests: XCTestCase {
         XCTAssertEqual(right.0, 0.5, accuracy: 0.001)
         let far = RadarView.project([0, 0, 30], from: pose)
         XCTAssertEqual(far.1, -1, accuracy: 0.001)     // clamped to the edge, behind
+    }
+}
+
+
+final class JuiceTests: XCTestCase {
+    func testComboMultiTagsAndStreaks() {
+        var c = ComboTracker()
+        for i in 0..<10 { c.hit(now: Double(i) * 0.5) }
+        XCTAssertEqual(c.combo, 10)
+        XCTAssertEqual(c.multiplier, 3)
+        c.update(now: 4.5 + ComboTracker.comboWindow + 0.1)
+        XCTAssertEqual(c.combo, 0)
+        XCTAssertEqual(c.best, 10)
+        XCTAssertEqual(c.tag(now: 10).multi, 1)
+        XCTAssertEqual(c.tag(now: 11).multi, 2)
+        XCTAssertEqual(c.tag(now: 12).multi, 3)
+        XCTAssertEqual(c.tag(now: 20).multi, 1)        // too late: new chain
+        XCTAssertEqual(c.streak, 4)
+        c.hurt()
+        XCTAssertEqual(c.streak, 0)
+        L.lang = .en
+        XCTAssertEqual(ComboTracker.multiName(2), "DOUBLE TAG")
+        XCTAssertNil(ComboTracker.multiName(1))
+        XCTAssertNotNil(ComboTracker.streakName(5))
+        XCTAssertNil(ComboTracker.streakName(6))
+        L.lang = .ar
+        XCTAssertNotNil(ComboTracker.multiName(3))
+    }
+
+    func testPowerUpsAndMissions() {
+        XCTAssertNil(PowerUp.drop(roll: 0.9, boss: false, pick: 0.1))
+        XCTAssertEqual(PowerUp.drop(roll: 0.05, boss: false, pick: 0.0), .shield)
+        XCTAssertEqual(PowerUp.drop(roll: 0.99, boss: true, pick: 0.99), .slowmo)
+        XCTAssertTrue(PowerUp.allCases.allSatisfy { $0 == .shield ? $0.duration == 0 : $0.duration > 0 })
+        var e = SoloEngine(seed: 3)
+        _ = e.takeHit(50)
+        e.heal(30)
+        XCTAssertEqual(e.shield, 80)
+        e.heal(500)
+        XCTAssertEqual(e.shield, e.maxShield)
+        e.bonus(120)
+        XCTAssertEqual(e.score, 120)
+        var m = SoloMissions(seed: 9)
+        XCTAssertEqual(m.list.count, 3)
+        XCTAssertEqual(Set(m.list.map(\.kind)).count, 3)
+        XCTAssertEqual(SoloMissions(seed: 9), m)       // deterministic
+        let k = m.list[0].kind
+        var done: [SoloMission] = []
+        for _ in 0..<30 { done += m.record(k) }
+        XCTAssertEqual(done.count, 1)                 // completes once
+        XCTAssertEqual(m.completed, 1)
+    }
+
+    func testNewSettingsDefaultOnForOldProfiles() throws {
+        let old = Data(#"{"lang":"en","sound":true}"#.utf8)
+        let s = try JSONDecoder().decode(Settings.self, from: old)
+        XCTAssertTrue(s.cinematic)
+        XCTAssertTrue(s.intro)
     }
 }

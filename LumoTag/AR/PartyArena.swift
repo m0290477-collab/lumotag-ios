@@ -26,6 +26,12 @@ final class PartyArena: ObservableObject {
         var tracking: String? = nil
         var overchargeLeft = 0
         var usedCores: [PowerCore] = []
+        // game feel
+        var popups: [ScorePopup] = []
+        var damage: [DamageMark] = []
+        var streak: StreakCall? = nil
+        var shake = 0
+        var letterbox = false
     }
 
     private final class Target {
@@ -54,12 +60,20 @@ final class PartyArena: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var lastLockCheck: Double = 0
     private var lastShieldOf: [String: Int] = [:]
+    private var combo = ComboTracker()
+    private var lastFeed: [String] = []
+    private var lastShooterAtMe: String?
+    private var fxID = 0
+    private var finalShown = false
+    /// XP before this match (results XP bar / unlock reveal).
+    let xpBefore: Int
 
     var trigger = false { didSet { if !trigger { pressConsumed = false } } }
 
     init(party: PartyController, store: ProfileStore) {
         self.party = party
         self.store = store
+        self.xpBefore = store.profile.xp
         let fair = party.start?.rules.fairPlay == true
         let p = fair ? Blaster.base : store.blaster
         let s2 = fair ? Blaster.sidearm : store.secondary
@@ -126,7 +140,6 @@ final class PartyArena: ObservableObject {
     func reload() {
         if loadout.startReload(now: now) {
             core.weapon.startReload(duration: blaster.reload(tune: loadout.currentTune))
-            SFX.shared.play(named: blaster.reloadSound, volume: 0.9)
         }
         syncHUD()
     }
@@ -237,7 +250,6 @@ final class PartyArena: ObservableObject {
         h.mag = blaster.mag
         let r = loadout.reloadProgress(now: now)
         h.reload = r.map { (($0 * 20).rounded()) / 20 }
-        if wasReloading && r == nil { SFX.shared.play(.pump, volume: 0.5) }
         wasReloading = r != nil
         h.spread = (spreadHeat * 4).rounded() / 4
         if now - lastRadar > 0.1 {
@@ -302,7 +314,6 @@ final class PartyArena: ObservableObject {
             SFX.shared.play(.empty, volume: 0.8)
             if !wasRel && loadout.isReloading {
                 core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
-                SFX.shared.play(named: b.reloadSound, volume: 0.9)
             }
             return
         case .fired: break
@@ -327,23 +338,24 @@ final class PartyArena: ObservableObject {
             }
         }
         if b.cls == .launcher, let t = target {
-            core.explosion(at: pose.pos + pose.fwd * t.1, color: myColor, big: true)
+            core.explosion(at: pose.pos + pose.fwd * t.1, color: myColor, big: true, wreck: false)
             SFX.shared.play(.explosionBig)
         }
         core.weapon.fire()
+        core.weapon.setLoaded(loadout.rounds > 0)
         spreadHeat = min(4, spreadHeat + Double(b.recoil))
         SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1)
-        if b.cls == .shotgun { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { SFX.shared.play(.pump, volume: 0.7) } }
         Haptics.shared.recoil(b.recoil)
         if target != nil {
             hud.hitPulse += 1
+            combo.hit(now: now)
             SFX.shared.play(.impact, volume: 0.6)
+            SFX.shared.play(.hitmark, volume: 0.55)
             Haptics.shared.hit()
         }
         party.localBeam(target: target?.0, damage: Int(total.rounded()))
         if loadout.rounds == 0, loadout.startReload(now: now) {
             core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
-            SFX.shared.play(named: b.reloadSound, volume: 0.9)
         }
     }
 
@@ -366,17 +378,90 @@ final class PartyArena: ObservableObject {
         let from = targets.values.first { $0.playerID == shooter && !$0.isBadge }?.beacon.position(relativeTo: nil)
         let to: SIMD3<Float>? = target == party.myID ? pose.pos + pose.fwd * 0.3 - pose.up * 0.15
             : targets.values.first { $0.playerID == target }?.beacon.position(relativeTo: nil)
+        if target == party.myID { lastShooterAtMe = shooter }
         guard let from, let to else { return }
         core.beam(from: from, to: to, color: BeamColor.by(party.card(shooter)?.colorID ?? "cyan").ui, width: 0.01)
     }
 
+    // MARK: game feel
+
+    private func banner(_ title: String, sub: String? = nil, color: UInt32 = 0xFFB547, sound: SFX.Sound = .streak) {
+        fxID += 1
+        let id = fxID
+        hud.streak = StreakCall(id: id, title: title, sub: sub, color: color)
+        SFX.shared.play(sound, volume: 0.85)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in if self?.hud.streak?.id == id { self?.hud.streak = nil } }
+    }
+
+    private func popup(_ text: String, color: UInt32) {
+        fxID += 1
+        let id = fxID
+        hud.popups.append(ScorePopup(id: id, text: text, color: color, x: 0.5 + CGFloat.random(in: -0.05...0.05), y: 0.4, big: true))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hud.popups.removeAll { $0.id == id } }
+    }
+
+    /// New tag-feed lines: your tags build multi-tags and streaks; being tagged resets them. The match-ending tag
+    /// gets a slow-motion "FINAL TAG" moment on the shooter's screen.
+    private func feedChanged(_ s: MatchSnapshot) {
+        let lines = s.feed
+        // the feed is a rolling window: new lines are what follows the overlap with the previous window
+        var overlap = 0
+        for k in stride(from: min(lastFeed.count, lines.count), through: 0, by: -1) where Array(lastFeed.suffix(k)) == Array(lines.prefix(k)) {
+            overlap = k
+            break
+        }
+        for line in lines.dropFirst(overlap) {
+            let parts = line.split(separator: ">").map(String.init)
+            guard parts.count == 2 else { continue }
+            if parts[0] == party.myID {
+                let t = combo.tag(now: now)
+                popup("+1 " + (L.lang == .ar ? "تاغ" : "TAG") + " · " + (party.card(parts[1])?.name ?? ""), color: 0xB6FF3B)
+                SFX.shared.play(.tagConfirm, volume: 0.8)
+                if let n = ComboTracker.multiName(t.multi) { banner(n, color: t.multi >= 3 ? 0xFF4FD8 : 0xFFB547); hud.shake += 1 }
+                else if let st = ComboTracker.streakName(t.streak) { banner(st, color: 0x3DF5FF) }
+            } else if parts[1] == party.myID {
+                combo.hurt()
+            }
+        }
+        lastFeed = lines
+        if s.over, !finalShown, let last = lines.last, last.hasPrefix(party.myID + ">") {
+            finalShown = true
+            banner(L.lang == .ar ? "التاغ الأخير!" : "FINAL TAG", sub: party.card(String(last.split(separator: ">").last ?? ""))?.name, color: 0xFF4FD8, sound: .slowmo)
+            core.timeScale = 0.3
+            core.post.slowmo = 1
+            hud.letterbox = true
+            Music.shared.duck(for: 1.6)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in
+                self?.core.timeScale = 1
+                self?.core.post.slowmo = 0
+                self?.hud.letterbox = false
+            }
+        }
+    }
+
+    private func hurtFrom(_ shooter: String?) {
+        hud.shake += 1
+        core.post.hurt = 1
+        core.weapon.shake(0.8)
+        let pose = core.pose()
+        guard let shooter, let src = targets.values.first(where: { $0.playerID == shooter && !$0.isBadge })?.beacon.position(relativeTo: nil) else { return }
+        let v = src - pose.pos
+        let ang = atan2(Double(simd_dot(v, pose.right)), Double(simd_dot(v, pose.fwd)))
+        fxID += 1
+        let id = fxID
+        hud.damage.append(DamageMark(id: id, angle: ang))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in self?.hud.damage.removeAll { $0.id == id } }
+    }
+
     private func snapshotChanged(_ s: MatchSnapshot?) {
         guard let s else { return }
+        feedChanged(s)
         for p in s.players {
             let old = lastShieldOf[p.id]
             lastShieldOf[p.id] = p.shield
             if p.id == party.myID, let old, p.shield < old {
                 hud.hurtPulse += 1
+                hurtFrom(lastShooterAtMe)
                 SFX.shared.play(.taggedHit, volume: 0.9)
                 Haptics.shared.tagged()
             }

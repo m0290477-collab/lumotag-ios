@@ -65,6 +65,9 @@ private struct SoloStage: View {
             if hud.scope { ScopeOverlay() }
             RedFlash(pulse: hud.hurtPulse)
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
+            DamageIndicatorLayer(marks: hud.damage)
+            PopupLayer(popups: hud.popups)
+            Letterbox(on: hud.letterbox)
 
             // top bar
             VStack(spacing: 6) {
@@ -108,9 +111,27 @@ private struct SoloStage: View {
                         TagFeedView(lines: hud.feed)
                     }
                 }
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if game.kind == .solo && !hud.missions.isEmpty { MissionList(missions: hud.missions) }
+                        ComboMeter(combo: hud.combo, mult: hud.mult, frac: hud.comboFrac)
+                    }
+                    Spacer()
+                }
                 Spacer()
+                PowerChips(powers: hud.powers).padding(.bottom, 96)
             }
             .padding(.horizontal, 14).padding(.top, 8)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hud.combo >= 3)
+
+            if let t = hud.toast {
+                VStack { Spacer(); HStack { MissionToastView(toast: t).id(t.id); Spacer() } }
+                    .padding(.leading, 120).padding(.bottom, 150)
+            }
+            if let s = hud.streak {
+                StreakBannerView(call: s).id(s.id).offset(y: -96)
+            }
+            CountdownCinematic(value: hud.countdown)
 
             if let b = hud.banner {
                 Text(b).font(Theme.title(34)).foregroundStyle(.white)
@@ -128,6 +149,8 @@ private struct SoloStage: View {
             if hud.paused { pauseMenu }
             if hud.over { overCard(hud) }
         }
+        .modifier(ShakeEffect(amount: 6, animatableData: CGFloat(hud.shake)))
+        .animation(.linear(duration: 0.32), value: hud.shake)
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hud.banner)
         .onDisappear { game.trigger = false }
@@ -221,35 +244,49 @@ private struct SoloStage: View {
     }
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {
-        HStack(spacing: 24) {
-            VStack(spacing: 10) {
-                Text(game.kind == .solo ? L.t("solo.over") : L.t("home.practice")).font(Theme.title(28)).foregroundStyle(Theme.gradient)
-                if game.kind == .solo {
-                    Text(L.f("solo.wave", hud.wave)).font(Theme.title(22))
-                    Text(L.f("solo.score", hud.score)).font(Theme.body(17, .bold)).foregroundStyle(Theme.amber)
-                    Text(L.f("solo.best", store.profile.stats.bestWave)).font(Theme.body(14)).foregroundStyle(Theme.dim)
-                } else {
-                    Text(L.f("practice.score", hud.rings)).font(Theme.title(22))
-                }
-                if let a = game.award {
-                    HStack(spacing: 10) {
-                        PillLabel(text: L.f("match.xp", a.xp), color: Theme.violet)
-                        PillLabel(text: L.f("match.sparks", a.sparks), color: Theme.amber)
-                        if a.caches > 0 { PillLabel(text: "📦 ×\(a.caches)", color: Theme.magenta) }
-                    }
-                }
-            }
-            VStack(spacing: 12) {
-                Button(L.t("solo.again")) { onAgain() }.buttonStyle(NeonButtonStyle(color: Theme.lime))
-                    .accessibilityIdentifier("againButton")
-                Button(L.t("solo.home")) { onExit() }.buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-                    .accessibilityIdentifier("homeButton")
-            }
-            .frame(width: 200)
+        let solo = game.kind == .solo
+        let a = game.award
+        var stats: [(String, String)] = []
+        if solo {
+            stats.append((L.lang == .ar ? "الموجة" : "Wave", "\(hud.wave)"))
+            stats.append((L.lang == .ar ? "النقاط" : "Score", "\(hud.score)"))
+            stats.append((L.lang == .ar ? "أعلى كومبو" : "Best combo", "\(game.bestCombo)"))
+            stats.append((L.lang == .ar ? "المهمات" : "Missions", "\(game.missions.completed)/\(game.missions.list.count)"))
+            stats.append((L.lang == .ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
+        } else {
+            stats.append((L.lang == .ar ? "الحلقات" : "Rings", "\(hud.rings)"))
         }
-        .padding(24)
-        .background(RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Theme.gradient, lineWidth: 1.2))
-        .accessibilityIdentifier("overCard")
+        let best = solo && hud.wave >= store.profile.stats.bestWave && hud.wave > 1
+        let model = ResultModel(
+            title: solo ? (best ? (L.lang == .ar ? "رقم قياسي!" : "NEW RECORD!") : L.t("solo.over").uppercased()) : L.t("home.practice").uppercased(),
+            win: best || !solo,
+            subtitle: solo ? L.f("solo.best", store.profile.stats.bestWave) : L.f("practice.score", hud.rings),
+            mvpName: solo ? store.profile.name : nil,
+            mvpLine: solo ? (L.lang == .ar ? "طفيت \(game.engine.dronesCleared) درون" : "\(game.engine.dronesCleared) drones tagged") : nil,
+            stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+        return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
+            .id(a?.xp ?? -1)
+    }
+}
+
+
+/// The run's three missions (top-left, under the radar).
+struct MissionList: View {
+    var missions: [SoloMission]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(missions) { m in
+                HStack(spacing: 5) {
+                    Image(systemName: m.done ? "checkmark.circle.fill" : "circle").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(m.done ? Theme.lime : .white.opacity(0.6))
+                    Text(m.title).font(Theme.body(10, .bold)).foregroundStyle(m.done ? Theme.lime : .white.opacity(0.85)).lineLimit(1)
+                    if !m.done && m.target > 1 { Text("\(m.progress)/\(m.target)").font(Theme.body(10, .heavy)).foregroundStyle(Theme.amber) }
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("missions")
     }
 }

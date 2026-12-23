@@ -36,6 +36,20 @@ final class SoloGame: ObservableObject {
         var blips: [RadarBlip] = []
         var feed: [FeedLine] = []
         var dronesLeft = 0
+        // game feel
+        var popups: [ScorePopup] = []
+        var damage: [DamageMark] = []
+        var streak: StreakCall? = nil
+        var combo = 0
+        var mult = 1
+        var comboFrac: Double = 0
+        var powers: [ActivePower] = []
+        var toast: ToastNote? = nil
+        var missions: [SoloMission] = []
+        var shake = 0
+        var countdown: Int? = nil
+        var letterbox = false
+        var slowmo = false
     }
 
     private final class Drone {
@@ -71,6 +85,7 @@ final class SoloGame: ObservableObject {
     }
 
     private struct Orb { let entity: Entity; var vel: SIMD3<Float>; var life: Float; let damage: Int }
+    private struct Pickup { let entity: Entity; let kind: PowerUp; var life: Float; var t: Float }
     private struct Ring { let entity: Entity; var phase: Float }
 
     private enum State: Equatable { case warmup(Double), intro(Double), fighting, between(Double), perk, over }
@@ -89,7 +104,7 @@ final class SoloGame: ObservableObject {
     private var rings: [Ring] = []
     private var spawnQueue: [(DroneSpec?, BossKind?, Int)] = []
     private var spawnTimer: Double = 0
-    private var state: State = .warmup(1.2)
+    private var state: State = .warmup(3.6)
     private var origin = SIMD3<Float>(0, 0, 0)
     private var buddy: Entity?
     private var buddyTimer: Double = 0
@@ -101,6 +116,21 @@ final class SoloGame: ObservableObject {
     private var lastRadar: Double = 0
     private var spreadHeat: Double = 0
     private var wasReloading = false
+    // game feel state
+    private var combo = ComboTracker()
+    private(set) var missions: SoloMissions
+    private var pickups: [Pickup] = []
+    private var powerEnd: [PowerUp: Double] = [:]
+    private var popupID = 0
+    private var fxID = 0
+    private var hurtThisWave = false
+    private var slowmoLeft: Float = 0          // real seconds of slow-motion left
+    private var lastCountdown: Int? = nil
+    private var musicLevel = -1
+    private var heartbeatAt: Double = 0
+    /// XP before this run (for the results XP bar and unlock reveal).
+    let xpBefore: Int
+    var bestCombo: Int { combo.best }
 
     var trigger = false { didSet { if !trigger { pressConsumed = false } } }
     private var pressConsumed = false
@@ -114,6 +144,8 @@ final class SoloGame: ObservableObject {
         let sd = UInt64.random(in: 1...999_999)
         self.seed = sd
         self.engine = SoloEngine(seed: sd)
+        self.missions = SoloMissions(seed: sd)
+        self.xpBefore = store.profile.xp
         self.loadout = Loadout(primary: store.blaster, secondary: store.secondary,
                                tunes: [store.tune(store.blaster.id), store.tune(store.secondary.id)])
         self.beamColor = BeamColor.by(store.profile.colorID).ui
@@ -170,7 +202,6 @@ final class SoloGame: ObservableObject {
     func reload() {
         if loadout.startReload(now: now) {
             core.weapon.startReload(duration: loadout.current.reload(tune: loadout.currentTune))
-            SFX.shared.play(named: loadout.current.reloadSound, volume: 0.9)
         }
         syncWeaponHUD()
     }
@@ -202,10 +233,24 @@ final class SoloGame: ObservableObject {
         if paused { return }
         let pose = core.pose()
 
+        updateFeel(dt, pose)
         switch state {
         case .warmup(let t):
             let left = t - Double(dt)
+            // cinematic 3 · 2 · 1 · GO over the last seconds of warm-up (gives tracking time to settle too)
+            let n: Int? = left > 3 ? nil : Int(ceil(left))
+            if n != lastCountdown {
+                lastCountdown = n
+                hud.countdown = n
+                hud.letterbox = n != nil && n! > 0
+                if let n, n > 0 { SFX.shared.play(.countdownTick); Haptics.shared.tap() }
+            }
             if left <= 0 {
+                hud.countdown = 0
+                hud.letterbox = false
+                SFX.shared.play(.go)
+                Haptics.shared.heavy()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.hud.countdown = nil }
                 origin = pose.pos
                 core.placeFloorMarker(near: pose.pos + simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001) * 2.2)
                 if kind == .practice { beginPractice(pose) } else { startNextWave() }
@@ -223,6 +268,7 @@ final class SoloGame: ObservableObject {
         if kind == .practice { practiceFrame(dt, pose) } else { soloFrame(dt, pose) }
         loadout.update(now: now)
         if trigger { tryFire(pose) }
+        core.weapon.setLoaded(loadout.rounds > 0 || loadout.isReloading)
         spreadHeat = max(0, spreadHeat - Double(dt) * 3)
         updateTargetLock(pose)
         if now - lastRadar > 0.1 { lastRadar = now; updateRadar(pose) }
@@ -241,12 +287,20 @@ final class SoloGame: ObservableObject {
         h.reload = r.map { (($0 * 20).rounded()) / 20 }
         h.spread = (spreadHeat * 4).rounded() / 4
         h.dronesLeft = drones.count + spawnQueue.count
+        combo.update(now: now)
+        h.combo = combo.combo
+        h.mult = combo.multiplier
+        h.comboFrac = (combo.comboLeft(now: now) * 20).rounded() / 20
+        h.powers = PowerUp.allCases.compactMap { k in
+            guard let e = powerEnd[k], e > now else { return nil }
+            return ActivePower(kind: k, frac: ((e - now) / max(0.1, k.duration) * 20).rounded() / 20)
+        }
+        h.missions = missions.list
         if let b = drones.first(where: { $0.boss != nil }) {
             h.bossName = b.boss?.name
             h.bossFrac = (Double(max(0, b.hp)) / Double(b.maxHP) * 50).rounded() / 50
         } else { h.bossName = nil }
         if kind == .practice { h.timeLeft = max(0, Int(ceil(practiceEnd - now))) }
-        if wasReloading && r == nil { SFX.shared.play(.pump, volume: 0.5) }
         wasReloading = r != nil
         if h != hud { hud = h }
     }
@@ -280,6 +334,8 @@ final class SoloGame: ObservableObject {
     // MARK: - Waves
 
     private func startNextWave() {
+        if engine.wave > 0 && !hurtThisWave { missionEvent(.cleanWave) }
+        hurtThisWave = false
         let plan = engine.nextWave()
         origin = core.pose().pos
         spawnQueue = plan.drones.map { spec -> (DroneSpec?, BossKind?, Int) in (spec, nil, spec.hp) }
@@ -290,10 +346,12 @@ final class SoloGame: ObservableObject {
             SFX.shared.play(.boss)
             Haptics.shared.heavy()
             Music.shared.play(.boss)
+            musicLevel = 2
         } else {
             hud.banner = plan.isSurge && plan.number == 26 ? L.t("solo.surge") : L.f("solo.wave", plan.number)
             SFX.shared.play(.wave)
             Music.shared.play(.match)
+            musicLevel = 0
         }
         state = .intro(1.6)
     }
@@ -346,7 +404,7 @@ final class SoloGame: ObservableObject {
             }
         }
 
-        let speedScale = Float(1 + 0.025 * Double(engine.wave))
+        let speedScale = Float(1 + 0.025 * Double(engine.wave)) * worldSlow
         for d in drones {
             if d.spawnT < 1 {
                 d.spawnT = min(1, d.spawnT + dt * 2.6)
@@ -370,7 +428,7 @@ final class SoloGame: ObservableObject {
                     d.theta += dt * 0.25
                     d.parts.root.position = orbitPos(d)
                     if d.radius < 0.6 {
-                        engineHurt(12)
+                        engineHurt(12, from: d.position, pose: pose)
                         core.explosion(at: d.position, color: d.color)
                         SFX.shared.play(.explosion)
                         d.hp = 0
@@ -422,7 +480,7 @@ final class SoloGame: ObservableObject {
             let to = pose.pos - p
             let dist = simd_length(to)
             if dist < 0.22 {
-                engineHurt(o.damage)
+                engineHurt(o.damage, from: p - o.vel * 0.3, pose: pose)
                 o.entity.removeFromParent()
                 continue
             }
@@ -430,7 +488,7 @@ final class SoloGame: ObservableObject {
             let speed = simd_length(o.vel)
             let steer = simd_normalize(simd_normalize(o.vel) + simd_normalize(to) * (0.5 * dt))
             o.vel = steer * speed
-            o.entity.position = p + o.vel * dt
+            o.entity.position = p + o.vel * dt * worldSlow
             keep.append(o)
         }
         orbs = keep
@@ -484,9 +542,22 @@ final class SoloGame: ObservableObject {
         SFX.shared.play(.droneShot, volume: 0.55)
     }
 
-    private func engineHurt(_ amount: Int) {
+    private func engineHurt(_ amount: Int, from src: SIMD3<Float>? = nil, pose: ArenaCore.Pose? = nil) {
         guard state != .over else { return }
         hud.hurtPulse += 1
+        hud.shake += 1
+        hurtThisWave = true
+        combo.hurt()
+        core.post.hurt = 1
+        core.weapon.shake(0.8)
+        if let src, let pose {
+            let v = src - pose.pos
+            let ang = atan2(Double(simd_dot(v, pose.right)), Double(simd_dot(v, pose.fwd)))
+            fxID += 1
+            hud.damage.append(DamageMark(id: fxID, angle: ang))
+            let id = fxID
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in self?.hud.damage.removeAll { $0.id == id } }
+        }
         SFX.shared.play(.taggedHit, volume: 0.9)
         Haptics.shared.tagged()
         if engine.takeHit(amount) { endRun() }
@@ -501,6 +572,10 @@ final class SoloGame: ObservableObject {
         applyZoom()
         orbs.forEach { $0.entity.removeFromParent() }
         orbs.removeAll()
+        pickups.forEach { $0.entity.removeFromParent() }
+        pickups.removeAll()
+        core.timeScale = 1
+        core.post.slowmo = 0
         award = store.recordSolo(wave: engine.wave, score: engine.score, drones: engine.dronesCleared, bosses: engine.bossesBeaten,
                                  fired: engine.beamsFired, landed: engine.hitsLanded)
         SFX.shared.play(.lose)
@@ -574,7 +649,7 @@ final class SoloGame: ObservableObject {
         let b = loadout.current
         if !b.isAuto && pressConsumed { return }
         let wasReloading = loadout.isReloading
-        switch loadout.fire(now: now, rateMultiplier: engine.fireRateMultiplier) {
+        switch loadout.fire(now: now, rateMultiplier: engine.fireRateMultiplier * (active(.rapid) ? 0.55 : 1)) {
         case .busy:
             return
         case .empty:
@@ -582,7 +657,6 @@ final class SoloGame: ObservableObject {
             SFX.shared.play(.empty, volume: 0.8)
             if !wasReloading && loadout.isReloading {
                 core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
-                SFX.shared.play(named: b.reloadSound, volume: 0.9)
             }
             return
         case .fired:
@@ -590,7 +664,7 @@ final class SoloGame: ObservableObject {
         }
         pressConsumed = true
         engine.fired()
-        let base = Double(b.damage(tune: loadout.currentTune))
+        let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1)
         let muzzle = core.muzzle(pose)
         let cone = hud.aiming ? b.spread * 0.4 : b.spread + Float(spreadHeat) * 0.004
         let width: Float = b.cls == .sniper || b.cls == .launcher ? 0.016 : (b.cls == .shotgun ? 0.006 : 0.009)
@@ -601,13 +675,11 @@ final class SoloGame: ObservableObject {
         core.weapon.fire()
         spreadHeat = min(4, spreadHeat + Double(b.recoil))
         SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1)
-        if b.cls == .shotgun { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { SFX.shared.play(.pump, volume: 0.7) } }
         Haptics.shared.recoil(b.recoil)
         if loadout.rounds == 0 {
             // auto reload on the last round
             if loadout.startReload(now: now) {
                 core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
-                SFX.shared.play(named: b.reloadSound, volume: 0.9)
             }
         }
     }
@@ -638,6 +710,14 @@ final class SoloGame: ObservableObject {
             return
         }
 
+        // shooting a power-up collects it
+        for (i, pk) in pickups.enumerated() {
+            if ArenaCore.rayHit(origin: o, dir: d, center: pk.entity.position, radius: 0.16 * assist) != nil {
+                collect(i, pose: pose)
+                core.beam(from: muzzle, to: pk.entity.position, color: beamColor, width: width)
+                return
+            }
+        }
         var hits: [(Float, Drone)] = []
         for dr in drones where dr.spawnT >= 0.6 {
             if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist) { hits.append((t, dr)) }
@@ -662,7 +742,7 @@ final class SoloGame: ObservableObject {
             let t = hits.first?.0 ?? 6
             let at = o + d * t
             core.beam(from: muzzle, to: at, color: beamColor, width: width)
-            core.explosion(at: at, color: beamColor, big: true)
+            core.explosion(at: at, color: beamColor, big: true, wreck: false)
             SFX.shared.play(.explosionBig)
             Haptics.shared.heavy()
             var any = false
@@ -680,11 +760,14 @@ final class SoloGame: ObservableObject {
             if n == 0 { endDist = t }
             var amount = dmg
             let eye = dr.parts.eye.position(relativeTo: nil)
+            var isCore = false
             if ArenaCore.rayHit(origin: o, dir: d, center: eye, radius: (dr.boss != nil ? 0.15 : 0.07) * assist) != nil {
                 amount *= engine.coreMultiplier
+                isCore = true
             }
             engine.droneHit()
             core.impact(at: o + d * t, color: beamColor)
+            if n == 0 { landed(at: o + d * t, core: isCore) }
             damage(dr, Int(amount.rounded()), pose: pose, sound: n == 0)
             dmg *= 0.6
             endDist = max(endDist, t)
@@ -705,12 +788,15 @@ final class SoloGame: ObservableObject {
         let pos = d.position
         core.explosion(at: pos, color: d.color, big: d.boss != nil)
         SFX.shared.play(d.boss != nil ? .explosionBig : .explosion, volume: 0.9)
+        SFX.shared.play(.tagConfirm, volume: 0.8)
+        let before = engine.score
         if d.boss != nil {
             engine.bossCleared()
             Haptics.shared.success()
         } else if let k = d.kind {
             engine.droneCleared(k)
         }
+        tagged(d, at: pos, points: engine.score - before)
         addFeed(store.profile.name, d.name, color: d.boss?.hex ?? d.kind?.hex ?? 0xFFFFFF)
         remove(d)
         let burst = engine.level(.burst)
@@ -718,6 +804,155 @@ final class SoloGame: ObservableObject {
             for other in drones where simd_distance(other.position, pos) < 0.9 {
                 damage(other, Int(Double(loadout.current.damage(tune: loadout.currentTune)) * 0.5 * Double(burst)), pose: pose, sound: false)
             }
+        }
+    }
+
+    // MARK: - Game feel
+
+    private func active(_ p: PowerUp) -> Bool { (powerEnd[p] ?? 0) > now }
+
+    /// Drones and orbs slow down while Slow Time is active (you don't).
+    private var worldSlow: Float { active(.slowmo) ? 0.4 : 1 }
+
+    private func popup(_ text: String, at world: SIMD3<Float>?, color: UInt32, big: Bool) {
+        var x: CGFloat = 0.5 + CGFloat.random(in: -0.04...0.04), y: CGFloat = 0.42
+        let b = core.view.bounds
+        if let w = world, b.width > 0, let pt = core.view.project(w) {
+            x = max(0.08, min(0.92, pt.x / b.width)); y = max(0.12, min(0.85, pt.y / b.height))
+        }
+        popupID += 1
+        let id = popupID
+        hud.popups.append(ScorePopup(id: id, text: text, color: color, x: x, y: y, big: big))
+        if hud.popups.count > 8 { hud.popups.removeFirst() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hud.popups.removeAll { $0.id == id } }
+    }
+
+    private func banner(_ title: String, sub: String? = nil, color: UInt32 = 0xFFB547, sound: SFX.Sound = .streak) {
+        fxID += 1
+        let id = fxID
+        hud.streak = StreakCall(id: id, title: title, sub: sub, color: color)
+        SFX.shared.play(sound, volume: 0.85)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in if self?.hud.streak?.id == id { self?.hud.streak = nil } }
+    }
+
+    /// Every landed hit: hit-marker tick, combo, core-hit call-out.
+    private func landed(at p: SIMD3<Float>, core isCore: Bool) {
+        combo.hit(now: now)
+        SFX.shared.play(isCore ? .crit : .hitmark, volume: isCore ? 0.7 : 0.55)
+        if isCore {
+            popup(L.lang == .ar ? "نواة!" : "CORE!", at: p, color: 0xFFB547, big: false)
+            missionEvent(.cores)
+        }
+    }
+
+    /// A drone or boss destroyed: score popup with the combo multiplier, multi-tags, streaks, missions, drops,
+    /// and the slow-motion moment when a boss goes down.
+    private func tagged(_ d: Drone, at pos: SIMD3<Float>, points: Int) {
+        let mult = combo.multiplier
+        let bonus = points * (mult - 1)
+        if bonus > 0 { engine.bonus(bonus) }
+        popup("+\(points + bonus)" + (mult > 1 ? " ×\(mult)" : ""), at: pos, color: d.boss != nil ? 0xFF4FD8 : 0xFFFFFF, big: true)
+        let t = combo.tag(now: now)
+        if d.boss != nil {
+            missionEvent(.boss)
+            banner(L.lang == .ar ? "الزعيم انطفى!" : "BOSS DOWN", sub: d.name, color: 0xFF4FD8, sound: .slowmo)
+            startSlowmo(1.3)
+        } else if let name = ComboTracker.multiName(t.multi) {
+            banner(name, color: t.multi >= 3 ? 0xFF4FD8 : 0xFFB547)
+            hud.shake += 1
+            if t.multi >= 2 { missionEvent(.multi) }
+        } else if let s = ComboTracker.streakName(t.streak) {
+            banner(s, color: 0x3DF5FF)
+        }
+        missionEvent(.tags)
+        let roll = Double.random(in: 0..<1), pick = Double.random(in: 0..<1)
+        if let p = PowerUp.drop(roll: roll, boss: d.boss != nil, pick: pick) { spawnPickup(p, at: pos) }
+    }
+
+    private func startSlowmo(_ seconds: Float) {
+        slowmoLeft = seconds
+        core.timeScale = 0.25
+        core.post.slowmo = 1
+        hud.slowmo = true
+        hud.letterbox = true
+        Music.shared.duck(for: Double(seconds) + 0.3)
+        Haptics.shared.heavy()
+    }
+
+    private func missionEvent(_ k: SoloMission.Kind) {
+        for m in missions.record(k) {
+            engine.bonus(m.reward)
+            fxID += 1
+            let id = fxID
+            hud.toast = ToastNote(id: id, title: L.lang == .ar ? "مهمة منجزة · +\(m.reward)" : "MISSION COMPLETE · +\(m.reward)", detail: m.title)
+            SFX.shared.play(.mission)
+            Haptics.shared.success()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in if self?.hud.toast?.id == id { self?.hud.toast = nil } }
+        }
+    }
+
+    private func spawnPickup(_ kind: PowerUp, at p: SIMD3<Float>) {
+        let e = DroneFactory.powerUp(kind)
+        e.position = p
+        core.root.addChild(e)
+        pickups.append(Pickup(entity: e, kind: kind, life: 11, t: 0))
+        core.sprite("fx_ring", at: p, size: 0.3, color: UIColor(hex: kind.hex), alpha: 0.9, life: 0.4, grow: 2.2)
+    }
+
+    private func collect(_ i: Int, pose: ArenaCore.Pose) {
+        let pk = pickups.remove(at: i)
+        let c = UIColor(hex: pk.kind.hex)
+        core.burst(at: pk.entity.position, color: c, count: 18, speed: 1.2)
+        core.lightFlash(at: pk.entity.position, color: c, intensity: 40000, radius: 2, life: 0.3)
+        pk.entity.removeFromParent()
+        switch pk.kind {
+        case .shield: engine.heal(30)
+        default: powerEnd[pk.kind] = now + pk.kind.duration
+        }
+        popup(pk.kind.name, at: nil, color: pk.kind.hex, big: true)
+        SFX.shared.play(.powerup)
+        Haptics.shared.success()
+        missionEvent(.pickups)
+    }
+
+    /// Per-frame feel: slow-motion clock (real time), pick-ups, low-shield heartbeat, adaptive music.
+    private func updateFeel(_ dt: Float, _ pose: ArenaCore.Pose) {
+        if slowmoLeft > 0 {
+            slowmoLeft -= dt / max(0.05, core.timeScale)
+            if slowmoLeft <= 0 {
+                core.timeScale = 1
+                hud.slowmo = false
+                hud.letterbox = false
+            }
+        }
+        if !hud.slowmo && core.post.slowmo > 0 { core.post.slowmo = max(0, core.post.slowmo - dt * 2.5) }
+        var keep: [Pickup] = []
+        var collectAt: Int? = nil
+        for var pk in pickups {
+            pk.life -= dt
+            pk.t += dt
+            if pk.life <= 0 { pk.entity.removeFromParent(); continue }
+            // drift toward you and bob; walking into it collects it too
+            let to = pose.pos - pk.entity.position
+            if collectAt == nil && simd_length(to) < 0.45 { collectAt = keep.count; keep.append(pk); continue }
+            pk.entity.position += simd_normalize(to) * dt * 0.12
+            pk.entity.position.y += sin(pk.t * 3) * 0.002
+            pk.entity.orientation = simd_quatf(angle: pk.t * 2, axis: [0, 1, 0])
+            if pk.life < 3 { pk.entity.isEnabled = Int(pk.life * 8) % 2 == 0 }
+            keep.append(pk)
+        }
+        pickups = keep
+        if let ci = collectAt { collect(ci, pose: pose) }
+        guard kind == .solo, state != .over else { return }
+        if engine.shield < 30 && now - heartbeatAt > 1.05 {
+            heartbeatAt = now
+            SFX.shared.play(.heartbeat, volume: 0.8)
+        }
+        let boss = drones.contains { $0.boss != nil }
+        let level = boss ? 2 : ((engine.shield < 35 || drones.count >= 8) ? 1 : 0)
+        if level != musicLevel, state == .fighting {
+            musicLevel = level
+            Music.shared.intensity(level)
         }
     }
 

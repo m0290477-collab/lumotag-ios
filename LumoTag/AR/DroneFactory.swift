@@ -79,6 +79,15 @@ enum DroneFactory {
             engines.addChild(g); engines.addChild(h)
         }
         root.addChild(engines)
+        // engine glow casts real light (lights the floor and the drone's own hull in AR)
+        if size > 1 {
+            let glow = PointLight()
+            glow.light.color = c
+            glow.light.intensity = 14000
+            glow.light.attenuationRadius = 2.2
+            glow.position = [0, 0, bmax.z * 0.9]
+            engines.addChild(glow)
+        }
         let hit = ModelEntity(mesh: .generateSphere(radius: size * 0.42), materials: [FX.glow(.white, alpha: 0.45)])
         hit.scale = [1, 0.45, 1]
         hit.isEnabled = false
@@ -120,6 +129,33 @@ enum DroneFactory {
         let e = Entity()
         e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.045), materials: [FX.glow(.white)]))
         e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.075), materials: [FX.glow(color, alpha: 0.5)]))
+        return e
+    }
+
+    /// A collectable power-up: glowing core in a spinning cage of light, colour-coded by type, with its own light.
+    static func powerUp(_ kind: PowerUp) -> Entity {
+        let c = UIColor(hex: kind.hex)
+        let e = Entity()
+        var shell = PhysicallyBasedMaterial()
+        shell.baseColor = .init(tint: UIColor(white: 0.12, alpha: 1))
+        shell.metallic = .init(floatLiteral: 1)
+        shell.roughness = .init(floatLiteral: 0.22)
+        shell.emissiveColor = .init(color: c)
+        shell.emissiveIntensity = 0.6
+        let core = ModelEntity(mesh: .generateBox(size: 0.07, cornerRadius: 0.018), materials: [shell])
+        core.orientation = simd_quatf(angle: .pi / 4, axis: simd_normalize(SIMD3<Float>(1, 1, 0)))
+        e.addChild(core)
+        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.03), materials: [FX.glow(.white)]))
+        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.085), materials: [FX.glow(c, alpha: 0.28)]))
+        let r1 = beadRing(radius: 0.11, count: 16, bead: 0.008, color: c)
+        let r2 = beadRing(radius: 0.11, count: 16, bead: 0.008, color: .white, alpha: 0.8)
+        r2.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+        e.addChild(r1); e.addChild(r2)
+        let l = PointLight()
+        l.light.color = c
+        l.light.intensity = 6000
+        l.light.attenuationRadius = 0.8
+        e.addChild(l)
         return e
     }
 

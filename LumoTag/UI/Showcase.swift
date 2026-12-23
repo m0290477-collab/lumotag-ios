@@ -13,7 +13,8 @@ extension AppEnv {
     }
 }
 
-/// Big rotating 3D weapon on a light pedestal (menus and armory).
+/// Studio-lit 3D weapon on a turntable (menus and armory): glossy pedestal with a light ring, soft light shafts,
+/// floating dust, key / rim / fill lights. Drag to spin it; a new weapon pops in with a reveal spin.
 struct WeaponShowcase: View {
     var blaster: Blaster
     var skin: WeaponSkin?
@@ -49,6 +50,8 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         v.renderOptions.insert(.disableDepthOfField)
         context.coordinator.setup(v)
         context.coordinator.show(blaster, skin: skin)
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
+        v.addGestureRecognizer(pan)
         return v
     }
 
@@ -58,43 +61,128 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
 
     static func dismantleUIView(_ v: ARView, coordinator: Coordinator) { coordinator.teardown() }
 
-    final class Coordinator {
+    final class Coordinator: NSObject {
         private let anchor = AnchorEntity(world: .zero)
         private let turn = Entity()
+        private let stage = Entity()
         private var current: String = ""
         private var sub: Cancellable?
         private var angle: Float = -0.4
+        private var spinVel: Float = 0.55
+        private var pop: Float = 1
+        private var time: Float = 0
+        private var dust: [ModelEntity] = []
+        private var cam: PerspectiveCamera?
+        private var ringEntity: ModelEntity?
 
         func setup(_ v: ARView) {
             let cam = PerspectiveCamera()
             cam.camera.fieldOfViewInDegrees = 28
-            cam.position = [0, 0.08, 1.25]
+            cam.position = [0, 0.1, 1.25]
             cam.look(at: [0, 0, 0], from: cam.position, relativeTo: nil)
             anchor.addChild(cam)
-            let key = DirectionalLight()
-            key.light.intensity = 2600
-            key.look(at: .zero, from: [0.8, 1.2, 1.0], relativeTo: nil)
+            self.cam = cam
+            // studio lights: warm key from above-front (with shadow), cool rim from behind, magenta kicker, soft fill
+            let key = SpotLight()
+            key.light.intensity = 90000
+            key.light.innerAngleInDegrees = 25
+            key.light.outerAngleInDegrees = 55
+            key.light.attenuationRadius = 6
+            key.light.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
+            key.shadow = SpotLightComponent.Shadow()
+            key.look(at: [0, 0, 0], from: [0.5, 1.6, 1.0], relativeTo: nil)
             let rim = DirectionalLight()
-            rim.light.intensity = 1600
+            rim.light.intensity = 2600
             rim.light.color = UIColor(hex: 0x6FE3FF)
-            rim.look(at: .zero, from: [-1, 0.4, -0.8], relativeTo: nil)
+            rim.look(at: .zero, from: [-1, 0.5, -0.9], relativeTo: nil)
+            let kick = DirectionalLight()
+            kick.light.intensity = 1200
+            kick.light.color = UIColor(hex: 0xFF6FE0)
+            kick.look(at: .zero, from: [1.1, 0.2, -0.7], relativeTo: nil)
             let fill = PointLight()
-            fill.light.intensity = 900
-            fill.position = [0, -0.3, 0.8]
-            anchor.addChild(key); anchor.addChild(rim); anchor.addChild(fill)
+            fill.light.intensity = 9000
+            fill.light.attenuationRadius = 3
+            fill.position = [0, -0.25, 0.9]
+            anchor.addChild(key); anchor.addChild(rim); anchor.addChild(kick); anchor.addChild(fill)
+            buildStage()
+            anchor.addChild(stage)
             anchor.addChild(turn)
             v.scene.addAnchor(anchor)
             sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in
-                guard let self else { return }
-                self.angle += Float(e.deltaTime) * 0.55
-                self.turn.orientation = simd_quatf(angle: self.angle - .pi / 2, axis: [0, 1, 0]) * simd_quatf(angle: 0.08, axis: [1, 0, 0])
-                self.turn.position.y = sin(self.angle * 1.7) * 0.012
+                self?.tick(Float(e.deltaTime))
             }
+        }
+
+        private func buildStage() {
+            // glossy dark pedestal disc
+            var floor = PhysicallyBasedMaterial()
+            floor.baseColor = .init(tint: UIColor(hex: 0x0D1430))
+            floor.metallic = .init(floatLiteral: 0.9)
+            floor.roughness = .init(floatLiteral: 0.28)
+            let disc = ModelEntity(mesh: .generatePlane(width: 0.9, depth: 0.9, cornerRadius: 0.45), materials: [floor])
+            disc.position = [0, -0.16, 0]
+            stage.addChild(disc)
+            if let t = ModelLibrary.texture("fx_ring") {
+                let ring = ModelEntity(mesh: .generatePlane(width: 0.95, depth: 0.95), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)])
+                ring.position = [0, -0.158, 0]
+                stage.addChild(ring)
+                ringEntity = ring
+            }
+            if let g = ModelLibrary.texture("fx_glow") {
+                let pool = ModelEntity(mesh: .generatePlane(width: 1.4, depth: 1.4), materials: [FX.sprite(g, color: UIColor(hex: 0x2A6BFF), alpha: 0.45)])
+                pool.position = [0, -0.161, 0]
+                stage.addChild(pool)
+            }
+            // soft light shafts from above
+            if let shaft = ModelLibrary.texture("fx_shaft") {
+                for (x, tilt, c) in [(-0.32, 0.16, UIColor(hex: 0x6FE3FF)), (0.0, 0.0, UIColor.white), (0.34, -0.18, UIColor(hex: 0xB89CFF))] as [(Float, Float, UIColor)] {
+                    let s = ModelEntity(mesh: .generatePlane(width: 0.34, height: 1.3), materials: [FX.sprite(shaft, color: c, alpha: 0.16)])
+                    s.position = [x, 0.42, -0.35]
+                    s.orientation = simd_quatf(angle: tilt, axis: [0, 0, 1])
+                    stage.addChild(s)
+                }
+            }
+            // dust motes drifting up through the light
+            let mat = FX.glow(.white, alpha: 0.55)
+            for _ in 0..<36 {
+                let d = ModelEntity(mesh: .generateSphere(radius: Float.random(in: 0.0015...0.004)), materials: [mat])
+                d.position = [Float.random(in: -0.6...0.6), Float.random(in: -0.15...0.6), Float.random(in: -0.5...0.3)]
+                stage.addChild(d)
+                dust.append(d)
+            }
+        }
+
+        private func tick(_ dt: Float) {
+            time += dt
+            spinVel += (0.55 - spinVel) * min(1, dt * 1.5)
+            angle += dt * spinVel
+            pop += (1 - pop) * min(1, dt * 7)
+            let wobble = 1 + (1 - pop) * 0.15 * sin(time * 30)
+            turn.orientation = simd_quatf(angle: angle - .pi / 2, axis: [0, 1, 0]) * simd_quatf(angle: 0.08, axis: [1, 0, 0])
+            turn.position.y = sin(angle * 1.7) * 0.012
+            turn.scale = SIMD3<Float>(repeating: pop * wobble)
+            for d in dust {
+                d.position.y += dt * 0.03
+                d.position.x += sin(time + d.position.z * 9) * dt * 0.01
+                if d.position.y > 0.65 { d.position.y = -0.15 }
+            }
+            ringEntity?.orientation = simd_quatf(angle: time * 0.4, axis: [0, 1, 0])
+            // slow camera drift
+            if let cam {
+                let p = SIMD3<Float>(sin(time * 0.21) * 0.05, 0.1 + sin(time * 0.17) * 0.02, 1.25)
+                cam.look(at: [0, -0.01, 0], from: p, relativeTo: nil)
+            }
+        }
+
+        @objc func pan(_ g: UIPanGestureRecognizer) {
+            let v = Float(g.velocity(in: g.view).x)
+            if g.state == .changed { spinVel = max(-9, min(9, v / 140)) }
         }
 
         func show(_ b: Blaster, skin: WeaponSkin?) {
             let key = b.id + "|" + (skin?.id ?? "")
             guard key != current else { return }
+            let first = current.isEmpty
             current = key
             for c in Array(turn.children) { c.removeFromParent() }
             guard let built = ModelLibrary.entity(b.model, skin: skin) else { return }
@@ -102,6 +190,12 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
             built.0.scale = SIMD3<Float>(repeating: 0.78 / len)
             turn.addChild(built.0)
+            if !first {
+                // reveal: pop in with a quick spin
+                pop = 0.55
+                spinVel = 7
+                SFX.shared.play(.whoosh, volume: 0.5)
+            }
         }
 
         func teardown() { sub?.cancel() }

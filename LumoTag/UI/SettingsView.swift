@@ -100,6 +100,11 @@ struct SettingsView: View {
                 .accessibilityIdentifier("musicToggle")
             Toggle(L.t("settings.haptics"), isOn: Binding(get: { store.profile.settings.haptics }, set: { store.profile.settings.haptics = $0 }))
             Toggle(L.t("settings.lefty"), isOn: Binding(get: { store.profile.settings.lefty }, set: { store.profile.settings.lefty = $0 }))
+            Toggle(L.lang == .ar ? "مؤثرات سينمائية (توهج، ألوان، حبيبات)" : "Cinematic effects (bloom, grade, grain)",
+                   isOn: Binding(get: { store.profile.settings.cinematic }, set: { store.profile.settings.cinematic = $0 }))
+                .accessibilityIdentifier("cinematicToggle")
+            Toggle(L.lang == .ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens",
+                   isOn: Binding(get: { store.profile.settings.intro }, set: { store.profile.settings.intro = $0 }))
         case .alerts:
             Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(13, .medium))
         case .privacy:
@@ -139,14 +144,17 @@ private struct StatsGrid: View {
     }
 }
 
-/// Licences for the third-party CC0 assets bundled in Lumo Tag (all public domain; credited anyway).
+/// Licences for the third-party assets bundled in Lumo Tag.
 enum Credits {
     static let text = """
-    3D weapons: "Ultimate Guns Pack" by Quaternius (quaternius.com, poly.pizza) — CC0 1.0.
+    3D weapons and their PBR textures: "Arsenal 128" by RetroFleshed (Marc Macbain, retrofleshed.itch.io) — royalty-free game licence, credit appreciated. Renamed and re-finished for Lumo Tag.
+    Real weapon recordings (shots, reloads, bolts, pumps): Free Firearms SFX Library (github.com/buddingmonkey) via RetroFleshed Arsenal 128 — CC0 1.0.
+    Muzzle flame card: RetroFleshed Arsenal 128 muzzle-flash pack — same licence as above.
     3D drones & bosses: "Ultimate Spaceships" by Quaternius (opengameart.org) — CC0 1.0.
-    Weapon sounds: "Impacts/Gun/sfx" by Eldritch Grim; "Gunshots" by kurt; "Gun reload sounds" by SpringySpringo; "Handgun Reload" and "Shotgun Reload" by zer0_sol — all CC0 (opengameart.org).
+    Other weapon and impact sounds: "Impacts/Gun/sfx" by Eldritch Grim; "Gunshots" by kurt — CC0 (opengameart.org).
     Effects: "50 CC0 Sci-Fi SFX" and "100 CC0 SFX" by rubberduck; "Explosion" by TinyWorlds; "Chunky Explosion" by Joth — CC0.
     Music: "Chill Main Menu music" by HaelDB; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.
-    Interface, light effects, beacons, badges and UI sounds: original to Lumo Tag.
+    Preview lighting for store images: Poly Haven HDRIs (polyhaven.com) — CC0.
+    Interface, light effects, beacons, badges, UI and game-feel sounds: original to Lumo Tag.
     """
 }
