@@ -199,7 +199,7 @@ enum ModelLibrary {
         texCache = texCache.filter { k, _ in !k.hasPrefix("wt_") || keeping.contains(where: { k.hasPrefix($0) }) }
     }
 
-    static func material(_ m: LMesh.Material, skin: WeaponSkin? = nil) -> RealityKit.Material {
+    static func material(_ m: LMesh.Material, skin: WeaponSkin? = nil, shader: Bool = true) -> RealityKit.Material {
         var pbr = PhysicallyBasedMaterial()
         var r = m.color.count > 0 ? m.color[0] : 0.3, g = m.color.count > 1 ? m.color[1] : 0.3, b = m.color.count > 2 ? m.color[2] : 0.3
         var metal = m.metallic, rough = m.roughness
@@ -259,13 +259,14 @@ enum ModelLibrary {
         }
         pbr.faceCulling = .none
         // build 9: patterned skins on photo-real weapon parts (not glass)
-        if textured, !isGlass, let s = skin, let custom = SkinMaterial.make(s, from: pbr) { return custom }
+        // build 11: in a match the simple PBR finish (tint) is used; the shader pattern is for the menus only
+        if shader, textured, !isGlass, let s = skin, let custom = SkinMaterial.make(s, from: pbr) { return custom }
         return pbr
     }
 
     /// A model as an entity tree: one child entity per moving part ("slide", "magazine", "pump", ...) placed at the
     /// part's pivot, holding that part's meshes. Visible rounds sit in an "ammo" child of their magazine/cylinder.
-    static func entity(_ name: String, skin: WeaponSkin? = nil) -> (Entity, LMesh)? {
+    static func entity(_ name: String, skin: WeaponSkin? = nil, shader: Bool = true) -> (Entity, LMesh)? {
         guard let built = mesh(name) else { return nil }
         let m = built.0, res = built.1
         SkinMaterial.invLength = 1 / max(0.05, max(m.bboxMax.z - m.bboxMin.z, max(m.bboxMax.x - m.bboxMin.x, m.bboxMax.y - m.bboxMin.y)))
@@ -285,7 +286,7 @@ enum ModelLibrary {
                 groups[role] = g
                 holder = g
             }
-            let e = ModelEntity(mesh: res[i], materials: [material(p.material, skin: skin)])
+            let e = ModelEntity(mesh: res[i], materials: [material(p.material, skin: skin, shader: shader)])
             e.name = p.isAmmo ? "ammo" : p.name
             holder.addChild(e)
         }
@@ -296,8 +297,7 @@ enum ModelLibrary {
     static func preload(_ names: [String]) { for n in names { _ = mesh(n) } }
 
     static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0",
-                                  "dec_hole", "dec_crack", "dec_web", "dec_scorch", "dec_break", "portal_ring", "portal_vortex",
-                                  "portal_gate", "boss_wing", "glyph_rosette"]
+                                  "dec_scorch", "portal_ring", "portal_vortex", "boss_wing"]
 
     /// Picks the texture tier for this match: the primary weapon gets 2048 maps on A17 Pro / A18 / A19 iPhones.
     static func chooseTier(primaryModel: String) {
@@ -321,7 +321,7 @@ enum ModelLibrary {
             var steps: [() -> Void] = parsed.map { item in { _ = build(item.0, item.1) } }
             steps.append { FX.warm() }
             steps.append { for t in fxTextures { _ = texture(t) } }
-            for w in weapons { steps.append { _ = entity(w.model, skin: w.skin) } }
+            for w in weapons { steps.append { _ = entity(w.model, skin: w.skin, shader: false) } }   // build 11: match look
             for h in hands { steps.append { _ = entity(h) } }
             for d in droneIDs where names.contains(d) { steps.append { _ = entity(d) } }
             let all = steps

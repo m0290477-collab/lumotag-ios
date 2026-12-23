@@ -92,7 +92,7 @@ final class Build10Tests: XCTestCase {
 
     func testGlassOnlyForWindows() {
         let side = SIMD3<Float>(1, 0, 0)
-        XCTAssertEqual(SurfaceClassifier.kind(.window, normal: side, aboveFloor: 1.0), .glass)
+        XCTAssertEqual(SurfaceClassifier.kind(.window, normal: side, aboveFloor: 1.0), .wall)   // build 11: no glass at all
         for h: Float in [0.5, 1.0, 1.5, 2.0] {
             XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: h), .wall)
             XCTAssertEqual(SurfaceClassifier.kind(nil, normal: side, aboveFloor: h), .wall)
@@ -299,10 +299,40 @@ final class Build10Tests: XCTestCase {
     func testBuild10SettingsDecodeDefaultsAndClamp() throws {
         let old = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
         XCTAssertFalse(old.voiceCommands)                     // off by default
-        XCTAssertTrue(old.ghost)
+        XCTAssertFalse(old.ghost)                             // build 11: optional, off by default
+        XCTAssertFalse(old.treasureHunt)
+        XCTAssertFalse(old.roomCover)
         XCTAssertEqual(old.weaponSize, ViewmodelFit.defaultSize, accuracy: 0.0001)
         let wild = try JSONDecoder().decode(Settings.self, from: Data(#"{"weaponSize": 5, "weaponReach": 0.1}"#.utf8))
         XCTAssertEqual(wild.weaponSize, 1.2, accuracy: 0.0001)
         XCTAssertEqual(wild.weaponReach, 0.9, accuracy: 0.0001)
+    }
+
+    // MARK: build 11: light match
+
+    /// A build 10 save with the extras on is reset to the light defaults once; after that the player's choice sticks.
+    func testBuild11ExtrasResetOnceThenStick() throws {
+        let b10 = Data(#"{"fxVersion":5,"ghost":true,"voiceCommands":true,"treasureHunt":true,"roomCover":true}"#.utf8)
+        var s = try JSONDecoder().decode(Settings.self, from: b10)
+        XCTAssertFalse(s.ghost); XCTAssertFalse(s.voiceCommands); XCTAssertFalse(s.treasureHunt); XCTAssertFalse(s.roomCover)
+        XCTAssertEqual(s.fxVersion, 11)
+        s.ghost = true
+        s.roomCover = true
+        let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+        XCTAssertTrue(again.ghost)
+        XCTAssertTrue(again.roomCover)
+    }
+
+    /// The LiDAR room mesh is not wanted unless an optional room feature asks for it.
+    func testRoomMeshOffByDefault() {
+        XCTAssertFalse(Settings().roomCover)
+        XCTAssertFalse(Settings().treasureHunt)
+        XCTAssertTrue(Settings().roomDamage)          // light scorch marks stay on (plane ray casts only)
+    }
+
+    /// Lower effect caps for a steady frame rate.
+    func testLighterEffectCaps() {
+        let g = PerfGuard()
+        XCTAssertLessThanOrEqual(g.maxFX, 120)
     }
 }

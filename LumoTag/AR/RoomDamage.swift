@@ -1,25 +1,16 @@
 import ARKit
 import Metal
-import CoreImage
 import RealityKit
 import UIKit
 
-// Build 8: shots leave marks on the real room and, after repeated hits, a piece of it seems to break off.
-//
-// How the illusion works (nothing real is ever changed, recorded or uploaded):
-// - LiDAR iPhones: ARKit rebuilds the room as a mesh with a class per face (wall, floor, ceiling, table, seat,
-//   window, door). RealityKit gets that mesh as collision only, so each shot is ray-cast against the real room.
-// - Other iPhones: the shot is ray-cast against the planes ARKit estimates (floor / walls).
-// - Where the ray lands, a pooled decal (bullet hole, cracked plaster, glass spider-web, scorch) is laid flat on
-//   the surface, a few millimetres in front of it, with dust / chunks / shards / splinters from the effect pools.
-// - Five hits inside half a metre make a "break": a small tile is cut from the current camera picture at that spot
-//   (low resolution, on the iPhone, kept only in GPU memory for a few seconds), shown as a slab that tears out and
-//   falls to the floor, and a dark hole decal is left where it was. It looks like the real object broke.
-// All entities, meshes, materials and textures are created on the loading screen; a shot only re-uses them.
+// Build 8 room damage, cut right down in build 11 (owner: lighter, no glass breaking).
+// A shot that hits the real room leaves one small scorch mark from a pooled set (12 max, fading after ~20 s) and a
+// short glow. No holes, cracks, glass, debris, dust or camera cut-outs. Nothing real is changed, recorded or uploaded.
+// The LiDAR classification grid below is only built when an optional room feature (cover / treasure) asks for it.
 
 /// What a shot hit, from ARKit's mesh class, the surface direction and the height above the floor.
 enum SurfaceKind: Int, CaseIterable {
-    case wall, glass, wood, fabric, floor, ceiling
+    case wall, wood, fabric, floor, ceiling
 }
 
 /// ARKit mesh classes (raw values of `ARMeshClassification`), mirrored so the mapping is testable anywhere.
@@ -36,7 +27,7 @@ enum SurfaceClassifier {
         case .ceiling?: return .ceiling
         case .table?: return .wood
         case .seat?: return .fabric
-        case .window?: return .glass
+        case .window?: return .wall      // build 11: no glass breaking at all; windows are just walls
         case .door?: return .wood
         case .unclassified?, nil:
             break
@@ -47,23 +38,15 @@ enum SurfaceClassifier {
             return .floor
         }
         if n.y < -0.7 { return .ceiling }
-        // build 10: no more "TV" guess. Glass only when ARKit's mesh says window; every other upright surface
-        // (unclassified, or no LiDAR) gets wall / plaster damage.
+        // build 11: every upright surface is a wall (no glass, no TV guess).
         return .wall
     }
 }
 
 enum DecalKind: Int, CaseIterable {
-    case hole, crack, web, scorch, breakHole
-    var texture: String {
-        switch self {
-        case .hole: return "dec_hole"
-        case .crack: return "dec_crack"
-        case .web: return "dec_web"
-        case .scorch: return "dec_scorch"
-        case .breakHole: return "dec_break"
-        }
-    }
+    /// Build 11: only a small, light scorch mark is left (no holes, cracks, glass webs or breaks).
+    case scorch
+    var texture: String { "dec_scorch" }
 }
 
 /// Fixed ring of decal slots: at most `cap` live, the oldest is recycled when full, each fades out after `life`.
@@ -124,55 +107,17 @@ struct DecalRing {
     }
 }
 
-/// Counts hits near the same spot; reports a break when `count` hits land within `radius` inside `window` seconds.
-struct ShatterTracker {
-    let count: Int
-    let radius: Float
-    let window: Double
-    private(set) var hits: [(p: SIMD3<Float>, t: Double)] = []
-
-    init(count: Int = 5, radius: Float = 0.5, window: Double = 6) {
-        self.count = count; self.radius = radius; self.window = window
-        hits.reserveCapacity(32)
-    }
-
-    /// Records a hit; true when this hit completes a break (those hits are then used up).
-    mutating func register(_ p: SIMD3<Float>, now: Double) -> Bool {
-        hits.removeAll { now - $0.t > window }
-        if hits.count >= 30 { hits.removeFirst() }
-        hits.append((p, now))
-        var near = 0
-        for h in hits where simd_distance(h.p, p) < radius { near += 1 }
-        guard near >= count else { return false }
-        hits.removeAll { simd_distance($0.p, p) < radius }
-        return true
-    }
-}
-
 /// Which effects a surface gets (pure; unit-tested).
 struct SurfaceFX: Equatable {
     var decals: [DecalKind]
-    var chunks: Int
-    var chunkColor: UInt32
-    var dust: Bool
-    var sparks: Bool
-    var shards: Bool
+    var sound: SFX.Sound
 
+    /// Build 11: every surface gets the same small scorch mark and no debris, dust, shards or breaks.
     static func of(_ k: SurfaceKind) -> SurfaceFX {
         switch k {
-        case .wall: return SurfaceFX(decals: [.hole, .crack], chunks: 4, chunkColor: 0xD9D4CB, dust: true, sparks: false, shards: false)
-        case .glass: return SurfaceFX(decals: [.web, .hole], chunks: 6, chunkColor: 0xBFE6FF, dust: false, sparks: false, shards: true)
-        case .wood: return SurfaceFX(decals: [.hole, .scorch], chunks: 5, chunkColor: 0x8A5A32, dust: false, sparks: false, shards: false)
-        case .fabric: return SurfaceFX(decals: [.scorch], chunks: 3, chunkColor: 0xCFC6B8, dust: true, sparks: false, shards: false)
-        case .floor: return SurfaceFX(decals: [.scorch], chunks: 2, chunkColor: 0x7A7672, dust: false, sparks: true, shards: false)
-        case .ceiling: return SurfaceFX(decals: [.hole], chunks: 2, chunkColor: 0xE8E4DC, dust: true, sparks: false, shards: false)
+        case .wood, .fabric: return SurfaceFX(decals: [.scorch], sound: .hitWood)
+        default: return SurfaceFX(decals: [.scorch], sound: .hitWall)
         }
-    }
-
-    var sound: SFX.Sound {
-        if shards { return .hitGlass }
-        if chunkColor == 0x8A5A32 || chunkColor == 0xCFC6B8 { return .hitWood }
-        return .hitWall
     }
 }
 
@@ -187,17 +132,14 @@ final class RoomDamage {
     unowned let core: ArenaCore
     /// LiDAR room mesh is running (else plane raycasts).
     private(set) var meshActive = false
-    private var decals = DecalRing(cap: 40)
+    /// Build 11: small pool (light marks only).
+    static let decalCap = 12
+    private var decals = DecalRing(cap: RoomDamage.decalCap)
     private var decalEntities: [ModelEntity] = []
     private var decalKind: [DecalKind] = []
     private var decalAlpha: [Float] = []
-    private var shatter = ShatterTracker()
     private var lastSound: Double = -1
 
-    // break cut-outs (camera-textured slabs)
-    private struct Cutout { let e: ModelEntity; let tex: TextureResource; var v: SIMD3<Float>; var spin: SIMD3<Float>; var life: Float; var busy: Bool }
-    private var cutouts: [Cutout] = []
-    private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
     private let work = DispatchQueue(label: "lumotag.room", qos: .utility)
 
     // classification grid (LiDAR): 0.2 m cells -> mesh class, rebuilt off the main thread
@@ -225,29 +167,10 @@ final class RoomDamage {
             m.isEnabled = false
             core.root.addChild(m)
             decalEntities.append(m)
-            decalKind.append(.hole)
+            decalKind.append(.scorch)
             decalAlpha.append(0)
             built += 1
         }
-        for _ in 0..<3 {
-            guard let cg = Self.placeholder(), let tex = try? TextureResource.generate(from: cg, options: .init(semantic: .color)) else { continue }
-            var mat = UnlitMaterial()
-            mat.color = .init(tint: .white, texture: .init(tex))
-            let e = ModelEntity(mesh: FX.unitBox, materials: [mat])
-            e.isEnabled = false
-            core.root.addChild(e)
-            cutouts.append(Cutout(e: e, tex: tex, v: .zero, spin: .zero, life: 0, busy: false))
-            built += 1
-        }
-    }
-
-    private static func placeholder() -> CGImage? {
-        let s = 64
-        guard let ctx = CGContext(data: nil, width: s, height: s, bitsPerComponent: 8, bytesPerRow: s * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.setFillColor(UIColor(white: 0.55, alpha: 1).cgColor)
-        ctx.fill(CGRect(x: 0, y: 0, width: s, height: s))
-        return ctx.makeImage()
     }
 
     func setMeshActive(_ on: Bool) { meshActive = on; if !on { grid.removeAll(keepingCapacity: true) } }
@@ -283,47 +206,21 @@ final class RoomDamage {
 
     // MARK: - Impact
 
-    /// Marks + particles where a shot hit the room. `heavy` (launcher) always breaks.
+    /// Build 11: one small, light scorch mark + a short glow where a shot hit the room. No debris, dust, glass,
+    /// breaks or camera cut-outs (`heavy` is kept for callers and ignored).
     func impact(_ hit: RoomHit, color: UIColor, heavy: Bool = false) {
-        let caps = GameConfig.caps
         let now = core.time
         let p = core.root.convert(position: hit.position, from: nil)
         let n = simd_normalize(core.root.convert(direction: hit.normal, from: nil))
         let fx = SurfaceFX.of(hit.kind)
         let level = core.perf.level
-        let limit = level == 0 ? min(caps.maxDecals, 14) : (level == 1 ? min(caps.maxDecals, 26) : caps.maxDecals)
-        let spinA = Float.random(in: 0...(2 * .pi))
-        for (i, dk) in fx.decals.enumerated() {
-            let size: Float
-            switch dk {
-            case .hole: size = 0.045
-            case .crack: size = Float.random(in: 0.13...0.19)
-            case .web: size = Float.random(in: 0.2...0.28)
-            case .scorch: size = hit.kind == .floor ? 0.14 : 0.08
-            case .breakHole: size = 0.32
-            }
-            placeDecal(dk, at: p + n * (0.003 + 0.0015 * Float(i)), normal: n, size: size, spin: spinA + Float(i), now: now, limit: limit)
-        }
-        // particles (pooled; scaled by the quality preset and the thermal level)
-        let k = caps.effects
-        let chunkN = max(0, Int((Float(fx.chunks) * k * (level == 0 ? 0.4 : (level == 1 ? 0.7 : 1))).rounded()))
-        if chunkN > 0 {
-            core.chunks(at: p + n * 0.01, normal: n, color: UIColor(hex: fx.chunkColor), count: chunkN,
-                        size: fx.shards ? 0.03 : 0.018, flat: fx.shards, glass: fx.shards)
-        }
-        if fx.dust && level >= 1 {
-            core.sprite("fx_smoke", at: p + n * 0.03, size: 0.09, color: UIColor(hex: fx.chunkColor), alpha: 0.55, life: 0.9, grow: 3,
-                        velocity: n * 0.25 + (hit.kind == .ceiling ? SIMD3<Float>(0, -0.35, 0) : .zero))
-        }
-        if fx.sparks { core.burst(at: p + n * 0.01, color: UIColor(hex: 0xFFB547), count: 6, speed: 1.1, size: 0.007) }
-        if fx.shards && level >= 1 { core.sprite("fx_flash", at: p + n * 0.01, size: 0.1, color: UIColor(hex: 0xDDF4FF), alpha: 0.8, life: 0.1, grow: 1.4) }
-        core.sprite("fx_glow", at: p + n * 0.01, size: 0.08, color: color, alpha: 0.8, life: 0.12, grow: 1.5)
-        if now - lastSound > 0.09 {
+        let limit = min(Self.decalCap, level == 0 ? 6 : (level == 1 ? 9 : GameConfig.caps.maxDecals))
+        placeDecal(.scorch, at: p + n * 0.003, normal: n, size: hit.kind == .floor ? 0.1 : 0.06,
+                   spin: Float.random(in: 0...(2 * .pi)), now: now, limit: limit)
+        if level >= 1 { core.sprite("fx_glow", at: p + n * 0.01, size: 0.07, color: color, alpha: 0.7, life: 0.1, grow: 1.4) }
+        if now - lastSound > 0.12 {
             lastSound = now
-            SFX.shared.play(fx.sound, volume: 0.55)
-        }
-        if heavy || shatter.register(hit.position, now: now) {
-            breakPiece(at: p, normal: n, world: hit.position, kind: hit.kind, color: color)
+            SFX.shared.play(fx.sound, volume: 0.45)
         }
     }
 
@@ -348,78 +245,6 @@ final class RoomDamage {
         return simd_quatf(from: z, to: simd_normalize(n))
     }
 
-    // MARK: - Break (camera-textured piece)
-
-    private func breakPiece(at p: SIMD3<Float>, normal n: SIMD3<Float>, world: SIMD3<Float>, kind: SurfaceKind, color: UIColor) {
-        let level = core.perf.level
-        placeDecal(.breakHole, at: p + n * 0.006, normal: n, size: kind == .glass ? 0.36 : 0.3, spin: Float.random(in: 0...6.28), now: core.time,
-                   limit: GameConfig.caps.maxDecals)
-        if kind == .glass { placeDecal(.web, at: p + n * 0.0075, normal: n, size: 0.5, spin: 0, now: core.time, limit: GameConfig.caps.maxDecals) }
-        core.chunks(at: p + n * 0.02, normal: n, color: UIColor(hex: SurfaceFX.of(kind).chunkColor), count: level >= 2 ? 12 : 6,
-                    size: kind == .glass ? 0.04 : 0.03, flat: kind == .glass, glass: kind == .glass, speed: 1.6)
-        core.sprite("fx_smoke", at: p + n * 0.05, size: 0.25, color: UIColor(hex: SurfaceFX.of(kind).chunkColor), alpha: 0.6, life: 1.4, grow: 3,
-                    velocity: n * 0.3)
-        SFX.shared.play(kind == .glass ? .breakGlass : .breakWall, volume: 0.9)
-        Haptics.shared.heavy()
-        // cut-outs only at full level and when the preset allows (no camera work when the phone is warm)
-        guard GameConfig.caps.cutouts, level >= 2, !core.perf.isHot,
-              let slot = cutouts.firstIndex(where: { !$0.busy }),
-              let frame = core.view.session.currentFrame else { return }
-        cutouts[slot].busy = true
-        let pose = core.pose()
-        // texture up = camera up projected on the surface
-        var up = pose.up - n * simd_dot(pose.up, n)
-        if simd_length(up) < 0.1 { up = pose.fwd - n * simd_dot(pose.fwd, n) }
-        up = simd_normalize(up)
-        let half: Float = kind == .glass ? 0.16 : 0.13
-        let right = simd_normalize(simd_cross(up, n))
-        let cam = frame.camera
-        let res = cam.imageResolution
-        func px(_ w: SIMD3<Float>) -> CGPoint { cam.projectPoint(w, orientation: .landscapeRight, viewportSize: res) }
-        let wRight = simd_normalize(core.root.convert(direction: right, to: nil))
-        let wUp = simd_normalize(core.root.convert(direction: up, to: nil))
-        let c0 = px(world), cr = px(world + wRight * half), cu = px(world + wUp * half)
-        let rx = hypot(cr.x - c0.x, cr.y - c0.y), ry = hypot(cu.x - c0.x, cu.y - c0.y)
-        let r = max(8, min(res.width * 0.25, max(rx, ry)))
-        let rect = CGRect(x: c0.x - r, y: res.height - c0.y - r, width: r * 2, height: r * 2)   // CI origin is bottom-left
-        guard rect.minX > 0, rect.minY > 0, rect.maxX < res.width, rect.maxY < res.height else { cutouts[slot].busy = false; return }
-        // the camera image is in sensor orientation (landscape right); turn it to the screen's up direction
-        let flip = core.view.window?.windowScene?.interfaceOrientation == .landscapeLeft
-        let angle = atan2(Float(cu.y - c0.y), Float(cu.x - c0.x))   // image direction of "up" (y down in pixels)
-        let img = CIImage(cvPixelBuffer: frame.capturedImage)
-        let ctx = ciContext
-        let tex = cutouts[slot].tex
-        work.async { [weak self] in
-            var patch = img.cropped(to: rect)
-            // rotate so the surface's "up" points to the top of the texture
-            let rot = CGAffineTransform(translationX: rect.midX, y: rect.midY).rotated(by: CGFloat(-(angle + .pi / 2)) + (flip ? .pi : 0))
-                .translatedBy(x: -rect.midX, y: -rect.midY)
-            patch = patch.transformed(by: rot).cropped(to: rect.insetBy(dx: r * 0.29, dy: r * 0.29))
-            let s = 96 / max(1, patch.extent.width)
-            patch = patch.transformed(by: CGAffineTransform(scaleX: s, y: s))
-            let cg = ctx.createCGImage(patch, from: patch.extent)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if let cg { try? tex.replace(withImage: cg, options: .init(semantic: .color)) }
-                self.launchCutout(slot, at: p + n * 0.012, normal: n, up: up, size: half * 1.3)
-            }
-        }
-    }
-
-    private func launchCutout(_ i: Int, at p: SIMD3<Float>, normal n: SIMD3<Float>, up: SIMD3<Float>, size: Float) {
-        guard i < cutouts.count else { return }
-        var c = cutouts[i]
-        let x = simd_normalize(simd_cross(up, n))
-        c.e.orientation = simd_quatf(simd_float3x3(columns: (x, up, n)))
-        c.e.position = p
-        c.e.scale = SIMD3<Float>(size, size, 0.018)
-        c.e.isEnabled = true
-        c.v = n * Float.random(in: 0.7...1.1) + SIMD3<Float>(0, 0.4, 0)
-        c.spin = simd_normalize(x * Float.random(in: 0.6...1) + up * Float.random(in: -0.3...0.3)) * Float.random(in: 3...6)
-        c.life = 3.2
-        cutouts[i] = c
-    }
-
     // MARK: - Per frame
 
     func update(dt: Float) {
@@ -435,25 +260,6 @@ final class RoomDamage {
                 decalAlpha[i] = a
                 decalEntities[i].model?.materials = [FX.sprite(t, color: .white, alpha: a)]
             }
-        }
-        // falling cut-outs (kinematic: gravity, tumble, bounce on the real floor)
-        for i in cutouts.indices where cutouts[i].busy && cutouts[i].life > 0 {
-            var c = cutouts[i]
-            c.life -= dt
-            c.v.y -= 3.8 * dt
-            var np = c.e.position + c.v * dt
-            if let fy = core.floorY, np.y < fy + 0.012 {
-                np.y = fy + 0.012
-                c.v.y = abs(c.v.y) * 0.25
-                c.v.x *= 0.55; c.v.z *= 0.55
-                c.spin *= 0.4
-            }
-            c.e.position = np
-            let sl = simd_length(c.spin)
-            if sl > 0.01 { c.e.orientation = c.e.orientation * simd_quatf(angle: sl * dt, axis: c.spin / sl) }
-            if c.life < 0.5 { c.e.scale = SIMD3<Float>(c.e.scale.x * 0.92, c.e.scale.y * 0.92, c.e.scale.z) }
-            if c.life <= 0 { c.e.isEnabled = false; c.busy = false }
-            cutouts[i] = c
         }
     }
 

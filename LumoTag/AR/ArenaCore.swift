@@ -177,7 +177,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let slow = perf.isHot || GameConfig.frameRate == 30
         if let f = Self.bestVideoFormat(lowPower: slow) { c.videoFormat = f; lowPowerVideo = slow }
         // room damage: LiDAR room mesh (collision only, no occlusion / physics pass) when the preset allows
-        let mesh = GameConfig.roomDamage && GameConfig.caps.sceneMesh && Self.sceneMeshSupported && !perf.isHot && !collaboration
+        // build 11: only when an optional room feature asks for it (cover / treasure); marks use plane ray casts
+        let mesh = GameConfig.wantsRoomMesh && GameConfig.caps.sceneMesh && Self.sceneMeshSupported && !perf.isHot && !collaboration
         if mesh {
             c.sceneReconstruction = .meshWithClassification
             view.environment.sceneUnderstanding.options = [.collision]
@@ -729,45 +730,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
     }
 
-    private var chunkMats: [UInt32: PhysicallyBasedMaterial] = [:]
-    private func chunkMat(_ c: UIColor, glass: Bool) -> PhysicallyBasedMaterial {
-        let key = c.rgbKey | (glass ? 0x1000000 : 0)
-        if let m = chunkMats[key] { return m }
-        var m = PhysicallyBasedMaterial()
-        m.baseColor = .init(tint: c)
-        m.roughness = .init(floatLiteral: glass ? 0.05 : 0.85)
-        m.metallic = .init(floatLiteral: glass ? 0.6 : 0)
-        if glass { m.blending = .transparent(opacity: .init(floatLiteral: 0.55)) }
-        chunkMats[key] = m
-        return m
-    }
-
-    /// Room debris (plaster chunks, glass shards, wood splinters) thrown out of a real surface along its normal.
-    /// Pooled boxes with cached materials, kinematic fall and bounce on the real floor (no physics bodies).
-    func chunks(at p: SIMD3<Float>, normal n: SIMD3<Float>, color: UIColor, count: Int, size: Float, flat: Bool = false, glass: Bool = false, speed: Float = 1.1) {
-        let cnt = min(count, max(0, fxRoom))
-        guard cnt > 0 else { return }
-        let mat = chunkMat(color, glass: glass)
-        for _ in 0..<cnt {
-            guard let e = boxPool.acquire() else { break }
-            e.model?.materials = [mat]
-            let s = size * Float.random(in: 0.4...1.15)
-            let base = flat ? SIMD3<Float>(s, s * Float.random(in: 0.6...1.3), s * 0.08) : SIMD3<Float>(s, s * Float.random(in: 0.4...0.9), s * Float.random(in: 0.5...1))
-            e.scale = base
-            e.position = p
-            e.orientation = simd_quatf(angle: Float.random(in: 0...6.28), axis: simd_normalize(SIMD3<Float>(Float.random(in: -1...1), 1, Float.random(in: -1...1))))
-            e.isEnabled = true
-            let jitter = SIMD3<Float>(Float.random(in: -0.6...0.6), Float.random(in: -0.2...0.7), Float.random(in: -0.6...0.6))
-            let dir = simd_normalize(n + jitter + 0.0001)
-            let l = Float.random(in: 1.4...2.2)
-            var item = FXItem(entity: e, velocity: dir * speed * Float.random(in: 0.5...1.1), life: l, maxLife: l, kind: .debris)
-            item.base = base
-            item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
-            item.spin = Float.random(in: 5...14)
-            item.pool = .box
-            fx.append(item)
-        }
-    }
+    // build 11: room debris (plaster chunks, glass shards) removed: shots only leave a small scorch mark.
 
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.1) {
         let len = simd_length(b - a)

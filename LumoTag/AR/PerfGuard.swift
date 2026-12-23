@@ -43,7 +43,8 @@ final class PerfGuard: ObservableObject {
         return thermal == .fair ? base * 0.8 : base
     }
     /// Max live effect entities (sparks, sprites, debris, beams).
-    var maxFX: Int { level >= 2 ? 160 : (level == 1 ? 100 : (isHot ? 36 : 50)) }
+    /// Build 11: lower caps (owner: the match must stay light; steady 60 fps on iPhone 12 and newer).
+    var maxFX: Int { level >= 2 ? 120 : (level == 1 ? 80 : (isHot ? 32 : 44)) }
     /// Max short-lived point lights at once (explosions / pickups; the muzzle flash has its own single light).
     var maxLights: Int { level >= 2 ? 1 : 0 }
 

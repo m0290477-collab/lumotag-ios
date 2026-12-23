@@ -647,7 +647,7 @@ final class JuiceTests: XCTestCase {
         let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
         XCTAssertTrue(again.cinematic)
         XCTAssertTrue(again.occlusion)
-        XCTAssertEqual(again.fxVersion, 5)
+        XCTAssertEqual(again.fxVersion, 11)
     }
 
     func testPerfGuardStepsDownWhenSlowAndBackUpWhenSmooth() {
@@ -929,7 +929,7 @@ final class Build8Tests: XCTestCase {
     func testSurfaceClassificationToEffect() {
         let up = SIMD3<Float>(0, 1, 0), down = SIMD3<Float>(0, -1, 0), side = SIMD3<Float>(1, 0, 0)
         XCTAssertEqual(SurfaceClassifier.kind(.wall, normal: side, aboveFloor: 1), .wall)
-        XCTAssertEqual(SurfaceClassifier.kind(.window, normal: side, aboveFloor: 1.2), .glass)
+        XCTAssertEqual(SurfaceClassifier.kind(.window, normal: side, aboveFloor: 1.2), .wall)   // build 11: no glass
         XCTAssertEqual(SurfaceClassifier.kind(.table, normal: up, aboveFloor: 0.75), .wood)
         XCTAssertEqual(SurfaceClassifier.kind(.seat, normal: up, aboveFloor: 0.45), .fabric)
         XCTAssertEqual(SurfaceClassifier.kind(.floor, normal: up, aboveFloor: 0), .floor)
@@ -943,15 +943,12 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 1.0), .wall)  // build 10: no TV/glass guess
         XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 2.6), .wall)
         // effects per surface
-        XCTAssertEqual(SurfaceFX.of(.wall).decals, [.hole, .crack])
-        XCTAssertTrue(SurfaceFX.of(.glass).shards)
-        XCTAssertEqual(SurfaceFX.of(.glass).decals.first, .web)
-        XCTAssertEqual(SurfaceFX.of(.glass).sound, .hitGlass)
+        // build 11: every surface gets only one small scorch mark (no holes, cracks, glass webs, debris or breaks)
+        for k in SurfaceKind.allCases { XCTAssertEqual(SurfaceFX.of(k).decals, [.scorch]) }
+        XCTAssertEqual(DecalKind.allCases, [.scorch])
         XCTAssertEqual(SurfaceFX.of(.wood).sound, .hitWood)
         XCTAssertEqual(SurfaceFX.of(.wall).sound, .hitWall)
-        XCTAssertTrue(SurfaceFX.of(.floor).sparks)
-        XCTAssertTrue(SurfaceFX.of(.ceiling).dust)
-        for k in SurfaceKind.allCases { XCTAssertFalse(SurfaceFX.of(k).decals.isEmpty) }
+        XCTAssertLessThanOrEqual(RoomDamage.decalCap, 12)
         for d in DecalKind.allCases { XCTAssertNotNil(Bundle.main.url(forResource: d.texture, withExtension: "png"), d.texture) }
         // grid keys: same cell -> same key, next cell -> different
         XCTAssertEqual(RoomDamage.key([0.01, 0.01, 0.01]), RoomDamage.key([0.15, 0.1, 0.19]))
@@ -959,16 +956,20 @@ final class Build8Tests: XCTestCase {
         XCTAssertNotEqual(RoomDamage.key([-0.01, 0, 0]), RoomDamage.key([0.01, 0, 0]))
     }
 
-    func testShatterNeedsFiveCloseHits() {
-        var t = ShatterTracker()
-        let p = SIMD3<Float>(1, 1, -2)
-        for i in 0..<4 { XCTAssertFalse(t.register(p + SIMD3<Float>(Float(i) * 0.05, 0, 0), now: Double(i) * 0.2)) }
-        XCTAssertFalse(t.register(p + SIMD3<Float>(2, 0, 0), now: 1))        // far away: not the same spot
-        XCTAssertTrue(t.register(p, now: 1.1))                                  // 5th close hit breaks
-        XCTAssertFalse(t.register(p, now: 1.2))                                 // hits used up
-        var slow = ShatterTracker(window: 6)
-        for i in 0..<4 { _ = slow.register(p, now: Double(i)) }
-        XCTAssertFalse(slow.register(p, now: 30))                               // old hits expired
+    /// Build 11: glass breaking is gone completely: no glass surface, no glass sounds, no glass textures.
+    func testNoGlassBreaking() {
+        let side = SIMD3<Float>(1, 0, 0)
+        for c: MeshClass? in [.window, .unclassified, nil] {
+            XCTAssertEqual(SurfaceClassifier.kind(c, normal: side, aboveFloor: 1.0), .wall)
+        }
+        XCTAssertFalse(SurfaceKind.allCases.map { "\($0)" }.contains("glass"))
+        for name in ["hit_glass", "break_glass", "break_wall"] {
+            XCTAssertNil(Bundle.main.url(forResource: name, withExtension: "wav"), name)
+        }
+        for name in ["dec_web", "dec_crack", "dec_break", "dec_hole"] {
+            XCTAssertNil(Bundle.main.url(forResource: name, withExtension: "png"), name)
+        }
+        for q in QualityPreset.allCases { XCTAssertFalse(q.caps.cutouts) }
     }
 
     func testSettingsPersistAndDecodeOldSaves() throws {
@@ -1019,8 +1020,9 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(QualityPreset.high.caps.maxLevel, 2)
         XCTAssertFalse(QualityPreset.high.caps.reflections)
         XCTAssertTrue(QualityPreset.ultra.caps.reflections)
-        XCTAssertEqual(QualityPreset.auto.caps.maxDecals, 40)
-        for q in QualityPreset.allCases { XCTAssertLessThanOrEqual(q.caps.maxDecals, 40) }
+        XCTAssertEqual(QualityPreset.auto.caps.maxDecals, 12)
+        XCTAssertFalse(QualityPreset.auto.caps.reflections)
+        for q in QualityPreset.allCases { XCTAssertLessThanOrEqual(q.caps.maxDecals, RoomDamage.decalCap) }
         // PerfGuard never goes above the preset
         let g = PerfGuard()
         g.presetCap = QualityPreset.low.caps.maxLevel

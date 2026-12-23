@@ -42,9 +42,8 @@ final class PortalFX {
     private let vortex: ModelEntity
     private let core: ModelEntity
     private let spill: ModelEntity
-    /// Build 9: the Ishtar-style glazed-brick gate (original art) framing the energy ring.
-    private let gate: ModelEntity
-    private static let inner: Float = 0.5
+    /// Build 11: back to build 8's plain light ring (the big glazed-brick gate quad was heavy overdraw in the match).
+    private static let inner: Float = 1
     private var t: Double = -1
     private var closedAt: Double?
     private var flare: Float = 0
@@ -70,18 +69,15 @@ final class PortalFX {
             return m
         }
         let k = Self.inner
-        let g = quad("portal_gate", .white, 1, 2.6, -0.008)
-        g.position.y = 0.16 * 2.6
-        gate = g
         spill = quad("fx_glow", color, 0.3, 2.6, -0.004)
         core = quad("fx_glow", UIColor(hex: 0x05030F), 0.9, 1.25 * k, 0)
         vortex = quad("portal_vortex", color2, 0.85, 1.15 * k, 0.002)
         ringB = quad("portal_ring", color2, 0.9, 1.3 * k, 0.004)
         ringA = quad("portal_ring", color, 1, 1.42 * k, 0.006)
-        for e in [gate, spill, core, vortex, ringB, ringA] { root.addChild(e) }
+        for e in [spill, core, vortex, ringB, ringA] { root.addChild(e) }
         root.isEnabled = false
         // the fade steps the opening uses, so no material is made while it opens
-        for (tex, c) in [("portal_ring", color), ("portal_ring", color2), ("portal_vortex", color2), ("fx_glow", color), ("portal_gate", UIColor.white)] {
+        for (tex, c) in [("portal_ring", color), ("portal_ring", color2), ("portal_vortex", color2), ("fx_glow", color)] {
             guard let tt = ModelLibrary.texture(tex) else { continue }
             for i in 0...12 { _ = FX.sprite(tt, color: c, alpha: Float(i) / 12) }
         }

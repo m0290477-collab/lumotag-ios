@@ -192,10 +192,8 @@ struct SettingsView: View {
             note(qualityNote(store.profile.settings.quality))
             toggle(ar ? "تكسترات عالية الدقة (2048 للأجهزة القوية لما يكون بارد)" : "High-res textures (2048 on strong iPhones while cool)", \.hiResTextures, id: "hiResToggle")
             slider(ar ? "كثافة المؤثرات" : "Effects density", \.effectsDensity, 0.3...1, id: "fxDensity")
-            toggle(ar ? "تخريب الغرفة (ثقوب وتشققات وتكسير)" : "Room damage (holes, cracks, breaks)", \.roomDamage, id: "roomDamageToggle")
-            note(ArenaCore.sceneMeshSupported ?
-                 (ar ? "جهازك بيه LiDAR: الطلقات تصيب جدران وأثاث الغرفة الحقيقية. كل شي يبقى على الجهاز." : "Your iPhone has LiDAR: shots hit the real walls and furniture. Everything stays on this iPhone.") :
-                 (ar ? "بدون LiDAR: الطلقات تصيب الأرضية والجدران اللي يلگاها ARKit." : "No LiDAR: shots hit the floor and walls ARKit finds."))
+            toggle(ar ? "أثر الطلقة على الجدار (علامة خفيفة صغيرة)" : "Shot marks on walls (small, light)", \.roomDamage, id: "roomDamageToggle")
+            note(ar ? "علامة احتراق صغيرة تختفي بعد ثواني. ماكو تكسير ولا زجاج. كل شي يبقى على الجهاز." : "A small scorch mark that fades after a few seconds. No breaking, no glass. Everything stays on this iPhone.")
             if ArenaCore.occlusionSupported {
                 toggle(ar ? "تغطية الأشخاص (أثقل على الجهاز)" : "People occlusion (heavier on the phone)", \.occlusion, id: "occlusionToggle")
             }
@@ -254,6 +252,10 @@ struct SettingsView: View {
             note(ar ? "للتجربة بس: يطلع سجل صغير أثناء اللعب. مطفي افتراضياً." : "For testing only: shows a small log during play. Off by default.")
 
         case .gameplay:
+            header(ar ? "إضافات اختيارية (مطفية افتراضياً، أثقل على الجهاز)" : "Optional extras (off by default, heavier on the phone)")
+            toggle(ar ? "نمط «كنوز بابل» بقائمة اللعب الفردي" : "Babylon Treasure mode in the solo menu", \.treasureHunt, id: "treasureToggle")
+            toggle(ar ? "الدرونات تتخبى ورا الأثاث الحقيقي (LiDAR)" : "Drones hide behind real furniture (LiDAR)", \.roomCover, id: "roomCoverToggle")
+            note(ar ? "هاي تشغّل مسح الغرفة أثناء اللعب، فتسخّن الجهاز أكثر. اللعبة الأساسية خفيفة بدونها." : "These scan the room during play, so the iPhone works harder. The core game stays light without them.")
             header(ar ? "الشبح" : "Ghost")
             toggle(ar ? "شبح أفضل جولة (يلعب وياك)" : "Ghost of your best run", \.ghost, id: "ghostToggle")
             note(ar ? "نحفظ مسار أفضل جولة لكل نمط على جهازك بس، وتطلع كخيال شفاف بالجولة الجاية." : "Your best run's path per mode is kept on this iPhone only and replays as a see-through ghost next time.")

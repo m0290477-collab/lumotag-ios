@@ -19,7 +19,7 @@ final class SFX {
         case heartbeat, countdownTick = "countdown_tick"
         // build 9: frame-drum hits for the daily wheel (original synthesis)
         case drumDum = "drum_dum", drumTek = "drum_tek"
-        case portal, hitWall = "hit_wall", hitGlass = "hit_glass", hitWood = "hit_wood", breakWall = "break_wall", breakGlass = "break_glass"
+        case portal, hitWall = "hit_wall", hitWood = "hit_wood"
 
         static func url(_ s: Sound) -> URL? {
             Bundle.main.url(forResource: s.rawValue, withExtension: "wav") ?? Bundle.main.url(forResource: s.rawValue, withExtension: "m4a")
@@ -44,7 +44,7 @@ final class SFX {
     static let hot: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotLauncher,
                                   .casing, .impact, .hitmark, .crit, .hit, .empty, .droneShot, .tagConfirm, .explosion, .explosionBig,
                                   .beam, .beamHeavy, .ring, .taggedHit,
-                                  .hitWall, .hitGlass, .hitWood, .breakWall, .breakGlass]
+                                  .hitWall, .hitWood]
     static let voiceCount = 14
     private let engine = AVAudioEngine()
     private var format: AVAudioFormat?

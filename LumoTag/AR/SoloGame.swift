@@ -276,6 +276,8 @@ final class SoloGame: ObservableObject {
     }
 
     func start() {
+        // build 11: the LiDAR room mesh only runs for the optional room features (cover setting / treasure hunt)
+        GameConfig.wantsRoomMesh = GameConfig.settings.roomCover || kind == .treasure
         // the saved ghost is read off the main thread while the warm-up runs
         if ghostAllowed && GameConfig.settings.ghost {
             let key = ghostKey
@@ -585,7 +587,6 @@ final class SoloGame: ObservableObject {
         // build 10: only into open directions of the real room, never closer than 2 m, never behind a near surface
         if let a = arena, let open = a.openAngle(near: theta) { theta = open + Float.random(in: -0.18...0.18) }
         let d: Drone
-        var wallBreak: RoomHit?
         if let boss {
             let parts = DroneFactory.boss(boss)
             d = Drone(parts: parts, kind: nil, boss: boss, uid: nextUID, hp: hp, theta: facing, radius: parts.grounded ? 3.2 : 3.0, height: 0.45, omega: 0.12, fire: 2.0)
@@ -597,9 +598,7 @@ final class SoloGame: ObservableObject {
                 d.radius = l.orbit
                 d.arcBase = l.angle
                 d.theta = l.angle
-                if core.isAR, let w = core.room.raycast(origin: pose.pos, dir: dir, maxDist: RoomArena.range), w.distance >= SpawnRules.minDistance {
-                    wallBreak = w
-                }
+                // build 11: no wall-breaking entrance (room destruction removed); it comes through the portal or appears
             }
         } else if let spec {
             let parts = DroneFactory.drone(spec.kind)
@@ -623,15 +622,7 @@ final class SoloGame: ObservableObject {
         d.planAfter = now + Double.random(in: 1.5...3.5)
         d.parts.root.scale = SIMD3<Float>(repeating: 0.01)
         d.parts.root.position = orbitPos(d)
-        if let w = wallBreak {
-            // the Lamassu tears through the real wall: heavy crack + break on that wall, then walks out of it
-            core.room.impact(w, color: d.color, heavy: true)
-            let wp = core.root.convert(position: w.position + w.normal * 0.05, from: nil)
-            d.emerge = SIMD3<Float>(wp.x, d.parts.root.position.y, wp.z)
-            d.parts.root.position = d.emerge!
-            core.explosion(at: wp, color: d.color, big: true, wreck: false)
-            banner(L.lang == .ar ? "اللاماسو كسر الجدار!" : "IT BROKE THROUGH THE WALL!", sub: d.name, color: 0xFFD98A, sound: .boss)
-        } else if core.portal.canSpawn {
+        if core.portal.canSpawn {
             d.emerge = core.portal.center + core.portal.normal * 0.05
             d.parts.root.position = d.emerge!
             core.portal.pulse()
@@ -907,7 +898,7 @@ final class SoloGame: ObservableObject {
         let start = d.parts.eye.position(relativeTo: core.root)
         let speed = Float(min(2.3, 1.05 + 0.03 * Double(engine.wave)))
         // build 10: is a real object (LiDAR mesh, or a plane without LiDAR) between this drone and you?
-        let blockAt = GameConfig.roomDamage ? core.lineBlocked(from: start, to: pose.pos) : nil
+        let blockAt = GameConfig.settings.roomCover ? core.lineBlocked(from: start, to: pose.pos) : nil   // build 11: optional, off by default
         for i in 0..<shots {
             let spread = Float(i - shots / 2) * 0.35
             var target = pose.pos + pose.right * spread
@@ -1587,15 +1578,16 @@ extension SoloGame {
         if kind == .treasure {
             hud.scanWait = (max(0, TreasureRules.pulseCooldown - (now - lastPulse)) / TreasureRules.pulseCooldown * 10).rounded() / 10
         }
-        updateGhost(pose)
-        if kind != .practice && kind != .treasure && state == .fighting {
+        // build 11: every optional system below is skipped completely unless its Settings switch is on
+        if ghostFrame != nil { updateGhost(pose) }
+        if GameConfig.settings.roomCover && kind != .practice && kind != .treasure && state == .fighting {
             planCover(pose)
             checkPlayerCover(pose)
         } else if hud.covered {
             hud.covered = false
         }
         // heat: the microphone stops when the iPhone is hot (buttons keep working)
-        if now - lastHeatCheck > 2 {
+        if GameConfig.settings.voiceCommands && now - lastHeatCheck > 2 {
             lastHeatCheck = now
             if core.perf.isHot && VoiceCommander.shared.listening {
                 VoiceCommander.shared.stop()
@@ -1689,7 +1681,7 @@ extension SoloGame {
     private func checkPlayerCover(_ pose: ArenaCore.Pose) {
         guard now - lastCoverCheck > 0.25 else { return }
         lastCoverCheck = now
-        guard GameConfig.roomDamage, core.isAR, kind != .defend else { if hud.covered { hud.covered = false }; return }
+        guard GameConfig.settings.roomCover, core.isAR, kind != .defend else { if hud.covered { hud.covered = false }; return }
         let g: RoomGrid? = core.room.meshActive ? core.room.gridSnapshot : nil
         var threats = 0, blocked = 0
         for d in drones where d.spawnT >= 1 && (d.boss?.fireEvery ?? d.kind?.fireEvery ?? 0) > 0 {
@@ -1763,13 +1755,14 @@ extension SoloGame {
     // MARK: ghost replay
 
     private func beginGhost(_ pose: ArenaCore.Pose) {
-        guard ghostAllowed else { return }
+        // build 11: ghost is optional (Settings, off by default); when off nothing is recorded or drawn
+        guard ghostAllowed, GameConfig.settings.ghost else { return }
         let f = GhostFrame(origin: pose.pos, forward: pose.fwd)
         ghostFrame = f
         runStart = now
         lastGhostT = 0
         ghostRec = GhostRecorder(kind: ghostKey)
-        guard GameConfig.settings.ghost, let run = preGhost, run.samples.count > 5 else { return }
+        guard let run = preGhost, run.samples.count > 5 else { return }
         ghostRun = run
         let e = Build10FX.ghost()
         e.isEnabled = false

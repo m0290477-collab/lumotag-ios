@@ -327,7 +327,7 @@ enum DroneFactory {
 
     /// A small rotating hologram of a player's weapon, shown over their beacon.
     static func weaponHologram(_ b: Blaster, skin: WeaponSkin?) -> Entity? {
-        guard let built = ModelLibrary.entity(b.model, skin: skin) else { return nil }
+        guard let built = ModelLibrary.entity(b.model, skin: skin, shader: false) else { return nil }
         let holder = Entity()
         holder.name = "holo"
         let len = max(0.01, built.1.bboxMax.z - built.1.bboxMin.z)

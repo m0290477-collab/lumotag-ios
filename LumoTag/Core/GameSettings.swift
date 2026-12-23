@@ -38,11 +38,12 @@ enum QualityPreset: String, Codable, CaseIterable, Identifiable {
 
     var caps: Caps {
         switch self {
-        case .low: return Caps(maxLevel: 0, hiRes: false, effects: 0.5, cutouts: false, sceneMesh: false, maxDecals: 16, reflections: false)
-        case .medium: return Caps(maxLevel: 1, hiRes: false, effects: 0.75, cutouts: false, sceneMesh: true, maxDecals: 28, reflections: false)
-        case .high: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: true, sceneMesh: true, maxDecals: 40, reflections: false)
-        case .ultra: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: true, sceneMesh: true, maxDecals: 40, reflections: true)
-        case .auto: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: true, sceneMesh: true, maxDecals: 40, reflections: true)
+        // build 11: no camera cut-outs anywhere, small decal counts (light scorch marks only), no reflections on Auto
+        case .low: return Caps(maxLevel: 0, hiRes: false, effects: 0.5, cutouts: false, sceneMesh: false, maxDecals: 6, reflections: false)
+        case .medium: return Caps(maxLevel: 1, hiRes: false, effects: 0.75, cutouts: false, sceneMesh: true, maxDecals: 9, reflections: false)
+        case .high: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 12, reflections: false)
+        case .ultra: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 12, reflections: true)
+        case .auto: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 12, reflections: false)
         }
     }
 }
@@ -125,6 +126,9 @@ enum GameConfig {
     }
     /// Room damage on (the Settings toggle).
     static var roomDamage: Bool { settings.roomDamage }
+    /// Build 11: the LiDAR room mesh only runs when an optional room feature needs it (drones using real cover, or
+    /// the treasure hunt). Set by the match before the AR session starts. Off = cheap plane ray casts only.
+    static var wantsRoomMesh = false
     static var frameRate: Int { settings.frameRate }
 
     /// Pushes the audio / haptics levels into their engines.

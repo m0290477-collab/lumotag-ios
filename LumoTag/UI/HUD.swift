@@ -252,7 +252,7 @@ struct HealthBar: View {
                 }
             }
             .frame(width: 230, height: 9)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.gold.opacity(0.55), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
             HStack(spacing: 4) {
                 Image(systemName: "shield.lefthalf.filled").font(.system(size: 10, weight: .bold))
                 Text("\(value)").font(.system(size: 12, weight: .heavy, design: .monospaced))
@@ -292,7 +292,7 @@ struct AmmoView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(BabylonPlate(corner: 10, opacity: 0.45))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("ammo")

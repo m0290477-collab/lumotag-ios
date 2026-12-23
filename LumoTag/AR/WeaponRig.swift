@@ -140,7 +140,7 @@ final class WeaponRig {
         slideT = -1; cycleT = -1; triggerT = -1
         parts = [:]; rest = [:]
         cylAngle = 0; cylTarget = 0
-        if let built = ModelLibrary.entity(b.model, skin: skin) {
+        if let built = ModelLibrary.entity(b.model, skin: skin, shader: false) {   // build 11: simple material in matches
             let e = built.0, m = built.1
             e.scale = SIMD3<Float>(repeating: b.hold.scale)
             holder.addChild(e)

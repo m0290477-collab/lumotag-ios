@@ -410,7 +410,9 @@ struct ChooseModeView: View {
                     case .timeAttack: pending = .timeAttack
                     case .bossRush: pending = .bossRush
                     }
-                }, close: { withAnimation { soloMenu = false } }, pickTreasure: { pending = .treasure })
+                }, close: { withAnimation { soloMenu = false } },
+                   // build 11: treasure hunt is an optional extra (Settings › Gameplay), hidden by default
+                   pickTreasure: store.profile.settings.treasureHunt ? ({ pending = .treasure } as (() -> Void)?) : nil)
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
             if pending != nil {

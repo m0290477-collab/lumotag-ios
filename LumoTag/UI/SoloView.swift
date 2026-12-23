@@ -162,8 +162,8 @@ private struct SoloStage: View {
                                 .accessibilityIdentifier("previewNote")
                         }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background(BabylonPlate())
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))   // build 11: build-8 plain look
                     Spacer()
                     VStack(alignment: .trailing, spacing: 6) {
                         CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
@@ -242,15 +242,8 @@ private struct SoloStage: View {
                     .overlay(CooldownRing(frac: hud.scanWait))
                 }
                 .accessibilityIdentifier("scanButton")
-            } else if game.kind != .practice {
-                Button { game.useShield() } label: {
-                    HUDRound(size: 46, tint: Theme.lapisGlow, active: hud.shieldOn) {
-                        Image(systemName: "shield.lefthalf.filled").font(.system(size: 16, weight: .bold))
-                    }
-                    .overlay(CooldownRing(frac: hud.shieldWait))
-                }
-                .accessibilityIdentifier("shieldButton")
             }
+            // build 11: no extra shield button in the match (kept simple, like build 8)
         }
         let right = VStack(alignment: .trailing, spacing: 12) {
             HStack(spacing: 12) {
@@ -425,23 +418,20 @@ private struct SoloStage: View {
 /// The run's three missions (top-left, under the radar).
 struct MissionList: View {
     var missions: [SoloMission]
+    /// Build 11: only the mission you are on now, small and plain (finished ones drop away).
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(missions) { m in
-                HStack(spacing: 5) {
-                    Image(systemName: m.done ? "checkmark.circle.fill" : "circle").font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(m.done ? Theme.lime : Theme.goldHi.opacity(0.7))
-                    Text(m.title).font(Theme.body(9, .bold)).foregroundStyle(m.done ? Theme.lime.opacity(0.8) : .white.opacity(0.85)).lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    if !m.done && m.target > 1 { Text(Bidi.num("\(m.progress)/\(m.target)")).font(Theme.body(9, .heavy)).foregroundStyle(Theme.goldHi) }
-                }
+        if let m = missions.first(where: { !$0.done }) {
+            HStack(spacing: 5) {
+                Image(systemName: "circle").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.6))
+                Text(m.title).font(Theme.body(9, .bold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if m.target > 1 { Text(Bidi.num("\(m.progress)/\(m.target)")).font(Theme.body(9, .heavy)).foregroundStyle(Theme.amber) }
             }
+            .padding(.horizontal, 7).padding(.vertical, 4)
+            .frame(maxWidth: 190, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.3)))
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("missions")
         }
-        .padding(.horizontal, 7).padding(.vertical, 4)
-        .frame(maxWidth: 190, alignment: .leading)
-        .background(BabylonPlate(corner: 7, opacity: 0.4))
-        .opacity(0.9)
-        .allowsHitTesting(false)
-        .accessibilityIdentifier("missions")
     }
 }

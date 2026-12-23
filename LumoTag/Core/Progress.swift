@@ -15,8 +15,8 @@ struct Settings: Codable, Equatable {
     var occlusion = false
     /// Small FPS meter in matches.
     var showFPS = false
-    /// Settings schema version (5 = build 5 performance defaults).
-    var fxVersion = 5
+    /// Settings schema version (5 = build 5 performance defaults, 11 = build 11 light defaults).
+    var fxVersion = 11
 
     // Build 8: advanced settings (all persisted; tolerant decoding keeps older saves working)
     // Graphics
@@ -59,8 +59,13 @@ struct Settings: Codable, Equatable {
     var weaponReach: Double = ViewmodelFit.defaultReach
     /// Iraqi Arabic voice commands (on-device speech only). Off by default.
     var voiceCommands = false
-    /// Ghost of your best run replays in the next one.
-    var ghost = true
+    /// Ghost of your best run replays in the next one. Build 11: optional, off by default (nothing recorded when off).
+    var ghost = false
+    /// Build 11 optional extras, all off by default so the match stays simple and light:
+    /// Treasure hunt mode in the solo menu.
+    var treasureHunt = false
+    /// Drones hide behind real furniture and real objects block shots (LiDAR room scan; heavier).
+    var roomCover = false
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -77,7 +82,7 @@ struct Settings: Codable, Equatable {
         intro = v(.intro, true)
         occlusion = v(.occlusion, false)
         showFPS = v(.showFPS, false)
-        fxVersion = 5
+        fxVersion = 11
         quality = v(.quality, QualityPreset.auto)
         hiResTextures = v(.hiResTextures, true)
         effectsDensity = min(1, max(0.3, v(.effectsDensity, 1.0)))
@@ -112,7 +117,16 @@ struct Settings: Codable, Equatable {
         weaponSize = min(1.2, max(0.6, v(.weaponSize, ViewmodelFit.defaultSize)))
         weaponReach = min(1.4, max(0.9, v(.weaponReach, ViewmodelFit.defaultReach)))
         voiceCommands = v(.voiceCommands, false)
-        ghost = v(.ghost, true)
+        ghost = v(.ghost, false)
+        treasureHunt = v(.treasureHunt, false)
+        roomCover = v(.roomCover, false)
+        // build 11: the heavy build 9/10 extras go back to off once for older saves (the owner wants a light match)
+        if ver < 11 {
+            ghost = false
+            voiceCommands = false
+            treasureHunt = false
+            roomCover = false
+        }
     }
 }
 
