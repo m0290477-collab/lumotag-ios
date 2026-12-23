@@ -1,6 +1,6 @@
 import Foundation
 import StoreKit
-import SwiftUI
+import Combine
 
 // Build 8: Lumo Shop (real money) with StoreKit 2. Direct items only: Spark packs (consumable), premium finish
 // bundles and the Founder Pack (non-consumable). No random rewards for money, no ads, no account, no server:
@@ -121,7 +121,7 @@ final class PurchaseStore: ObservableObject {
         self.store = store
         guard updates == nil else { return }
         updates = Task { @MainActor [weak self] in
-            for await result in Transaction.updates { await self?.handle(result) }
+            for await result in StoreKit.Transaction.updates { await self?.handle(result) }
         }
         Task { @MainActor in await self.load(); await self.refreshEntitlements() }
     }
@@ -183,7 +183,7 @@ final class PurchaseStore: ObservableObject {
     @MainActor
     func refreshEntitlements() async -> Int {
         var n = 0
-        for await r in Transaction.currentEntitlements {
+        for await r in StoreKit.Transaction.currentEntitlements {
             if case .verified(let t) = r, t.revocationDate == nil {
                 apply(t)
                 n += 1
@@ -193,7 +193,7 @@ final class PurchaseStore: ObservableObject {
     }
 
     @MainActor
-    private func handle(_ r: VerificationResult<Transaction>) async {
+    private func handle(_ r: VerificationResult<StoreKit.Transaction>) async {
         guard case .verified(let t) = r else {
             message = L.lang == .ar ? "ما قدرنا نتأكد من الشراء." : "The purchase couldn't be verified."
             return
@@ -209,7 +209,7 @@ final class PurchaseStore: ObservableObject {
     }
 
     @MainActor
-    private func apply(_ t: Transaction) {
+    private func apply(_ t: StoreKit.Transaction) {
         let sparks = Entitlements.shared.record(transactionID: String(t.id), originalID: String(t.originalID), product: t.productID)
         guard let store else { return }
         var p = store.profile
