@@ -1,9 +1,12 @@
 import XCTest
 
-/// Menu/flow tests on the Simulator. The AR camera does not exist in the Simulator, so game screens run in
-/// the app's preview stage (virtual camera); real AR tracking, beacons, badges and multi-phone play need iPhones.
+/// Menu/flow tests on the Simulator (landscape). The AR camera does not exist in the Simulator and RealityKit is
+/// replaced by 2D thumbnails there; real AR, the 3D weapon, beacons, badges and multi-phone play need iPhones.
 final class LumoTagUITests: XCTestCase {
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+    }
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
@@ -19,125 +22,88 @@ final class LumoTagUITests: XCTestCase {
         add(a)
     }
 
-    func test01SafetyGateArabicThenHome() {
-        let app = launch()
-        let agree = app.buttons["safetyAgree"]
-        XCTAssertTrue(agree.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["لومو تاغ"].exists, "Arabic is the default language")
-        shot(app, "01-safety-ar")
-        agree.tap()
-        XCTAssertTrue(app.buttons["modeParty"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["modeSolo"].exists)
-        XCTAssertTrue(app.buttons["modePractice"].exists)
-        shot(app, "02-home-ar")
-    }
-
-    func test02MenusEnglish() {
-        let app = launch(["-skipSafety", "-lang", "en", "-richProfile"])
-        XCTAssertTrue(app.buttons["modeSolo"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Solo vs Drones"].exists)
-        shot(app, "03-home-en")
-
-        app.buttons["tileLoadout"].tap()
-        XCTAssertTrue(app.buttons["equip_pulse"].waitForExistence(timeout: 5))
-        app.buttons["equip_pulse"].tap()
-        XCTAssertTrue(app.buttons["equip_pulse"].label.contains("Equipped"))
-        app.buttons["tune_pulse"].tap()
-        shot(app, "04-loadout")
-        app.buttons["closeSheet"].tap()
-
-        XCTAssertTrue(app.buttons["dailyBanner"].waitForExistence(timeout: 5))
-        app.buttons["tileRewards"].tap()
-        XCTAssertTrue(app.buttons["claimDaily"].waitForExistence(timeout: 5))
-        app.buttons["claimDaily"].tap()
-        XCTAssertTrue(app.staticTexts["rewardMessage"].waitForExistence(timeout: 3))
-        app.buttons["openCache"].tap()
-        shot(app, "05-rewards")
-        app.buttons["closeSheet"].tap()
-        XCTAssertFalse(app.buttons["dailyBanner"].waitForExistence(timeout: 1))
-
-        app.buttons["tileBadge"].tap()
-        XCTAssertTrue(app.images["badgeImage"].waitForExistence(timeout: 5))
-        shot(app, "06-badge")
-        app.buttons["closeSheet"].tap()
-
-        app.buttons["tileStats"].tap()
-        XCTAssertTrue(app.staticTexts["Best wave"].waitForExistence(timeout: 5))
-        shot(app, "07-stats")
-        app.buttons["closeSheet"].tap()
-
-        app.buttons["settingsButton"].tap()
-        XCTAssertTrue(app.staticTexts["privacyText"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["privacyText"].label.contains("collects no data"))
-        shot(app, "08-settings-en")
-        app.buttons["العربية"].tap()
-        XCTAssertTrue(app.staticTexts["الإعدادات"].waitForExistence(timeout: 3))
-        shot(app, "09-settings-ar")
-    }
-
-    /// RealityKit's preview stage needs an Apple-silicon Simulator (Metal); Intel CI simulators can't render it.
     private func requireRealityKitSimulator() throws {
         #if arch(x86_64)
         throw XCTSkip("RealityKit preview stage needs an Apple-silicon Simulator or a real iPhone")
         #endif
     }
 
-    func test03SoloPreviewPlays() throws {
-        try requireRealityKitSimulator()
-        let app = launch(["-skipSafety"])
-        XCTAssertTrue(app.buttons["modeSolo"].waitForExistence(timeout: 10))
-        app.buttons["modeSolo"].tap()
-        let fire = app.otherElements["fireButton"].exists ? app.otherElements["fireButton"] : app.descendants(matching: .any)["fireButton"]
-        XCTAssertTrue(fire.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["previewNote"].exists)
-        sleep(4)
-        shot(app, "10-solo-wave1")
-        fire.press(forDuration: 1.2)
-        sleep(1)
-        shot(app, "11-solo-firing")
-        app.buttons["pauseButton"].tap()
-        XCTAssertTrue(app.buttons["resumeButton"].waitForExistence(timeout: 3))
-        shot(app, "12-solo-paused")
-        app.buttons["leaveButton"].tap()
-        XCTAssertTrue(app.buttons["modeSolo"].waitForExistence(timeout: 5))
+    func test01SafetyGateArabicThenHome() {
+        let app = launch()
+        let agree = app.buttons["safetyAgree"]
+        XCTAssertTrue(agree.waitForExistence(timeout: 10))
+        shot(app, "01-safety-ar")
+        agree.tap()
+        XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab_armory"].exists)
+        shot(app, "02-home-ar")
     }
 
-    func test04PracticePreview() throws {
-        try requireRealityKitSimulator()
+    func test02TabsEnglish() {
+        let app = launch(["-skipSafety", "-lang", "en", "-richProfile"])
+        XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 10))
+        shot(app, "03-home-en")
+        app.buttons["tab_armory"].tap()
+        XCTAssertTrue(app.buttons["weapon_smg"].waitForExistence(timeout: 5))
+        app.buttons["weapon_smg"].tap()
+        app.buttons["equip_smg"].tap()
+        shot(app, "04-armory")
+        app.buttons["slot_kit"].tap()
+        XCTAssertTrue(app.buttons["core_coolant"].waitForExistence(timeout: 3))
+        shot(app, "05-field-kit")
+        app.buttons["tab_store"].tap()
+        XCTAssertTrue(app.buttons["store_finishes"].waitForExistence(timeout: 3))
+        shot(app, "06-store")
+        app.buttons["tab_standings"].tap()
+        shot(app, "07-standings")
+        app.buttons["spinButton"].tap()
+        XCTAssertTrue(app.buttons["spinGo"].waitForExistence(timeout: 5))
+        app.buttons["spinGo"].tap()
+        XCTAssertTrue(app.staticTexts["spinResult"].waitForExistence(timeout: 6))
+        shot(app, "08-spin")
+        app.buttons["closeSheet"].tap()
+        app.buttons["settingsButton"].tap()
+        XCTAssertTrue(app.buttons["settingsTab_help"].waitForExistence(timeout: 5))
+        app.buttons["settingsTab_help"].tap()
+        XCTAssertTrue(app.staticTexts["credits"].waitForExistence(timeout: 3))
+        shot(app, "09-settings-help")
+    }
+
+    func test03ChooseModeAndSurroundingsCheck() {
         let app = launch(["-skipSafety", "-lang", "en"])
-        XCTAssertTrue(app.buttons["modePractice"].waitForExistence(timeout: 10))
-        app.buttons["modePractice"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["practiceTimer"].waitForExistence(timeout: 10))
-        sleep(3)
-        shot(app, "13-practice")
-        app.buttons["pauseButton"].tap()
-        app.buttons["leaveButton"].tap()
-        XCTAssertTrue(app.buttons["modePractice"].waitForExistence(timeout: 5))
-    }
-
-    func test05PartyHostLobbyAndJoinScreen() {
-        let app = launch(["-skipSafety"])
-        XCTAssertTrue(app.buttons["modeParty"].waitForExistence(timeout: 10))
-        app.buttons["modeParty"].tap()
+        XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 10))
+        app.buttons["playButton"].tap()
+        XCTAssertTrue(app.buttons["modeSolo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["modeFFA"].exists)
+        XCTAssertTrue(app.buttons["modeTeams"].exists)
+        shot(app, "10-choose-mode")
+        app.buttons["modeFFA"].tap()
+        XCTAssertTrue(app.buttons["checkAgree"].waitForExistence(timeout: 3))
+        shot(app, "11-check-surroundings")
+        app.buttons["checkAgree"].tap()
         XCTAssertTrue(app.buttons["hostButton"].waitForExistence(timeout: 5))
-        shot(app, "14-party-start")
+        shot(app, "12-party-start")
         app.buttons["hostButton"].tap()
         let code = app.staticTexts["roomCode"]
         XCTAssertTrue(code.waitForExistence(timeout: 5))
         XCTAssertEqual(code.label.count, 4)
-        app.buttons["mode_teams"].tap()
         XCTAssertFalse(app.buttons["startMatch"].isEnabled, "needs a second player")
-        shot(app, "15-lobby-host-teams")
-        app.buttons["lobbyLeave"].tap()
-        XCTAssertTrue(app.buttons["modeParty"].waitForExistence(timeout: 5))
-        app.buttons["modeParty"].tap()
-        XCTAssertTrue(app.buttons["joinButton"].waitForExistence(timeout: 5))
-        app.buttons["joinButton"].tap()
-        let field = app.textFields["codeField"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("ab1cd")
-        XCTAssertEqual(field.value as? String, "ABCD")
-        shot(app, "16-join")
+        shot(app, "13-lobby")
+    }
+
+    func test04SoloPreviewPlays() throws {
+        try requireRealityKitSimulator()
+        let app = launch(["-skipSafety"])
+        XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 10))
+        app.buttons["playButton"].tap()
+        app.buttons["modeSolo"].tap()
+        app.buttons["checkAgree"].tap()
+        let fire = app.descendants(matching: .any)["fireButton"]
+        XCTAssertTrue(fire.waitForExistence(timeout: 10))
+        sleep(4)
+        fire.press(forDuration: 1.2)
+        shot(app, "14-solo")
+        app.buttons["pauseButton"].tap()
+        app.buttons["leaveButton"].tap()
     }
 }

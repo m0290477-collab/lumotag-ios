@@ -1,10 +1,18 @@
 import AVFoundation
 import UIKit
 
-/// Original synthesized sound effects (generated for Lumo Tag, bundled as small WAV files).
+/// Sound effects: original synthesized UI/game sounds (WAV) plus CC0 weapon, reload and explosion sounds (M4A, see Credits).
 final class SFX {
     enum Sound: String, CaseIterable {
         case beam, beamHeavy = "beam_heavy", hit, tag, tagged, count, go, win, lose, wave, boss, perk, pop, orb, hurt, tap, glare, cache, overheat, ring
+        case shotPistol = "shot_pistol", shotMagnum = "shot_magnum", shotSMG = "shot_smg", shotRifle = "shot_rifle"
+        case shotShotgun = "shot_shotgun", shotSniper = "shot_sniper", shotLauncher = "shot_launcher"
+        case reloadMag = "reload_mag", reloadPistol = "reload_pistol", reloadShell = "reload_shell", pump, empty, impact
+        case explosion, explosionBig = "explosion_big", droneShot = "drone_shot", taggedHit = "tagged_hit"
+
+        static func url(_ s: Sound) -> URL? {
+            Bundle.main.url(forResource: s.rawValue, withExtension: "wav") ?? Bundle.main.url(forResource: s.rawValue, withExtension: "m4a")
+        }
     }
 
     static let shared = SFX()
@@ -16,14 +24,23 @@ final class SFX {
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         for s in Sound.allCases {
-            guard let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav") else { continue }
-            let n = (s == .beam || s == .hit || s == .pop) ? 4 : 2
+            guard let url = Sound.url(s) else { continue }
+            let n: Int
+            switch s {
+            case .shotSMG, .shotRifle: n = 6
+            case .beam, .hit, .pop, .shotPistol, .impact, .droneShot: n = 4
+            default: n = 2
+            }
             pools[s] = (0..<n).compactMap { _ in
                 let p = try? AVAudioPlayer(contentsOf: url)
                 p?.prepareToPlay()
                 return p
             }
         }
+    }
+
+    func play(named name: String, volume: Float = 1) {
+        if let s = Sound(rawValue: name) { play(s, volume: volume) }
     }
 
     func play(_ s: Sound, volume: Float = 1) {
@@ -34,6 +51,41 @@ final class SFX {
         p.volume = volume
         p.currentTime = 0
         p.play()
+    }
+}
+
+/// Looping background music (CC0 tracks, see Credits) with cross-fades.
+final class Music {
+    enum Track: String { case menu = "music_menu", match = "music_match", match2 = "music_match2", boss = "music_boss" }
+    static let shared = Music()
+    var enabled = true { didSet { if !enabled { stop() } else if let t = wanted { play(t) } } }
+    private var player: AVAudioPlayer?
+    private var current: Track?
+    private var wanted: Track?
+
+    func play(_ t: Track, volume: Float = 0.45) {
+        wanted = t
+        guard enabled, !AppEnv.uiTest, current != t,
+              let url = Bundle.main.url(forResource: t.rawValue, withExtension: "m4a"),
+              let p = try? AVAudioPlayer(contentsOf: url) else { return }
+        let old = player
+        old?.setVolume(0, fadeDuration: 0.6)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { old?.stop() }
+        p.numberOfLoops = -1
+        p.volume = 0
+        p.prepareToPlay()
+        p.play()
+        p.setVolume(volume, fadeDuration: 0.8)
+        player = p
+        current = t
+    }
+
+    func stop() {
+        let old = player
+        old?.setVolume(0, fadeDuration: 0.4)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { old?.stop() }
+        player = nil
+        current = nil
     }
 }
 
@@ -52,4 +104,11 @@ final class Haptics {
     func heavy() { if enabled { heavyGen.impactOccurred() } }
     func success() { if enabled { notify.notificationOccurred(.success) } }
     func warning() { if enabled { notify.notificationOccurred(.warning) } }
+    /// Being tagged: a strong double thump.
+    func tagged() {
+        guard enabled else { return }
+        heavyGen.impactOccurred(intensity: 1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { self.notify.notificationOccurred(.error) }
+    }
+    func recoil(_ k: Float) { if enabled { medium.impactOccurred(intensity: CGFloat(min(1, max(0.3, k)))) } }
 }

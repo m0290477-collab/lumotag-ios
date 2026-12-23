@@ -7,8 +7,12 @@ struct PartyView: View {
     @StateObject private var box = PartyArenaBox()
     @EnvironmentObject var store: ProfileStore
     @Environment(\.dismiss) var dismiss
+    let mode: GameMode
 
-    init(store: ProfileStore) { _party = StateObject(wrappedValue: PartyController(store: store)) }
+    init(store: ProfileStore, mode: GameMode = .ffa) {
+        self.mode = mode
+        _party = StateObject(wrappedValue: PartyController(store: store))
+    }
 
     private var inMatch: Bool {
         switch party.phase {
@@ -22,11 +26,9 @@ struct PartyView: View {
             if inMatch, let a = box.arena {
                 MatchStage(party: party, arena: a, lefty: store.profile.settings.lefty)
             } else {
-                NeonBackdrop()
-                if party.role == .none {
-                    PartyStart(party: party, close: close)
-                } else if party.role == .guest && party.phase == .browsing {
-                    RoomBrowser(party: party, close: close)
+                ArenaBackdrop()
+                if party.role == .none || (party.role == .guest && party.phase == .browsing) {
+                    PartyStart(party: party, mode: mode, close: close)
                 } else {
                     LobbyScreen(party: party, close: close)
                 }
@@ -40,9 +42,10 @@ struct PartyView: View {
             } else {
                 box.arena?.stop()
                 box.arena = nil
+                Music.shared.play(.menu)
             }
         }
-        .onDisappear { box.arena?.stop(); party.leave() }
+        .onDisappear { box.arena?.stop(); party.leave(); Music.shared.play(.menu) }
         .alert(party.notice ?? "", isPresented: Binding(get: { party.notice != nil }, set: { if !$0 { party.notice = nil } })) {
             Button(L.t("common.close")) { party.notice = nil }
         }
@@ -54,95 +57,100 @@ struct PartyView: View {
     }
 }
 
-// MARK: - Start (host or join)
+// MARK: - Start: create a room, or enter a code / pick a nearby room
 
 private struct PartyStart: View {
     @ObservedObject var party: PartyController
-    var close: () -> Void
-    var body: some View {
-        VStack(spacing: 18) {
-            HStack {
-                CircleIconButton(symbol: "xmark") { close() }.accessibilityIdentifier("partyClose")
-                Spacer()
-            }
-            Spacer()
-            Image(systemName: "person.3.fill").font(.system(size: 54)).foregroundStyle(Theme.gradient)
-            Text(L.t("home.party")).font(Theme.title(32))
-            Text(L.t("lobby.offline")).font(Theme.body(14, .medium)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
-            Spacer()
-            Button { SFX.shared.play(.tap); party.openHost() } label: { Label(L.t("lobby.host"), systemImage: "antenna.radiowaves.left.and.right") }
-                .buttonStyle(NeonButtonStyle(color: Theme.magenta))
-                .accessibilityIdentifier("hostButton")
-            Button { SFX.shared.play(.tap); party.openBrowser() } label: { Label(L.t("lobby.join"), systemImage: "dot.radiowaves.right") }
-                .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-                .accessibilityIdentifier("joinButton")
-            Text(L.t("safety.3")).font(Theme.body(12, .medium)).foregroundStyle(Theme.amber).multilineTextAlignment(.center).padding(.top, 6)
-        }
-        .padding(22)
-    }
-}
-
-// MARK: - Browse rooms
-
-private struct RoomBrowser: View {
-    @ObservedObject var party: PartyController
+    let mode: GameMode
     var close: () -> Void
     @State private var code = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                CircleIconButton(symbol: "xmark") { close() }
-                Spacer()
-                Text(L.t("lobby.join")).font(Theme.title(22))
-                Spacer()
-                Color.clear.frame(width: 44, height: 44)
-            }
-            GlassCard {
-                HStack {
-                    TextField(L.t("lobby.code.enter"), text: $code)
-                        .font(Theme.title(24))
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .environment(\.layoutDirection, .leftToRight)
-                        .onChange(of: code) { _, v in code = RoomCode.normalize(v) }
-                        .accessibilityIdentifier("codeField")
-                    Button(L.t("common.continue")) { party.join(code: code) }
-                        .font(Theme.body(15, .heavy))
-                        .disabled(!RoomCode.isValid(code))
+        VStack(spacing: 12) {
+            MenuHeader(title: mode.title, back: close).accessibilityIdentifier("partyClose")
+            HStack(alignment: .top, spacing: 16) {
+                // create
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.lime)
+                    Text(L.t("lobby.host")).font(Theme.title(22))
+                    Text(mode.subtitle).font(Theme.body(13, .medium)).foregroundStyle(Theme.dim)
+                    Text(L.t("lobby.offline")).font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
+                    Spacer()
+                    Button { SFX.shared.play(.tap); party.openHost(); party.setMode(mode) } label: { Text(L.t("lobby.create")) }
+                        .buttonStyle(PlayButtonStyle())
+                        .accessibilityIdentifier("hostButton")
                 }
-            }
-            Text(L.t("lobby.nearby")).font(Theme.title(18))
-            if party.rooms.isEmpty {
-                HStack(spacing: 10) {
-                    ProgressView().tint(Theme.cyan)
-                    Text(L.t("lobby.searching")).font(Theme.body(15)).foregroundStyle(Theme.dim)
-                }
-                Text(L.t("lobby.none")).font(Theme.body(13)).foregroundStyle(Theme.dim)
-            }
-            ForEach(party.rooms) { r in
-                Button { party.join(r) } label: {
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(MenuPanel())
+                // join
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L.t("lobby.code")).font(Theme.title(20))
                     HStack {
-                        Text(r.code).font(Theme.title(22)).foregroundStyle(Theme.cyan).environment(\.layoutDirection, .leftToRight)
-                        VStack(alignment: .leading) {
-                            Text(r.host).font(Theme.body(15, .bold))
-                            Text("\(r.mode.title) · \(r.count)/\(r.mode.maxPlayers)").font(Theme.body(12)).foregroundStyle(Theme.dim)
+                        TextField(L.t("lobby.code.enter"), text: $code)
+                            .font(.system(size: 26, weight: .black, design: .monospaced))
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .onChange(of: code) { _, v in code = RoomCode.normalize(v) }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
+                            .accessibilityIdentifier("codeField")
+                        Button(L.t("lobby.joinBtn")) {
+                            if party.role == .none { party.openBrowser() }
+                            party.join(code: code)
                         }
-                        Spacer()
-                        if party.joining == r.code { ProgressView() } else { Image(systemName: "arrow.right.circle.fill").foregroundStyle(Theme.cyan) }
+                        .font(Theme.body(15, .heavy))
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(RoomCode.isValid(code) ? Theme.lime : Color.white.opacity(0.12)))
+                        .foregroundStyle(RoomCode.isValid(code) ? .black : Theme.dim)
+                        .disabled(!RoomCode.isValid(code))
+                        .accessibilityIdentifier("joinCode")
                     }
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
+                    HStack {
+                        Text(L.t("lobby.nearby")).font(Theme.body(14, .heavy))
+                        Spacer()
+                        if party.role == .none {
+                            Button(L.t("lobby.scan")) { party.openBrowser() }.font(Theme.body(13, .heavy)).foregroundStyle(Theme.cyan)
+                                .accessibilityIdentifier("joinButton")
+                        } else if party.rooms.isEmpty {
+                            ProgressView().tint(Theme.cyan)
+                        }
+                    }
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            if party.role != .none && party.rooms.isEmpty {
+                                Text(L.t("lobby.none")).font(Theme.body(12)).foregroundStyle(Theme.dim)
+                            }
+                            ForEach(party.rooms) { r in
+                                Button { party.join(r) } label: {
+                                    HStack {
+                                        Text(r.code).font(.system(size: 20, weight: .black, design: .monospaced)).foregroundStyle(Theme.cyan)
+                                        VStack(alignment: .leading) {
+                                            Text(r.host).font(Theme.body(14, .bold))
+                                            Text("\(r.mode.title) · \(r.count)/\(r.mode.maxPlayers)").font(Theme.body(11)).foregroundStyle(Theme.dim)
+                                        }
+                                        Spacer()
+                                        if party.joining == r.code { ProgressView() } else { Image(systemName: "arrow.right.circle.fill").foregroundStyle(Theme.lime) }
+                                    }
+                                    .padding(10)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(MenuPanel())
             }
-            Spacer()
+            Text(L.t("safety.3")).font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).lineLimit(2)
         }
-        .padding(20)
+        .padding(.horizontal, 20).padding(.vertical, 12)
     }
 }
 
-// MARK: - Lobby
+// MARK: - Lobby: numbered player slots
 
 private struct LobbyScreen: View {
     @ObservedObject var party: PartyController
@@ -152,96 +160,110 @@ private struct LobbyScreen: View {
 
     var body: some View {
         let lobby = party.lobby
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    CircleIconButton(symbol: "xmark") { close() }.accessibilityIdentifier("lobbyLeave")
-                    Spacer()
-                    VStack(spacing: 2) {
-                        Text(L.t("lobby.code")).font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
-                        Text(lobby?.code ?? "····").font(.system(size: 34, weight: .black, design: .monospaced)).foregroundStyle(Theme.gradient)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .accessibilityIdentifier("roomCode")
-                    }
-                    Spacer()
-                    CircleIconButton(symbol: "bolt.horizontal.fill", color: Theme.cyan) { showLoadout = true }
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Button { close() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 16, weight: .heavy)).frame(width: 38, height: 38)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
                 }
-                if let lobby {
-                    Text(L.t("lobby.mode")).font(Theme.title(18))
+                .foregroundStyle(.white)
+                .accessibilityIdentifier("lobbyLeave")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(lobby?.rules.mode.title ?? "").font(Theme.title(18))
+                    Text(L.t("lobby.code")).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
+                }
+                Text(lobby?.code ?? "····").font(.system(size: 30, weight: .black, design: .monospaced)).foregroundStyle(Theme.lime)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .accessibilityIdentifier("roomCode")
+                Spacer()
+                Button { showLoadout = true } label: {
+                    Label(L.t("home.armory"), systemImage: "scope").font(Theme.body(13, .heavy))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                }
+                .foregroundStyle(.white)
+            }
+            if let lobby {
+                let slots = lobby.rules.mode.maxPlayers
+                ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(GameMode.allCases, id: \.self) { m in
-                            Button { party.setMode(m) } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(m.title).font(Theme.body(15, .heavy))
-                                    Text(m.subtitle).font(Theme.body(11, .medium)).foregroundStyle(Theme.dim)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(12)
-                                .background(RoundedRectangle(cornerRadius: 16).fill(lobby.rules.mode == m ? Theme.magenta.opacity(0.2) : Color.white.opacity(0.05)))
-                                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(lobby.rules.mode == m ? Theme.magenta : .clear, lineWidth: 1.5))
+                        ForEach(0..<slots, id: \.self) { i in
+                            if i < lobby.players.count {
+                                SlotCard(index: i, card: lobby.players[i], mode: lobby.rules.mode, isMe: lobby.players[i].id == party.myID)
+                            } else {
+                                EmptySlot(index: i, code: lobby.code)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(!party.isHost)
-                            .accessibilityIdentifier("mode_\(m.rawValue)")
                         }
                     }
-                    if party.isHost {
-                        Toggle(L.t("lobby.fair"), isOn: Binding(get: { lobby.rules.fairPlay }, set: { party.setFairPlay($0) }))
-                            .font(Theme.body(14, .bold)).tint(Theme.lime)
-                        HStack {
-                            Text(L.t("lobby.time")).font(Theme.body(14, .bold))
-                            Spacer()
-                            Picker("", selection: Binding(get: { lobby.rules.timeLimit }, set: { party.setTimeLimit($0) })) {
-                                Text("3:00").tag(180); Text("5:00").tag(300); Text("8:00").tag(480)
-                            }
-                            .pickerStyle(.segmented).frame(width: 200)
-                        }
-                        if lobby.rules.mode == .teams {
-                            HStack {
-                                Text(L.t("lobby.target")).font(Theme.body(14, .bold))
-                                Spacer()
-                                Picker("", selection: Binding(get: { lobby.rules.teamTarget }, set: { party.setTeamTarget($0) })) {
-                                    Text("5").tag(5); Text("10").tag(10); Text("15").tag(15)
+                    .padding(.horizontal, 2)
+                }
+                .frame(height: 170)
+                HStack(alignment: .bottom, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if party.isHost {
+                            HStack(spacing: 8) {
+                                ForEach(GameMode.allCases, id: \.self) { m in
+                                    Button { party.setMode(m) } label: {
+                                        Text(m.title).font(Theme.body(12, .heavy)).padding(.horizontal, 10).padding(.vertical, 6)
+                                            .background(Capsule().fill(lobby.rules.mode == m ? Theme.cyan.opacity(0.35) : Color.white.opacity(0.08)))
+                                    }
+                                    .foregroundStyle(.white)
+                                    .accessibilityIdentifier("mode_\(m.rawValue)")
                                 }
-                                .pickerStyle(.segmented).frame(width: 200)
+                                Toggle(L.t("lobby.fair.short"), isOn: Binding(get: { lobby.rules.fairPlay }, set: { party.setFairPlay($0) }))
+                                    .font(Theme.body(12, .bold)).tint(Theme.lime).fixedSize()
                             }
+                            HStack(spacing: 10) {
+                                Text(L.t("lobby.time")).font(Theme.body(12, .bold))
+                                Picker("", selection: Binding(get: { lobby.rules.timeLimit }, set: { party.setTimeLimit($0) })) {
+                                    Text("3:00").tag(180); Text("5:00").tag(300); Text("8:00").tag(480)
+                                }
+                                .pickerStyle(.segmented).frame(width: 170)
+                                if lobby.rules.mode == .teams {
+                                    Text(L.t("lobby.target")).font(Theme.body(12, .bold))
+                                    Picker("", selection: Binding(get: { lobby.rules.teamTarget }, set: { party.setTeamTarget($0) })) {
+                                        Text("5").tag(5); Text("10").tag(10); Text("15").tag(15)
+                                    }
+                                    .pickerStyle(.segmented).frame(width: 120)
+                                }
+                            }
+                        } else if lobby.rules.fairPlay {
+                            PillLabel(text: L.t("lobby.fair"), color: Theme.lime)
                         }
-                    } else if lobby.rules.fairPlay {
-                        PillLabel(text: L.t("lobby.fair"), color: Theme.lime)
-                    }
-
-                    HStack {
-                        Text("\(L.t("lobby.players")) \(lobby.players.count)/\(lobby.rules.mode.maxPlayers)").font(Theme.title(18))
-                        Spacer()
                         if lobby.rules.mode == .teams {
-                            Button(L.t("lobby.swap")) { party.swapTeam() }.font(Theme.body(13, .heavy))
+                            Button(L.t("lobby.swap")) { party.swapTeam() }.font(Theme.body(12, .heavy)).foregroundStyle(Theme.cyan)
                                 .accessibilityIdentifier("swapTeam")
                         }
+                        Text(L.t("safety.3")).font(Theme.body(10, .medium)).foregroundStyle(Theme.amber).lineLimit(2)
                     }
-                    ForEach(lobby.players) { p in PlayerRow(card: p, mode: lobby.rules.mode, isMe: p.id == party.myID) }
-
-                    if party.isHost {
-                        Button(L.t("lobby.start")) { SFX.shared.play(.go); party.startMatch() }
-                            .buttonStyle(NeonButtonStyle(color: lobby.canStart ? Theme.lime : .gray, filled: lobby.canStart))
-                            .disabled(!lobby.canStart)
-                            .accessibilityIdentifier("startMatch")
-                        if !lobby.canStart {
-                            Text(lobby.players.count > lobby.rules.mode.maxPlayers ? L.t("lobby.full") : L.t("lobby.need"))
-                                .font(Theme.body(13)).foregroundStyle(Theme.dim).frame(maxWidth: .infinity)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 6) {
+                        if party.isHost {
+                            if !lobby.canStart {
+                                Text(lobby.players.count > lobby.rules.mode.maxPlayers ? L.t("lobby.full") : L.t("lobby.need"))
+                                    .font(Theme.body(11)).foregroundStyle(Theme.dim)
+                            }
+                            Button(L.t("lobby.start")) { SFX.shared.play(.go); party.startMatch() }
+                                .buttonStyle(PlayButtonStyle(enabled: lobby.canStart))
+                                .disabled(!lobby.canStart)
+                                .accessibilityIdentifier("startMatch")
+                        } else {
+                            let ready = lobby.players.first { $0.id == party.myID }?.ready == true
+                            Text(L.t("lobby.waiting")).font(Theme.body(11)).foregroundStyle(Theme.dim)
+                            Button(ready ? L.t("lobby.ready.on") : L.t("lobby.ready")) { party.toggleReady() }
+                                .buttonStyle(PlayButtonStyle(enabled: !ready))
+                                .accessibilityIdentifier("readyButton")
                         }
-                    } else {
-                        HStack { ProgressView().tint(Theme.cyan); Text(L.t("lobby.waiting")).font(Theme.body(15)) }
-                            .frame(maxWidth: .infinity)
                     }
-                    Text(L.t("safety.2") + " " + L.t("safety.3")).font(Theme.body(12, .medium)).foregroundStyle(Theme.amber)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(40)
+                    .frame(width: 230)
                 }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(20)
         }
+        .padding(.horizontal, 20).padding(.vertical, 12)
         .sheet(isPresented: $showLoadout, onDismiss: { party.refreshMyCard() }) {
-            LoadoutView()
+            ArmoryView(isSheet: true)
                 .environmentObject(store)
                 .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
                 .presentationBackground(Theme.bg)
@@ -249,33 +271,53 @@ private struct LobbyScreen: View {
     }
 }
 
-private struct PlayerRow: View {
+private struct SlotCard: View {
+    let index: Int
     let card: PlayerCard
     let mode: GameMode
     let isMe: Bool
     var body: some View {
-        HStack(spacing: 12) {
-            Circle().fill(card.color.color).frame(width: 16, height: 16).shadow(color: card.color.color, radius: 6)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(card.name).font(Theme.body(16, .heavy))
-                    if isMe { PillLabel(text: L.t("lobby.you"), color: Theme.cyan) }
-                    if card.isHost { PillLabel(text: L.t("lobby.host.tag"), color: Theme.amber) }
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: card.blaster.symbol)
-                    Text(card.blaster.name)
-                    ForEach(card.cores) { c in Image(systemName: c.symbol) }
-                }
-                .font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
+        let teamColor: Color = mode == .teams ? (card.team == 0 ? Color(hex: 0x3DA9FF) : Theme.amber) : card.color.color
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(String(format: "%02d", index + 1)).font(.system(size: 26, weight: .black, design: .rounded)).foregroundStyle(teamColor)
+                Spacer()
+                if card.ready == true || card.isHost { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.lime) }
             }
-            Spacer()
+            Text(card.name).font(Theme.body(14, .heavy)).lineLimit(1)
+            HStack(spacing: 4) {
+                if isMe { PillLabel(text: L.t("lobby.you"), color: Theme.cyan) }
+                if card.isHost { PillLabel(text: L.t("lobby.host.tag"), color: Theme.amber) }
+            }
+            Spacer(minLength: 0)
+            WeaponThumb(model: card.blaster.model, height: 44)
+                .frame(maxWidth: .infinity)
+            Text(card.blaster.name).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim).lineLimit(1)
             if mode == .teams {
-                PillLabel(text: L.t(card.team == 0 ? "lobby.team.a" : "lobby.team.b"), color: card.team == 0 ? Theme.cyan : Theme.amber)
+                Text(L.t(card.team == 0 ? "lobby.team.a" : "lobby.team.b")).font(Theme.body(10, .heavy)).foregroundStyle(teamColor)
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(isMe ? 0.09 : 0.05)))
+        .padding(10)
+        .frame(width: 136, height: 166)
+        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [teamColor.opacity(0.35), Color.black.opacity(0.35)], startPoint: .top, endPoint: .bottom)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isMe ? Color.white : teamColor.opacity(0.6), lineWidth: isMe ? 2 : 1))
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+private struct EmptySlot: View {
+    let index: Int
+    let code: String
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(String(format: "%02d", index + 1)).font(.system(size: 22, weight: .black, design: .rounded)).foregroundStyle(.white.opacity(0.35))
+            Image(systemName: "plus").font(.system(size: 24, weight: .bold)).foregroundStyle(.white.opacity(0.5))
+            Text(L.t("lobby.invite")).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.6))
+            Text(code).font(.system(size: 14, weight: .black, design: .monospaced)).foregroundStyle(.white.opacity(0.45))
+        }
+        .frame(width: 136, height: 166)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [6, 5])).foregroundStyle(.white.opacity(0.25)))
     }
 }
 
@@ -285,32 +327,32 @@ private struct MatchStage: View {
     @ObservedObject var party: PartyController
     @ObservedObject var arena: PartyArena
     var lefty: Bool
-    @State private var focusDown = false
     @State private var glare = false
     @State private var lastDrag: CGSize = .zero
 
     var body: some View {
         let hud = arena.hud
         let me = party.snapshot?.players.first { $0.id == party.myID }
-        let color = BeamColor.by(party.myCard?.colorID ?? "cyan").color
         ZStack {
-            ARContainer(view: arena.core.view).ignoresSafeArea()
+            ARContainer(view: arena.core.view)
+                .scaleEffect(hud.zoom)
+                .animation(.easeOut(duration: 0.18), value: hud.zoom)
+                .ignoresSafeArea()
                 .gesture(DragGesture().onChanged { v in
                     arena.look(dx: Float(v.translation.width - lastDrag.width), dy: Float(v.translation.height - lastDrag.height))
                     lastDrag = v.translation
                 }.onEnded { _ in lastDrag = .zero }, including: arena.core.isAR ? .none : .all)
-            HurtFlash(pulse: hud.hurtPulse)
+            if hud.scope { ScopeOverlay() }
+            RedFlash(pulse: hud.hurtPulse)
             if party.phase == .playing {
-                Reticle(locked: hud.lockedOn != nil, focus: focusDown, color: color, pulse: hud.hitPulse)
+                Crosshair(locked: hud.lockedOn != nil, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
             }
-            VStack {
-                topBar(me: me, color: color)
-                if let t = hud.tracking { PillLabel(text: t, color: Theme.amber).padding(.top, 6) }
+            VStack(spacing: 6) {
+                topBar(me: me, hud: hud)
+                if let t = hud.tracking { PillLabel(text: t, color: Theme.amber) }
                 if !arena.core.isAR {
-                    Text(L.t("common.preview")).font(Theme.body(12)).foregroundStyle(Theme.dim)
-                        .padding(8).background(Capsule().fill(Color.black.opacity(0.4)))
+                    Text(L.t("common.preview.short")).font(Theme.body(10)).foregroundStyle(.white.opacity(0.7))
                 }
-                if let last = party.snapshot?.feed.last { feedLine(last) }
                 Spacer()
                 if let me, party.phase == .playing {
                     if me.isOut {
@@ -320,12 +362,13 @@ private struct MatchStage: View {
                     }
                 }
                 Spacer()
-                if party.phase == .playing { controls(hud: hud, color: color) }
             }
+            .padding(.horizontal, 14).padding(.top, 8)
+            if party.phase == .playing { controls(hud: hud, me: me) }
             if party.phase == .sync { syncCard(hud: hud) }
             if let n = countdownValue {
-                Text("\(n)").font(.system(size: 120, weight: .black, design: .rounded)).foregroundStyle(Theme.gradient)
-                    .shadow(color: Theme.cyan, radius: 20)
+                Text("\(n)").font(.system(size: 120, weight: .black, design: .rounded)).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 12)
                     .transition(.scale)
                     .id(n)
             }
@@ -335,6 +378,7 @@ private struct MatchStage: View {
                     .overlay(Text(L.t("match.glare")).font(Theme.title(30)).foregroundStyle(.black.opacity(0.5)))
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .onChange(of: party.glareUntil) { _, _ in
             withAnimation(.easeOut(duration: 0.1)) { glare = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(.easeIn(duration: 0.4)) { glare = false } }
@@ -347,88 +391,105 @@ private struct MatchStage: View {
         return nil
     }
 
-    private func topBar(me: MatchPlayer?, color: Color) -> some View {
+    private var feed: [FeedLine] {
+        let raw = party.snapshot?.feed ?? []
+        return raw.enumerated().map { i, line in
+            let parts = line.split(separator: ">").map(String.init)
+            let a = parts.first.flatMap { party.card($0) }
+            let b = parts.count > 1 ? party.card(parts[1]) : nil
+            return FeedLine(id: (line + "#\(i)").hashValue,
+                            left: a?.name ?? "?", right: b?.name ?? "?", weapon: a?.blaster.model ?? "w_ar",
+                            color: b.map { BeamColor.by($0.colorID).hex } ?? 0xFFFFFF, mine: a?.id == party.myID)
+        }
+    }
+
+    private func topBar(me: MatchPlayer?, hud: PartyArena.HUD) -> some View {
         HStack(alignment: .top) {
-            ShieldBar(value: me?.shield ?? 100, max: party.start?.rules.startShield ?? 100, color: color)
+            RadarView(blips: hud.blips)
             Spacer()
             VStack(spacing: 4) {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     let t = Int(party.timeLeft())
-                    Text(String(format: "%d:%02d", t / 60, t % 60)).font(.system(size: 22, weight: .heavy, design: .monospaced))
-                        .environment(\.layoutDirection, .leftToRight)
+                    Text(String(format: "%d:%02d", t / 60, t % 60)).font(.system(size: 20, weight: .heavy, design: .monospaced))
                 }
                 if party.start?.rules.mode == .teams, let s = party.snapshot {
                     HStack(spacing: 8) {
-                        Text("\(s.teamScores[0])").foregroundStyle(Theme.cyan)
+                        Text("\(s.teamScores[0])").foregroundStyle(Color(hex: 0x3DA9FF))
                         Text("–")
                         Text("\(s.teamScores[1])").foregroundStyle(Theme.amber)
                     }
-                    .font(Theme.title(20)).environment(\.layoutDirection, .leftToRight)
+                    .font(Theme.title(18))
+                } else {
+                    Text(L.f("match.alive", party.snapshot?.players.filter { !$0.isOut }.count ?? 0)).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.8))
                 }
             }
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
                 ForEach(party.snapshot?.players.filter { $0.id != party.myID } ?? []) { p in
-                    HStack(spacing: 6) {
-                        Circle().fill(BeamColor.by(p.colorID).color).frame(width: 8, height: 8)
-                        Text(p.name).font(Theme.body(11, .bold)).lineLimit(1)
-                        Text(p.isOut ? "—" : "\(p.shield)").font(Theme.body(11, .heavy)).foregroundStyle(p.isOut ? Theme.dim : .white)
+                    HStack(spacing: 5) {
+                        Circle().fill(BeamColor.by(p.colorID).color).frame(width: 7, height: 7)
+                        Text(p.name).font(Theme.body(10, .bold)).lineLimit(1)
+                        Text(p.isOut ? "—" : "\(p.shield)").font(Theme.body(10, .heavy)).foregroundStyle(p.isOut ? Theme.dim : .white)
                     }
                     .opacity(p.isOut ? 0.5 : 1)
                 }
+                TagFeedView(lines: feed)
             }
-            .frame(width: 110, alignment: .trailing)
+            .frame(width: 210, alignment: .trailing)
         }
-        .padding(.horizontal, 14).padding(.top, 10)
     }
 
-    private func feedLine(_ raw: String) -> some View {
-        let parts = raw.split(separator: ">").map(String.init)
-        let a = parts.first.flatMap { party.card($0)?.name } ?? "?"
-        let b = parts.count > 1 ? (party.card(parts[1])?.name ?? "?") : "?"
-        return Text(L.f("match.feed", a, b)).font(Theme.body(14, .heavy))
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(Capsule().fill(Color.black.opacity(0.5)))
-            .padding(.top, 6)
-            .id(raw + "\(party.snapshot?.feed.count ?? 0)")
-            .transition(.move(edge: .top).combined(with: .opacity))
-    }
-
-    private func controls(hud: PartyArena.HUD, color: Color) -> some View {
+    private func controls(hud: PartyArena.HUD, me: MatchPlayer?) -> some View {
+        let empty = hud.rounds == 0
         let cores = arena.cores
-        let fire = HoldButton(onChange: { arena.trigger = $0 }) { pressed in
-            FireButtonFace(pressed: pressed, heat: hud.heat, overheated: hud.overheated, color: color)
-        }
-        let focus = HoldButton(onChange: { d in focusDown = d; arena.focus = d }) { pressed in
-            ZStack {
-                Circle().fill(Color.black.opacity(0.45))
-                Circle().strokeBorder(Theme.violet, lineWidth: 2)
-                Image(systemName: "scope").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.violet)
-            }
-            .frame(width: 66, height: 66).scaleEffect(pressed ? 0.92 : 1)
-        }
-        let coreButtons = VStack(spacing: 10) {
+        let left = VStack(spacing: 12) {
             ForEach(cores) { c in
                 let used = hud.usedCores.contains(c)
                 Button { arena.useCore(c) } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: c.symbol).font(.system(size: 18, weight: .bold))
-                        Text(c.name).font(Theme.body(9, .heavy)).lineLimit(1)
-                    }
-                    .foregroundStyle(used ? Theme.dim : Theme.lime)
-                    .frame(width: 60, height: 54)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.5)))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(used ? .clear : Theme.lime.opacity(0.6)))
+                    HUDRound(size: 44, tint: used ? Theme.dim : Theme.lime) { Image(systemName: c.symbol).font(.system(size: 16, weight: .bold)) }
                 }
                 .disabled(used)
             }
+            FireButton(size: 70, empty: empty) { arena.trigger = $0 }
+            Button { arena.toggleAim() } label: {
+                HUDRound(size: 54, tint: Theme.cyan, active: hud.aiming) {
+                    Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: 20, weight: .bold))
+                }
+            }
+        }
+        let right = VStack(alignment: .trailing, spacing: 12) {
             if hud.overchargeLeft > 0 { PillLabel(text: "⚡︎×\(hud.overchargeLeft)", color: Theme.amber) }
+            HStack(spacing: 12) {
+                Button { arena.reload() } label: {
+                    HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
+                }
+                FireButton(size: 86, empty: empty) { arena.trigger = $0 }
+            }
+            AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
+            Button { arena.switchWeapon() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold))
+                    WeaponThumb(model: hud.otherModel, height: 22)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+            }
+            .foregroundStyle(.white)
         }
-        return HStack(alignment: .bottom, spacing: 14) {
-            if lefty { fire; Spacer(); coreButtons; focus } else { focus; coreButtons; Spacer(); fire }
+        return VStack {
+            Spacer()
+            HStack(alignment: .bottom) {
+                if lefty { right } else { left }
+                Spacer()
+                HealthBar(value: me?.shield ?? 100, max: party.start?.rules.startShield ?? 100).padding(.bottom, 4)
+                Spacer()
+                if lefty { left } else { right }
+            }
         }
-        .environment(\.layoutDirection, .leftToRight)
-        .padding(.horizontal, 20).padding(.bottom, 24)
+        .padding(.horizontal, 22).padding(.bottom, 14)
     }
 
     private func syncCard(hud: PartyArena.HUD) -> some View {

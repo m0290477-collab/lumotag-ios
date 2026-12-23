@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import simd
 @testable import LumoTag
 
@@ -168,8 +169,9 @@ final class ProgressTests: XCTestCase {
         let s = freshStore()
         XCTAssertEqual(s.profile.settings.lang, .ar)
         XCTAssertEqual(L.lang, .ar)
-        XCTAssertEqual(s.profile.blasterID, "spark")
-        XCTAssertFalse(s.isUnlocked(Blaster.by("comet")))
+        XCTAssertEqual(s.profile.blasterID, "ar")
+        XCTAssertEqual(s.profile.secondaryID, "p9")
+        XCTAssertFalse(s.isUnlocked(Blaster.by("launcher")))
         XCTAssertFalse(s.profile.name.isEmpty)
     }
 
@@ -197,14 +199,14 @@ final class ProgressTests: XCTestCase {
 
     func testTuneCoresColorsAndCaches() {
         let s = freshStore()
-        let spark = Blaster.by("spark")
-        XCTAssertFalse(s.tuneUp(spark))
+        let ar = Blaster.by("ar")
+        XCTAssertFalse(s.tuneUp(ar))
         s.profile.sparks = 1000
-        XCTAssertTrue(s.tuneUp(spark))
-        XCTAssertEqual(s.tune("spark"), 1)
+        XCTAssertTrue(s.tuneUp(ar))
+        XCTAssertEqual(s.tune("ar"), 1)
         XCTAssertEqual(s.profile.sparks, 1000 - Blaster.tuneCost(next: 1))
-        XCTAssertGreaterThan(spark.damage(tune: 3), spark.damage)
-        XCTAssertLessThan(spark.heat(tune: 3), spark.heat)
+        XCTAssertGreaterThan(ar.damage(tune: 3), ar.damage)
+        XCTAssertLessThan(ar.reload(tune: 3), ar.reload)
 
         s.profile.xp = 10_000
         s.toggleCore(.aegis); s.toggleCore(.glare)
@@ -321,7 +323,8 @@ final class MiscTests: XCTestCase {
     }
 
     func testNoViolentWords() {
-        let banned = ["kill", "dead", "death", "blood", "gun", "shoot", "murder", "قتل", "دم", "مسدس", "رصاص"]
+        // realistic-looking taggers are named by class (pistol, rifle...) but no killing/blood language anywhere
+        let banned = ["kill", "killed", "dead", "death", "blood", "murder", "gore", "قتل", "دم", "موت"]
         for (_, v) in L.table {
             let s = (v.0 + " " + v.1).lowercased()
             for b in banned {
@@ -350,34 +353,199 @@ final class MiscTests: XCTestCase {
     func testCatalogs() {
         XCTAssertEqual(Set(Blaster.all.map(\.id)).count, Blaster.all.count)
         XCTAssertEqual(Set(BeamColor.all.map(\.id)).count, BeamColor.all.count)
-        XCTAssertTrue(Blaster.all.allSatisfy { $0.damage <= MatchEngine.maxBeamDamage })
+        XCTAssertTrue(Blaster.all.allSatisfy { $0.damage * $0.pellets <= MatchEngine.maxBeamDamage })
+        XCTAssertTrue(Blaster.all.allSatisfy { $0.mag > 0 && $0.reload > 0 && $0.interval > 0 })
+        XCTAssertEqual(Set(WeaponSkin.all.map(\.id)).count, WeaponSkin.all.count)
         for s in SFX.Sound.allCases {
-            XCTAssertNotNil(Bundle.main.url(forResource: s.rawValue, withExtension: "wav"), s.rawValue)
+            XCTAssertNotNil(SFX.Sound.url(s), s.rawValue)
+        }
+        for b in Blaster.all {
+            XCTAssertNotNil(SFX.Sound(rawValue: b.sound), b.sound)
+            XCTAssertNotNil(SFX.Sound(rawValue: b.reloadSound), b.reloadSound)
+        }
+        for m in ["music_menu", "music_match", "music_match2", "music_boss"] {
+            XCTAssertNotNil(Bundle.main.url(forResource: m, withExtension: "m4a"), m)
         }
     }
 }
 
 final class ModelBuildTests: XCTestCase {
-    /// Builds every drone, boss and effect model (CPU mesh generation only; no rendering).
+    /// Builds every drone, boss and effect entity (RealityKit; needs a GPU-capable Simulator or a real iPhone).
     func testAllModelsBuild() throws {
         #if arch(x86_64)
-        // RealityKit's engine can't start in Intel CI simulators (no Metal GPU: SIGFPE in TextureManager::init).
         throw XCTSkip("RealityKit needs an Apple-silicon Simulator or a real iPhone")
         #else
         for k in DroneKind.allCases {
             let p = DroneFactory.drone(k)
-            XCTAssertFalse(p.root.children.isEmpty, k.rawValue)
-            XCTAssertEqual(p.flashTargets.count, 1, k.rawValue)
+            XCTAssertNotNil(p.body?.children.first, k.rawValue)
+            XCTAssertNotNil(p.hitGlow, k.rawValue)
         }
         for b in BossKind.allCases {
             let p = DroneFactory.boss(b)
             XCTAssertNotNil(p.spinner, b.rawValue)
         }
+        for w in Blaster.all { XCTAssertNotNil(ModelLibrary.entity(w.model), w.model) }
         XCTAssertFalse(DroneFactory.orb(color: .cyan).children.isEmpty)
         XCTAssertFalse(DroneFactory.ring(color: .cyan).children.isEmpty)
         XCTAssertFalse(DroneFactory.buddy().children.isEmpty)
         let beacon = DroneFactory.beacon(color: .magenta, name: "سارة")
         XCTAssertNotNil(beacon.root.findEntity(named: "label"))
         #endif
+    }
+}
+
+/// Pure checks of the baked model files (no rendering).
+final class ModelFileTests: XCTestCase {
+    func testEveryModelParses() throws {
+        for name in ModelLibrary.weaponIDs + ModelLibrary.shipIDs {
+            let m = try LMesh.load(name)
+            XCTAssertFalse(m.parts.isEmpty, name)
+            XCTAssertGreaterThan(m.triangleCount, 300, name)
+            for p in m.parts {
+                XCTAssertEqual(p.positions.count, p.normals.count, name)
+                XCTAssertEqual(p.positions.count, p.uvs.count, name)
+                XCTAssertEqual(p.indices.count % 3, 0, name)
+                XCTAssertTrue(p.indices.allSatisfy { Int($0) < p.positions.count }, name)
+                if let t = p.material.texture { XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png"), t) }
+            }
+            XCTAssertTrue(m.bboxMin.x < m.bboxMax.x && m.bboxMin.z < m.bboxMax.z, name)
+        }
+    }
+
+    func testWeaponsPointForwardWithMuzzleAtFront() throws {
+        for b in Blaster.all {
+            let m = try LMesh.load(b.model)
+            XCTAssertEqual(m.kind, "weapon")
+            XCTAssertEqual(m.muzzle.z, m.bboxMin.z, accuracy: 0.001, b.id)    // barrel along -Z
+            XCTAssertGreaterThan(m.bboxMax.z - m.bboxMin.z, m.bboxMax.x - m.bboxMin.x, b.id)
+            XCTAssertNotNil(UIImage(named: b.model), "thumbnail \(b.model)")
+            // the held model stays in front of the camera
+            let rear = b.hold.z + m.bboxMax.z * b.hold.scale
+            XCTAssertLessThan(rear, -0.05, b.id)
+        }
+        for t in ["fx_glow", "fx_flash", "fx_smoke", "fx_ring", "fx_floor", "fx_fire"] {
+            XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png"), t)
+        }
+    }
+
+    func testCorruptDataIsRejected() {
+        XCTAssertThrowsError(try LMesh.parse(Data("nope".utf8)))
+        var d = Data("LMSH".utf8); d.append(contentsOf: [1, 0, 0, 0, 200, 0, 0, 0]); d.append(Data("{}".utf8))
+        XCTAssertThrowsError(try LMesh.parse(d))
+    }
+}
+
+final class LoadoutTests: XCTestCase {
+    func testMagazineReloadAndSwitch() {
+        var l = Loadout(primary: Blaster.by("ar"), secondary: Blaster.by("p9"))
+        var t = 0.0
+        var fired = 0
+        while l.fire(now: t) == .fired { fired += 1; t += 0.2 }
+        XCTAssertEqual(fired, 30)
+        XCTAssertEqual(l.rounds, 0)
+        // the empty trigger pull started a reload
+        XCTAssertTrue(l.isReloading)
+        XCTAssertEqual(l.fire(now: t + 0.1), .busy)
+        XCTAssertNotNil(l.reloadProgress(now: t + 0.5))
+        l.update(now: t + 2.5)
+        XCTAssertFalse(l.isReloading)
+        XCTAssertEqual(l.rounds, 30)
+        // rate of fire is enforced
+        XCTAssertEqual(l.fire(now: t + 3), .fired)
+        XCTAssertEqual(l.fire(now: t + 3.01), .busy)
+        // switch to the pistol: keeps its own magazine, short switch delay
+        XCTAssertTrue(l.switchWeapon(now: t + 4))
+        XCTAssertEqual(l.current.id, "p9")
+        XCTAssertEqual(l.rounds, 12)
+        XCTAssertEqual(l.fire(now: t + 4.1), .busy)
+        XCTAssertEqual(l.fire(now: t + 4.6), .fired)
+        XCTAssertTrue(l.switchWeapon(now: t + 5))
+        XCTAssertEqual(l.rounds, 29)
+        // quick reload core
+        l.refill()
+        XCTAssertEqual(l.rounds, 30)
+        XCTAssertFalse(l.startReload(now: t + 6))       // full mag: nothing to do
+    }
+
+    func testEquipSlotsNeverHoldTheSameWeapon() {
+        let s = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.tests.\(UUID().uuidString)")!)
+        s.equip(Blaster.by("p9"))                         // p9 was secondary -> slots swap
+        XCTAssertEqual(s.profile.blasterID, "p9")
+        XCTAssertEqual(s.profile.secondaryID, "ar")
+        s.equip(Blaster.by("sniper"))                     // locked at level 1
+        XCTAssertEqual(s.profile.blasterID, "p9")
+        s.profile.xp = 100_000
+        s.equip(Blaster.by("sniper"), secondary: true)
+        XCTAssertEqual(s.profile.secondaryID, "sniper")
+        XCTAssertEqual(s.card().secondaryID, "sniper")
+    }
+}
+
+final class CosmeticsTests: XCTestCase {
+    private func store() -> ProfileStore { ProfileStore(defaults: UserDefaults(suiteName: "lumotag.tests.\(UUID().uuidString)")!) }
+
+    func testSkinsEffectsAndTracersCostSparksOnly() {
+        let s = store()
+        let desert = WeaponSkin.by("desert")
+        XCTAssertFalse(s.buySkin(desert))
+        s.profile.sparks = 1000
+        XCTAssertTrue(s.buySkin(desert))
+        XCTAssertEqual(s.profile.sparks, 1000 - desert.price)
+        s.applySkin(desert, to: Blaster.by("ar"))
+        XCTAssertEqual(s.skin(for: Blaster.by("ar")).id, "desert")
+        XCTAssertFalse(s.buySkin(WeaponSkin.by("gold")))   // needs level 10
+        XCTAssertTrue(s.buyEffect(.prism))
+        s.selectEffect(.prism)
+        XCTAssertEqual(s.profile.tagEffect, "prism")
+        XCTAssertTrue(s.buyColor(BeamColor.by("gold")))
+        XCTAssertTrue(s.profile.ownedColors.contains("gold"))
+    }
+
+    func testDailySpinOncePerDay() {
+        let s = store()
+        let d = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 12))!
+        var g = SeededRandom(seed: 4)
+        let before = (s.profile.sparks, s.profile.xp, s.profile.caches)
+        XCTAssertNotNil(s.spin(today: d, using: &g))
+        XCTAssertNil(s.spin(today: d, using: &g))
+        XCTAssertTrue((s.profile.sparks, s.profile.xp, s.profile.caches) != before)
+        XCTAssertTrue(s.canSpin(today: Calendar.current.date(byAdding: .day, value: 1, to: d)!))
+    }
+
+    func testOldProfilesStillLoad() throws {
+        // a build-1 profile: no new fields, old blaster id
+        let json = #"{"playerID":"X","name":"Molier","xp":900,"sparks":70,"caches":1,"colorID":"lime","ownedColors":["cyan","lime"],"blasterID":"spark","tunes":{"spark":2},"cores":["coolant","mend"],"streak":3,"achievements":["first_match"],"stats":{"matches":2,"wins":1,"tags":5,"beamsFired":40,"beamsLanded":20,"drones":9,"bosses":0,"bestWave":4,"bestScore":300,"practiceBest":7},"settings":{"lang":"en","sound":true,"haptics":false,"lefty":false,"safetyAccepted":true}}"#
+        let p = try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
+        XCTAssertEqual(p.name, "Molier")
+        XCTAssertEqual(p.xp, 900)
+        XCTAssertEqual(p.blasterID, "ar")
+        XCTAssertEqual(p.secondaryID, "p9")
+        XCTAssertEqual(p.stats.bestWave, 4)
+        XCTAssertTrue(p.settings.safetyAccepted)
+        XCTAssertTrue(p.settings.music)
+        XCTAssertEqual(p.ownedSkins, ["factory"])
+    }
+
+    func testLocalStandings() {
+        let s = store()
+        s.recordSolo(wave: 3, score: 100, drones: 5, bosses: 0, fired: 10, landed: 5)
+        s.recordSolo(wave: 7, score: 900, drones: 20, bosses: 1, fired: 50, landed: 30)
+        XCTAssertEqual(s.profile.runs.first?.wave, 7)
+        let a = MatchPlayer(id: "a", name: "Sara", colorID: "lime", team: 0, shield: 0, tags: 2)
+        s.recordBoard([a], winners: ["a"])
+        s.recordBoard([a], winners: [])
+        XCTAssertEqual(s.profile.board.first?.matches, 2)
+        XCTAssertEqual(s.profile.board.first?.wins, 1)
+        XCTAssertEqual(s.profile.board.first?.tags, 4)
+    }
+
+    func testRadarProjection() {
+        let pose = ArenaCore.Pose(pos: .zero, fwd: [0, 0, -1], up: [0, 1, 0], right: [1, 0, 0])
+        let ahead = RadarView.project([0, 0, -3], from: pose)
+        XCTAssertEqual(ahead.0, 0, accuracy: 0.001); XCTAssertEqual(ahead.1, 0.5, accuracy: 0.001)
+        let right = RadarView.project([3, 0, 0], from: pose)
+        XCTAssertEqual(right.0, 0.5, accuracy: 0.001)
+        let far = RadarView.project([0, 0, 30], from: pose)
+        XCTAssertEqual(far.1, -1, accuracy: 0.001)     // clamped to the edge, behind
     }
 }

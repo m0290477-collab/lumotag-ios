@@ -4,12 +4,31 @@ import SwiftUI
 struct Settings: Codable, Equatable {
     var lang: Lang = .ar
     var sound = true
+    var music = true
     var haptics = true
     var lefty = false
     var safetyAccepted = false
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lang = (try? c.decodeIfPresent(Lang.self, forKey: .lang)) ?? .ar
+        sound = (try? c.decodeIfPresent(Bool.self, forKey: .sound)) ?? true
+        music = (try? c.decodeIfPresent(Bool.self, forKey: .music)) ?? true
+        haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
+        lefty = (try? c.decodeIfPresent(Bool.self, forKey: .lefty)) ?? false
+        safetyAccepted = (try? c.decodeIfPresent(Bool.self, forKey: .safetyAccepted)) ?? false
+    }
 }
 
 struct Stats: Codable, Equatable {
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func i(_ k: CodingKeys) -> Int { (try? c.decodeIfPresent(Int.self, forKey: k)) ?? 0 }
+        matches = i(.matches); wins = i(.wins); tags = i(.tags); beamsFired = i(.beamsFired); beamsLanded = i(.beamsLanded)
+        drones = i(.drones); bosses = i(.bosses); bestWave = i(.bestWave); bestScore = i(.bestScore); practiceBest = i(.practiceBest)
+    }
     var matches = 0
     var wins = 0
     var tags = 0
@@ -34,14 +53,100 @@ struct Profile: Codable, Equatable {
     var caches = 0
     var colorID = "cyan"
     var ownedColors: [String] = Array(BeamColor.starter).sorted()
-    var blasterID = "spark"
+    var blasterID = "ar"
+    var secondaryID = "p9"
     var tunes: [String: Int] = [:]
+    var skins: [String: String] = [:]          // weapon id -> skin id
+    var ownedSkins: [String] = ["factory"]
     var cores: [PowerCore] = [.coolant, .mend]
     var streak = 0
     var lastClaimDay: String? = nil
     var achievements: [String] = []
     var stats = Stats()
     var settings = Settings()
+    var tagEffect = "spark"
+    var ownedEffects: [String] = ["spark"]
+    var lastSpinDay: String? = nil
+    var runs: [RunRecord] = []
+    var board: [BoardEntry] = []
+
+    init() {}
+
+    /// Tolerant decoding so saved progress from older builds keeps working when fields are added.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ k: CodingKeys, _ d: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? d }
+        playerID = v(.playerID, UUID().uuidString)
+        name = v(.name, "")
+        xp = v(.xp, 0); sparks = v(.sparks, 0); caches = v(.caches, 0)
+        colorID = v(.colorID, "cyan")
+        ownedColors = v(.ownedColors, Array(BeamColor.starter).sorted())
+        blasterID = v(.blasterID, "ar")
+        if !Blaster.exists(blasterID) { blasterID = "ar" }
+        secondaryID = v(.secondaryID, "p9")
+        if !Blaster.exists(secondaryID) || secondaryID == blasterID { secondaryID = blasterID == "p9" ? "ar" : "p9" }
+        tunes = v(.tunes, [:])
+        skins = v(.skins, [:])
+        ownedSkins = v(.ownedSkins, ["factory"])
+        cores = v(.cores, [.coolant, .mend])
+        streak = v(.streak, 0)
+        lastClaimDay = v(.lastClaimDay, nil as String?)
+        achievements = v(.achievements, [])
+        stats = v(.stats, Stats())
+        settings = v(.settings, Settings())
+        tagEffect = v(.tagEffect, "spark")
+        ownedEffects = v(.ownedEffects, ["spark"])
+        lastSpinDay = v(.lastSpinDay, nil as String?)
+        runs = v(.runs, [])
+        board = v(.board, [])
+    }
+}
+
+/// One finished solo run (kept on this iPhone for the Standings screen).
+struct RunRecord: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var wave: Int
+    var score: Int
+    var date: Date
+}
+
+/// A player met in local party matches (name as they chose it; nothing leaves the device).
+struct BoardEntry: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var matches: Int
+    var wins: Int
+    var tags: Int
+}
+
+/// Hit effect styles (cosmetic, earned with Sparks).
+enum TagEffect: String, CaseIterable, Identifiable {
+    case spark, prism, nova, star
+    var id: String { rawValue }
+    var price: Int { switch self { case .spark: return 0; case .prism: return 250; case .nova: return 400; case .star: return 600 } }
+    var symbol: String { switch self { case .spark: return "sparkle"; case .prism: return "rainbow"; case .nova: return "circle.dashed"; case .star: return "star.fill" } }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .spark: return ar ? "شرارة" : "Spark"
+        case .prism: return ar ? "موشور" : "Prism"
+        case .nova: return ar ? "نوفا" : "Nova Ring"
+        case .star: return ar ? "نجمة" : "Starburst"
+        }
+    }
+}
+
+/// Daily spin wheel (one free spin a day). Segments are fixed and shown on the wheel.
+enum SpinReward: Equatable {
+    case sparks(Int), xp(Int), cache
+    static let wheel: [SpinReward] = [.sparks(50), .xp(80), .sparks(100), .cache, .sparks(60), .xp(150), .sparks(200), .sparks(80)]
+    var label: String {
+        switch self {
+        case .sparks(let n): return "\(n)"
+        case .xp(let n): return "\(n) XP"
+        case .cache: return "📦"
+        }
+    }
 }
 
 enum Progression {
@@ -116,6 +221,25 @@ final class ProfileStore: ObservableObject {
 
     var level: Int { Progression.level(for: profile.xp).level }
     var blaster: Blaster { Blaster.by(profile.blasterID) }
+    var secondary: Blaster { Blaster.by(profile.secondaryID) }
+    func skin(for b: Blaster) -> WeaponSkin { WeaponSkin.by(profile.skins[b.id] ?? "factory") }
+    func ownsSkin(_ s: WeaponSkin) -> Bool { s.price == 0 || profile.ownedSkins.contains(s.id) }
+    func canBuy(_ s: WeaponSkin) -> Bool { !ownsSkin(s) && level >= s.unlockLevel && profile.sparks >= s.price }
+
+    @discardableResult
+    func buySkin(_ s: WeaponSkin) -> Bool {
+        guard canBuy(s) else { return false }
+        var p = profile
+        p.sparks -= s.price
+        p.ownedSkins.append(s.id)
+        profile = p
+        return true
+    }
+
+    func applySkin(_ s: WeaponSkin, to b: Blaster) {
+        guard ownsSkin(s) else { return }
+        profile.skins[b.id] = s.id
+    }
     func tune(_ id: String) -> Int { profile.tunes[id, default: 0] }
 
     func isUnlocked(_ b: Blaster) -> Bool { level >= b.unlockLevel }
@@ -124,7 +248,19 @@ final class ProfileStore: ObservableObject {
     func setLang(_ l: Lang) { profile.settings.lang = l }
 
     // MARK: loadout
-    func equip(_ b: Blaster) { if isUnlocked(b) { profile.blasterID = b.id } }
+    /// Equip as primary (or secondary). The two slots always hold different weapons.
+    func equip(_ b: Blaster, secondary: Bool = false) {
+        guard isUnlocked(b) else { return }
+        var p = profile
+        if secondary {
+            if b.id == p.blasterID { p.blasterID = p.secondaryID }
+            p.secondaryID = b.id
+        } else {
+            if b.id == p.secondaryID { p.secondaryID = p.blasterID }
+            p.blasterID = b.id
+        }
+        profile = p
+    }
 
     func toggleCore(_ c: PowerCore) {
         guard isUnlocked(c) else { return }
@@ -174,6 +310,68 @@ final class ProfileStore: ObservableObject {
         profile = p
         checkAchievements()
         return r
+    }
+
+    // MARK: daily spin
+    func canSpin(today: Date = Date()) -> Bool { profile.lastSpinDay != Progression.dayKey(today) }
+
+    /// Spins the wheel: returns the segment index (for the animation) and applies the reward.
+    func spin<G: RandomNumberGenerator>(today: Date = Date(), using g: inout G) -> Int? {
+        guard canSpin(today: today) else { return nil }
+        let i = Int.random(in: 0..<SpinReward.wheel.count, using: &g)
+        var p = profile
+        p.lastSpinDay = Progression.dayKey(today)
+        switch SpinReward.wheel[i] {
+        case .sparks(let n): p.sparks += n
+        case .xp(let n): p.xp += n
+        case .cache: p.caches += 1
+        }
+        profile = p
+        return i
+    }
+    func spin(today: Date = Date()) -> Int? { var g = SystemRandomNumberGenerator(); return spin(today: today, using: &g) }
+
+    // MARK: cosmetics bought with Sparks (earned only)
+    static func colorPrice(_ c: BeamColor) -> Int { BeamColor.starter.contains(c.id) ? 0 : 180 }
+
+    @discardableResult
+    func buyColor(_ c: BeamColor) -> Bool {
+        let price = Self.colorPrice(c)
+        guard !profile.ownedColors.contains(c.id), profile.sparks >= price else { return false }
+        var p = profile
+        p.sparks -= price
+        p.ownedColors.append(c.id)
+        profile = p
+        return true
+    }
+
+    @discardableResult
+    func buyEffect(_ e: TagEffect) -> Bool {
+        guard !profile.ownedEffects.contains(e.rawValue), profile.sparks >= e.price else { return false }
+        var p = profile
+        p.sparks -= e.price
+        p.ownedEffects.append(e.rawValue)
+        profile = p
+        return true
+    }
+
+    func selectEffect(_ e: TagEffect) { if profile.ownedEffects.contains(e.rawValue) { profile.tagEffect = e.rawValue } }
+
+    /// Remembers who you played with (local standings only).
+    func recordBoard(_ players: [MatchPlayer], winners: [String]) {
+        var p = profile
+        for m in players where m.id != p.playerID {
+            if let i = p.board.firstIndex(where: { $0.id == m.id }) {
+                p.board[i].name = m.name
+                p.board[i].matches += 1
+                p.board[i].tags += m.tags
+                p.board[i].wins += winners.contains(m.id) ? 1 : 0
+            } else {
+                p.board.append(BoardEntry(id: m.id, name: m.name, matches: 1, wins: winners.contains(m.id) ? 1 : 0, tags: m.tags))
+            }
+        }
+        if p.board.count > 50 { p.board = Array(p.board.sorted { $0.wins > $1.wins }.prefix(50)) }
+        profile = p
     }
 
     // MARK: caches (earned only, odds shown in the UI)
@@ -228,6 +426,10 @@ final class ProfileStore: ObservableObject {
         p.stats.bosses += bosses
         p.stats.bestWave = max(p.stats.bestWave, wave)
         p.stats.bestScore = max(p.stats.bestScore, score)
+        if wave > 0 {
+            p.runs.append(RunRecord(wave: wave, score: score, date: Date()))
+            p.runs = Array(p.runs.sorted { ($0.wave, $0.score) > ($1.wave, $1.score) }.prefix(20))
+        }
         p.stats.beamsFired += fired
         p.stats.beamsLanded += landed
         p.xp += a.xp; p.sparks += a.sparks; p.caches += a.caches
@@ -264,6 +466,6 @@ final class ProfileStore: ObservableObject {
     func card(team: Int = 0, arSession: String? = nil, isHost: Bool = false) -> PlayerCard {
         PlayerCard(id: profile.playerID, name: profile.name.isEmpty ? "Player" : profile.name, colorID: profile.colorID,
                    blasterID: profile.blasterID, tune: tune(profile.blasterID), cores: profile.cores, team: team,
-                   arSession: arSession, isHost: isHost)
+                   arSession: arSession, isHost: isHost, secondaryID: profile.secondaryID, skinID: profile.skins[profile.blasterID])
     }
 }

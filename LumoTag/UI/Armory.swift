@@ -1,0 +1,251 @@
+import SwiftUI
+
+/// Armory: big 3D weapon with stat bars, Primary / Secondary / Field-kit slots, weapon strip with rarity colours,
+/// finishes (skins) and tuning. Everything unlocks by levelling up or with Sparks earned in play.
+struct ArmoryView: View {
+    var isSheet: Bool
+    @EnvironmentObject var store: ProfileStore
+    @Environment(\.dismiss) var dismiss
+    @State private var slot: Slot = .primary
+    @State private var selected: String = ""
+
+    enum Slot: String, CaseIterable { case primary, secondary, kit }
+
+    private var weapon: Blaster {
+        if Blaster.exists(selected) { return Blaster.by(selected) }
+        return slot == .secondary ? store.secondary : store.blaster
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if isSheet {
+                HStack {
+                    Text(L.t("home.armory").uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic()
+                    Spacer()
+                    Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12))) }
+                        .foregroundStyle(.white)
+                        .accessibilityIdentifier("closeSheet")
+                }
+            }
+            if slot == .kit {
+                fieldKit
+            } else {
+                weaponPanel
+            }
+            slotTabs
+            if slot != .kit { strip }
+        }
+        .padding(.horizontal, 22).padding(.vertical, 10)
+        .background(isSheet ? AnyView(ArenaBackdrop()) : AnyView(Color.clear))
+    }
+
+    // MARK: top: showcase + stats
+
+    private var weaponPanel: some View {
+        let b = weapon
+        let unlocked = store.isUnlocked(b)
+        let equippedHere = (slot == .primary ? store.profile.blasterID : store.profile.secondaryID) == b.id
+        let tune = store.tune(b.id)
+        return HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(b.name.uppercased()).font(.system(size: 24, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
+                WeaponShowcase(blaster: b, skin: store.skin(for: b))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                skins(for: b)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 7) {
+                bar(L.t("stat.damage"), b.statDamage, "\(b.damage(tune: tune))\(b.pellets > 1 ? "×\(b.pellets)" : "")")
+                bar(L.t("stat.rate"), b.statRate, "\(Int(60 / b.interval)) rpm")
+                bar(L.t("stat.range"), b.statRange, "")
+                bar(L.t("stat.reload"), b.statReload, String(format: "%.1fs", b.reload(tune: tune)))
+                bar(L.t("stat.mag"), b.statMag, "\(b.mag)")
+                bar(L.t("stat.handling"), b.statHandling, "")
+                if unlocked {
+                    let cost = Blaster.tuneCost(next: tune + 1)
+                    Button {
+                        if store.tuneUp(b) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
+                    } label: {
+                        Text(tune >= 3 ? L.t("loadout.tune.max") : L.f("loadout.tune.cost", cost))
+                            .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.amber.opacity(0.7)))
+                            .foregroundStyle(tune >= 3 || store.profile.sparks < cost ? Theme.dim : Theme.amber)
+                    }
+                    .disabled(tune >= 3 || store.profile.sparks < cost)
+                    .accessibilityIdentifier("tune_\(b.id)")
+                    Button(equippedHere ? L.t("common.equipped") : L.t("common.equip")) {
+                        store.equip(b, secondary: slot == .secondary)
+                        Haptics.shared.tap(); SFX.shared.play(.tap)
+                    }
+                    .buttonStyle(PlayButtonStyle(enabled: !equippedHere))
+                    .accessibilityIdentifier("equip_\(b.id)")
+                } else {
+                    Label(L.f("common.locked", b.unlockLevel), systemImage: "lock.fill").font(Theme.body(13, .heavy)).foregroundStyle(Theme.dim)
+                }
+            }
+            .padding(12)
+            .frame(width: 250)
+            .background(MenuPanel())
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func bar(_ name: String, _ v: Double, _ value: String) -> some View {
+        HStack(spacing: 8) {
+            Text(name.uppercased()).font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim).frame(width: 74, alignment: .leading)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Color.white.opacity(0.1))
+                    Rectangle().fill(Theme.teal).frame(width: g.size.width * CGFloat(max(0.04, min(1, v))))
+                }
+            }
+            .frame(height: 6)
+            Text(value).font(Theme.body(10, .bold)).foregroundStyle(.white).frame(width: 52, alignment: .trailing)
+        }
+    }
+
+    private func skins(for b: Blaster) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(WeaponSkin.all) { sk in
+                    let owned = store.ownsSkin(sk)
+                    let on = store.skin(for: b).id == sk.id
+                    Button {
+                        if owned { store.applySkin(sk, to: b); Haptics.shared.tap() }
+                        else if store.buySkin(sk) { store.applySkin(sk, to: b); SFX.shared.play(.cache); Haptics.shared.success() }
+                        else { Haptics.shared.warning() }
+                    } label: {
+                        VStack(spacing: 2) {
+                            RoundedRectangle(cornerRadius: 6).fill(sk.tint.map { Color(hex: $0) } ?? Color(hex: 0x3A3D45))
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.glow.map { Color(hex: $0) } ?? .clear, lineWidth: 2))
+                                .frame(width: 44, height: 22)
+                                .overlay { if !owned { Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white) } }
+                            Text(owned ? sk.name : (store.level < sk.unlockLevel ? L.f("common.lv", sk.unlockLevel) : "✦\(sk.price)"))
+                                .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : Theme.dim).lineLimit(1)
+                        }
+                        .padding(4)
+                        .background(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.teal : .clear, lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("skin_\(sk.id)")
+                }
+            }
+        }
+        .frame(height: 50)
+    }
+
+    // MARK: slot tabs + weapon strip
+
+    private var slotTabs: some View {
+        HStack(spacing: 6) {
+            ForEach(Slot.allCases, id: \.self) { s in
+                Button {
+                    slot = s
+                    selected = s == .secondary ? store.profile.secondaryID : store.profile.blasterID
+                    Haptics.shared.tap()
+                } label: {
+                    Text(L.t("armory.\(s.rawValue)").uppercased()).font(.system(size: 12, weight: .black, design: .rounded))
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(slot == s ? Theme.teal : Color.white.opacity(0.1)))
+                        .foregroundStyle(slot == s ? .black : .white)
+                }
+                .accessibilityIdentifier("slot_\(s.rawValue)")
+            }
+            Spacer()
+            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
+        }
+    }
+
+    private var strip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Blaster.all) { b in
+                    let unlocked = store.isUnlocked(b)
+                    let isSel = weapon.id == b.id
+                    let eqP = store.profile.blasterID == b.id, eqS = store.profile.secondaryID == b.id
+                    Button { selected = b.id; Haptics.shared.tap() } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            WeaponThumb(model: b.model, height: 34).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
+                            HStack(spacing: 3) {
+                                Text(b.name.uppercased()).font(.system(size: 9, weight: .black, design: .rounded)).lineLimit(1)
+                                Spacer(minLength: 0)
+                                if !unlocked { Image(systemName: "lock.fill").font(.system(size: 8)) }
+                                if eqP { Text("1").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.lime) }
+                                if eqS { Text("2").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.cyan) }
+                            }
+                            .foregroundStyle(.white)
+                        }
+                        .padding(6)
+                        .frame(width: 104, height: 58)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.55), b.rarity.color.opacity(0.15)], startPoint: .top, endPoint: .bottom)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("weapon_\(b.id)")
+                }
+            }
+        }
+        .frame(height: 62)
+    }
+
+    // MARK: field kit (power cores) + tracer colour
+
+    private var fieldKit: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L.t("loadout.cores")).font(Theme.title(16))
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(PowerCore.allCases) { c in
+                            let unlocked = store.isUnlocked(c)
+                            let on = store.profile.cores.contains(c)
+                            Button { Haptics.shared.tap(); store.toggleCore(c) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: c.symbol).font(.title3).foregroundStyle(on ? Theme.lime : Theme.dim).frame(width: 28)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(c.name).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+                                        Text(unlocked ? c.detail : L.f("common.locked", c.unlockLevel)).font(Theme.body(11, .medium)).foregroundStyle(Theme.dim)
+                                    }
+                                    Spacer()
+                                    Image(systemName: unlocked ? (on ? "checkmark.circle.fill" : "circle") : "lock.fill").foregroundStyle(on ? Theme.lime : Theme.dim)
+                                }
+                                .padding(9)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!unlocked)
+                            .accessibilityIdentifier("core_\(c.rawValue)")
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MenuPanel())
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L.t("loadout.colors")).font(Theme.title(16))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 10) {
+                    ForEach(BeamColor.all) { c in
+                        let owned = store.profile.ownedColors.contains(c.id)
+                        Button { store.selectColor(c.id); Haptics.shared.tap() } label: {
+                            ZStack {
+                                Circle().fill(c.color.opacity(owned ? 1 : 0.25)).frame(width: 32, height: 32)
+                                if !owned { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.white) }
+                                if store.profile.colorID == c.id { Circle().strokeBorder(.white, lineWidth: 3).frame(width: 40, height: 40) }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!owned)
+                    }
+                }
+                Text(L.t("armory.colors.hint")).font(Theme.body(11)).foregroundStyle(Theme.dim)
+            }
+            .padding(12)
+            .frame(width: 280)
+            .frame(maxHeight: .infinity)
+            .background(MenuPanel())
+        }
+        .frame(maxHeight: .infinity)
+    }
+}

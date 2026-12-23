@@ -37,8 +37,14 @@ struct LumoTagApp: App {
 }
 
 enum Screen: Identifiable, Equatable {
-    case solo, practice, party
-    var id: String { "\(self)" }
+    case solo, practice, party(GameMode)
+    var id: String {
+        switch self {
+        case .solo: return "solo"
+        case .practice: return "practice"
+        case .party(let m): return "party-" + m.rawValue
+        }
+    }
 }
 
 struct RootView: View {
@@ -47,7 +53,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            NeonBackdrop()
+            ArenaBackdrop()
             if store.profile.settings.safetyAccepted {
                 HomeView(open: { screen = $0 })
             } else {
@@ -57,17 +63,20 @@ struct RootView: View {
         .onAppear {
             SFX.shared.enabled = store.profile.settings.sound
             Haptics.shared.enabled = store.profile.settings.haptics
+            Music.shared.enabled = store.profile.settings.music
+            Music.shared.play(.menu)
         }
         .onChange(of: store.profile.settings) { _, s in
             SFX.shared.enabled = s.sound
             Haptics.shared.enabled = s.haptics
+            Music.shared.enabled = s.music
         }
         .fullScreenCover(item: $screen) { s in
             Group {
                 switch s {
                 case .solo: SoloView(kind: .solo)
                 case .practice: SoloView(kind: .practice)
-                case .party: PartyView(store: store)
+                case .party(let m): PartyView(store: store, mode: m)
                 }
             }
             .environmentObject(store)

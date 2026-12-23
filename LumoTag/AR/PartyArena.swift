@@ -8,8 +8,17 @@ import SwiftUI
 /// beacons/badges, never against people.
 final class PartyArena: ObservableObject {
     struct HUD: Equatable {
-        var heat = 0
-        var overheated = false
+        var rounds = 0
+        var mag = 0
+        var reload: Double? = nil
+        var weaponName = ""
+        var weaponModel = ""
+        var otherModel = ""
+        var aiming = false
+        var zoom: Double = 1
+        var scope = false
+        var spread: Double = 0
+        var blips: [RadarBlip] = []
         var lockedOn: String? = nil      // player id under the reticle
         var linked = 0
         var hitPulse = 0
@@ -37,19 +46,25 @@ final class PartyArena: ObservableObject {
     let party: PartyController
     private let store: ProfileStore
     private var targets: [UUID: Target] = [:]     // ARAnchor id -> target
-    private var heat = HeatGauge()
-    private var lastShot: Double = -10
+    private(set) var loadout: Loadout
     private var pressConsumed = false
+    private var spreadHeat: Double = 0
+    private var lastRadar: Double = 0
+    private var wasReloading = false
     private var cancellables: Set<AnyCancellable> = []
     private var lastLockCheck: Double = 0
     private var lastShieldOf: [String: Int] = [:]
 
     var trigger = false { didSet { if !trigger { pressConsumed = false } } }
-    var focus = false
 
     init(party: PartyController, store: ProfileStore) {
         self.party = party
         self.store = store
+        let fair = party.start?.rules.fairPlay == true
+        let p = fair ? Blaster.base : store.blaster
+        let s2 = fair ? Blaster.sidearm : store.secondary
+        ModelLibrary.preload([p.model, s2.model])
+        loadout = Loadout(primary: p, secondary: s2, tunes: fair ? [0, 0] : [store.tune(p.id), store.tune(s2.id)])
         core = ArenaCore()
         core.onFrame = { [weak self] dt in self?.frame(dt) }
         core.onCollabData = { [weak party] cd in
@@ -66,12 +81,15 @@ final class PartyArena: ObservableObject {
         party.onCollab = { [weak self] d in self?.core.receiveCollab(d) }
         party.onRemoteBeam = { [weak self] shooter, target in self?.remoteBeam(shooter: shooter, target: target) }
         party.$snapshot.sink { [weak self] s in self?.snapshotChanged(s) }.store(in: &cancellables)
+        core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
+        core.weapon.beamColor = myColor
+        core.weapon.set(loadout.current, skin: fairSkin(loadout.current), animated: false)
+        syncHUD()
     }
 
-    private var blaster: Blaster {
-        party.start?.rules.fairPlay == true ? Blaster.base : Blaster.by(party.myCard?.blasterID ?? "spark")
-    }
-    private var tune: Int { party.start?.rules.fairPlay == true ? 0 : (party.myCard?.tune ?? 0) }
+    private var fair: Bool { party.start?.rules.fairPlay == true }
+    private func fairSkin(_ b: Blaster) -> WeaponSkin? { fair ? nil : store.skin(for: b) }
+    private var blaster: Blaster { loadout.current }
     private var myColor: UIColor { BeamColor.by(party.myCard?.colorID ?? store.profile.colorID).ui }
     var cores: [PowerCore] { party.start?.rules.fairPlay == true ? [] : (party.myCard?.cores ?? []) }
 
@@ -87,9 +105,51 @@ final class PartyArena: ObservableObject {
         }
         core.runAR(collaboration: true, images: refs)
         if core.isAR { party.announceARSession(core.sessionID) }
+        Music.shared.play(.match)
+    }
+
+    // MARK: controls
+
+    func toggleAim() {
+        hud.aiming.toggle()
+        core.weapon.aiming = hud.aiming
+        applyZoom()
+        Haptics.shared.tap()
+    }
+
+    private func applyZoom() {
+        hud.zoom = hud.aiming ? blaster.zoom : 1
+        hud.scope = hud.aiming && blaster.cls == .sniper
+        core.weapon.hidden = hud.scope
+    }
+
+    func reload() {
+        if loadout.startReload(now: now) {
+            core.weapon.startReload(duration: blaster.reload(tune: loadout.currentTune))
+            SFX.shared.play(named: blaster.reloadSound, volume: 0.9)
+        }
+        syncHUD()
+    }
+
+    func switchWeapon() {
+        guard loadout.switchWeapon(now: now) else { return }
+        core.weapon.cancelReload()
+        core.weapon.set(loadout.current, skin: fairSkin(loadout.current), animated: true)
+        SFX.shared.play(.tap)
+        applyZoom()
+        syncHUD()
+    }
+
+    private func syncHUD() {
+        hud.rounds = loadout.rounds
+        hud.mag = blaster.mag
+        hud.weaponName = blaster.name
+        hud.weaponModel = blaster.model
+        hud.otherModel = loadout.other.model
     }
 
     func stop() {
+        trigger = false
         core.pause()
         core.onFrame = nil
         party.onCollab = nil
@@ -144,6 +204,10 @@ final class PartyArena: ObservableObject {
             beacon.position = [0, 0.06, 0]   // just above the other phone
         }
         ae.addChild(beacon)
+        if !badge, let c = card, let holo = DroneFactory.weaponHologram(c.blaster, skin: c.skinID.map { WeaponSkin.by($0) }) {
+            holo.position = [0, 0.3, 0]
+            beacon.addChild(holo)
+        }
         core.view.scene.addAnchor(ae)
         targets[anchor.identifier] = Target(playerID: playerID, anchorEntity: ae, beacon: beacon, ring: ring, label: label, isBadge: badge)
         if !badge { SFX.shared.play(.ring, volume: 0.6) }
@@ -164,14 +228,33 @@ final class PartyArena: ObservableObject {
     private var now: Double { core.time }
 
     private func frame(_ dt: Float) {
-        heat.update(now: now, dt: Double(dt))
         let pose = core.pose()
+        loadout.update(now: now)
         if party.phase == .playing && trigger { tryFire(pose) }
+        spreadHeat = max(0, spreadHeat - Double(dt) * 3)
         var h = hud
-        h.heat = Int(heat.value / 2) * 2
-        h.overheated = heat.overheated
+        h.rounds = loadout.rounds
+        h.mag = blaster.mag
+        let r = loadout.reloadProgress(now: now)
+        h.reload = r.map { (($0 * 20).rounded()) / 20 }
+        if wasReloading && r == nil { SFX.shared.play(.pump, volume: 0.5) }
+        wasReloading = r != nil
+        h.spread = (spreadHeat * 4).rounded() / 4
+        if now - lastRadar > 0.1 {
+            lastRadar = now
+            var blips: [RadarBlip] = []
+            for t in targets.values where t.anchorEntity.isEnabled && !t.playerID.hasPrefix("session:") {
+                let (x, y) = RadarView.project(t.beacon.position(relativeTo: nil), from: pose, range: 8)
+                blips.append(RadarBlip(id: t.playerID + (t.isBadge ? "b" : ""), x: (x * 30).rounded() / 30, y: (y * 30).rounded() / 30,
+                                       kind: party.isRival(t.playerID) ? .rival : .mate))
+            }
+            h.blips = blips.sorted { $0.id < $1.id }
+        }
         for t in targets.values {
             t.ring.orientation = t.ring.orientation * simd_quatf(angle: dt * 1.8, axis: [0, 1, 0])
+            if let holo = t.beacon.findEntity(named: "holo") {
+                holo.orientation = holo.orientation * simd_quatf(angle: dt * 1.2, axis: [0, 1, 0])
+            }
             if let lh = t.beacon.findEntity(named: "label") {
                 let wp = lh.position(relativeTo: nil)
                 lh.look(at: wp + (wp - pose.pos), from: wp, relativeTo: nil)
@@ -194,7 +277,7 @@ final class PartyArena: ObservableObject {
     /// Nearest rival beacon/badge along the ray.
     private func resolve(origin: SIMD3<Float>, dir: SIMD3<Float>) -> (String, Float)? {
         var best: (String, Float)? = nil
-        let assist = blaster.assist * (focus ? 0.8 : 1)
+        let assist = blaster.assist * (hud.aiming ? 0.85 : 1)
         for t in targets.values where t.anchorEntity.isEnabled && !t.playerID.hasPrefix("session:") {
             guard party.isRival(t.playerID), t.playerID != party.myID else { continue }
             if let st = party.snapshot?.players.first(where: { $0.id == t.playerID }), st.isOut || st.recoverAt != nil { continue }
@@ -209,37 +292,66 @@ final class PartyArena: ObservableObject {
 
     private func tryFire(_ pose: ArenaCore.Pose) {
         guard canAct else { return }
-        if blaster.style != .auto && pressConsumed { return }
-        let interval = blaster.interval * (focus ? 1.2 : 1)
-        guard now - lastShot >= interval else { return }
-        guard heat.shoot(heat: blaster.heat(tune: tune), now: now) else {
-            if !pressConsumed { SFX.shared.play(.overheat); Haptics.shared.warning() }
+        let b = blaster
+        if !b.isAuto && pressConsumed { return }
+        let wasRel = loadout.isReloading
+        switch loadout.fire(now: now) {
+        case .busy: return
+        case .empty:
             pressConsumed = true
+            SFX.shared.play(.empty, volume: 0.8)
+            if !wasRel && loadout.isReloading {
+                core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
+                SFX.shared.play(named: b.reloadSound, volume: 0.9)
+            }
             return
+        case .fired: break
         }
-        lastShot = now
         pressConsumed = true
-        var dmg = Double(blaster.damage(tune: tune)) * (focus ? 1.2 : 1)
+        var dmg = Double(b.damage(tune: loadout.currentTune))
         if hud.overchargeLeft > 0 { dmg *= 1.5; hud.overchargeLeft -= 1 }
-        let hit = resolve(origin: pose.pos, dir: pose.fwd)
-        let end = pose.pos + pose.fwd * (hit?.1 ?? 12)
-        core.beam(from: core.muzzle(pose), to: end, color: myColor, width: blaster.style == .charge ? 0.022 : 0.012)
-        SFX.shared.play(blaster.style == .charge ? .beamHeavy : .beam, volume: blaster.style == .auto ? 0.55 : 0.85)
-        Haptics.shared.fire()
-        if let hit {
-            core.burst(at: end, color: myColor, count: 10, speed: 0.9, size: 0.012)
+        let muzzle = core.muzzle(pose)
+        let cone = hud.aiming ? b.spread * 0.4 : b.spread + Float(spreadHeat) * 0.004
+        // every pellet is resolved against beacons/badges only; total damage goes to the first rival hit
+        var total = 0.0
+        var target: (String, Float)? = nil
+        for _ in 0..<max(1, b.pellets) {
+            let dir = ArenaCore.jitter(pose.fwd, up: pose.up, right: pose.right, cone: b.pellets > 1 ? b.spread : cone)
+            let hit = resolve(origin: pose.pos, dir: dir)
+            let end = pose.pos + dir * (hit?.1 ?? 12)
+            core.beam(from: muzzle, to: end, color: myColor, width: b.cls == .sniper || b.cls == .launcher ? 0.016 : 0.009)
+            if let hit, target == nil || target?.0 == hit.0 {
+                target = hit
+                total += dmg
+                core.impact(at: end, color: myColor)
+            }
+        }
+        if b.cls == .launcher, let t = target {
+            core.explosion(at: pose.pos + pose.fwd * t.1, color: myColor, big: true)
+            SFX.shared.play(.explosionBig)
+        }
+        core.weapon.fire()
+        spreadHeat = min(4, spreadHeat + Double(b.recoil))
+        SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1)
+        if b.cls == .shotgun { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { SFX.shared.play(.pump, volume: 0.7) } }
+        Haptics.shared.recoil(b.recoil)
+        if target != nil {
             hud.hitPulse += 1
-            SFX.shared.play(.hit, volume: 0.7)
+            SFX.shared.play(.impact, volume: 0.6)
             Haptics.shared.hit()
         }
-        party.localBeam(target: hit?.0, damage: Int(dmg.rounded()))
+        party.localBeam(target: target?.0, damage: Int(total.rounded()))
+        if loadout.rounds == 0, loadout.startReload(now: now) {
+            core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
+            SFX.shared.play(named: b.reloadSound, volume: 0.9)
+        }
     }
 
     func useCore(_ c: PowerCore) {
         guard canAct, cores.contains(c), !hud.usedCores.contains(c) else { return }
         hud.usedCores.append(c)
         switch c {
-        case .coolant: heat.vent()
+        case .coolant: loadout.refill(); core.weapon.cancelReload()
         case .overcharge: hud.overchargeLeft = 5
         default: break
         }
@@ -265,8 +377,8 @@ final class PartyArena: ObservableObject {
             lastShieldOf[p.id] = p.shield
             if p.id == party.myID, let old, p.shield < old {
                 hud.hurtPulse += 1
-                SFX.shared.play(.hurt, volume: 0.7)
-                Haptics.shared.heavy()
+                SFX.shared.play(.taggedHit, volume: 0.9)
+                Haptics.shared.tagged()
             }
             // dim beacons of players who are out/recharging
             for t in targets.values where t.playerID == p.id {

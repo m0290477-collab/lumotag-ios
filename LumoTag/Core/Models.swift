@@ -42,38 +42,122 @@ extension UIColor {
     }
 }
 
-// MARK: - Blasters
+// MARK: - Weapons (laser-tag taggers: realistic 3D models, shots are light tracers)
 
 enum FireStyle: String, Codable { case single, auto, charge, spread }
 
-struct Blaster: Identifiable, Codable, Hashable {
+enum WeaponClass: String, Codable, CaseIterable {
+    case pistol, smg, rifle, shotgun, sniper, launcher
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .pistol: return ar ? "مسدس" : "Pistol"
+        case .smg: return ar ? "رشاش صغير" : "SMG"
+        case .rifle: return ar ? "بندقية هجومية" : "Assault rifle"
+        case .shotgun: return ar ? "شوزن" : "Shotgun"
+        case .sniper: return ar ? "قنّاص" : "Sniper"
+        case .launcher: return ar ? "قاذف" : "Launcher"
+        }
+    }
+}
+
+/// How the first-person model sits in front of the camera (metres, camera space: +x right, +y up, -z forward).
+struct WeaponHold: Hashable {
+    var scale: Float
+    var x: Float, y: Float, z: Float
+    var position: SIMD3<Float> { SIMD3<Float>(x, y, z) }
+}
+
+struct Blaster: Identifiable, Hashable {
     let id: String
     let en: String
     let ar: String
-    let damage: Int          // shield points per hit (party) / drone damage (solo)
-    let interval: Double     // seconds between beams
-    let heat: Double         // heat added per beam (0...100)
+    let cls: WeaponClass
+    let model: String        // Resources/Models/<model>.lmsh
+    let damage: Int          // shield points per hit (party) / drone damage (solo), per pellet for shotguns
+    let interval: Double     // seconds between shots
+    let mag: Int             // rounds per magazine
+    let reload: Double       // seconds
+    let pellets: Int
+    let spread: Float        // radians, random cone for pellets / hip fire
     let assist: Float        // aim tolerance multiplier
     let style: FireStyle
+    let zoom: Double         // view zoom while aiming
+    let splash: Float        // metres (solo only)
+    let recoil: Float        // kick strength
     let unlockLevel: Int
     let symbol: String
+    let sound: String
+    let reloadSound: String
+    let hold: WeaponHold
     var name: String { L.lang == .ar ? ar : en }
+    var isAuto: Bool { style == .auto }
 
     static let all: [Blaster] = [
-        Blaster(id: "spark", en: "Spark", ar: "شرارة", damage: 14, interval: 0.30, heat: 9, assist: 1.0, style: .single, unlockLevel: 1, symbol: "bolt.fill"),
-        Blaster(id: "pulse", en: "Pulse", ar: "نبض", damage: 8, interval: 0.13, heat: 6, assist: 0.95, style: .auto, unlockLevel: 1, symbol: "waveform.path"),
-        Blaster(id: "nova", en: "Nova Fan", ar: "مروحة نوفا", damage: 22, interval: 0.65, heat: 16, assist: 1.6, style: .spread, unlockLevel: 3, symbol: "sparkles"),
-        Blaster(id: "lance", en: "Lance", ar: "رمح", damage: 34, interval: 0.95, heat: 24, assist: 0.8, style: .charge, unlockLevel: 5, symbol: "line.diagonal"),
-        Blaster(id: "halo", en: "Halo Rail", ar: "سكة الهالة", damage: 11, interval: 0.10, heat: 7, assist: 1.0, style: .auto, unlockLevel: 8, symbol: "circle.dotted"),
-        Blaster(id: "comet", en: "Comet", ar: "مذنّب", damage: 48, interval: 1.40, heat: 36, assist: 1.25, style: .charge, unlockLevel: 12, symbol: "moon.stars.fill"),
+        Blaster(id: "ar", en: "Falcon AR", ar: "فالكون AR", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
+                pellets: 1, spread: 0.004, assist: 1.0, style: .auto, zoom: 1.35, splash: 0, recoil: 0.55, unlockLevel: 1,
+                symbol: "scope", sound: "shot_rifle", reloadSound: "reload_mag", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36)),
+        Blaster(id: "p9", en: "P9 Vega", ar: "P9 فيغا", cls: .pistol, model: "w_p9", damage: 16, interval: 0.22, mag: 12, reload: 1.3,
+                pellets: 1, spread: 0.003, assist: 1.05, style: .single, zoom: 1.25, splash: 0, recoil: 0.7, unlockLevel: 1,
+                symbol: "smallcircle.filled.circle", sound: "shot_pistol", reloadSound: "reload_pistol", hold: WeaponHold(scale: 1.0, x: 0.07, y: -0.066, z: -0.30)),
+        Blaster(id: "smg", en: "Viper SMG", ar: "فايبر SMG", cls: .smg, model: "w_smg", damage: 9, interval: 0.075, mag: 32, reload: 1.6,
+                pellets: 1, spread: 0.008, assist: 1.1, style: .auto, zoom: 1.25, splash: 0, recoil: 0.4, unlockLevel: 2,
+                symbol: "bolt.horizontal.fill", sound: "shot_smg", reloadSound: "reload_mag", hold: WeaponHold(scale: 0.7, x: 0.085, y: -0.08, z: -0.33)),
+        Blaster(id: "shotgun", en: "Breaker 12", ar: "بريكر 12", cls: .shotgun, model: "w_shotgun", damage: 11, interval: 0.85, mag: 6, reload: 2.4,
+                pellets: 6, spread: 0.06, assist: 1.3, style: .spread, zoom: 1.2, splash: 0, recoil: 1.4, unlockLevel: 3,
+                symbol: "circle.grid.cross.fill", sound: "shot_shotgun", reloadSound: "reload_shell", hold: WeaponHold(scale: 0.55, x: 0.095, y: -0.085, z: -0.37)),
+        Blaster(id: "magnum", en: "Thunder .44", ar: "ثاندر 44", cls: .pistol, model: "w_magnum", damage: 34, interval: 0.55, mag: 6, reload: 2.0,
+                pellets: 1, spread: 0.003, assist: 0.95, style: .single, zoom: 1.3, splash: 0, recoil: 1.3, unlockLevel: 4,
+                symbol: "bolt.circle.fill", sound: "shot_magnum", reloadSound: "reload_pistol", hold: WeaponHold(scale: 0.9, x: 0.075, y: -0.068, z: -0.31)),
+        Blaster(id: "ak", en: "Storm AK", ar: "ستورم AK", cls: .rifle, model: "w_ak", damage: 17, interval: 0.13, mag: 30, reload: 2.1,
+                pellets: 1, spread: 0.006, assist: 0.92, style: .auto, zoom: 1.35, splash: 0, recoil: 0.75, unlockLevel: 5,
+                symbol: "flame.fill", sound: "shot_rifle", reloadSound: "reload_mag", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36)),
+        Blaster(id: "sniper", en: "Longshot SR", ar: "لونغشوت SR", cls: .sniper, model: "w_sniper", damage: 70, interval: 1.3, mag: 5, reload: 2.6,
+                pellets: 1, spread: 0.0, assist: 0.7, style: .single, zoom: 2.6, splash: 0, recoil: 1.6, unlockLevel: 6,
+                symbol: "scope", sound: "shot_sniper", reloadSound: "reload_mag", hold: WeaponHold(scale: 0.5, x: 0.095, y: -0.085, z: -0.37)),
+        Blaster(id: "launcher", en: "Nova Launcher", ar: "نوفا لانشر", cls: .launcher, model: "w_launcher", damage: 60, interval: 1.8, mag: 1, reload: 2.6,
+                pellets: 1, spread: 0.0, assist: 1.4, style: .charge, zoom: 1.2, splash: 0.7, recoil: 2.0, unlockLevel: 8,
+                symbol: "burst.fill", sound: "shot_launcher", reloadSound: "reload_shell", hold: WeaponHold(scale: 0.32, x: 0.11, y: -0.095, z: -0.48)),
     ]
     static func by(_ id: String) -> Blaster { all.first { $0.id == id } ?? all[0] }
+    static func exists(_ id: String) -> Bool { all.contains { $0.id == id } }
+    /// Fair-play gear: everyone carries the same rifle + pistol.
     static let base = all[0]
+    static let sidearm = all[1]
+    static var fairCap: Int { max(base.damage, sidearm.damage) }
 
-    /// Stats after tuning (0...3). Tuning adds +6% damage and -6% heat per step.
+    /// Stats after tuning (0...3). Tuning adds +6% damage and -6% reload time per step.
     func damage(tune: Int) -> Int { Int((Double(damage) * (1 + 0.06 * Double(min(max(tune, 0), 3)))).rounded()) }
-    func heat(tune: Int) -> Double { heat * (1 - 0.06 * Double(min(max(tune, 0), 3))) }
+    func reload(tune: Int) -> Double { reload * (1 - 0.06 * Double(min(max(tune, 0), 3))) }
     static func tuneCost(next: Int) -> Int { [0, 120, 260, 450][min(max(next, 0), 3)] }
+}
+
+// MARK: - Weapon skins (earned/bought with Sparks only)
+
+struct WeaponSkin: Identifiable, Hashable {
+    let id: String
+    let en: String
+    let ar: String
+    let tint: UInt32?        // nil = factory colors
+    let metallic: Float
+    let roughness: Float
+    let glow: UInt32?        // emissive accent
+    let price: Int           // Sparks; 0 = free
+    let unlockLevel: Int
+    var name: String { L.lang == .ar ? ar : en }
+    var color: Color { Color(hex: tint ?? 0x3A3D45) }
+
+    static let all: [WeaponSkin] = [
+        WeaponSkin(id: "factory", en: "Factory", ar: "الأصلي", tint: nil, metallic: 0, roughness: 0, glow: nil, price: 0, unlockLevel: 1),
+        WeaponSkin(id: "desert", en: "Desert", ar: "صحراوي", tint: 0xC2A27A, metallic: 0.2, roughness: 0.6, glow: nil, price: 150, unlockLevel: 1),
+        WeaponSkin(id: "arctic", en: "Arctic", ar: "قطبي", tint: 0xE6ECF2, metallic: 0.15, roughness: 0.5, glow: nil, price: 200, unlockLevel: 2),
+        WeaponSkin(id: "jungle", en: "Jungle", ar: "غابة", tint: 0x4F6B3A, metallic: 0.2, roughness: 0.65, glow: nil, price: 200, unlockLevel: 3),
+        WeaponSkin(id: "crimson", en: "Crimson", ar: "قرمزي", tint: 0xB3202E, metallic: 0.45, roughness: 0.35, glow: nil, price: 300, unlockLevel: 4),
+        WeaponSkin(id: "neon", en: "Neon Pulse", ar: "نيون", tint: 0x1B2240, metallic: 0.6, roughness: 0.3, glow: 0x3DF5FF, price: 450, unlockLevel: 5),
+        WeaponSkin(id: "obsidian", en: "Obsidian", ar: "أوبسيديان", tint: 0x141418, metallic: 0.9, roughness: 0.15, glow: 0x8A7CFF, price: 600, unlockLevel: 7),
+        WeaponSkin(id: "gold", en: "Royal Gold", ar: "ذهبي ملكي", tint: 0xE8B64A, metallic: 1.0, roughness: 0.18, glow: nil, price: 900, unlockLevel: 10),
+    ]
+    static func by(_ id: String) -> WeaponSkin { all.first { $0.id == id } ?? all[0] }
 }
 
 // MARK: - Power cores (party, equipped before a match)
@@ -83,7 +167,7 @@ enum PowerCore: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .coolant: return "snowflake"
+        case .coolant: return "arrow.triangle.2.circlepath"
         case .aegis: return "shield.lefthalf.filled"
         case .overcharge: return "bolt.circle.fill"
         case .mend: return "cross.circle.fill"
@@ -92,7 +176,7 @@ enum PowerCore: String, Codable, CaseIterable, Identifiable {
     }
     var name: String {
         switch self {
-        case .coolant: return L.lang == .ar ? "مبرّد" : "Coolant"
+        case .coolant: return L.lang == .ar ? "تعبئة سريعة" : "Quick Reload"
         case .aegis: return L.lang == .ar ? "حصن" : "Aegis"
         case .overcharge: return L.lang == .ar ? "شحنة زايدة" : "Overcharge"
         case .mend: return L.lang == .ar ? "ترميم" : "Mend"
@@ -101,7 +185,7 @@ enum PowerCore: String, Codable, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .coolant: return L.lang == .ar ? "يبرّد القاذف فوراً" : "Instantly cools your blaster"
+        case .coolant: return L.lang == .ar ? "يعبّي المخزن فوراً" : "Instantly refills your magazine"
         case .aegis: return L.lang == .ar ? "٤ ثواني ما ينحسب عليك أي إصابة" : "4 s where hits don't count"
         case .overcharge: return L.lang == .ar ? "الخمس أشعة الجاية +٥٠٪ قوة" : "Next 5 beams +50% power"
         case .mend: return L.lang == .ar ? "يرجّع ٤٠ من الدرع" : "Restores 40 shield"
@@ -142,6 +226,9 @@ struct PlayerCard: Codable, Equatable, Identifiable, Hashable {
     var team: Int             // 0 or 1 (teams), ignored in FFA
     var arSession: String?    // ARSession.identifier, to match participant anchors
     var isHost: Bool
+    var secondaryID: String? = nil
+    var skinID: String? = nil
+    var ready: Bool? = nil
     var color: BeamColor { BeamColor.by(colorID) }
     var blaster: Blaster { Blaster.by(blasterID) }
 }

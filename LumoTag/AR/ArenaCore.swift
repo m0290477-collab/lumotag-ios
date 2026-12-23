@@ -3,13 +3,16 @@ import Combine
 import RealityKit
 import UIKit
 
-/// Shared AR stage: owns the ARView, the camera (real or preview), the per-frame loop, and light effects.
-/// In the Simulator, on devices without world tracking, or in UI tests it runs a "preview" stage with a
-/// virtual camera you can drag to look around, so menus and effects can still be exercised.
+/// Shared AR stage: owns the ARView, the camera (real or preview), the per-frame loop, the first-person
+/// weapon and all light effects. In the Simulator, on devices without world tracking, or in UI tests it runs a
+/// "preview" stage with a virtual camera you can drag to look around, so menus and effects can still be exercised.
 final class ArenaCore: NSObject, ARSessionDelegate {
     let view: ARView
     let isAR: Bool
     let root = AnchorEntity(world: .zero)
+    /// Follows the camera; the first-person weapon lives here.
+    let camRig: Entity
+    let weapon: WeaponRig
     private var camEntity: PerspectiveCamera?
     private var camAnchor: AnchorEntity?
     private(set) var yaw: Float = 0
@@ -17,6 +20,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private var sub: Cancellable?
     private var fx: [FXItem] = []
     private(set) var time: Double = 0
+    private var floorMarker: Entity?
+    private var floorTries = 0
+    private var lastFloorTry: Double = -10
 
     var onFrame: ((Float) -> Void)?
     var onCollabData: ((ARSession.CollaborationData) -> Void)?
@@ -38,12 +44,30 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let ar = preferAR && Self.arAvailable
         isAR = ar
         view = ARView(frame: .zero, cameraMode: ar ? .ar : .nonAR, automaticallyConfigureSession: false)
+        if ar {
+            let a = AnchorEntity(.camera)
+            camRig = a
+        } else {
+            camRig = Entity()
+        }
+        weapon = WeaponRig()
         super.init()
         view.renderOptions.insert(.disableMotionBlur)
         view.renderOptions.insert(.disableDepthOfField)
         view.renderOptions.insert(.disablePersonOcclusion)
         view.scene.addAnchor(root)
-        if !ar { setupPreviewStage() }
+        if ar, let a = camRig as? AnchorEntity {
+            view.scene.addAnchor(a)
+        } else {
+            setupPreviewStage()
+        }
+        // soft key light so the held weapon reads well in dim rooms
+        let key = DirectionalLight()
+        key.light.intensity = 900
+        key.light.color = UIColor(white: 1, alpha: 1)
+        key.look(at: [0, 0, -1], from: [0.4, 0.8, 0.3], relativeTo: nil)
+        camRig.addChild(key)
+        camRig.addChild(weapon.root)
         sub = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in
             self?.tick(Float(e.deltaTime))
         }
@@ -117,21 +141,23 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     // MARK: - Preview stage
 
+    static let previewFloorY: Float = -1.4
+
     private func setupPreviewStage() {
-        view.environment.background = .color(UIColor(hex: 0x07081A))
+        view.environment.background = .color(UIColor(hex: 0x0A1640))
         let cam = PerspectiveCamera()
-        cam.camera.fieldOfViewInDegrees = 62
+        cam.camera.fieldOfViewInDegrees = 34   // vertical FOV close to an iPhone held in landscape
         let a = AnchorEntity(world: SIMD3<Float>(0, 0, 0))
         a.addChild(cam)
         view.scene.addAnchor(a)
         camEntity = cam
         camAnchor = a
-        // light + glowing floor grid so the virtual room reads as a space
+        cam.addChild(camRig)
         let light = DirectionalLight()
         light.light.intensity = 2500
         light.look(at: .zero, from: SIMD3<Float>(1, 3, 2), relativeTo: nil)
         root.addChild(light)
-        let floorY: Float = -1.4
+        let floorY = Self.previewFloorY
         let lineMat = FX.glow(UIColor(hex: 0x3DF5FF), alpha: 0.28)
         for i in -8...8 {
             let x = Float(i) * 0.75
@@ -141,7 +167,6 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             l2.position = SIMD3<Float>(0, floorY, x)
             root.addChild(l1); root.addChild(l2)
         }
-        // distant star specks
         var g = SeededRandom(seed: 99)
         let starMat = FX.glow(.white, alpha: 0.8)
         for _ in 0..<70 {
@@ -153,7 +178,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
     }
 
-    /// Drag-to-look for preview mode (degrees per point).
+    /// Drag-to-look for preview mode.
     func look(dx: Float, dy: Float) {
         guard !isAR else { return }
         yaw -= dx * 0.005
@@ -168,7 +193,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     func pose() -> Pose {
         let m: simd_float4x4
         if isAR {
-            m = view.session.currentFrame?.camera.transform ?? matrix_identity_float4x4
+            // the rendering camera: already rotated for the current interface orientation (landscape left/right)
+            m = view.cameraTransform.matrix
         } else {
             m = camEntity?.transformMatrix(relativeTo: nil) ?? matrix_identity_float4x4
         }
@@ -179,33 +205,101 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         return Pose(pos: pos, fwd: fwd, up: up, right: right)
     }
 
-    /// Where beams leave from: a little below and to the side of the lens, like a held emitter.
-    func muzzle(_ p: Pose) -> SIMD3<Float> { p.pos + p.fwd * 0.18 - p.up * 0.09 + p.right * 0.05 }
+    /// Where tracers leave from: the held weapon's muzzle (falls back to a point below the lens).
+    func muzzle(_ p: Pose) -> SIMD3<Float> {
+        if let w = weapon.muzzleWorld() { return w }
+        return p.pos + p.fwd * 0.3 - p.up * 0.07 + p.right * 0.08
+    }
 
-    // MARK: - Loop + effects
+    // MARK: - Loop
 
     private func tick(_ dt: Float) {
         let d = min(dt, 1.0 / 20)
         time += Double(d)
+        weapon.update(dt: d, core: self)
         updateFX(d)
+        updateFloorMarker(d)
         onFrame?(d)
     }
 
-    func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.14) {
+    // MARK: - Floor marker (AR ground ring where the action is centred)
+
+    func placeFloorMarker(near p: SIMD3<Float>) {
+        floorMarker?.removeFromParent()
+        let e = Entity()
+        if let t = ModelLibrary.texture("fx_floor") {
+            let plane = ModelEntity(mesh: .generatePlane(width: 1.4, depth: 1.4), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.75)])
+            plane.name = "spin"
+            e.addChild(plane)
+            let glow = ModelEntity(mesh: .generatePlane(width: 2.2, depth: 2.2), materials: [FX.sprite(ModelLibrary.texture("fx_glow") ?? t, color: UIColor(hex: 0x2A6BFF), alpha: 0.35)])
+            glow.position.y = -0.002
+            e.addChild(glow)
+        }
+        e.position = SIMD3<Float>(p.x, p.y - 1.35, p.z)
+        if !isAR { e.position.y = Self.previewFloorY + 0.003 }
+        root.addChild(e)
+        floorMarker = e
+        floorTries = 0
+        lastFloorTry = time
+    }
+
+    private func updateFloorMarker(_ dt: Float) {
+        guard let m = floorMarker else { return }
+        if let s = m.findEntity(named: "spin") {
+            s.orientation = s.orientation * simd_quatf(angle: dt * 0.35, axis: [0, 1, 0])
+            let k = 1 + 0.04 * sin(Float(time) * 2.4)
+            s.scale = SIMD3<Float>(k, 1, k)
+        }
+        // snap to the real floor once ARKit finds it
+        guard isAR, floorTries < 12, time - lastFloorTry > 0.8 else { return }
+        lastFloorTry = time
+        floorTries += 1
+        let b = view.bounds
+        guard b.width > 0 else { return }
+        let pts = [CGPoint(x: b.midX, y: b.height * 0.85), CGPoint(x: b.midX, y: b.height * 0.65)]
+        for pt in pts {
+            if let hit = view.raycast(from: pt, allowing: .estimatedPlane, alignment: .horizontal).first {
+                let c = hit.worldTransform.columns.3
+                if c.y < pose().pos.y - 0.4 {
+                    m.position.y = c.y + 0.004
+                    floorTries = 99
+                    break
+                }
+            }
+        }
+    }
+
+    // MARK: - Effects
+
+    func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.1) {
         let len = simd_length(b - a)
         guard len > 0.01 else { return }
-        let core = ModelEntity(mesh: .generateBox(width: width * 0.45, height: width * 0.45, depth: len), materials: [FX.glow(.white, alpha: 0.95)])
-        let glow = ModelEntity(mesh: .generateBox(width: width, height: width, depth: len), materials: [FX.glow(color, alpha: 0.55)])
+        let core = ModelEntity(mesh: .generateBox(width: width * 0.35, height: width * 0.35, depth: len), materials: [FX.glow(.white, alpha: 0.95)])
+        let glow = ModelEntity(mesh: .generateBox(width: width, height: width, depth: len), materials: [FX.glow(color, alpha: 0.45)])
         let e = Entity()
         e.addChild(glow); e.addChild(core)
         e.look(at: b, from: (a + b) / 2, relativeTo: nil)
         root.addChild(e)
         fx.append(FXItem(entity: e, velocity: .zero, life: life, maxLife: life, kind: .beam))
-        // muzzle flash
-        let flash = ModelEntity(mesh: .generateSphere(radius: width * 2.2), materials: [FX.glow(color, alpha: 0.8)])
-        flash.position = a
-        root.addChild(flash)
-        fx.append(FXItem(entity: flash, velocity: .zero, life: 0.08, maxLife: 0.08, kind: .shrink))
+    }
+
+    /// A glowing billboard sprite (faces the camera every frame and fades out).
+    @discardableResult
+    func sprite(_ tex: String, at p: SIMD3<Float>, size: Float, color: UIColor, alpha: Float = 1, life: Float, grow: Float = 1,
+                velocity: SIMD3<Float> = .zero, spin: Float = 0) -> Entity? {
+        guard let t = ModelLibrary.texture(tex) else { return nil }
+        let m = ModelEntity(mesh: .generatePlane(width: size, height: size), materials: [FX.sprite(t, color: color, alpha: alpha)])
+        m.position = p
+        root.addChild(m)
+        var item = FXItem(entity: m, velocity: velocity, life: life, maxLife: life, kind: .sprite)
+        item.grow = grow
+        item.alpha = alpha
+        item.texture = t
+        item.color = color
+        item.spin = spin
+        item.angle = Float.random(in: 0...(2 * .pi))
+        fx.append(item)
+        return m
     }
 
     func burst(at p: SIMD3<Float>, color: UIColor, count: Int = 14, speed: Float = 1.4, size: Float = 0.018) {
@@ -219,13 +313,49 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             let l = Float.random(in: 0.35...0.7)
             fx.append(FXItem(entity: s, velocity: dir * speed * Float.random(in: 0.5...1.2), life: l, maxLife: l, kind: .spark))
         }
-        let ring = ModelEntity(mesh: .generateSphere(radius: size * 4), materials: [FX.glow(color, alpha: 0.35)])
-        ring.position = p
-        root.addChild(ring)
-        fx.append(FXItem(entity: ring, velocity: .zero, life: 0.3, maxLife: 0.3, kind: .grow))
+        sprite("fx_glow", at: p, size: size * 9, color: color, alpha: 0.8, life: 0.25, grow: 1.8)
+    }
+
+    /// Small hit flash where a tracer lands.
+    var tagEffect: TagEffect = .spark
+
+    func impact(at p: SIMD3<Float>, color: UIColor) {
+        sprite("fx_flash", at: p, size: 0.16, color: .white, alpha: 1, life: 0.08, grow: 1.3)
+        sprite("fx_glow", at: p, size: 0.22, color: color, alpha: 0.9, life: 0.18, grow: 1.6)
+        switch tagEffect {
+        case .spark:
+            burst(at: p, color: color, count: 6, speed: 0.9, size: 0.008)
+        case .prism:
+            for c in [0xFF4FD8, 0x3DF5FF, 0xB6FF3B, 0xFFB547] as [UInt32] { burst(at: p, color: UIColor(hex: c), count: 3, speed: 1.1, size: 0.008) }
+        case .nova:
+            sprite("fx_ring", at: p, size: 0.18, color: color, alpha: 1, life: 0.3, grow: 3.5)
+            burst(at: p, color: color, count: 4, speed: 0.8, size: 0.008)
+        case .star:
+            sprite("fx_flash", at: p, size: 0.34, color: color, alpha: 1, life: 0.16, grow: 1.8, spin: 3)
+            burst(at: p, color: .white, count: 5, speed: 1.2, size: 0.007)
+        }
+    }
+
+    /// Light explosion: fireball, smoke, shock ring, sparks.
+    func explosion(at p: SIMD3<Float>, color: UIColor, big: Bool = false) {
+        let s: Float = big ? 2.2 : 1
+        sprite("fx_flash", at: p, size: 0.5 * s, color: .white, alpha: 1, life: 0.12, grow: 1.6)
+        for _ in 0..<(big ? 7 : 4) {
+            let off = SIMD3<Float>(Float.random(in: -0.08...0.08), Float.random(in: -0.08...0.08), Float.random(in: -0.08...0.08)) * s
+            sprite("fx_fire", at: p + off, size: Float.random(in: 0.25...0.4) * s, color: UIColor(hex: 0xFFB547), alpha: 0.95,
+                   life: Float.random(in: 0.35...0.55), grow: 2.2, velocity: off * 2, spin: Float.random(in: -2...2))
+        }
+        for _ in 0..<(big ? 6 : 3) {
+            let v = SIMD3<Float>(Float.random(in: -0.15...0.15), Float.random(in: 0.1...0.35), Float.random(in: -0.15...0.15)) * s
+            sprite("fx_smoke", at: p, size: 0.3 * s, color: UIColor(white: 0.55, alpha: 1), alpha: 0.55, life: Float.random(in: 0.9...1.4),
+                   grow: 2.6, velocity: v, spin: Float.random(in: -1...1))
+        }
+        sprite("fx_ring", at: p, size: 0.3 * s, color: color, alpha: 0.9, life: 0.35, grow: 4)
+        burst(at: p, color: color, count: big ? 34 : 16, speed: big ? 2.4 : 1.5, size: big ? 0.02 : 0.014)
     }
 
     private func updateFX(_ dt: Float) {
+        let cam = pose().pos
         var keep: [FXItem] = []
         keep.reserveCapacity(fx.count)
         for var f in fx {
@@ -244,6 +374,17 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 f.entity.scale = SIMD3<Float>(repeating: k)
             case .grow:
                 f.entity.scale = SIMD3<Float>(repeating: 1 + (1 - k) * 3)
+            case .sprite:
+                f.entity.position += f.velocity * dt
+                f.velocity *= (1 - 1.5 * dt)
+                let p = f.entity.position(relativeTo: nil)
+                f.entity.look(at: p + (p - cam), from: p, relativeTo: nil)
+                f.angle += f.spin * dt
+                f.entity.orientation = f.entity.orientation * simd_quatf(angle: f.angle, axis: [0, 0, 1])
+                f.entity.scale = SIMD3<Float>(repeating: 1 + (1 - k) * (f.grow - 1))
+                if let t = f.texture, let m = f.entity as? ModelEntity {
+                    m.model?.materials = [FX.sprite(t, color: f.color, alpha: f.alpha * k)]
+                }
             }
             keep.append(f)
         }
@@ -258,21 +399,42 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let perp2 = simd_length_squared(oc) - t * t
         return perp2 <= r * r ? t : nil
     }
+
+    /// Random direction inside a cone around `d` (radians).
+    static func jitter(_ d: SIMD3<Float>, up: SIMD3<Float>, right: SIMD3<Float>, cone: Float) -> SIMD3<Float> {
+        guard cone > 0 else { return d }
+        let a = Float.random(in: 0...(2 * .pi)), r = cone * sqrt(Float.random(in: 0...1))
+        return simd_normalize(d + right * (cos(a) * r) + up * (sin(a) * r))
+    }
 }
 
 struct FXItem {
-    enum Kind { case beam, spark, shrink, grow }
+    enum Kind { case beam, spark, shrink, grow, sprite }
     let entity: Entity
     var velocity: SIMD3<Float>
     var life: Float
     let maxLife: Float
     let kind: Kind
+    var grow: Float = 1
+    var alpha: Float = 1
+    var texture: TextureResource? = nil
+    var color: UIColor = .white
+    var spin: Float = 0
+    var angle: Float = 0
 }
 
 enum FX {
     static func glow(_ c: UIColor, alpha: CGFloat = 1) -> UnlitMaterial {
         var m = UnlitMaterial(color: c.withAlphaComponent(1))
         if alpha < 0.999 { m.blending = .transparent(opacity: .init(scale: Float(alpha))) }
+        return m
+    }
+
+    /// Soft glowing sprite: white-on-transparent texture tinted with `color`.
+    static func sprite(_ t: TextureResource, color: UIColor, alpha: Float) -> UnlitMaterial {
+        var m = UnlitMaterial()
+        m.color = PhysicallyBasedMaterial.BaseColor(tint: color.withAlphaComponent(1), texture: MaterialParameters.Texture(t))
+        m.blending = .transparent(opacity: PhysicallyBasedMaterial.Opacity(scale: max(0, min(1, alpha)), texture: MaterialParameters.Texture(t)))
         return m
     }
 

@@ -11,7 +11,7 @@ struct SoloView: View {
     var body: some View {
         ZStack {
             if let g = game.game {
-                SoloStage(game: g, lefty: store.profile.settings.lefty, onExit: { g.stop(); dismiss() }, onAgain: restart)
+                SoloStage(game: g, lefty: store.profile.settings.lefty, onExit: { g.stop(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
             } else {
                 Color.black.ignoresSafeArea()
             }
@@ -47,14 +47,14 @@ private struct SoloStage: View {
     var onExit: () -> Void
     var onAgain: () -> Void
     @EnvironmentObject var store: ProfileStore
-    @State private var focusDown = false
     @State private var lastDrag: CGSize = .zero
 
     var body: some View {
         let hud = game.hud
-        let color = BeamColor.by(store.profile.colorID).color
         ZStack {
             ARContainer(view: game.core.view)
+                .scaleEffect(hud.zoom)
+                .animation(.easeOut(duration: 0.18), value: hud.zoom)
                 .ignoresSafeArea()
                 .gesture(DragGesture().onChanged { v in
                     game.look(dx: Float(v.translation.width - lastDrag.width), dy: Float(v.translation.height - lastDrag.height))
@@ -62,127 +62,149 @@ private struct SoloStage: View {
                 }.onEnded { _ in lastDrag = .zero }, including: game.core.isAR ? .none : .all)
                 .accessibilityIdentifier("arena")
 
-            HurtFlash(pulse: hud.hurtPulse)
-            Reticle(locked: hud.onTarget, focus: focusDown, color: color, pulse: hud.hitPulse)
+            if hud.scope { ScopeOverlay() }
+            RedFlash(pulse: hud.hurtPulse)
+            Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
 
-            VStack {
-                // top bar
+            // top bar
+            VStack(spacing: 6) {
                 HStack(alignment: .top) {
-                    if game.kind == .solo {
-                        ShieldBar(value: hud.shield, max: hud.maxShield, color: Theme.cyan)
-                    } else {
-                        Label("\(hud.timeLeft)s", systemImage: "timer").font(Theme.title(20))
-                            .accessibilityIdentifier("practiceTimer")
-                    }
+                    RadarView(blips: hud.blips)
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        if game.kind == .solo {
-                            Text(L.f("solo.wave", max(1, hud.wave))).font(Theme.title(18))
-                                .accessibilityIdentifier("waveLabel")
-                            Text(L.f("solo.score", hud.score)).font(Theme.body(14, .bold)).foregroundStyle(Theme.amber)
-                        } else {
-                            Text(L.f("practice.score", hud.rings)).font(Theme.title(18))
-                        }
-                    }
-                    CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
-                        .accessibilityIdentifier("pauseButton")
-                }
-                .padding(.horizontal, 16).padding(.top, 12)
-
-                if let boss = hud.bossName {
                     VStack(spacing: 4) {
-                        Text(boss).font(Theme.body(13, .heavy)).foregroundStyle(Theme.magenta)
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.15))
-                                Capsule().fill(Theme.magenta).frame(width: g.size.width * hud.bossFrac).shadow(color: Theme.magenta, radius: 6)
+                        if game.kind == .solo {
+                            Text(L.f("solo.wave", max(1, hud.wave))).font(Theme.title(17)).foregroundStyle(.white)
+                                .accessibilityIdentifier("waveLabel")
+                            Text(L.f("solo.score", hud.score)).font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
+                        } else {
+                            Label("\(hud.timeLeft)s", systemImage: "timer").font(Theme.title(17))
+                                .accessibilityIdentifier("practiceTimer")
+                            Text(L.f("practice.score", hud.rings)).font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
+                        }
+                        if let boss = hud.bossName {
+                            VStack(spacing: 3) {
+                                Text(boss).font(Theme.body(11, .heavy)).foregroundStyle(Theme.magenta)
+                                GeometryReader { g in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.white.opacity(0.15))
+                                        Capsule().fill(Theme.magenta).frame(width: g.size.width * hud.bossFrac)
+                                    }
+                                }
+                                .frame(width: 220, height: 6)
                             }
                         }
-                        .frame(height: 8)
+                        if let t = hud.tracking { PillLabel(text: t, color: Theme.amber) }
+                        if !game.core.isAR {
+                            Text(L.t("common.preview.short")).font(Theme.body(10, .medium)).foregroundStyle(.white.opacity(0.7))
+                                .accessibilityIdentifier("previewNote")
+                        }
                     }
-                    .padding(.horizontal, 40).padding(.top, 6)
-                }
-                if let t = hud.tracking {
-                    PillLabel(text: t, color: Theme.amber).padding(.top, 8)
-                }
-                if !game.core.isAR {
-                    Text(L.t("common.preview")).font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
-                        .padding(8).background(Capsule().fill(Color.black.opacity(0.4))).padding(.top, 6)
-                        .accessibilityIdentifier("previewNote")
-                }
-                Spacer()
-                if let b = hud.banner {
-                    Text(b).font(Theme.title(34)).foregroundStyle(Theme.gradient)
-                        .shadow(color: Theme.cyan.opacity(0.8), radius: 12)
-                        .transition(.scale.combined(with: .opacity))
-                        .accessibilityIdentifier("banner")
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 6) {
+                        CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
+                            .accessibilityIdentifier("pauseButton")
+                        TagFeedView(lines: hud.feed)
+                    }
                 }
                 Spacer()
-                // controls
-                HStack(alignment: .bottom) {
-                    if lefty { fire(hud: hud, color: color); Spacer(); focusButton } else { focusButton; Spacer(); fire(hud: hud, color: color) }
-                }
-                .environment(\.layoutDirection, .leftToRight)
-                .padding(.horizontal, 22).padding(.bottom, 26)
             }
+            .padding(.horizontal, 14).padding(.top, 8)
+
+            if let b = hud.banner {
+                Text(b).font(Theme.title(34)).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.7), radius: 6)
+                    .padding(.horizontal, 22).padding(.vertical, 8)
+                    .background(Capsule().fill(Color.black.opacity(0.35)))
+                    .offset(y: -70)
+                    .transition(.scale.combined(with: .opacity))
+                    .accessibilityIdentifier("banner")
+            }
+
+            controls(hud)
 
             if !hud.perkOffer.isEmpty { perkPicker(hud.perkOffer) }
             if hud.paused { pauseMenu }
             if hud.over { overCard(hud) }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hud.banner)
         .onDisappear { game.trigger = false }
     }
 
-    private var focusButton: some View {
-        HoldButton(onChange: { down in focusDown = down; game.focus = down; if down { Haptics.shared.tap() } }) { pressed in
-            ZStack {
-                Circle().fill(Color.black.opacity(0.45))
-                Circle().strokeBorder(Theme.violet, lineWidth: 2)
-                VStack(spacing: 2) {
-                    Image(systemName: "scope").font(.system(size: 20, weight: .bold))
-                    Text(L.t("match.focus")).font(Theme.body(10, .heavy))
+    /// Minimal FPS layout: fire on both sides, aim under the left fire, reload / switch / ammo on the right.
+    private func controls(_ hud: SoloGame.HUD) -> some View {
+        let empty = hud.rounds == 0
+        let left = VStack(spacing: 14) {
+            FireButton(size: 70, empty: empty) { game.trigger = $0 }
+                .accessibilityIdentifier("fireLeft")
+            Button { game.toggleAim() } label: {
+                HUDRound(size: 54, tint: Theme.cyan, active: hud.aiming) {
+                    Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: 20, weight: .bold))
                 }
-                .foregroundStyle(Theme.violet)
             }
-            .frame(width: 70, height: 70)
-            .scaleEffect(pressed ? 0.92 : 1)
+            .accessibilityIdentifier("aimButton")
         }
-        .accessibilityIdentifier("focusButton")
-    }
-
-    private func fire(hud: SoloGame.HUD, color: Color) -> some View {
-        HoldButton(onChange: { game.trigger = $0 }) { pressed in
-            FireButtonFace(pressed: pressed, heat: hud.heat, overheated: hud.overheated, color: color)
+        let right = VStack(alignment: .trailing, spacing: 12) {
+            HStack(spacing: 12) {
+                Button { game.reload() } label: {
+                    HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
+                }
+                .accessibilityIdentifier("reloadButton")
+                FireButton(size: 86, empty: empty) { game.trigger = $0 }
+                    .accessibilityIdentifier("fireButton")
+            }
+            AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
+            Button { game.switchWeapon() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold))
+                    WeaponThumb(model: hud.otherModel, height: 22)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+            }
+            .foregroundStyle(.white)
+            .accessibilityIdentifier("switchButton")
         }
-        .accessibilityIdentifier("fireButton")
+        return VStack {
+            Spacer()
+            HStack(alignment: .bottom) {
+                if lefty { right } else { left }
+                Spacer()
+                HealthBar(value: hud.shield, max: hud.maxShield).padding(.bottom, 4)
+                    .opacity(game.kind == .solo ? 1 : 0)
+                Spacer()
+                if lefty { left } else { right }
+            }
+        }
+        .padding(.horizontal, 22).padding(.bottom, 14)
     }
 
     private func perkPicker(_ offer: [SoloPerk]) -> some View {
-        VStack(spacing: 14) {
-            Text(L.t("solo.pick")).font(Theme.title(24)).foregroundStyle(Theme.gradient)
-            ForEach(offer) { p in
-                Button { game.pick(p) } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: p.symbol).font(.title2).foregroundStyle(Theme.lime).frame(width: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name).font(Theme.body(17, .heavy)).foregroundStyle(.white)
-                            Text(p.detail).font(Theme.body(13, .medium)).foregroundStyle(Theme.dim)
+        VStack(spacing: 12) {
+            Text(L.t("solo.pick")).font(Theme.title(22)).foregroundStyle(Theme.gradient)
+            HStack(spacing: 12) {
+                ForEach(offer) { p in
+                    Button { game.pick(p) } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: p.symbol).font(.title).foregroundStyle(Theme.lime)
+                            Text(p.name).font(Theme.body(16, .heavy)).foregroundStyle(.white)
+                            Text(p.detail).font(Theme.body(12, .medium)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                            if game.engine.level(p) > 0 { PillLabel(text: "×\(game.engine.level(p) + 1)", color: Theme.amber) }
                         }
-                        Spacer()
-                        if game.engine.level(p) > 0 { PillLabel(text: "×\(game.engine.level(p) + 1)", color: Theme.amber) }
+                        .frame(width: 170, height: 150)
+                        .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.lime.opacity(0.5)))
                     }
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.lime.opacity(0.5)))
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("perk_\(p.rawValue)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("perk_\(p.rawValue)")
             }
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.92)))
-        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 26).fill(Theme.bg.opacity(0.92)))
     }
 
     private var pauseMenu: some View {
@@ -199,29 +221,33 @@ private struct SoloStage: View {
     }
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {
-        VStack(spacing: 12) {
-            Text(game.kind == .solo ? L.t("solo.over") : L.t("home.practice")).font(Theme.title(30)).foregroundStyle(Theme.gradient)
-            if game.kind == .solo {
-                Text(L.f("solo.wave", hud.wave)).font(Theme.title(22))
-                Text(L.f("solo.score", hud.score)).font(Theme.body(17, .bold)).foregroundStyle(Theme.amber)
-                Text(L.f("solo.best", store.profile.stats.bestWave)).font(Theme.body(14)).foregroundStyle(Theme.dim)
-            } else {
-                Text(L.f("practice.score", hud.rings)).font(Theme.title(22))
-            }
-            if let a = game.award {
-                HStack(spacing: 14) {
-                    PillLabel(text: L.f("match.xp", a.xp), color: Theme.violet)
-                    PillLabel(text: L.f("match.sparks", a.sparks), color: Theme.amber)
-                    if a.caches > 0 { PillLabel(text: "📦 ×\(a.caches)", color: Theme.magenta) }
+        HStack(spacing: 24) {
+            VStack(spacing: 10) {
+                Text(game.kind == .solo ? L.t("solo.over") : L.t("home.practice")).font(Theme.title(28)).foregroundStyle(Theme.gradient)
+                if game.kind == .solo {
+                    Text(L.f("solo.wave", hud.wave)).font(Theme.title(22))
+                    Text(L.f("solo.score", hud.score)).font(Theme.body(17, .bold)).foregroundStyle(Theme.amber)
+                    Text(L.f("solo.best", store.profile.stats.bestWave)).font(Theme.body(14)).foregroundStyle(Theme.dim)
+                } else {
+                    Text(L.f("practice.score", hud.rings)).font(Theme.title(22))
+                }
+                if let a = game.award {
+                    HStack(spacing: 10) {
+                        PillLabel(text: L.f("match.xp", a.xp), color: Theme.violet)
+                        PillLabel(text: L.f("match.sparks", a.sparks), color: Theme.amber)
+                        if a.caches > 0 { PillLabel(text: "📦 ×\(a.caches)", color: Theme.magenta) }
+                    }
                 }
             }
-            Button(L.t("solo.again")) { onAgain() }.buttonStyle(NeonButtonStyle(color: Theme.lime))
-                .accessibilityIdentifier("againButton")
-            Button(L.t("solo.home")) { onExit() }.buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-                .accessibilityIdentifier("homeButton")
+            VStack(spacing: 12) {
+                Button(L.t("solo.again")) { onAgain() }.buttonStyle(NeonButtonStyle(color: Theme.lime))
+                    .accessibilityIdentifier("againButton")
+                Button(L.t("solo.home")) { onExit() }.buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+                    .accessibilityIdentifier("homeButton")
+            }
+            .frame(width: 200)
         }
         .padding(24)
-        .frame(maxWidth: 340)
         .background(RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.94)))
         .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Theme.gradient, lineWidth: 1.2))
         .accessibilityIdentifier("overCard")

@@ -1,196 +1,432 @@
 import SwiftUI
 
+// MARK: - Shared menu pieces (landscape, deep blue / navy with teal-neon accents)
+
+extension Theme {
+    static let navy = Color(hex: 0x0B1533)
+    static let teal = Color(hex: 0x2EE6C8)
+    static let play = Color(hex: 0x39E46B)
+}
+
+enum Rarity: Int {
+    case common, rare, epic, legendary
+    var color: Color {
+        switch self {
+        case .common: return Color(hex: 0x9AA6B8)
+        case .rare: return Color(hex: 0x3DA9FF)
+        case .epic: return Color(hex: 0xB36BFF)
+        case .legendary: return Color(hex: 0xFFC13D)
+        }
+    }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .common: return ar ? "عادي" : "Common"
+        case .rare: return ar ? "نادر" : "Rare"
+        case .epic: return ar ? "ملحمي" : "Epic"
+        case .legendary: return ar ? "أسطوري" : "Legendary"
+        }
+    }
+}
+
+extension Blaster {
+    var rarity: Rarity {
+        switch id {
+        case "smg", "shotgun": return .rare
+        case "magnum", "ak": return .epic
+        case "sniper", "launcher": return .legendary
+        default: return .common
+        }
+    }
+    /// 0...1 values for the armory stat bars.
+    var statDamage: Double { min(1, Double(damage * pellets) / 75) }
+    var statRate: Double { min(1, 0.075 / interval) }
+    var statRange: Double {
+        switch cls { case .pistol: return 0.45; case .smg: return 0.5; case .rifle: return 0.75; case .shotgun: return 0.3; case .sniper: return 1; case .launcher: return 0.6 }
+    }
+    var statReload: Double { max(0.05, 1 - reload / 3) }
+    var statMag: Double { min(1, Double(mag) / 32) }
+    var statHandling: Double { min(1, 1 / (0.6 + Double(recoil))) }
+}
+
+struct ArenaBackdrop: View {
+    var body: some View { BlueBackdrop() }
+}
+
+struct MenuPanel: View {
+    var tint: Color = Theme.teal
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(LinearGradient(colors: [Theme.navy.opacity(0.88), Color(hex: 0x10244F).opacity(0.82)], startPoint: .top, endPoint: .bottom))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.35), lineWidth: 1))
+    }
+}
+
+struct MenuHeader: View {
+    let title: String
+    var back: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { Haptics.shared.tap(); back() } label: {
+                Image(systemName: L.lang.isRTL ? "chevron.right" : "chevron.left").font(.system(size: 16, weight: .heavy))
+                    .frame(width: 38, height: 38)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
+            }
+            .foregroundStyle(.white)
+            .accessibilityIdentifier("menuBack")
+            Text(title.uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+            Spacer()
+        }
+    }
+}
+
+/// Big green slanted PLAY-style button.
+struct PlayButtonStyle: ButtonStyle {
+    var enabled = true
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 22, weight: .black, design: .rounded)).italic()
+            .foregroundStyle(enabled ? Color.black.opacity(0.85) : Color.white.opacity(0.5))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(
+                Parallelogram().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Theme.play, Color(hex: 0x1FB24C)], startPoint: .top, endPoint: .bottom))
+                                     : AnyShapeStyle(Color.white.opacity(0.15)))
+            )
+            .shadow(color: enabled ? Theme.play.opacity(configuration.isPressed ? 0.2 : 0.55) : .clear, radius: 12)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+struct Parallelogram: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = r.height * 0.28
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + k, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - k, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.closeSubpath()
+        return p
+    }
+}
+
+// MARK: - First-run safety gate (also reachable from Settings › Safety)
+
 struct SafetyView: View {
     var isGate: Bool
     var onAccept: () -> Void
     @EnvironmentObject var store: ProfileStore
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                if isGate {
-                    HStack {
-                        Spacer()
-                        Menu {
-                            ForEach(Lang.allCases, id: \.self) { l in
-                                Button(l.label) { store.setLang(l) }
-                            }
-                        } label: {
-                            Label(store.profile.settings.lang.label, systemImage: "globe")
-                                .font(Theme.body(14, .bold))
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(Capsule().fill(Color.white.opacity(0.08)))
-                        }
-                        .accessibilityIdentifier("langMenu")
+        HStack(alignment: .top, spacing: 18) {
+            if isGate {
+                VStack(spacing: 10) {
+                    LumoMark(size: 84)
+                    Text(L.t("app.name")).font(Theme.title(32)).foregroundStyle(.white)
+                    Text(L.t("app.tagline")).font(Theme.body(13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                    Menu {
+                        ForEach(Lang.allCases, id: \.self) { l in Button(l.label) { store.setLang(l) } }
+                    } label: {
+                        Label(store.profile.settings.lang.label, systemImage: "globe")
+                            .font(Theme.body(14, .bold))
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Capsule().fill(Color.white.opacity(0.12)))
                     }
-                    LumoMark(size: 96).padding(.top, 8)
-                    Text(L.t("app.name")).font(Theme.title(38)).foregroundStyle(Theme.gradient)
-                    Text(L.t("app.tagline")).font(Theme.body(15)).foregroundStyle(Theme.dim)
+                    .accessibilityIdentifier("langMenu")
                 }
-                GlassCard(tint: Theme.amber) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Label(L.t("safety.title"), systemImage: "figure.stand")
-                            .font(Theme.title(22)).foregroundStyle(Theme.amber)
-                        ForEach(1...5, id: \.self) { i in
-                            HStack(alignment: .top, spacing: 12) {
-                                Image(systemName: ["square.dashed", "figure.stand", "person.2.fill", "light.beacon.max.fill", "clock"][i - 1])
-                                    .frame(width: 24).foregroundStyle(Theme.amber)
-                                Text(L.t("safety.\(i)")).font(Theme.body(15, .medium)).foregroundStyle(.white)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                .frame(width: 220)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(L.t("safety.title"), systemImage: "figure.stand").font(Theme.title(20)).foregroundStyle(Theme.amber)
+                    ForEach(1...5, id: \.self) { i in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: ["square.dashed", "figure.stand", "person.2.fill", "light.beacon.max.fill", "clock"][i - 1])
+                                .frame(width: 22).foregroundStyle(Theme.amber)
+                            Text(L.t("safety.\(i)")).font(Theme.body(14, .medium)).foregroundStyle(.white)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                GlassCard(tint: Theme.cyan) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "lock.shield.fill").font(.title2).foregroundStyle(Theme.cyan)
-                        Text(L.t("safety.privacy")).font(Theme.body(15, .medium)).foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "lock.shield.fill").foregroundStyle(Theme.teal).frame(width: 22)
+                        Text(L.t("safety.privacy")).font(Theme.body(14, .medium)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if isGate {
+                        Button(L.t("safety.agree")) { Haptics.shared.success(); SFX.shared.play(.go); onAccept() }
+                            .buttonStyle(PlayButtonStyle())
+                            .accessibilityIdentifier("safetyAgree")
+                            .padding(.top, 4)
                     }
                 }
-                if isGate {
-                    Button(L.t("safety.agree")) { Haptics.shared.success(); SFX.shared.play(.go); onAccept() }
-                        .buttonStyle(NeonButtonStyle(color: Theme.lime))
-                        .accessibilityIdentifier("safetyAgree")
-                        .padding(.top, 4)
+                .padding(16)
+                .background(MenuPanel(tint: Theme.amber))
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 14)
+    }
+}
+
+/// "Check your surroundings" agreement shown before every AR session.
+struct SurroundingsCheck: View {
+    var onAgree: () -> Void
+    var onBack: () -> Void
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L.t("check.title")).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                ForEach(1...5, id: \.self) { i in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("•").foregroundStyle(Theme.teal)
+                        Text(L.t("check.\(i)")).font(Theme.body(13, .medium)).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                HStack(spacing: 12) {
+                    Button(L.t("common.back")) { onBack() }
+                        .font(Theme.body(15, .heavy)).foregroundStyle(.white)
+                        .frame(width: 120).padding(.vertical, 12)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                        .accessibilityIdentifier("checkBack")
+                    Button(L.t("check.agree")) { Haptics.shared.success(); onAgree() }
+                        .buttonStyle(PlayButtonStyle())
+                        .accessibilityIdentifier("checkAgree")
+                }
+                .padding(.top, 4)
             }
             .padding(20)
+            .frame(maxWidth: 560)
+            .background(MenuPanel())
         }
-        .scrollIndicators(.hidden)
     }
+}
+
+// MARK: - Main shell: top tab bar (Home · Armory · Standings · Store) + settings / spin
+
+enum ShellTab: String, CaseIterable, Identifiable {
+    case home, armory, standings, store
+    var id: String { rawValue }
+    var title: String { L.t("tab.\(rawValue)") }
 }
 
 struct HomeView: View {
     var open: (Screen) -> Void
     @EnvironmentObject var store: ProfileStore
+    @State private var tab: ShellTab = .home
     @State private var sheet: HomeSheet?
+    @State private var chooseMode = false
 
-    enum HomeSheet: String, Identifiable { case loadout, rewards, badge, settings, stats; var id: String { rawValue } }
+    enum HomeSheet: String, Identifiable { case settings, spin, badge; var id: String { rawValue } }
 
     var body: some View {
-        let lv = Progression.level(for: store.profile.xp)
-        ScrollView {
-            VStack(spacing: 16) {
-                // header
-                HStack(spacing: 12) {
-                    LumoMark(size: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L.t("app.name")).font(Theme.title(26)).foregroundStyle(Theme.gradient)
-                        Text(store.profile.name).font(Theme.body(14)).foregroundStyle(Theme.dim)
-                    }
-                    Spacer()
-                    CircleIconButton(symbol: "gearshape.fill") { sheet = .settings }
-                        .accessibilityIdentifier("settingsButton")
-                }
-                // level / sparks
-                GlassCard(tint: Theme.violet) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(L.f("home.level", lv.level)).font(Theme.title(18)).foregroundStyle(.white)
-                            Spacer()
-                            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(15, .heavy)).foregroundStyle(Theme.amber)
-                                .accessibilityIdentifier("sparksLabel")
-                        }
-                        ProgressView(value: Double(lv.into), total: Double(lv.needed))
-                            .tint(Theme.violet)
-                        Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(12)).foregroundStyle(Theme.dim)
+        ZStack {
+            ArenaBackdrop()
+            VStack(spacing: 0) {
+                topBar
+                Group {
+                    switch tab {
+                    case .home: HomeTab(play: { SFX.shared.play(.tap); chooseMode = true }, spin: { sheet = .spin })
+                    case .armory: ArmoryView(isSheet: false)
+                    case .standings: StandingsView()
+                    case .store: StoreView(spin: { sheet = .spin })
                     }
                 }
-                if store.canClaim() {
-                    Button { sheet = .rewards } label: {
-                        HStack {
-                            Image(systemName: "gift.fill")
-                            Text(L.t("home.daily.ready"))
-                            Spacer()
-                            Image(systemName: store.profile.settings.lang.isRTL ? "chevron.left" : "chevron.right")
-                        }
-                        .font(Theme.body(15, .heavy))
-                        .foregroundStyle(.black)
-                        .padding(14)
-                        .background(RoundedRectangle(cornerRadius: 18).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
-                    }
-                    .accessibilityIdentifier("dailyBanner")
-                }
-
-                ModeTile(title: L.t("home.party"), subtitle: L.t("home.party.sub"), symbol: "person.3.fill", color: Theme.magenta, id: "modeParty") { open(.party) }
-                ModeTile(title: L.t("home.solo"), subtitle: L.t("home.solo.sub"), symbol: "circle.hexagongrid.fill", color: Theme.cyan, id: "modeSolo") { open(.solo) }
-                ModeTile(title: L.t("home.practice"), subtitle: L.t("home.practice.sub"), symbol: "target", color: Theme.lime, id: "modePractice") { open(.practice) }
-
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    SmallTile(title: L.t("home.loadout"), symbol: "bolt.horizontal.fill", color: Theme.cyan, id: "tileLoadout") { sheet = .loadout }
-                    SmallTile(title: L.t("home.rewards"), symbol: "gift.fill", color: Theme.amber, id: "tileRewards") { sheet = .rewards }
-                    SmallTile(title: L.t("home.badge"), symbol: "qrcode.viewfinder", color: Theme.magenta, id: "tileBadge") { sheet = .badge }
-                    SmallTile(title: L.t("home.stats"), symbol: "chart.bar.fill", color: Theme.violet, id: "tileStats") { sheet = .stats }
-                }
-                Text(L.t("rewards.free")).font(Theme.body(12, .medium)).foregroundStyle(Theme.dim).padding(.top, 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(18)
+            if chooseMode {
+                ChooseModeView(close: { chooseMode = false }, open: { s in chooseMode = false; open(s) })
+                    .transition(.opacity)
+            }
         }
-        .scrollIndicators(.hidden)
+        .animation(.easeOut(duration: 0.2), value: chooseMode)
+        .onAppear { Music.shared.play(.menu) }
         .sheet(item: $sheet) { s in
             Group {
                 switch s {
-                case .loadout: LoadoutView()
-                case .rewards: RewardsView()
-                case .badge: BadgeView()
                 case .settings: SettingsView()
-                case .stats: StatsView()
+                case .spin: DailySpinView()
+                case .badge: BadgeView()
                 }
             }
             .environmentObject(store)
             .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
-            .presentationDetents([.large])
-            .presentationBackground(Theme.bg)
+            .presentationBackground(Theme.navy)
             .preferredColorScheme(.dark)
         }
     }
-}
 
-struct ModeTile: View {
-    let title: String, subtitle: String, symbol: String, color: Color, id: String
-    var action: () -> Void
-    var body: some View {
-        Button(action: { Haptics.shared.tap(); SFX.shared.play(.tap); action() }) {
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16).fill(color.opacity(0.18))
-                    Image(systemName: symbol).font(.system(size: 26, weight: .bold)).foregroundStyle(color)
-                        .shadow(color: color, radius: 8)
+    private var topBar: some View {
+        let lv = Progression.level(for: store.profile.xp)
+        return HStack(spacing: 14) {
+            LumoMark(size: 30)
+            HStack(spacing: 4) {
+                ForEach(ShellTab.allCases) { t in
+                    Button { Haptics.shared.tap(); tab = t } label: {
+                        VStack(spacing: 3) {
+                            Text(t.title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
+                                .foregroundStyle(tab == t ? .white : .white.opacity(0.6))
+                            Capsule().fill(tab == t ? Theme.teal : .clear).frame(height: 3)
+                        }
+                        .padding(.horizontal, 8)
+                    }
+                    .accessibilityIdentifier("tab_\(t.rawValue)")
                 }
-                .frame(width: 60, height: 60)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(Theme.title(20)).foregroundStyle(.white)
-                    Text(subtitle).font(Theme.body(13, .medium)).foregroundStyle(Theme.dim)
-                }
-                Spacer()
-                Image(systemName: "play.fill").foregroundStyle(color)
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(color.opacity(0.55), lineWidth: 1.3))
-            .shadow(color: color.opacity(0.25), radius: 14)
+            Spacer()
+            Button { sheet = .spin } label: {
+                Image(systemName: "gift.fill").font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(store.canSpin() ? Theme.amber : .white.opacity(0.7))
+                    .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Color.red).frame(width: 8, height: 8).offset(x: 4, y: -3) } }
+            }
+            .accessibilityIdentifier("spinButton")
+            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
+                .accessibilityIdentifier("sparksLabel")
+            Text(L.f("home.level", lv.level)).font(Theme.body(13, .heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Capsule().fill(Theme.violet.opacity(0.4)))
+            Button { sheet = .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .bold)) }
+                .foregroundStyle(.white)
+                .accessibilityIdentifier("settingsButton")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
+        .padding(.horizontal, 22).padding(.vertical, 8)
+        .background(Theme.navy.opacity(0.55))
     }
 }
 
-struct SmallTile: View {
-    let title: String, symbol: String, color: Color, id: String
-    var action: () -> Void
+private struct HomeTab: View {
+    var play: () -> Void
+    var spin: () -> Void
+    @EnvironmentObject var store: ProfileStore
+
     var body: some View {
-        Button(action: { Haptics.shared.tap(); action() }) {
-            VStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 24, weight: .bold)).foregroundStyle(color)
-                Text(title).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+        let b = store.blaster
+        let lv = Progression.level(for: store.profile.xp)
+        HStack(alignment: .center, spacing: 10) {
+            // player card
+            VStack(alignment: .leading, spacing: 8) {
+                Text(store.profile.name).font(Theme.title(18)).foregroundStyle(.white).lineLimit(1)
+                ProgressView(value: Double(lv.into), total: Double(lv.needed)).tint(Theme.teal)
+                Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(11)).foregroundStyle(Theme.dim)
+                Divider().overlay(Color.white.opacity(0.15))
+                statRow("trophy.fill", L.t("stats.wins"), "\(store.profile.stats.wins)")
+                statRow("water.waves", L.t("stats.bestWave"), "\(store.profile.stats.bestWave)")
+                statRow("scope", L.t("stats.tags"), "\(store.profile.stats.tags)")
+                Spacer(minLength: 0)
+                if store.canSpin() {
+                    Button { spin() } label: {
+                        Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(13, .heavy))
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                            .foregroundStyle(.black)
+                    }
+                    .accessibilityIdentifier("dailyBanner")
+                }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 18)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(color.opacity(0.4)))
+            .padding(14)
+            .frame(width: 190)
+            .frame(maxHeight: .infinity)
+            .background(MenuPanel())
+
+            // weapon showcase
+            VStack(spacing: 2) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(b.name.uppercased()).font(.system(size: 26, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                        Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
+                    }
+                    Spacer()
+                }
+                WeaponShowcase(blaster: b, skin: store.skin(for: b))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // play column
+            VStack(alignment: .trailing, spacing: 10) {
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(L.t("home.secondary")).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
+                    WeaponThumb(model: store.secondary.model, height: 34)
+                    Text(store.secondary.name).font(Theme.body(11, .heavy)).foregroundStyle(.white)
+                }
+                Button(L.t("home.play")) { play() }
+                    .buttonStyle(PlayButtonStyle())
+                    .frame(width: 200)
+                    .accessibilityIdentifier("playButton")
+            }
+            .frame(width: 210)
+        }
+        .padding(.horizontal, 22).padding(.vertical, 12)
+    }
+
+    private func statRow(_ sym: String, _ name: String, _ value: String) -> some View {
+        HStack {
+            Image(systemName: sym).foregroundStyle(Theme.teal).frame(width: 18)
+            Text(name).font(Theme.body(11, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
+            Spacer()
+            Text(value).font(Theme.body(13, .heavy)).foregroundStyle(.white)
+        }
+    }
+}
+
+// MARK: - Choose mode (three big cards) → surroundings check → game
+
+struct ChooseModeView: View {
+    var close: () -> Void
+    var open: (Screen) -> Void
+    @State private var pending: Screen?
+
+    var body: some View {
+        ZStack {
+            ArenaBackdrop()
+            VStack(spacing: 12) {
+                MenuHeader(title: L.t("mode.choose"), back: close)
+                HStack(spacing: 14) {
+                    card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0xFF8A3D), Color(hex: 0xD7263D)], id: "modeSolo",
+                         art: AnyView(WeaponThumb(model: "ship_bob", height: 96))) { pending = .solo }
+                    card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0xFF4F7B), Color(hex: 0x8E1E5A)], id: "modeFFA",
+                         art: AnyView(ZStack {
+                             WeaponThumb(model: "w_ar", height: 50).rotationEffect(.degrees(-28))
+                             WeaponThumb(model: "w_ak", height: 50).scaleEffect(x: -1, y: 1).rotationEffect(.degrees(28))
+                         })) { pending = .party(.ffa) }
+                    card(title: L.t("lobby.teams"), sub: L.t("lobby.teams.sub"), colors: [Color(hex: 0x7B5CFF), Color(hex: 0x2B2A8C)], id: "modeTeams",
+                         art: AnyView(HStack(spacing: -8) {
+                             Image(systemName: "shield.lefthalf.filled").font(.system(size: 56)).foregroundStyle(Color(hex: 0x3DA9FF))
+                             Image(systemName: "shield.righthalf.filled").font(.system(size: 56)).foregroundStyle(Theme.amber)
+                         })) { pending = .party(.teams) }
+                }
+                HStack {
+                    Button { pending = .practice } label: {
+                        Label(L.t("home.practice"), systemImage: "target").font(Theme.body(14, .heavy))
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .background(Capsule().fill(Color.white.opacity(0.14)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("modePractice")
+                    Spacer()
+                    Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            .padding(.horizontal, 22).padding(.vertical, 12)
+            if pending != nil {
+                SurroundingsCheck(onAgree: { if let p = pending { pending = nil; open(p) } }, onBack: { pending = nil })
+            }
+        }
+    }
+
+    private func card(title: String, sub: String, colors: [Color], id: String, art: AnyView, action: @escaping () -> Void) -> some View {
+        Button { Haptics.shared.tap(); SFX.shared.play(.tap); action() } label: {
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 18).fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+                Circle().fill(Color.white.opacity(0.18)).frame(width: 120).offset(x: 60, y: -110)
+                art.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.uppercased()).font(.system(size: 18, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                    Text(sub).font(Theme.body(11, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                }
+                .padding(12)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.35), lineWidth: 1.2))
+            .shadow(color: colors[0].opacity(0.4), radius: 10)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)

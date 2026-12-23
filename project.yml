@@ -9,12 +9,14 @@ settings:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: 3ATUP5SK5M
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     VERSIONING_SYSTEM: apple-generic
     SUPPORTS_MACCATALYST: NO
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     SWIFT_EMIT_LOC_STRINGS: NO
+    COMPRESS_PNG_FILES: NO
+    STRIP_PNG_TEXT: NO
 targets:
   LumoTag:
     type: application
@@ -37,7 +39,8 @@ targets:
         UIRequiredDeviceCapabilities: [arkit]
         UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: false
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
+        UIRequiresFullScreen: true
         NSCameraUsageDescription: "Lumo Tag uses the rear camera only to show your room in augmented reality and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded. — يستخدم Lumo Tag الكاميرا الخلفية فقط لعرض الغرفة بالواقع المعزز وإيجاد الإشارات والشارات. كل شي يتعالج على جهازك، وما يتسجل أو يتحفظ أو ينرفع أي شي."
         NSLocalNetworkUsageDescription: "Lumo Tag connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used. — يتصل Lumo Tag مباشرة بأجهزة أصدقائك القريبة بنفس المكان للعب الجماعي، بدون أي سيرفر."
         NSBonjourServices: [_lumotag._tcp, _lumotag._udp]

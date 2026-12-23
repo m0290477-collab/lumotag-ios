@@ -116,9 +116,13 @@ final class PartyController: ObservableObject {
         else { send(.teamSwap(who), reliable: true) }
     }
 
+    private(set) var amReady = false
+    func toggleReady() { amReady.toggle(); refreshMyCard() }
+
     /// Re-send my card after a loadout change.
     func refreshMyCard() {
-        let card = store.card()
+        var card = store.card(isHost: isHost)
+        card.ready = amReady
         if isHost { lobby?.upsert(card); pushLobby() } else { send(.hello(card), reliable: true) }
     }
 
@@ -223,6 +227,7 @@ final class PartyController: ObservableObject {
         awarded = true
         let won = snap.winners.contains(myID)
         lastAward = store.recordMatch(tags: me.tags, won: won, fired: me.beamsFired, landed: me.beamsLanded)
+        store.recordBoard(snap.players, winners: snap.winners)
         SFX.shared.play(won ? .win : .lose)
     }
 
@@ -244,7 +249,7 @@ final class PartyController: ObservableObject {
         e.registerShot(from: shooter)
         if let t = target {
             let fair = start?.rules.fairPlay ?? false
-            let cap = fair ? Blaster.base.damage : MatchEngine.maxBeamDamage
+            let cap = fair ? Blaster.fairCap : MatchEngine.maxBeamDamage
             _ = e.applyHit(from: shooter, to: t, damage: min(damage, cap), at: Self.now())
         }
         engine = e

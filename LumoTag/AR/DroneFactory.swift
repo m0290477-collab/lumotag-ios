@@ -1,13 +1,17 @@
 import RealityKit
 import UIKit
 
-/// Builds the original drone and boss models from simple shapes: dark metal shells, glowing cores and bead halos.
+/// Builds drones and bosses from baked CC0 spaceship models (Quaternius) plus glowing cores, engines and halos.
 enum DroneFactory {
     struct Parts {
         let root: Entity
-        let spinner: Entity?     // rotates every frame
+        var spinner: Entity?     // rotates every frame
         let eye: ModelEntity     // weak point (core)
         let flashTargets: [ModelEntity]
+        var body: Entity? = nil
+        var hitGlow: Entity? = nil
+        var engines: Entity? = nil
+        var radius: Float = 0.15
     }
 
     private static func beadRing(radius: Float, count: Int, bead: Float, color: UIColor, alpha: CGFloat = 1) -> Entity {
@@ -22,126 +26,94 @@ enum DroneFactory {
         return ring
     }
 
-    static func drone(_ kind: DroneKind) -> Parts {
-        let c = UIColor(hex: kind.hex)
-        let r = kind.radius
-        let root = Entity()
-        var flash: [ModelEntity] = []
-        let eye = ModelEntity(mesh: .generateSphere(radius: r * 0.42), materials: [FX.glow(c)])
-        let pupil = ModelEntity(mesh: .generateSphere(radius: r * 0.2), materials: [FX.glow(.white)])
-        var spinner: Entity? = nil
-
+    /// Which baked ship model plays each drone, and its wingspan in metres.
+    static func look(_ kind: DroneKind) -> (model: String, size: Float) {
         switch kind {
-        case .mote:
-            let body = ModelEntity(mesh: .generateSphere(radius: r * 0.85), materials: [FX.metal()])
-            root.addChild(body); flash.append(body)
-            let ring = beadRing(radius: r * 1.35, count: 14, bead: r * 0.09, color: c)
-            root.addChild(ring); spinner = ring
-            eye.position = [0, 0, -r * 0.62]
-        case .dart:
-            let body = ModelEntity(mesh: .generateBox(width: r * 0.7, height: r * 0.45, depth: r * 2.2, cornerRadius: r * 0.2), materials: [FX.metal()])
-            root.addChild(body); flash.append(body)
-            for s: Float in [-1, 1] {
-                let fin = ModelEntity(mesh: .generateBox(width: r * 1.8, height: r * 0.06, depth: r * 0.7, cornerRadius: r * 0.02), materials: [FX.glow(c, alpha: 0.85)])
-                fin.position = [s * r * 1.1, 0, r * 0.35]
-                root.addChild(fin)
-            }
-            eye.position = [0, 0, -r * 1.05]
-        case .bastion:
-            let body = ModelEntity(mesh: .generateSphere(radius: r * 0.8), materials: [FX.metal(UIColor(hex: 0x23263A))])
-            root.addChild(body); flash.append(body)
-            let plate = ModelEntity(mesh: .generateBox(width: r * 1.9, height: r * 1.5, depth: r * 0.08, cornerRadius: r * 0.03), materials: [FX.glow(c, alpha: 0.32)])
-            plate.position = [0, 0, -r * 1.05]
-            root.addChild(plate)
-            let ring = beadRing(radius: r * 1.1, count: 18, bead: r * 0.06, color: c)
-            ring.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
-            let holder = Entity(); holder.addChild(ring)
-            root.addChild(holder); spinner = holder
-            eye.position = [0, r * 0.45, -r * 0.7]
-        case .stinger:
-            let body = ModelEntity(mesh: .generateSphere(radius: r * 0.75), materials: [FX.metal()])
-            root.addChild(body); flash.append(body)
-            let spikes = Entity()
-            for i in 0..<3 {
-                let a = Float(i) / 3 * .pi * 2
-                let s = ModelEntity(mesh: .generateBox(width: r * 0.16, height: r * 0.16, depth: r * 1.5, cornerRadius: r * 0.05), materials: [FX.glow(c, alpha: 0.9)])
-                s.position = [cos(a) * r * 0.9, sin(a) * r * 0.9, r * 0.2]
-                s.look(at: [cos(a) * r * 3, sin(a) * r * 3, r * 0.2], from: s.position, relativeTo: nil)
-                spikes.addChild(s)
-            }
-            root.addChild(spikes); spinner = spikes
-            eye.position = [0, 0, -r * 0.55]
-        case .seeker:
-            let body = ModelEntity(mesh: .generateBox(size: r * 1.25, cornerRadius: r * 0.18), materials: [FX.metal(UIColor(hex: 0x2A2016))])
-            body.orientation = simd_quatf(angle: .pi / 4, axis: simd_normalize(SIMD3<Float>(1, 1, 0)))
-            let holder = Entity(); holder.addChild(body)
-            root.addChild(holder); flash.append(body); spinner = holder
-            let halo = ModelEntity(mesh: .generateSphere(radius: r * 1.15), materials: [FX.glow(c, alpha: 0.18)])
-            root.addChild(halo)
-            eye.position = [0, 0, -r * 0.8]
+        case .mote: return ("ship_bob", 0.42)
+        case .dart: return ("ship_striker", 0.34)
+        case .bastion: return ("ship_pancake", 0.62)
+        case .stinger: return ("ship_dispatcher", 0.40)
+        case .seeker: return ("ship_zenith", 0.36)
         }
-        pupil.position = eye.position + SIMD3<Float>(0, 0, -r * 0.3)
-        root.addChild(eye)
-        root.addChild(pupil)
-        return Parts(root: root, spinner: spinner, eye: eye, flashTargets: flash)
+    }
+
+    static func look(_ boss: BossKind) -> (model: String, size: Float) {
+        switch boss {
+        case .prismCore: return ("ship_imperial", 1.15)
+        case .twinComets: return ("ship_spitfire", 1.3)
+        case .orbitMother: return ("ship_executioner", 1.4)
+        case .eclipse: return ("ship_insurgent", 1.25)
+        case .glacierEye: return ("ship_omen", 1.4)
+        }
+    }
+
+    /// Shared build: a textured ship + glowing weak-point core + engine glows + hit flash shell.
+    private static func craft(model: String, size: Float, color c: UIColor, coreScale: Float) -> Parts {
+        let root = Entity()
+        let body = Entity()
+        body.name = "body"
+        var bmin = SIMD3<Float>(-0.5, -0.1, -0.5), bmax = SIMD3<Float>(0.5, 0.1, 0.5)
+        if let built = ModelLibrary.entity(model) {
+            built.0.scale = SIMD3<Float>(repeating: size)
+            body.addChild(built.0)
+            bmin = built.1.bboxMin * size; bmax = built.1.bboxMax * size
+        } else {
+            let fallback = ModelEntity(mesh: .generateSphere(radius: size * 0.3), materials: [FX.metal()])
+            body.addChild(fallback)
+        }
+        root.addChild(body)
+        let r = size * coreScale
+        let eye = ModelEntity(mesh: .generateSphere(radius: r), materials: [FX.glow(c)])
+        eye.position = [0, bmin.y * 0.4, bmin.z * 0.45]
+        let pupil = ModelEntity(mesh: .generateSphere(radius: r * 0.5), materials: [FX.glow(.white)])
+        pupil.position = eye.position + SIMD3<Float>(0, 0, -r * 0.6)
+        root.addChild(eye); root.addChild(pupil)
+        // engines: glow sprites at the back
+        let engines = Entity()
+        engines.name = "engines"
+        for x: Float in [-0.18, 0.18] {
+            let g = ModelEntity(mesh: .generateSphere(radius: size * 0.05), materials: [FX.glow(.white, alpha: 0.95)])
+            let h = ModelEntity(mesh: .generateSphere(radius: size * 0.09), materials: [FX.glow(c, alpha: 0.4)])
+            g.position = [x * (bmax.x - bmin.x), 0, bmax.z * 0.9]
+            h.position = g.position
+            engines.addChild(g); engines.addChild(h)
+        }
+        root.addChild(engines)
+        let hit = ModelEntity(mesh: .generateSphere(radius: size * 0.42), materials: [FX.glow(.white, alpha: 0.45)])
+        hit.scale = [1, 0.45, 1]
+        hit.isEnabled = false
+        root.addChild(hit)
+        return Parts(root: root, spinner: nil, eye: eye, flashTargets: [], body: body, hitGlow: hit, engines: engines,
+                     radius: max(0.12, (bmax.x - bmin.x + bmax.z - bmin.z) * 0.25))
+    }
+
+    static func drone(_ kind: DroneKind) -> Parts {
+        let l = look(kind)
+        var p = craft(model: l.model, size: l.size, color: UIColor(hex: kind.hex), coreScale: 0.075)
+        if kind == .bastion {
+            // light shield ring in front
+            let ring = beadRing(radius: l.size * 0.45, count: 18, bead: 0.008, color: UIColor(hex: kind.hex))
+            ring.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+            ring.position = [0, 0, -l.size * 0.45]
+            let holder = Entity(); holder.addChild(ring)
+            p.root.addChild(holder)
+            p.spinner = holder
+        }
+        return p
     }
 
     static func boss(_ kind: BossKind) -> Parts {
+        let l = look(kind)
         let c = UIColor(hex: kind.hex)
-        let r: Float = 0.34
-        let root = Entity()
-        let body = ModelEntity(mesh: .generateSphere(radius: r * 0.8), materials: [FX.metal(UIColor(hex: 0x141626))])
-        root.addChild(body)
-        let shell = ModelEntity(mesh: .generateSphere(radius: r), materials: [FX.glow(c, alpha: 0.16)])
-        root.addChild(shell)
+        var p = craft(model: l.model, size: l.size, color: c, coreScale: 0.07)
         let spin = Entity()
-        let r1 = beadRing(radius: r * 1.5, count: 28, bead: 0.016, color: c)
-        let r2 = beadRing(radius: r * 1.8, count: 34, bead: 0.012, color: .white, alpha: 0.85)
+        let r1 = beadRing(radius: l.size * 0.62, count: 30, bead: 0.012, color: c)
+        let r2 = beadRing(radius: l.size * 0.7, count: 36, bead: 0.009, color: .white, alpha: 0.85)
         r2.orientation = simd_quatf(angle: .pi / 2.6, axis: [1, 0, 0])
         spin.addChild(r1); spin.addChild(r2)
-        switch kind {
-        case .twinComets:
-            for s: Float in [-1, 1] {
-                let m = ModelEntity(mesh: .generateSphere(radius: r * 0.38), materials: [FX.glow(c)])
-                m.position = [s * r * 2.2, 0, 0]
-                spin.addChild(m)
-            }
-        case .orbitMother:
-            for i in 0..<4 {
-                let a = Float(i) / 4 * .pi * 2
-                let m = ModelEntity(mesh: .generateSphere(radius: r * 0.2), materials: [FX.metal()])
-                m.position = [cos(a) * r * 2.3, sin(a) * r * 0.4, sin(a) * r * 2.3]
-                let g = ModelEntity(mesh: .generateSphere(radius: r * 0.1), materials: [FX.glow(c)])
-                g.position = m.position + SIMD3<Float>(0, 0, -r * 0.18)
-                spin.addChild(m); spin.addChild(g)
-            }
-        case .eclipse:
-            let disc = ModelEntity(mesh: .generateSphere(radius: r * 1.7), materials: [FX.glow(c, alpha: 0.25)])
-            disc.scale = [1, 0.03, 1]
-            spin.addChild(disc)
-        case .glacierEye:
-            for i in 0..<6 {
-                let a = Float(i) / 6 * .pi * 2
-                let shard = ModelEntity(mesh: .generateBox(width: 0.03, height: r * 1.1, depth: 0.03), materials: [FX.glow(.white, alpha: 0.85)])
-                shard.position = [cos(a) * r * 1.3, 0, sin(a) * r * 1.3]
-                spin.addChild(shard)
-            }
-        case .prismCore:
-            for i in 0..<3 {
-                let p = ModelEntity(mesh: .generateBox(size: r * 0.5, cornerRadius: 0.01), materials: [FX.glow(c, alpha: 0.6)])
-                let a = Float(i) / 3 * .pi * 2
-                p.position = [cos(a) * r * 1.9, 0.05, sin(a) * r * 1.9]
-                p.orientation = simd_quatf(angle: .pi / 4, axis: [0, 1, 0])
-                spin.addChild(p)
-            }
-        }
-        root.addChild(spin)
-        let eye = ModelEntity(mesh: .generateSphere(radius: r * 0.36), materials: [FX.glow(c)])
-        eye.position = [0, 0, -r * 0.78]
-        let pupil = ModelEntity(mesh: .generateSphere(radius: r * 0.17), materials: [FX.glow(.white)])
-        pupil.position = [0, 0, -r * 1.0]
-        root.addChild(eye); root.addChild(pupil)
-        return Parts(root: root, spinner: spin, eye: eye, flashTargets: [body])
+        p.root.addChild(spin)
+        p.spinner = spin
+        return p
     }
 
     static func orb(color: UIColor) -> Entity {
@@ -163,10 +135,26 @@ enum DroneFactory {
 
     static func buddy() -> Entity {
         let e = Entity()
-        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.035), materials: [FX.metal()]))
-        let r = beadRing(radius: 0.06, count: 10, bead: 0.008, color: UIColor(hex: 0x4DFFB0))
+        if let built = ModelLibrary.entity("ship_challenger") {
+            built.0.scale = SIMD3<Float>(repeating: 0.2)
+            e.addChild(built.0)
+        } else {
+            e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.035), materials: [FX.metal()]))
+        }
+        let r = beadRing(radius: 0.08, count: 10, bead: 0.006, color: UIColor(hex: 0x4DFFB0))
         e.addChild(r)
         return e
+    }
+
+    /// A small rotating hologram of a player's weapon, shown over their beacon.
+    static func weaponHologram(_ b: Blaster, skin: WeaponSkin?) -> Entity? {
+        guard let built = ModelLibrary.entity(b.model, skin: skin) else { return nil }
+        let holder = Entity()
+        holder.name = "holo"
+        let len = max(0.01, built.1.bboxMax.z - built.1.bboxMin.z)
+        built.0.scale = SIMD3<Float>(repeating: 0.22 / len)
+        holder.addChild(built.0)
+        return holder
     }
 
     /// A glowing beacon that floats over a linked phone or a detected badge.

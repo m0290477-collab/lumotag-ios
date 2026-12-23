@@ -8,6 +8,16 @@ enum DroneKind: String, Codable, CaseIterable {
     var fireEvery: Double { switch self { case .mote: return 4.5; case .dart: return 0; case .bastion: return 3.2; case .stinger: return 1.8; case .seeker: return 0 } }
     var radius: Float { switch self { case .mote: return 0.13; case .dart: return 0.10; case .bastion: return 0.2; case .stinger: return 0.13; case .seeker: return 0.12 } }
     var points: Int { switch self { case .mote: return 10; case .dart: return 15; case .bastion: return 35; case .stinger: return 20; case .seeker: return 18 } }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .mote: return ar ? "كشّاف" : "Scout"
+        case .dart: return ar ? "سهم" : "Dart"
+        case .bastion: return ar ? "حصن" : "Bastion"
+        case .stinger: return ar ? "لسّاع" : "Stinger"
+        case .seeker: return ar ? "مطارد" : "Seeker"
+        }
+    }
     var hex: UInt32 { switch self { case .mote: return 0x3DF5FF; case .dart: return 0xB6FF3B; case .bastion: return 0x8A7CFF; case .stinger: return 0xFF4FD8; case .seeker: return 0xFFB547 } }
 }
 
