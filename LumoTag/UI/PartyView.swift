@@ -50,6 +50,8 @@ struct PartyView: View {
             // load both possible loadouts (own and fair-play) while you sit in the lobby, never mid-match
             let mine = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
             let fair = [Blaster.base, Blaster.sidearm].map { (model: $0.model, skin: WeaponSkin?.none) }
+            // no RealityKit work where 3D is off (Simulator without a Metal GPU, UI tests); iPhones unchanged
+            guard !AppEnv.no3D else { return }
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
             ModelLibrary.preloadAsync([], weapons: mine + fair) {}
         }
