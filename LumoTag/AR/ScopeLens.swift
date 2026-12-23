@@ -149,7 +149,8 @@ final class ScopeLens {
         let keep = (yPair.1, cPair.1)
         cmd.addCompletedHandler { _ in _ = keep }
         cmd.commit()
-        drawable.presentOnSceneUpdate()
+        // called from the scene-update callback, which runs on the main thread
+        MainActor.assumeIsolated { drawable.presentOnSceneUpdate() }
     }
 
     /// Pure maths used by `update` (unit-tested): lens point -> normalised view point for a zoom.
