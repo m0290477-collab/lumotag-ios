@@ -231,6 +231,13 @@ private struct InsetZig: Shape {
     func path(in r: CGRect) -> Path { ZigguratShape().path(in: r.insetBy(dx: a, dy: a)) }
 }
 
+/// One item of the bottom dock.
+struct RailItem: Identifiable, Hashable {
+    let id: String
+    let symbol: String
+    let title: String
+}
+
 /// Bottom dock navigation (a glazed-brick bar with a gold arch over the selected item).
 struct NavDock: View {
     let items: [RailItem]
