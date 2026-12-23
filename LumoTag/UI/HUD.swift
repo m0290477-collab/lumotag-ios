@@ -331,7 +331,43 @@ struct FireButton: View {
     }
 }
 
-/// Build 9: the old blue backdrop now shows the heritage backdrop (no motes).
+/// Build 8 menu backdrop: bright blue, light streaks and a moving horizon grid.
 struct BlueBackdrop: View {
-    var body: some View { HeritageBackdrop(motes: false) }
+    @ObservedObject private var activity = AppActivity.shared
+    var body: some View {
+        // build 12: build 8's backdrop at 20 fps, frozen while a match is on screen
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: AppEnv.uiTest || activity.inMatch)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            Canvas { g, size in
+                g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+                    Gradient(colors: [Color(hex: 0x0B2BD6), Color(hex: 0x1648F0), Color(hex: 0x0A1C8C)]),
+                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+                // diagonal light streaks
+                for i in 0..<7 {
+                    let x = CGFloat(i) * size.width / 5 + CGFloat((t * 18).truncatingRemainder(dividingBy: Double(size.width / 5)))
+                    var p = Path()
+                    p.move(to: CGPoint(x: x - size.height * 0.6, y: size.height)); p.addLine(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x + 46, y: 0)); p.addLine(to: CGPoint(x: x + 46 - size.height * 0.6, y: size.height))
+                    g.fill(p, with: .color(.white.opacity(0.035)))
+                }
+                // horizon grid
+                let horizon = size.height * 0.7
+                var lines = Path()
+                for i in -14...14 {
+                    let x = size.width / 2 + CGFloat(i) * size.width * 0.09
+                    lines.move(to: CGPoint(x: size.width / 2, y: horizon)); lines.addLine(to: CGPoint(x: size.width / 2 + (x - size.width / 2) * 4, y: size.height))
+                }
+                let phase = CGFloat(t.truncatingRemainder(dividingBy: 2) / 2)
+                for k in 0..<8 {
+                    let p = (CGFloat(k) + phase) / 8
+                    let y = horizon + (size.height - horizon) * p * p
+                    lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y))
+                }
+                g.stroke(lines, with: .color(Color(hex: 0x7FD4FF).opacity(0.22)), lineWidth: 1)
+                g.fill(Path(ellipseIn: CGRect(x: size.width * 0.5 - 340, y: horizon - 160, width: 680, height: 320)),
+                       with: .radialGradient(Gradient(colors: [Color(hex: 0x6FE3FF).opacity(0.35), .clear]), center: CGPoint(x: size.width / 2, y: horizon), startRadius: 0, endRadius: 340))
+            }
+        }
+        .ignoresSafeArea()
+    }
 }

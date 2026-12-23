@@ -6,8 +6,8 @@ enum AppEnv {
 }
 
 enum Theme {
-    static let bg = Color(hex: 0x07080D)
-    static let panel = Color(hex: 0x10142A)
+    static let bg = Color(hex: 0x07081A)
+    static let panel = Color(hex: 0x12142B)
     static let cyan = Color(hex: 0x3DF5FF)
     static let magenta = Color(hex: 0xFF4FD8)
     static let lime = Color(hex: 0xB6FF3B)
@@ -17,18 +17,8 @@ enum Theme {
     static let dim = Color.white.opacity(0.62)
     static let gradient = LinearGradient(colors: [cyan, violet, magenta], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-    static func title(_ size: CGFloat = 28) -> Font { display(size) }
-    /// Clean Arabic (Tajawal) in Arabic, system text in English.
-    static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font {
-        guard L.lang == .ar else { return .system(size: size, weight: w) }
-        let name: String
-        switch w {
-        case .black, .heavy: name = "Tajawal-ExtraBold"
-        case .bold, .semibold: name = "Tajawal-Bold"
-        default: name = "Tajawal-Medium"
-        }
-        return .custom(name, fixedSize: size * 1.06)
-    }
+    static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .heavy, design: .rounded) }
+    static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: w, design: .rounded) }
 }
 
 /// Animated neon backdrop: drifting light specks over a perspective grid.
@@ -134,16 +124,17 @@ struct LumoMark: View {
     @State private var spin = false
     var body: some View {
         ZStack {
-            Circle().fill(RadialGradient(colors: [Theme.lapis.opacity(0.7), .clear], center: .center, startRadius: 0, endRadius: size * 0.7))
-            Circle().strokeBorder(Theme.gold, lineWidth: size * 0.05)
-                .frame(width: size * 0.92, height: size * 0.92)
-            Rosette().fill(LinearGradient(colors: [Theme.goldHi, Theme.gold], startPoint: .top, endPoint: .bottom))
-                .frame(width: size * 0.66, height: size * 0.66)
+            Circle().fill(RadialGradient(colors: [Theme.violet.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: size * 0.7))
+            Circle().strokeBorder(AngularGradient(colors: [Theme.cyan, Theme.magenta, Theme.lime, Theme.amber, Theme.cyan], center: .center), lineWidth: size * 0.06)
                 .rotationEffect(.degrees(spin ? 360 : 0))
-                .shadow(color: Theme.gold.opacity(0.8), radius: 6)
+                .frame(width: size * 0.92, height: size * 0.92)
+            Image(systemName: "sparkle")
+                .font(.system(size: size * 0.42, weight: .black))
+                .foregroundStyle(Theme.gradient)
+                .shadow(color: Theme.cyan.opacity(0.8), radius: 8)
         }
         .frame(width: size, height: size)
-        .onAppear { if !AppEnv.uiTest { withAnimation(.linear(duration: 40).repeatForever(autoreverses: false)) { spin = true } } }
+        .onAppear { if !AppEnv.uiTest { withAnimation(.linear(duration: 8).repeatForever(autoreverses: false)) { spin = true } } }
     }
 }
 

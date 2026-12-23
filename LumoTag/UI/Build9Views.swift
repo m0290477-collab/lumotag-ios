@@ -51,43 +51,110 @@ struct RankBadge: View {
     }
 }
 
-// MARK: - Profile card (Home)
+// MARK: - Player card (Home), build 8 style: name, level, stats; rank + today's challenges sit behind one button
 
 struct ProfileCard: View {
+    var spin: () -> Void = {}
+    var progress: () -> Void = {}
     @EnvironmentObject var store: ProfileStore
     @ObservedObject var gc = GameCenter.shared
     var body: some View {
         let lv = Progression.level(for: store.profile.xp)
         let rank = RankStep.current(level: lv.level)
-        let title = PlayerTitle.current(store.profile, chosen: store.profile.titleID)
+        let ar = L.lang == .ar
+        let ready = store.dailyChallenges.filter { store.dailyProgress($0) >= $0.goal && !store.profile.dailyClaimed.contains($0.id) }.count
         VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                PlayerAvatar(size: 40)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.body(15, .heavy)).foregroundStyle(.white).lineLimit(1)
-                    Text(title.name).font(Theme.body(10, .bold)).foregroundStyle(Theme.gold).lineLimit(1)
+            Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.title(18)).foregroundStyle(.white).lineLimit(1)
+            Text(rank.name).font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal).lineLimit(1)
+            ProgressView(value: Double(lv.into), total: Double(max(1, lv.needed))).tint(Theme.teal)
+            Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(11)).foregroundStyle(Theme.dim)
+            Divider().overlay(Color.white.opacity(0.15))
+            statRow("trophy.fill", L.t("stats.wins"), "\(store.profile.stats.wins)")
+            statRow("water.waves", L.t("stats.bestWave"), "\(store.profile.stats.bestWave)")
+            statRow("scope", L.t("stats.tags"), "\(store.profile.stats.tags)")
+            Spacer(minLength: 0)
+            Button { Haptics.shared.tap(); progress() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "checklist")
+                    Text(ar ? "تحديات اليوم والرتب" : "Challenges & ranks").lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    if ready > 0 { Text("\(ready)").font(Theme.body(11, .black)).foregroundStyle(.black).frame(width: 18, height: 18).background(Circle().fill(Theme.amber)) }
                 }
+                .font(Theme.body(12, .heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
             }
-            HStack(spacing: 8) {
-                RankBadge(step: rank, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(rank.name).font(Theme.body(11, .heavy)).foregroundStyle(.white).lineLimit(1)
-                    ProgressView(value: Double(lv.into), total: Double(max(1, lv.needed))).tint(Theme.gold)
-                    Text(next(lv.level)).font(Theme.body(9)).foregroundStyle(Theme.dim).lineLimit(1)
+            .accessibilityIdentifier("progressButton")
+            if store.canSpin() {
+                Button { spin() } label: {
+                    Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(13, .heavy))
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                        .foregroundStyle(.black)
                 }
+                .accessibilityIdentifier("dailyBanner")
             }
-            CuneiformRule().padding(.vertical, 2)
-            Text(L.lang == .ar ? "تحديات اليوم" : "TODAY'S CHALLENGES").font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
-            ForEach(store.dailyChallenges) { c in DailyRow(c: c) }
         }
-        .padding(12)
-        .frame(width: 214)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(HeritagePanel())
+        .padding(14)
+        .frame(width: 196)
+        .frame(maxHeight: .infinity)
+        .background(MenuPanel())
     }
-    private func next(_ level: Int) -> String {
-        guard let n = RankStep.next(level: level) else { return L.lang == .ar ? "أعلى رتبة!" : "Top rank!" }
-        return L.lang == .ar ? "الرتبة الجاية بالمستوى \(n.level) · ✦\(n.reward)" : "Next rank at Lv \(n.level) · ✦\(n.reward)"
+    private func statRow(_ sym: String, _ name: String, _ value: String) -> some View {
+        HStack {
+            Image(systemName: sym).foregroundStyle(Theme.teal).frame(width: 18)
+            Text(name).font(Theme.body(11, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
+            Spacer()
+            Text(value).font(Theme.body(13, .heavy)).foregroundStyle(.white)
+        }
+    }
+}
+
+/// Sheet: today's challenges (claim Sparks) and the rank ladder. Plain build 8 lists.
+struct ProgressSheet: View {
+    @EnvironmentObject var store: ProfileStore
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        let ar = L.lang == .ar
+        let lv = Progression.level(for: store.profile.xp).level
+        ZStack {
+            Theme.navy.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text((ar ? "التحديات والرتب" : "Challenges & ranks").uppercased()).font(.system(size: 20, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                    Spacer()
+                    CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet")
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(ar ? "تحديات اليوم" : "TODAY'S CHALLENGES").font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
+                        ForEach(store.dailyChallenges) { c in DailyRow(c: c) }
+                        Text(ar ? "تتجدد كل يوم." : "New ones every day.").font(Theme.body(10)).foregroundStyle(Theme.dim)
+                    }
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MenuPanel())
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(ar ? "الرتب" : "RANKS").font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
+                            ForEach(RankStep.ladder) { r in
+                                HStack(spacing: 8) {
+                                    Image(systemName: lv >= r.level ? "checkmark.circle.fill" : "lock.fill")
+                                        .foregroundStyle(lv >= r.level ? Theme.teal : Theme.dim).frame(width: 20)
+                                    Text(r.name).font(Theme.body(12, .heavy)).foregroundStyle(lv >= r.level ? .white : Theme.dim).lineLimit(1)
+                                    Spacer()
+                                    Text(L.f("home.level", r.level)).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
+                                    if r.reward > 0 { Text("✦\(r.reward)").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber) }
+                                }
+                            }
+                        }
+                    }
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MenuPanel())
+                }
+            }
+            .padding(.horizontal, 22).padding(.vertical, 14)
+        }
+        .accessibilityIdentifier("progressSheet")
     }
 }
 
@@ -132,6 +199,10 @@ struct GameCenterRow: View {
             if gc.isSignedIn {
                 Button(L.lang == .ar ? "لوحة Game Center" : "Game Center") { gc.showDashboard(nil) }
                     .font(Theme.body(12, .heavy)).foregroundStyle(Theme.gold)
+            } else if gc.state != .unavailable {
+                Button(L.lang == .ar ? "تسجيل الدخول" : "Sign in") { gc.signIn() }
+                    .font(Theme.body(12, .heavy)).foregroundStyle(Theme.gold)
+                    .accessibilityIdentifier("gcSignIn")
             }
         }
     }
@@ -224,179 +295,138 @@ struct HangOverlay: View {
     }
 }
 
-// MARK: - Entry gate: age (neutral), safety + terms, Game Center sign-in
+// MARK: - Entry gate (build 12): one short build-8-style screen: age group, safety + terms, go.
+// Game Center is not part of the gate; it signs in quietly in the background and is an optional button later.
 
 struct EntryGate: View {
     var onDone: () -> Void
     @EnvironmentObject var store: ProfileStore
-    @ObservedObject var gc = GameCenter.shared
-    @State private var step: Step = .age
     @State private var year: Int?
     @State private var month: Int?
-    @State private var ticks = Set<Int>()
+    @State private var agreed = false
     @State private var locked = false
+    @State private var known: AgeBracket?
 
-    enum Step { case age, safety, gameCenter }
     private var ar: Bool { L.lang == .ar }
     private let gate = AgeGate()
 
+    private var bracket: AgeBracket? {
+        if let k = known, k.canPlay { return k }
+        guard let y = year, let m = month else { return nil }
+        return AgeGate.bracket(year: y, month: m)
+    }
+    private var canGo: Bool { agreed && bracket != nil }
+
     var body: some View {
-        ZStack {
-            HeritageBackdrop()
-            HStack(alignment: .center, spacing: 22) {
-                VStack(spacing: 10) {
-                    if let g = HeritageImages.image("portal_gate") {
-                        g.resizable().scaledToFit().frame(width: 190, height: 190)
-                            .shadow(color: Theme.gold.opacity(0.4), radius: 16)
-                    }
-                    Text(Brand.name).font(Theme.display(24)).foregroundStyle(Theme.goldHi).multilineTextAlignment(.center)
-                    Text(L.t("app.tagline")).font(Theme.body(12)).foregroundStyle(Theme.dim)
-                    Picker("", selection: Binding(get: { store.profile.settings.lang }, set: { store.setLang($0) })) {
-                        ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented).frame(width: 190)
-                    .accessibilityIdentifier("langMenu")
+        HStack(alignment: .top, spacing: 18) {
+            VStack(spacing: 10) {
+                LumoMark(size: 84)
+                Text(L.t("app.name")).font(Theme.title(28)).foregroundStyle(.white).multilineTextAlignment(.center)
+                Text(L.t("app.tagline")).font(Theme.body(13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                Menu {
+                    ForEach(Lang.allCases, id: \.self) { l in Button(l.label) { store.setLang(l) } }
+                } label: {
+                    Label(store.profile.settings.lang.label, systemImage: "globe")
+                        .font(Theme.body(14, .bold))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
                 }
-                .frame(width: 230)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) { content }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollIndicators(.hidden)
-                .background(HeritagePanel())
+                .foregroundStyle(.white)
+                .accessibilityIdentifier("langMenu")
             }
-            .padding(.horizontal, 24).padding(.vertical, 14)
-            if let vc = gc.loginController { GCLoginPresenter(controller: vc).frame(width: 0, height: 0) }
+            .frame(width: 220)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if locked { lockedView } else { form }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(MenuPanel(tint: Theme.amber))
+            }
+            .scrollIndicators(.hidden)
         }
+        .padding(.horizontal, 24).padding(.vertical, 14)
         .onAppear {
-            if let b = gate.stored {
-                if b == .under12 { locked = !gate.canAsk() ; step = .age }
-                else { step = store.profile.termsVersion >= TermsInfo.version && store.profile.settings.safetyAccepted ? .gameCenter : .safety }
-            }
-            if step == .gameCenter { gc.authenticate() }
+            known = gate.stored
+            if known == .under12 { locked = !gate.canAsk(); if !locked { known = nil } }
         }
     }
 
-    @ViewBuilder private var content: some View {
-        switch step {
-        case .age:
-            if locked {
-                Label(ar ? "هاللعبة لعمر ١٢ سنة وفوق" : "This game is for ages 12 and up", systemImage: "figure.and.child.holdinghands")
-                    .font(Theme.display(20)).foregroundStyle(Theme.goldHi)
-                Text(ar ? "اسأل أبوك أو أمك عن ألعاب تناسب عمرك. نشوفك من تكبر!" : "Ask a parent about games that suit your age. See you when you're older!")
-                    .font(Theme.body(14, .medium)).foregroundStyle(.white)
-            } else {
-                Text(ar ? "شكد عمرك؟" : "How old are you?").font(Theme.display(22)).foregroundStyle(Theme.goldHi)
-                Text(ar ? "اختار سنة وشهر ميلادك. ما نحفظ التاريخ، بس فئة العمر على جهازك." : "Pick the year and month you were born. We don't keep the date, only an age group on this iPhone.")
-                    .font(Theme.body(12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    Menu {
-                        let y0 = Calendar.current.component(.year, from: Date())
-                        ForEach(Array(stride(from: y0, through: y0 - 100, by: -1)), id: \.self) { y in Button(String(y)) { year = y } }
-                    } label: { pickLabel(year.map { String($0) } ?? (ar ? "السنة" : "Year")) }
-                    .accessibilityIdentifier("ageYear")
-                    Menu {
-                        ForEach(1...12, id: \.self) { m in Button(monthName(m)) { month = m } }
-                    } label: { pickLabel(month.map { monthName($0) } ?? (ar ? "الشهر" : "Month")) }
-                    .accessibilityIdentifier("ageMonth")
-                }
-                Button(ar ? "متابعة" : "Continue") { submitAge() }
-                    .buttonStyle(PlayButtonStyle(enabled: year != nil && month != nil))
-                    .disabled(year == nil || month == nil)
-                    .frame(maxWidth: 260)
-                    .accessibilityIdentifier("ageContinue")
-            }
-        case .safety:
-            Text(ar ? "قبل ما تلعب" : "Before you play").font(Theme.display(22)).foregroundStyle(Theme.goldHi)
-            ForEach(0..<5, id: \.self) { i in tick(i, safetyLine(i)) }
-            if gate.stored == .teen {
-                Text(ar ? "لولي الأمر: اللعب أونلاين للأصدقاء والدعوات بس، وماكو دردشة كتابة. المشتريات عن طريق Apple (اطلب للشراء يشتغل)."
-                        : "For parents: online play is friends and invites only, with no text chat. Purchases go through Apple (Ask to Buy applies).")
-                    .font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
-            }
-            tick(5, ar ? "قريت ووافقت على شروط الاستخدام (لعمر ١٢+)" : "I have read and accept the Terms of Use (ages 12+)")
-            HStack(spacing: 14) {
-                if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : "Terms of Use", destination: u) }
-                if let u = Brand.privacyURL { Link(ar ? "الخصوصية" : "Privacy", destination: u) }
-            }
-            .font(Theme.body(13, .heavy)).tint(Theme.teal)
-            Button(ar ? "أوافق" : "I agree") {
-                store.profile.settings.safetyAccepted = true
-                store.profile.termsVersion = TermsInfo.version
-                Haptics.shared.success()
-                step = .gameCenter
-                gc.authenticate()
-            }
-            .buttonStyle(PlayButtonStyle(enabled: ticks.count == 6))
-            .disabled(ticks.count < 6)
-            .frame(maxWidth: 260)
-            .accessibilityIdentifier("safetyAgree")
-        case .gameCenter:
-            Text("Game Center").font(Theme.display(22)).foregroundStyle(Theme.goldHi)
-            HStack(spacing: 12) {
-                PlayerAvatar(size: 54)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(gc.isSignedIn ? gc.alias : (gc.state == .signingIn ? (ar ? "جاري تسجيل الدخول…" : "Signing in…") : (ar ? "مو مسجّل" : "Not signed in")))
-                        .font(Theme.body(15, .heavy)).foregroundStyle(.white)
-                    Text(ar ? "Game Center من Apple: لوحات الصدارة والإنجازات واللعب أونلاين. اسمك ونقاطك عند Apple، مو عندنا."
-                            : "Game Center by Apple: leaderboards, achievements and online play. Your alias and scores are held by Apple, not by us.")
-                        .font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Button(gc.isSignedIn ? (ar ? "يلا نبدي" : "Let's go") : (ar ? "كمّل كضيف" : "Continue as guest")) {
-                if !gc.isSignedIn { gc.continueAsGuest() }
-                onDone()
-            }
-            .buttonStyle(PlayButtonStyle())
-            .frame(maxWidth: 260)
-            .accessibilityIdentifier("gateContinue")
-            if !gc.isSignedIn {
-                Text(ar ? "تكدر تسجّل دخول Game Center بعدين من إعدادات الآيفون." : "You can sign in to Game Center later in iPhone Settings.")
-                    .font(Theme.body(10)).foregroundStyle(Theme.dim)
-            }
+    private var lockedView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(ar ? "هاللعبة لعمر ١٢ سنة وفوق" : "This game is for ages 12 and up", systemImage: "figure.and.child.holdinghands")
+                .font(Theme.title(20)).foregroundStyle(Theme.amber)
+            Text(ar ? "اسأل أبوك أو أمك عن ألعاب تناسب عمرك. نشوفك من تكبر!" : "Ask a parent about games that suit your age. See you when you're older!")
+                .font(Theme.body(14, .medium)).foregroundStyle(.white)
         }
     }
 
-    private func submitAge() {
-        guard let y = year, let m = month, let b = AgeGate.bracket(year: y, month: m) else { return }
-        gate.save(b)
-        if b == .under12 { locked = true; return }
-        step = .safety
-    }
-
-    private func safetyLine(_ i: Int) -> String {
-        let en = ["Play in a clear, open space away from stairs, furniture, pools and roads.",
-                  "Stay aware of your surroundings and people around you.",
-                  "Never play while driving, riding or walking in traffic.",
-                  "Adults supervise younger players.",
-                  "You are responsible for your surroundings and anything you bump into."]
-        let ar = ["العب بمكان مفتوح وفاضي، بعيد عن الدرج والأثاث والمسابح والشوارع.",
-                  "خليك منتبه للمكان وللناس اللي حولك.",
-                  "لا تلعب أبداً وإنت سايق أو راكب أو ماشي بالشارع.",
-                  "الكبار يراقبون الصغار وهم يلعبون.",
-                  "إنت المسؤول عن المكان اللي حولك وعن أي شي تصطدم بيه."]
-        return self.ar ? ar[i] : en[i]
-    }
-
-    private func tick(_ i: Int, _ text: String) -> some View {
-        Button {
-            if ticks.contains(i) { ticks.remove(i) } else { ticks.insert(i) }
-            Haptics.shared.tap()
-        } label: {
+    @ViewBuilder private var form: some View {
+        Label(L.t("safety.title"), systemImage: "figure.stand").font(Theme.title(20)).foregroundStyle(Theme.amber)
+        if known?.canPlay != true {
+            HStack(spacing: 10) {
+                Text(ar ? "مواليد:" : "Born:").font(Theme.body(14, .heavy)).foregroundStyle(.white)
+                Menu {
+                    let y0 = Calendar.current.component(.year, from: Date())
+                    ForEach(Array(stride(from: y0, through: y0 - 100, by: -1)), id: \.self) { y in Button(String(y)) { year = y } }
+                } label: { pickLabel(year.map { String($0) } ?? (ar ? "السنة" : "Year")) }
+                .accessibilityIdentifier("ageYear")
+                Menu {
+                    ForEach(1...12, id: \.self) { m in Button(monthName(m)) { month = m } }
+                } label: { pickLabel(month.map { monthName($0) } ?? (ar ? "الشهر" : "Month")) }
+                .accessibilityIdentifier("ageMonth")
+            }
+            Text(ar ? "ما نحفظ تاريخ ميلادك، بس فئة العمر على جهازك." : "We don't keep the date, only an age group on this iPhone.")
+                .font(Theme.body(11)).foregroundStyle(Theme.dim)
+        }
+        ForEach(1...5, id: \.self) { i in
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: ticks.contains(i) ? "checkmark.square.fill" : "square").font(.system(size: 18)).foregroundStyle(ticks.contains(i) ? Theme.gold : Theme.dim)
-                Text(text).font(Theme.body(13, .medium)).foregroundStyle(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Image(systemName: ["square.dashed", "figure.stand", "person.2.fill", "light.beacon.max.fill", "clock"][i - 1])
+                    .frame(width: 22).foregroundStyle(Theme.amber)
+                Text(L.t("safety.\(i)")).font(Theme.body(13, .medium)).foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        if bracket == .teen {
+            Text(ar ? "لولي الأمر: اللعب أونلاين للأصدقاء والدعوات بس، وماكو دردشة كتابة. المشتريات عن طريق Apple (اطلب للشراء يشتغل)."
+                    : "For parents: online play is friends and invites only, with no text chat. Purchases go through Apple (Ask to Buy applies).")
+                .font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
+        }
+        Button { agreed.toggle(); Haptics.shared.tap() } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: agreed ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(agreed ? Theme.teal : Theme.dim)
+                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر ١٢+)" : "I read the safety tips and accept the Terms of Use (ages 12+)")
+                    .font(Theme.body(13, .heavy)).foregroundStyle(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("safetyTick\(i)")
+        .accessibilityIdentifier("safetyTick0")
+        HStack(spacing: 14) {
+            if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : "Terms of Use", destination: u) }
+            if let u = Brand.privacyURL { Link(ar ? "الخصوصية" : "Privacy", destination: u) }
+        }
+        .font(Theme.body(12, .heavy)).tint(Theme.teal)
+        Button(L.t("safety.agree")) { submit() }
+            .buttonStyle(PlayButtonStyle(enabled: canGo))
+            .disabled(!canGo)
+            .accessibilityIdentifier("safetyAgree")
+            .padding(.top, 2)
+    }
+
+    private func submit() {
+        guard let b = bracket else { return }
+        gate.save(b)
+        if b == .under12 { locked = true; return }
+        store.profile.settings.safetyAccepted = true
+        store.profile.termsVersion = TermsInfo.version
+        Haptics.shared.success(); SFX.shared.play(.go)
+        GameCenter.shared.authenticate()   // quiet; Apple's sign-in sheet only shows if the player taps Game Center later
+        onDone()
     }
 
     private func pickLabel(_ s: String) -> some View {
-        Text(s).font(Theme.num(18)).foregroundStyle(.white).frame(width: 120).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.gold.opacity(0.6)))
+        Text(s).font(Theme.body(15, .heavy)).foregroundStyle(.white).frame(minWidth: 96).padding(.vertical, 8).padding(.horizontal, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
     }
 
     private func monthName(_ m: Int) -> String {
@@ -438,6 +468,23 @@ struct RankingsView: View {
                     Text(ar ? "حولي" : "Around me").tag(GameCenter.Scope.aroundMe)
                 }
                 .pickerStyle(.segmented).frame(maxWidth: 360)
+            }
+            HStack(spacing: 10) {
+                PlayerAvatar(size: 26)
+                Text(gc.isSignedIn ? gc.alias : (ar ? "Game Center اختياري" : "Game Center is optional"))
+                    .font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1)
+                Spacer()
+                if gc.isSignedIn {
+                    Button(ar ? "الإنجازات" : "Achievements") { gc.showDashboard(nil) }
+                        .font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
+                        .accessibilityIdentifier("gcDashboard")
+                } else {
+                    Button(ar ? "سجّل بـ Game Center" : "Sign in to Game Center") { gc.signIn() }
+                        .font(Theme.body(12, .heavy)).foregroundStyle(.black)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(Theme.teal))
+                        .accessibilityIdentifier("gcSignInRankings")
+                }
             }
             ScrollView {
                 VStack(spacing: 4) {
@@ -576,8 +623,7 @@ struct CallingCard: View {
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(
             ZStack {
-                if let b = HeritageImages.image("ui_bricks") { b.resizable(resizingMode: .tile).opacity(0.9) }
-                LinearGradient(colors: [Color.black.opacity(0.2), Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                Color.black.opacity(0.55)
             }
             .clipShape(Chamfer(cut: 10))
         )

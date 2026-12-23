@@ -59,7 +59,7 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            HeritageBackdrop(motes: false)
+            Theme.navy.ignoresSafeArea()
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -253,9 +253,8 @@ struct SettingsView: View {
 
         case .gameplay:
             header(ar ? "إضافات اختيارية (مطفية افتراضياً، أثقل على الجهاز)" : "Optional extras (off by default, heavier on the phone)")
-            toggle(ar ? "نمط «كنوز بابل» بقائمة اللعب الفردي" : "Babylon Treasure mode in the solo menu", \.treasureHunt, id: "treasureToggle")
             toggle(ar ? "الدرونات تتخبى ورا الأثاث الحقيقي (LiDAR)" : "Drones hide behind real furniture (LiDAR)", \.roomCover, id: "roomCoverToggle")
-            note(ar ? "هاي تشغّل مسح الغرفة أثناء اللعب، فتسخّن الجهاز أكثر. اللعبة الأساسية خفيفة بدونها." : "These scan the room during play, so the iPhone works harder. The core game stays light without them.")
+            note(ar ? "هاي تشغّل مسح الغرفة أثناء اللعب، فتسخّن الجهاز أكثر. اللعبة الأساسية خفيفة بدونها. نمط «كنوز بابل» موجود دائماً بقائمة اللعب الفردي." : "These scan the room during play, so the iPhone works harder. The core game stays light without them. Babylon Treasure is always in the solo menu.")
             header(ar ? "الشبح" : "Ghost")
             toggle(ar ? "شبح أفضل جولة (يلعب وياك)" : "Ghost of your best run", \.ghost, id: "ghostToggle")
             note(ar ? "نحفظ مسار أفضل جولة لكل نمط على جهازك بس، وتطلع كخيال شفاف بالجولة الجاية." : "Your best run's path per mode is kept on this iPhone only and replays as a see-through ghost next time.")
@@ -457,7 +456,6 @@ enum Credits {
     Effects: "50 CC0 Sci-Fi SFX" and "100 CC0 SFX" by rubberduck; "Explosion" by TinyWorlds; "Chunky Explosion" by Joth — CC0.
     Music: menu theme (maqam Hijaz, oud-style and frame drum) original to Babylon AR; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.
     Preview lighting for store images: Poly Haven HDRIs (polyhaven.com) — CC0.
-    Fonts: Rajdhani (Indian Type Foundry) and Tajawal (Boutros Fonts) — SIL Open Font License 1.1.
-    Interface, Babylon heritage art (glazed bricks, star lattice, cuneiform-style border, palms), app icon, gate art, light effects, beacons, badges, weapon attachments, room-damage decals, weapon skin shaders, music and their sounds: original to Babylon AR.
+    Interface, app icon, light effects, beacons, badges, weapon attachments, room-damage decals, weapon skin shaders, music and their sounds: original to Babylon AR.
     """
 }

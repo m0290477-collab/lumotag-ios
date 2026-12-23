@@ -27,7 +27,7 @@ final class GameCenter: ObservableObject {
         GKLocalPlayer.local.authenticateHandler = { [weak self] vc, error in
             DispatchQueue.main.async {
                 guard let self else { return }
-                if let vc { self.loginController = vc; return }
+                if let vc { self.loginController = vc; self.presentLoginIfWanted(); return }
                 self.loginController = nil
                 let p = GKLocalPlayer.local
                 if p.isAuthenticated {
@@ -42,6 +42,23 @@ final class GameCenter: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Build 12: Apple's sign-in sheet is only shown after the player taps a Game Center button (never a wall).
+    @Published var wantsLogin = false
+    func signIn() {
+        wantsLogin = true
+        if !started { authenticate(); return }
+        presentLoginIfWanted()
+    }
+    /// Presents Apple's sign-in sheet over whatever is on screen (home or a sheet), only after a tap.
+    func presentLoginIfWanted() {
+        guard wantsLogin, let vc = loginController, vc.presentingViewController == nil,
+              let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return }
+        var top = root
+        while let p = top.presentedViewController { top = p }
+        wantsLogin = false
+        top.present(vc, animated: true)
     }
 
     func continueAsGuest() {

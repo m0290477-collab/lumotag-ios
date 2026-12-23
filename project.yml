@@ -27,7 +27,6 @@ targets:
       path: LumoTag/Info.plist
       properties:
         CFBundleDisplayName: Babylon AR
-        UIAppFonts: [Rajdhani-Bold.ttf, Tajawal-Bold.ttf, Tajawal-Medium.ttf, Tajawal-ExtraBold.ttf]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
         CFBundleName: LumoTag

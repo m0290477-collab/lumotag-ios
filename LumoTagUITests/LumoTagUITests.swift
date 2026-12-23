@@ -29,25 +29,26 @@ final class LumoTagUITests: XCTestCase {
     }
 
     func test01SafetyGateArabicThenHome() {
-        // Build 9 entry gate: age (pre-set by -adultAge) -> safety + terms ticks -> Game Center (guest) -> home.
+        // Build 12 entry gate: one short screen (age pre-set by -adultAge) -> one tick -> agree -> home. No Game Center wall.
         let app = launch(["-adultAge"])
         let agree = app.buttons["safetyAgree"]
         XCTAssertTrue(agree.waitForExistence(timeout: 10))
         shot(app, "01-safety-ar")
-        for i in 0..<6 {
-            let t = app.buttons["safetyTick\(i)"]
-            if !t.isHittable { app.swipeUp() }
-            XCTAssertTrue(t.waitForExistence(timeout: 3))
-            t.tap()
-        }
+        XCTAssertFalse(agree.isEnabled, "needs the tick first")
+        let t = app.buttons["safetyTick0"]
+        if !t.isHittable { app.swipeUp() }
+        XCTAssertTrue(t.waitForExistence(timeout: 3))
+        t.tap()
         if !agree.isHittable { app.swipeUp() }
+        XCTAssertTrue(agree.isEnabled)
         agree.tap()
-        let cont = app.buttons["gateContinue"]
-        XCTAssertTrue(cont.waitForExistence(timeout: 8))
-        cont.tap()
         XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["tab_armory"].exists)
+        XCTAssertFalse(app.buttons["gateContinue"].exists, "Game Center is not a gate any more")
         shot(app, "02-home-ar")
+        app.buttons["progressButton"].tap()
+        XCTAssertTrue(app.otherElements["progressSheet"].waitForExistence(timeout: 5) || app.buttons["closeSheet"].waitForExistence(timeout: 2))
+        shot(app, "02b-challenges")
     }
 
     func test02TabsEnglish() {

@@ -195,7 +195,7 @@ struct RewardsPanel: View {
     }
 }
 
-/// One free spin a day, on a Babylonian rosette wheel. Rewards are shown on the wheel; nothing is sold.
+/// One free spin a day (build 8 wheel). Rewards are shown on the wheel; nothing is sold.
 struct DailySpinView: View {
     @EnvironmentObject var store: ProfileStore
     @Environment(\.dismiss) var dismiss
@@ -211,54 +211,27 @@ struct DailySpinView: View {
             ArenaBackdrop()
             HStack(spacing: 34) {
                 ZStack {
-                    // outer gold ring with bulbs
-                    Circle().fill(LinearGradient(colors: [Theme.goldHi, Color(hex: 0x8C5E1A)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 288, height: 288)
-                        .shadow(color: Theme.gold.opacity(0.5), radius: 18)
-                    ForEach(0..<16, id: \.self) { i in
-                        Circle().fill((i % 2 == 0) == lights ? Theme.goldHi : Color(hex: 0x5A3A10))
-                            .frame(width: 7, height: 7)
-                            .shadow(color: Theme.goldHi.opacity((i % 2 == 0) == lights ? 0.9 : 0), radius: 4)
-                            .offset(y: -137)
-                            .rotationEffect(.degrees(Double(i) / 16 * 360))
-                    }
-                    ZStack {
-                        ForEach(0..<n, id: \.self) { i in
-                            let a0 = Double(i) * layout.sweep - 90, a1 = Double(i + 1) * layout.sweep - 90
-                            Path { p in
-                                p.move(to: CGPoint(x: 128, y: 128))
-                                p.addArc(center: CGPoint(x: 128, y: 128), radius: 126, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
-                                p.closeSubpath()
-                            }
-                            .fill(LinearGradient(colors: i % 2 == 0 ? [Theme.lapis, Theme.lapisDeep] : [Color(hex: 0x14245E), Color(hex: 0x0A1238)], startPoint: .top, endPoint: .bottom))
-                            Path { p in
-                                p.move(to: CGPoint(x: 128, y: 128))
-                                p.addLine(to: CGPoint(x: 128 + cos(a0 * .pi / 180) * 126, y: 128 + sin(a0 * .pi / 180) * 126))
-                            }
-                            .stroke(Theme.gold.opacity(0.85), lineWidth: 1.5)
-                            segmentLabel(SpinReward.wheel[i])
-                                .offset(y: -layout.labelRadius)
-                                .rotationEffect(.degrees(layout.centre(i)))
+                    ForEach(0..<n, id: \.self) { i in
+                        let a0 = Double(i) * layout.sweep - 90, a1 = Double(i + 1) * layout.sweep - 90
+                        Path { p in
+                            p.move(to: CGPoint(x: 128, y: 128))
+                            p.addArc(center: CGPoint(x: 128, y: 128), radius: 126, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
+                            p.closeSubpath()
                         }
-                        // bevel
-                        Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 6)
-                        Rosette(petals: 8).fill(LinearGradient(colors: [Theme.goldHi, Theme.gold], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 62, height: 62)
-                            .shadow(color: .black.opacity(0.6), radius: 4)
-                        Circle().fill(Theme.lapisDeep).frame(width: 18).overlay(Circle().strokeBorder(Theme.goldHi, lineWidth: 2))
+                        .fill(i % 2 == 0 ? Theme.navy : Color(hex: 0x16306B))
+                        segmentLabel(SpinReward.wheel[i], i)
+                            .offset(y: -layout.labelRadius)
+                            .rotationEffect(.degrees(layout.centre(i)))
                     }
-                    .frame(width: 256, height: 256)
-                    .clipShape(Circle())
-                    .rotationEffect(.degrees(angle))
+                    Circle().strokeBorder(Theme.teal, lineWidth: 4)
+                    Circle().fill(Theme.navy).frame(width: 46).overlay(Image(systemName: "sparkles").foregroundStyle(Theme.amber))
                 }
-                .overlay(alignment: .top) {
-                    Image(systemName: "arrowtriangle.down.fill").font(.system(size: 28)).foregroundStyle(Theme.goldHi)
-                        .shadow(color: .black, radius: 3).offset(y: -12)
-                }
+                .frame(width: 256, height: 256)
+                .rotationEffect(.degrees(angle))
+                .overlay(alignment: .top) { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 26)).foregroundStyle(.white).offset(y: -14) }
                 .accessibilityIdentifier("spinWheel")
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(L.t("spin.title")).font(Theme.display(28)).foregroundStyle(Theme.goldHi)
-                    CuneiformRule().frame(width: 220)
+                    Text(L.t("spin.title").uppercased()).font(.system(size: 26, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
                     Text(L.t("spin.body")).font(Theme.body(13)).foregroundStyle(Theme.dim)
                     if let r = result {
                         HStack(spacing: 8) {
@@ -279,13 +252,13 @@ struct DailySpinView: View {
         }
     }
 
-    private func segmentLabel(_ r: SpinReward) -> some View {
+    private func segmentLabel(_ r: SpinReward, _ i: Int) -> some View {
         VStack(spacing: 1) {
-            rewardIcon(r).font(.system(size: 15, weight: .bold))
-            Text(WheelLayout.shortLabel(r.label)).font(Theme.num(15)).foregroundStyle(.white)
+            rewardIcon(r).font(.system(size: 13, weight: .bold))
+            Text(WheelLayout.shortLabel(r.label)).font(Theme.body(14, .heavy)).foregroundStyle(i % 2 == 0 ? Theme.teal : Theme.amber)
                 .lineLimit(1).fixedSize()
         }
-        .environment(\.layoutDirection, .leftToRight)
+            .environment(\.layoutDirection, .leftToRight)
     }
 
     @ViewBuilder private func rewardIcon(_ r: SpinReward) -> some View {
