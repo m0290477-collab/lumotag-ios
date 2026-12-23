@@ -82,7 +82,6 @@ struct LoadoutView: View {
                 .padding(20)
             }
         }
-        .accessibilityIdentifier("loadoutScreen")
     }
 }
 
@@ -249,7 +248,6 @@ struct RewardsView: View {
                 .padding(20)
             }
         }
-        .accessibilityIdentifier("rewardsScreen")
     }
 }
 
@@ -332,7 +330,6 @@ struct SettingsView: View {
                 .environmentObject(store)
                 .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
         }
-        .accessibilityIdentifier("settingsScreen")
     }
 }
 
@@ -359,7 +356,6 @@ struct StatsView: View {
                 .padding(20)
             }
         }
-        .accessibilityIdentifier("statsScreen")
     }
 }
 

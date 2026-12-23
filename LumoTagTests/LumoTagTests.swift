@@ -356,3 +356,23 @@ final class MiscTests: XCTestCase {
         }
     }
 }
+
+final class ModelBuildTests: XCTestCase {
+    /// Builds every drone, boss and effect model (CPU mesh generation only; no rendering).
+    func testAllModelsBuild() {
+        for k in DroneKind.allCases {
+            let p = DroneFactory.drone(k)
+            XCTAssertFalse(p.root.children.isEmpty, k.rawValue)
+            XCTAssertEqual(p.flashTargets.count, 1, k.rawValue)
+        }
+        for b in BossKind.allCases {
+            let p = DroneFactory.boss(b)
+            XCTAssertNotNil(p.spinner, b.rawValue)
+        }
+        XCTAssertFalse(DroneFactory.orb(color: .cyan).children.isEmpty)
+        XCTAssertFalse(DroneFactory.ring(color: .cyan).children.isEmpty)
+        XCTAssertFalse(DroneFactory.buddy().children.isEmpty)
+        let beacon = DroneFactory.beacon(color: .magenta, name: "سارة")
+        XCTAssertNotNil(beacon.root.findEntity(named: "label"))
+    }
+}

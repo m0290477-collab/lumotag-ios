@@ -246,7 +246,6 @@ private struct LobbyScreen: View {
                 .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
                 .presentationBackground(Theme.bg)
         }
-        .accessibilityIdentifier("lobbyScreen")
     }
 }
 

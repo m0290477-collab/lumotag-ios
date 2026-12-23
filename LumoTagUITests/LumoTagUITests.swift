@@ -62,7 +62,7 @@ final class LumoTagUITests: XCTestCase {
         app.buttons["closeSheet"].tap()
 
         app.buttons["tileStats"].tap()
-        XCTAssertTrue(app.otherElements["statsScreen"].waitForExistence(timeout: 5) || app.staticTexts["Best wave"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Best wave"].waitForExistence(timeout: 5))
         shot(app, "07-stats")
         app.buttons["closeSheet"].tap()
 

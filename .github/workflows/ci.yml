@@ -109,6 +109,9 @@ jobs:
         run: |
           mkdir -p out/shots
           [ -d out/ui.xcresult ] && xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/shots > /dev/null 2>&1 || true
+          mkdir -p out/shots/crash
+          find ~/Library/Logs/DiagnosticReports -name 'LumoTag*' -newer project.yml -exec cp {} out/shots/crash/ \; 2>/dev/null || true
+          ls out/shots/crash | sed 's/^/crash report: /'
           ls out/shots | wc -l
           if [ -n "$SHOTS_KEY" ]; then
             (cd out && zip -qr shots.zip shots) && openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:SHOTS_KEY -in out/shots.zip -out out/shots.enc
