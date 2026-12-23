@@ -359,7 +359,11 @@ final class MiscTests: XCTestCase {
 
 final class ModelBuildTests: XCTestCase {
     /// Builds every drone, boss and effect model (CPU mesh generation only; no rendering).
-    func testAllModelsBuild() {
+    func testAllModelsBuild() throws {
+        #if arch(x86_64)
+        // RealityKit's engine can't start in Intel CI simulators (no Metal GPU: SIGFPE in TextureManager::init).
+        throw XCTSkip("RealityKit needs an Apple-silicon Simulator or a real iPhone")
+        #else
         for k in DroneKind.allCases {
             let p = DroneFactory.drone(k)
             XCTAssertFalse(p.root.children.isEmpty, k.rawValue)
@@ -374,5 +378,6 @@ final class ModelBuildTests: XCTestCase {
         XCTAssertFalse(DroneFactory.buddy().children.isEmpty)
         let beacon = DroneFactory.beacon(color: .magenta, name: "سارة")
         XCTAssertNotNil(beacon.root.findEntity(named: "label"))
+        #endif
     }
 }
