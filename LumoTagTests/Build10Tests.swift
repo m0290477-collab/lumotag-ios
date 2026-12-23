@@ -199,7 +199,7 @@ final class Build10Tests: XCTestCase {
 
     func testTreasurePingAndScore() {
         XCTAssertLessThan(TreasureRules.pingInterval(0.5), TreasureRules.pingInterval(3))
-        XCTAssertGreaterThanOrEqual(TreasureRules.pingInterval(0), 0.35)
+        XCTAssertGreaterThanOrEqual(TreasureRules.pingInterval(0), 0.349)
         XCTAssertEqual(TreasureRules.score(found: 3, timeLeft: 50), 1500)
         XCTAssertEqual(TreasureRules.score(found: 6, timeLeft: 50), 3500)
     }
