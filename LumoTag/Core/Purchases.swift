@@ -63,10 +63,26 @@ final class Entitlements {
     private(set) var owned: Set<String> = []
     private(set) var granted: Set<String> = []
 
-    init(defaults: UserDefaults = .standard, key: String = "lumotag.entitlements.v1") {
-        self.defaults = defaults
+    /// Build 9: the live ledger is kept in the Keychain (this device only), not in UserDefaults, so it cannot be
+    /// edited from a backup to grant Sparks. Tests pass their own UserDefaults suite.
+    private let useKeychain: Bool
+
+    init(defaults: UserDefaults? = nil, key: String = "lumotag.entitlements.v1") {
+        self.useKeychain = defaults == nil
+        self.defaults = defaults ?? .standard
         self.key = key
-        if let d = defaults.dictionary(forKey: key) {
+        if useKeychain {
+            if let d = Keychain.data(key), let obj = try? JSONSerialization.jsonObject(with: d) as? [String: [String]] {
+                owned = Set(obj["owned"] ?? [])
+                granted = Set(obj["granted"] ?? [])
+            } else if let d = self.defaults.dictionary(forKey: key) {
+                // one-time move from build 8's UserDefaults copy
+                owned = Set(d["owned"] as? [String] ?? [])
+                granted = Set(d["granted"] as? [String] ?? [])
+                save()
+                self.defaults.removeObject(forKey: key)
+            }
+        } else if let d = self.defaults.dictionary(forKey: key) {
             owned = Set(d["owned"] as? [String] ?? [])
             granted = Set(d["granted"] as? [String] ?? [])
         }
@@ -98,7 +114,14 @@ final class Entitlements {
     /// Refunded / revoked by Apple: the item is taken back (Sparks already spent are not clawed back).
     func revoke(product: String) { owned.remove(product); save() }
 
-    private func save() { defaults.set(["owned": Array(owned), "granted": Array(granted)], forKey: key) }
+    private func save() {
+        let obj = ["owned": Array(owned).sorted(), "granted": Array(granted).sorted()]
+        if useKeychain {
+            if let d = try? JSONSerialization.data(withJSONObject: obj) { Keychain.set(d, key) }
+        } else {
+            defaults.set(obj, forKey: key)
+        }
+    }
 }
 
 final class PurchaseStore: ObservableObject {

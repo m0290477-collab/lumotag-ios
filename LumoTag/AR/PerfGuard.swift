@@ -38,14 +38,22 @@ final class PerfGuard: ObservableObject {
     deinit { if let token { NotificationCenter.default.removeObserver(token) } }
 
     /// Particle budget multiplier for the current level (smaller again when the phone is hot).
-    var particleScale: Float { level >= 2 ? 1 : (level == 1 ? 0.55 : (isHot ? 0.18 : 0.25)) }
+    var particleScale: Float {
+        let base: Float = level >= 2 ? 1 : (level == 1 ? 0.55 : (isHot ? 0.18 : 0.25))
+        return thermal == .fair ? base * 0.8 : base
+    }
     /// Max live effect entities (sparks, sprites, debris, beams).
     var maxFX: Int { level >= 2 ? 160 : (level == 1 ? 100 : (isHot ? 36 : 50)) }
     /// Max short-lived point lights at once (explosions / pickups; the muzzle flash has its own single light).
     var maxLights: Int { level >= 2 ? 1 : 0 }
 
-    /// Thermal state is serious or critical: effects capped, 30 fps camera, HUD at 20 Hz.
-    var isHot: Bool { thermal == .serious || thermal == .critical }
+    /// Thermal state is serious or critical — or the build-9 cool-down step (fair for a sustained stretch):
+    /// effects capped, 30 fps camera, HUD at 20 Hz.
+    var isHot: Bool { thermal == .serious || thermal == .critical || coolDown }
+    /// Build 9: set after `coolDownAfter` seconds at .fair in one match; stays on for the rest of the match.
+    private(set) var coolDown = false
+    static let coolDownAfter: Double = 45
+    private var fairFor: Double = 0
 
     /// The highest level a thermal state allows: nominal 2, fair 1 (react early), serious / critical 0.
     static func cap(for t: ProcessInfo.ThermalState) -> Int {
@@ -66,12 +74,19 @@ final class PerfGuard: ObservableObject {
     /// Tests: drive the guard with a given thermal state.
     func simulateThermal(_ t: ProcessInfo.ThermalState) {
         thermal = t
+        if t != .fair { fairFor = 0 }
         if level > thermalCap { set(thermalCap) }
     }
 
     /// Feed the real (unscaled) frame time every frame.
     func tick(_ dt: Double) {
         guard dt > 0, dt < 0.5 else { return }
+        if thermal == .fair {
+            fairFor += dt
+            if fairFor >= Self.coolDownAfter && !coolDown { coolDown = true; onLevel?(level) }
+        } else if thermal == .nominal {
+            fairFor = 0
+        }
         avgDT += (dt - avgDT) * 0.08
         frames += 1
         sinceFPS += dt

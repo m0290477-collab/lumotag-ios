@@ -159,6 +159,7 @@ enum DroneFactory {
         var p = craft(model: l.model, size: l.size, color: c, coreScale: 0.07)
         let spin = Entity()
         if p.grounded {
+            lamassu(&p, size: l.size)
             // a light ring on the floor around the walker's feet (spins flat)
             spin.position = [0, -p.halfHeight + 0.01, 0]
             spin.orientation = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])
@@ -175,6 +176,42 @@ enum DroneFactory {
         p.root.addChild(spin)
         p.spinner = spin
         return p
+    }
+
+    /// Build 9: the walking boss becomes a Lamassu-inspired winged guardian (original stylisation): gold + lapis
+    /// finish on the existing mech and two feathered wing plates on its shoulders. Built once at load time.
+    private static func lamassu(_ p: inout Parts, size: Float) {
+        func gild(_ e: Entity) {
+            if let m = e as? ModelEntity, var mats = m.model?.materials {
+                for i in mats.indices {
+                    if var pbr = mats[i] as? PhysicallyBasedMaterial {
+                        pbr.baseColor.tint = i % 3 == 2 ? UIColor(hex: 0x2A4FC0) : UIColor(hex: 0xE8B85A)
+                        pbr.metallic = .init(floatLiteral: 0.95)
+                        pbr.roughness = .init(floatLiteral: 0.32)
+                        mats[i] = pbr
+                    }
+                }
+                m.model?.materials = mats
+            }
+            for c in e.children { gild(c) }
+        }
+        if let b = p.body { gild(b) }
+        guard let tex = ModelLibrary.texture("boss_wing") else { return }
+        var wingMat = PhysicallyBasedMaterial()
+        wingMat.baseColor = .init(tint: .white, texture: MaterialParameters.Texture(tex))
+        wingMat.metallic = .init(floatLiteral: 0.8)
+        wingMat.roughness = .init(floatLiteral: 0.35)
+        wingMat.blending = .transparent(opacity: .init(floatLiteral: 1))
+        wingMat.opacityThreshold = 0.5
+        wingMat.faceCulling = .none
+        let h = p.halfHeight > 0 ? p.halfHeight : size * 0.5
+        for side: Float in [-1, 1] {
+            let w = ModelEntity(mesh: .generatePlane(width: size * 0.62, height: size * 0.42), materials: [wingMat])
+            w.name = "wing"
+            w.position = [side * size * 0.3, h * 0.55, size * 0.12]
+            w.orientation = simd_quatf(angle: side * 0.55, axis: [0, 1, 0]) * simd_quatf(angle: -0.25, axis: [1, 0, 0])
+            p.body?.addChild(w)
+        }
     }
 
     /// Defend the Core: a light core on a metal plinth (stands on the real floor). Child "spin" turns slowly.

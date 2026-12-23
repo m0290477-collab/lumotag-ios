@@ -22,8 +22,11 @@ enum Wire: Codable, Equatable {
         return d
     }
 
+    /// Largest JSON message accepted from a peer (a 6-player lobby is ~3 KB).
+    static let maxBytes = 16 * 1024
+
     static func decode(_ data: Data) -> Wire? {
-        guard data.first == jsonTag else { return nil }
+        guard data.first == jsonTag, data.count <= maxBytes else { return nil }
         return try? JSONDecoder().decode(Wire.self, from: data.dropFirst())
     }
 }

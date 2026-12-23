@@ -17,6 +17,8 @@ final class SFX {
         // juice
         case hitmark, crit, tagConfirm = "tag_confirm", streak, levelup, unlock, powerup, mission, slowmo, whoosh, introHit = "intro_hit", xpTick = "xp_tick"
         case heartbeat, countdownTick = "countdown_tick"
+        // build 9: frame-drum hits for the daily wheel (original synthesis)
+        case drumDum = "drum_dum", drumTek = "drum_tek"
         case portal, hitWall = "hit_wall", hitGlass = "hit_glass", hitWood = "hit_wood", breakWall = "break_wall", breakGlass = "break_glass"
 
         static func url(_ s: Sound) -> URL? {

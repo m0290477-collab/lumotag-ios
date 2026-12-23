@@ -195,45 +195,77 @@ struct RewardsPanel: View {
     }
 }
 
-/// One free spin a day. Rewards are shown on the wheel; nothing is sold.
+/// One free spin a day, on a Babylonian rosette wheel. Rewards are shown on the wheel; nothing is sold.
 struct DailySpinView: View {
     @EnvironmentObject var store: ProfileStore
     @Environment(\.dismiss) var dismiss
     @State private var angle: Double = 0
     @State private var result: Int?
     @State private var spinning = false
+    @State private var lights = false
+    private let layout = WheelLayout(count: SpinReward.wheel.count, radius: 128)
 
     var body: some View {
         let n = SpinReward.wheel.count
         ZStack {
             ArenaBackdrop()
-            HStack(spacing: 30) {
+            HStack(spacing: 34) {
                 ZStack {
-                    ForEach(0..<n, id: \.self) { i in
-                        let a0 = Double(i) / Double(n) * 360 - 90, a1 = Double(i + 1) / Double(n) * 360 - 90
-                        Path { p in
-                            p.move(to: CGPoint(x: 130, y: 130))
-                            p.addArc(center: CGPoint(x: 130, y: 130), radius: 126, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
-                            p.closeSubpath()
-                        }
-                        .fill(i % 2 == 0 ? Theme.navy : Color(hex: 0x16306B))
-                        Text(SpinReward.wheel[i].label).font(Theme.body(13, .heavy)).foregroundStyle(i % 2 == 0 ? Theme.teal : Theme.amber)
-                            .offset(y: -88)
-                            .rotationEffect(.degrees((a0 + a1) / 2 + 90))
+                    // outer gold ring with bulbs
+                    Circle().fill(LinearGradient(colors: [Theme.goldHi, Color(hex: 0x8C5E1A)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 288, height: 288)
+                        .shadow(color: Theme.gold.opacity(0.5), radius: 18)
+                    ForEach(0..<16, id: \.self) { i in
+                        Circle().fill((i % 2 == 0) == lights ? Theme.goldHi : Color(hex: 0x5A3A10))
+                            .frame(width: 7, height: 7)
+                            .shadow(color: Theme.goldHi.opacity((i % 2 == 0) == lights ? 0.9 : 0), radius: 4)
+                            .offset(y: -137)
+                            .rotationEffect(.degrees(Double(i) / 16 * 360))
                     }
-                    Circle().strokeBorder(Theme.teal, lineWidth: 4)
-                    Circle().fill(Theme.navy).frame(width: 46).overlay(Image(systemName: "sparkles").foregroundStyle(Theme.amber))
+                    ZStack {
+                        ForEach(0..<n, id: \.self) { i in
+                            let a0 = Double(i) * layout.sweep - 90, a1 = Double(i + 1) * layout.sweep - 90
+                            Path { p in
+                                p.move(to: CGPoint(x: 128, y: 128))
+                                p.addArc(center: CGPoint(x: 128, y: 128), radius: 126, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
+                                p.closeSubpath()
+                            }
+                            .fill(LinearGradient(colors: i % 2 == 0 ? [Theme.lapis, Theme.lapisDeep] : [Color(hex: 0x14245E), Color(hex: 0x0A1238)], startPoint: .top, endPoint: .bottom))
+                            Path { p in
+                                p.move(to: CGPoint(x: 128, y: 128))
+                                p.addLine(to: CGPoint(x: 128 + cos(a0 * .pi / 180) * 126, y: 128 + sin(a0 * .pi / 180) * 126))
+                            }
+                            .stroke(Theme.gold.opacity(0.85), lineWidth: 1.5)
+                            segmentLabel(SpinReward.wheel[i])
+                                .offset(y: -layout.labelRadius)
+                                .rotationEffect(.degrees(layout.centre(i)))
+                        }
+                        // bevel
+                        Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 6)
+                        Rosette(petals: 8).fill(LinearGradient(colors: [Theme.goldHi, Theme.gold], startPoint: .top, endPoint: .bottom))
+                            .frame(width: 62, height: 62)
+                            .shadow(color: .black.opacity(0.6), radius: 4)
+                        Circle().fill(Theme.lapisDeep).frame(width: 18).overlay(Circle().strokeBorder(Theme.goldHi, lineWidth: 2))
+                    }
+                    .frame(width: 256, height: 256)
+                    .clipShape(Circle())
+                    .rotationEffect(.degrees(angle))
                 }
-                .frame(width: 260, height: 260)
-                .rotationEffect(.degrees(angle))
-                .overlay(alignment: .top) { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 26)).foregroundStyle(.white).offset(y: -14) }
+                .overlay(alignment: .top) {
+                    Image(systemName: "arrowtriangle.down.fill").font(.system(size: 28)).foregroundStyle(Theme.goldHi)
+                        .shadow(color: .black, radius: 3).offset(y: -12)
+                }
                 .accessibilityIdentifier("spinWheel")
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(L.t("spin.title").uppercased()).font(.system(size: 26, weight: .black, design: .rounded)).italic()
+                    Text(L.t("spin.title")).font(Theme.display(28)).foregroundStyle(Theme.goldHi)
+                    CuneiformRule().frame(width: 220)
                     Text(L.t("spin.body")).font(Theme.body(13)).foregroundStyle(Theme.dim)
                     if let r = result {
-                        Text(L.f("spin.won", SpinReward.wheel[r].label)).font(Theme.title(20)).foregroundStyle(Theme.lime)
-                            .accessibilityIdentifier("spinResult")
+                        HStack(spacing: 8) {
+                            rewardIcon(SpinReward.wheel[r]).font(.system(size: 22))
+                            Text(L.f("spin.won", SpinReward.wheel[r].label)).font(Theme.title(20)).foregroundStyle(Theme.teal)
+                        }
+                        .accessibilityIdentifier("spinResult")
                     }
                     Button(spinning ? L.t("spin.spinning") : (store.canSpin() ? L.t("spin.go") : L.t("spin.done"))) { go() }
                         .buttonStyle(PlayButtonStyle(enabled: store.canSpin() && !spinning))
@@ -247,19 +279,72 @@ struct DailySpinView: View {
         }
     }
 
+    private func segmentLabel(_ r: SpinReward) -> some View {
+        VStack(spacing: 1) {
+            rewardIcon(r).font(.system(size: 15, weight: .bold))
+            Text(WheelLayout.shortLabel(r.label)).font(Theme.num(15)).foregroundStyle(.white)
+                .lineLimit(1).fixedSize()
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    @ViewBuilder private func rewardIcon(_ r: SpinReward) -> some View {
+        switch r {
+        case .sparks: Image(systemName: "sparkles").foregroundStyle(Theme.goldHi)
+        case .xp: Image(systemName: "bolt.fill").foregroundStyle(Theme.teal)
+        case .cache: Image(systemName: "seal.fill").foregroundStyle(Color(hex: 0xE58A5A))
+        }
+    }
+
     private func go() {
         guard let i = store.spin() else { return }
         spinning = true
-        SFX.shared.play(.count)
-        let n = Double(SpinReward.wheel.count)
-        let target = 360 * 5 + (360 - (Double(i) + 0.5) / n * 360)
-        withAnimation(.timingCurve(0.15, 0.9, 0.25, 1, duration: 2.6)) { angle = target }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.7) {
+        SFX.shared.play(.drumDum)
+        let target = layout.target(for: i, turns: 5)
+        let start = angle.truncatingRemainder(dividingBy: 360)
+        angle = start
+        let duration = 3.2
+        withAnimation(.timingCurve(0.15, 0.9, 0.25, 1, duration: duration)) { angle = target }
+        // drum tick each time a segment boundary passes the pointer (times from the same easing curve)
+        for t in WheelTicks.times(from: start, to: target, sweep: layout.sweep, duration: duration) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { SFX.shared.play(.drumTek, volume: 0.6); Haptics.shared.tap() }
+        }
+        for k in 0..<12 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(k) * 0.27) { lights.toggle() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.1) {
             spinning = false
             result = i
+            SFX.shared.play(.drumDum)
             SFX.shared.play(.cache)
             Haptics.shared.success()
         }
+    }
+}
+
+/// When the wheel's segment edges pass the pointer, for SwiftUI's timingCurve(0.15, 0.9, 0.25, 1).
+enum WheelTicks {
+    static func bezier(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
+        let u = 1 - t
+        return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t
+    }
+    /// Progress (0...1) of the curve at time fraction x.
+    static func progress(_ x: Double) -> Double {
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<30 { let m = (lo + hi) / 2; if bezier(m, 0.15, 0.25) < x { lo = m } else { hi = m } }
+        return bezier((lo + hi) / 2, 0.9, 1)
+    }
+    static func times(from a: Double, to b: Double, sweep: Double, duration: Double, maxTicks: Int = 60) -> [Double] {
+        var out: [Double] = []
+        var last = floor(a / sweep)
+        let steps = 400
+        for k in 1...steps {
+            let x = Double(k) / Double(steps)
+            let ang = a + (b - a) * progress(x)
+            let seg = floor(ang / sweep)
+            if seg != last { out.append(x * duration); last = seg }
+        }
+        // keep at most maxTicks, evenly thinned (fast start)
+        if out.count > maxTicks { let stride = Double(out.count) / Double(maxTicks); out = (0..<maxTicks).map { out[Int(Double($0) * stride)] } }
+        return out
     }
 }
 
@@ -355,7 +440,7 @@ struct StandingsView: View {
 
     private func seg(_ t: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
         Button { a(); Haptics.shared.tap() } label: {
-            Text(t.uppercased()).font(.system(size: 12, weight: .black, design: .rounded))
+            Text(t.uppercased()).font(Theme.display(12))
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.teal : Color.white.opacity(0.1)))
                 .foregroundStyle(on ? .black : .white)

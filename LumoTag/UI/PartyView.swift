@@ -204,7 +204,7 @@ private struct LobbyScreen: View {
                     }
                     .padding(.horizontal, 2)
                 }
-                .frame(height: 170)
+                .frame(height: 188)
                 HStack(alignment: .bottom, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         if party.isHost {
@@ -287,7 +287,7 @@ private struct SlotCard: View {
         let teamColor: Color = mode == .teams ? (card.team == 0 ? Color(hex: 0x3DA9FF) : Theme.amber) : card.color.color
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(String(format: "%02d", index + 1)).font(.system(size: 26, weight: .black, design: .rounded)).foregroundStyle(teamColor)
+                Text(String(format: "%02d", index + 1)).font(Theme.display(26)).foregroundStyle(teamColor)
                 Spacer()
                 if card.ready == true || card.isHost { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.lime) }
             }
@@ -297,34 +297,64 @@ private struct SlotCard: View {
                 if card.isHost { PillLabel(text: L.t("lobby.host.tag"), color: Theme.amber) }
             }
             Spacer(minLength: 0)
-            WeaponThumb(model: card.blaster.model, height: 44)
+            WeaponThumb(model: card.blaster.model, height: 36)
                 .frame(maxWidth: .infinity)
             Text(card.blaster.name).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim).lineLimit(1)
             if mode == .teams {
                 Text(L.t(card.team == 0 ? "lobby.team.a" : "lobby.team.b")).font(Theme.body(10, .heavy)).foregroundStyle(teamColor)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(10)
-        .frame(width: 136, height: 166)
-        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [teamColor.opacity(0.35), Color.black.opacity(0.35)], startPoint: .top, endPoint: .bottom)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isMe ? Color.white : teamColor.opacity(0.6), lineWidth: isMe ? 2 : 1))
-        .environment(\.layoutDirection, .leftToRight)
+        .frame(width: 140, height: 182)
+        .background(HoloFrame(color: teamColor, strong: isMe))
+        .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
     }
 }
 
+/// Empty slot as a hologram frame that "scans" while waiting, with how to join.
 private struct EmptySlot: View {
     let index: Int
     let code: String
+    @State private var pulse = false
     var body: some View {
-        VStack(spacing: 8) {
-            Text(String(format: "%02d", index + 1)).font(.system(size: 22, weight: .black, design: .rounded)).foregroundStyle(.white.opacity(0.35))
-            Image(systemName: "plus").font(.system(size: 24, weight: .bold)).foregroundStyle(.white.opacity(0.5))
-            Text(L.t("lobby.invite")).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.6))
-            Text(code).font(.system(size: 14, weight: .black, design: .monospaced)).foregroundStyle(.white.opacity(0.45))
+        VStack(spacing: 6) {
+            Text(String(format: "%02d", index + 1)).font(Theme.num(22)).foregroundStyle(Theme.gold.opacity(0.6))
+            Image(systemName: "person.crop.circle.badge.questionmark").font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(Theme.teal.opacity(pulse ? 0.95 : 0.35))
+            Text(L.lang == .ar ? "بانتظار لاعب…" : "Waiting for a player…").font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.8))
+            Text(L.lang == .ar ? "صديقك يفتح «انضم» ويكتب الرمز" : "Friend taps Join and enters the code").font(Theme.body(9)).foregroundStyle(Theme.dim)
+                .multilineTextAlignment(.center).lineLimit(2)
+            Text(code).font(Theme.num(15)).foregroundStyle(Theme.goldHi.opacity(0.8)).environment(\.layoutDirection, .leftToRight)
         }
-        .frame(width: 136, height: 166)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [6, 5])).foregroundStyle(.white.opacity(0.25)))
+        .padding(8)
+        .frame(width: 140, height: 182)
+        .background(HoloFrame(color: Theme.teal, strong: false, scanning: true))
+        .onAppear { if !AppEnv.uiTest { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true } } }
+    }
+}
+
+/// Hologram slot frame: arch-topped glass with a gold edge and a slow scan line (scanning slots only).
+private struct HoloFrame: View {
+    var color: Color
+    var strong: Bool
+    var scanning = false
+    @State private var scan = false
+    var body: some View {
+        ZStack {
+            Chamfer(cut: 12).fill(LinearGradient(colors: [color.opacity(0.22), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+            if scanning {
+                GeometryReader { g in
+                    LinearGradient(colors: [.clear, color.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 24)
+                        .offset(y: scan ? g.size.height - 24 : 0)
+                }
+                .clipShape(Chamfer(cut: 12))
+                .onAppear { if !AppEnv.uiTest { withAnimation(.linear(duration: 2.2).repeatForever(autoreverses: false)) { scan = true } } }
+            }
+            Chamfer(cut: 12).strokeBorder(strong ? Theme.goldHi : Theme.gold.opacity(0.55), lineWidth: strong ? 2 : 1)
+        }
     }
 }
 
@@ -374,7 +404,12 @@ private struct MatchStage: View {
                     if me.isOut {
                         PillLabel(text: L.t("match.out.you"), color: Theme.violet)
                     } else if me.recoverAt != nil {
-                        PillLabel(text: L.t("match.tagged.you"), color: Theme.amber)
+                        if let by = party.snapshot?.feed.last(where: { $0.hasSuffix(">" + me.id) })?.split(separator: ">").first.map(String.init),
+                           let card = party.card(by) {
+                            CallingCard(name: card.name)
+                        } else {
+                            PillLabel(text: L.t("match.tagged.you"), color: Theme.amber)
+                        }
                     }
                 }
                 Spacer()

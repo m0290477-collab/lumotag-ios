@@ -101,36 +101,36 @@ struct Blaster: Identifiable, Hashable {
     static let burstCount = 3
 
     static let all: [Blaster] = [
-        Blaster(id: "ar", en: "Falcon AR", ar: "فالكون AR", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
+        Blaster(id: "ar", en: "Saqr", ar: "صقر", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
                 pellets: 1, spread: 0.004, assist: 1.0, style: .auto, zoom: 1.35, splash: 0, recoil: 0.55, unlockLevel: 1,
                 symbol: "scope", sound: "shot_rifle", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36)),
-        Blaster(id: "p9", en: "P9 Vega", ar: "P9 فيغا", cls: .pistol, model: "w_p9", damage: 16, interval: 0.22, mag: 12, reload: 1.3,
+        Blaster(id: "p9", en: "Najm", ar: "نجم", cls: .pistol, model: "w_p9", damage: 16, interval: 0.22, mag: 12, reload: 1.3,
                 pellets: 1, spread: 0.003, assist: 1.05, style: .single, zoom: 1.25, splash: 0, recoil: 0.7, unlockLevel: 1,
                 symbol: "smallcircle.filled.circle", sound: "shot_pistol", reloadSound: "foley_slide", hold: WeaponHold(scale: 0.74, x: 0.074, y: -0.076, z: -0.49)),
-        Blaster(id: "smg", en: "Viper SMG", ar: "فايبر SMG", cls: .smg, model: "w_smg", damage: 9, interval: 0.075, mag: 32, reload: 1.6,
+        Blaster(id: "smg", en: "Afaa", ar: "أفعى", cls: .smg, model: "w_smg", damage: 9, interval: 0.075, mag: 32, reload: 1.6,
                 pellets: 1, spread: 0.008, assist: 1.1, style: .auto, zoom: 1.25, splash: 0, recoil: 0.4, unlockLevel: 2,
                 symbol: "bolt.horizontal.fill", sound: "shot_smg", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.7, x: 0.085, y: -0.08, z: -0.33)),
-        Blaster(id: "shotgun", en: "Breaker 12", ar: "بريكر 12", cls: .shotgun, model: "w_shotgun", damage: 11, interval: 0.85, mag: 6, reload: 2.4,
+        Blaster(id: "shotgun", en: "Zilzal", ar: "زلزال", cls: .shotgun, model: "w_shotgun", damage: 11, interval: 0.85, mag: 6, reload: 2.4,
                 pellets: 6, spread: 0.06, assist: 1.3, style: .spread, zoom: 1.2, splash: 0, recoil: 1.4, unlockLevel: 3,
                 symbol: "circle.grid.cross.fill", sound: "shot_shotgun", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.55, x: 0.095, y: -0.085, z: -0.37)),
-        Blaster(id: "magnum", en: "Thunder .44", ar: "ثاندر 44", cls: .pistol, model: "w_magnum", damage: 34, interval: 0.55, mag: 6, reload: 2.0,
+        Blaster(id: "magnum", en: "Raad", ar: "رعد", cls: .pistol, model: "w_magnum", damage: 34, interval: 0.55, mag: 6, reload: 2.0,
                 pellets: 1, spread: 0.003, assist: 0.95, style: .single, zoom: 1.3, splash: 0, recoil: 1.3, unlockLevel: 4,
                 symbol: "bolt.circle.fill", sound: "shot_magnum", reloadSound: "foley_close", hold: WeaponHold(scale: 0.72, x: 0.075, y: -0.068, z: -0.52)),
-        Blaster(id: "ak", en: "Storm AK", ar: "ستورم AK", cls: .rifle, model: "w_ak", damage: 17, interval: 0.13, mag: 30, reload: 2.1,
+        Blaster(id: "ak", en: "Asifa", ar: "عاصفة", cls: .rifle, model: "w_ak", damage: 17, interval: 0.13, mag: 30, reload: 2.1,
                 pellets: 1, spread: 0.006, assist: 0.92, style: .auto, zoom: 1.35, splash: 0, recoil: 0.75, unlockLevel: 5,
                 symbol: "flame.fill", sound: "shot_ak", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36)),
-        Blaster(id: "sniper", en: "Longshot SR", ar: "لونغشوت SR", cls: .sniper, model: "w_sniper", damage: 70, interval: 1.3, mag: 5, reload: 2.6,
+        Blaster(id: "sniper", en: "Nisr", ar: "نسر", cls: .sniper, model: "w_sniper", damage: 70, interval: 1.3, mag: 5, reload: 2.6,
                 pellets: 1, spread: 0.0, assist: 0.7, style: .single, zoom: 2.6, splash: 0, recoil: 1.6, unlockLevel: 6,
                 symbol: "scope", sound: "shot_sniper", reloadSound: "foley_bolt", hold: WeaponHold(scale: 0.5, x: 0.095, y: -0.085, z: -0.37)),
-        Blaster(id: "launcher", en: "Nova Launcher", ar: "نوفا لانشر", cls: .launcher, model: "w_launcher", damage: 60, interval: 1.8, mag: 1, reload: 2.6,
+        Blaster(id: "launcher", en: "Shihab", ar: "شهاب", cls: .launcher, model: "w_launcher", damage: 60, interval: 1.8, mag: 1, reload: 2.6,
                 pellets: 1, spread: 0.0, assist: 1.4, style: .charge, zoom: 1.2, splash: 0.7, recoil: 2.0, unlockLevel: 8,
                 symbol: "burst.fill", sound: "shot_launcher", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.32, x: 0.11, y: -0.095, z: -0.48)),
         // Build 8: two new variants on existing licensed bodies (new fire behaviour, built-in fittings, own finish)
-        Blaster(id: "tempest", en: "Tempest BR", ar: "تيمبست BR", cls: .rifle, model: "w_ar", damage: 15, interval: 0.075, mag: 30, reload: 2.0,
+        Blaster(id: "tempest", en: "Zawbaa", ar: "زوبعة", cls: .rifle, model: "w_ar", damage: 15, interval: 0.075, mag: 30, reload: 2.0,
                 pellets: 1, spread: 0.003, assist: 1.02, style: .burst, zoom: 1.4, splash: 0, recoil: 0.5, unlockLevel: 3,
                 symbol: "dot.squareshape.split.2x2", sound: "shot_rifle", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36),
                 builtIn: [.holo]),
-        Blaster(id: "lmg", en: "Hailstorm LMG", ar: "هيلستورم LMG", cls: .rifle, model: "w_ak", damage: 14, interval: 0.09, mag: 75, reload: 3.4,
+        Blaster(id: "lmg", en: "Barad", ar: "برد", cls: .rifle, model: "w_ak", damage: 14, interval: 0.09, mag: 75, reload: 3.4,
                 pellets: 1, spread: 0.011, assist: 1.05, style: .auto, zoom: 1.3, splash: 0, recoil: 0.62, unlockLevel: 7,
                 symbol: "square.stack.3d.down.forward.fill", sound: "shot_ak", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36),
                 builtIn: [.extMag, .grip]),
@@ -151,6 +151,13 @@ struct Blaster: Identifiable, Hashable {
 
 // MARK: - Weapon skins (earned/bought with Sparks only)
 
+/// Build 9: every skin is a different material pattern drawn in object space by a RealityKit surface shader
+/// (not a colour tint). The raw value is the shader's pattern index.
+enum SkinPattern: Int, CaseIterable {
+    case solid = 0, glazedBrick, mosaic, spiral, anodised, scales, goldInlay, cuneiform, gradient, reedCamo, palmCamo, neonFlow, carbon, damascus
+    var animated: Bool { self == .neonFlow }
+}
+
 struct WeaponSkin: Identifiable, Hashable {
     let id: String
     let en: String
@@ -163,26 +170,43 @@ struct WeaponSkin: Identifiable, Hashable {
     let unlockLevel: Int
     /// Build 8: premium finishes come only from a Lumo Shop purchase (StoreKit product id); nil = Sparks.
     var product: String? = nil
+    /// Build 9: procedural pattern (see SkinShader.metal) and its second / third colours.
+    var pattern: SkinPattern = .solid
+    var colorB: UInt32 = 0
+    var colorC: UInt32 = 0
     var name: String { L.lang == .ar ? ar : en }
     var color: Color { Color(hex: tint ?? 0x3A3D45) }
     var isPremium: Bool { product != nil }
 
     static let all: [WeaponSkin] = [
         WeaponSkin(id: "factory", en: "Factory", ar: "الأصلي", tint: nil, metallic: 0, roughness: 0, glow: nil, price: 0, unlockLevel: 1),
-        WeaponSkin(id: "desert", en: "Desert", ar: "صحراوي", tint: 0xC2A27A, metallic: 0.2, roughness: 0.6, glow: nil, price: 150, unlockLevel: 1),
-        WeaponSkin(id: "arctic", en: "Arctic", ar: "قطبي", tint: 0xE6ECF2, metallic: 0.15, roughness: 0.5, glow: nil, price: 200, unlockLevel: 2),
-        WeaponSkin(id: "jungle", en: "Jungle", ar: "غابة", tint: 0x4F6B3A, metallic: 0.2, roughness: 0.65, glow: nil, price: 200, unlockLevel: 3),
-        WeaponSkin(id: "crimson", en: "Crimson", ar: "قرمزي", tint: 0xB3202E, metallic: 0.45, roughness: 0.35, glow: nil, price: 300, unlockLevel: 4),
-        WeaponSkin(id: "neon", en: "Neon Pulse", ar: "نيون", tint: 0x1B2240, metallic: 0.6, roughness: 0.3, glow: 0x3DF5FF, price: 450, unlockLevel: 5),
-        WeaponSkin(id: "obsidian", en: "Obsidian", ar: "أوبسيديان", tint: 0x141418, metallic: 0.9, roughness: 0.15, glow: 0x8A7CFF, price: 600, unlockLevel: 7),
-        WeaponSkin(id: "gold", en: "Royal Gold", ar: "ذهبي ملكي", tint: 0xE8B64A, metallic: 1.0, roughness: 0.18, glow: nil, price: 900, unlockLevel: 10),
+        WeaponSkin(id: "desert", en: "Sumer Clay", ar: "سومر", tint: 0xB0784A, metallic: 0.05, roughness: 0.8, glow: nil, price: 150, unlockLevel: 1,
+                   pattern: .cuneiform, colorB: 0x6E4426, colorC: 0xD9A877),
+        WeaponSkin(id: "arctic", en: "Tigris", ar: "دجلة", tint: 0x0E5A7A, metallic: 0.6, roughness: 0.3, glow: nil, price: 200, unlockLevel: 2,
+                   pattern: .gradient, colorB: 0x2CE0C8, colorC: 0x0A1E3A),
+        WeaponSkin(id: "jungle", en: "Marshes", ar: "أهوار", tint: 0x3E5A2C, metallic: 0.1, roughness: 0.75, glow: nil, price: 200, unlockLevel: 3,
+                   pattern: .reedCamo, colorB: 0x8A8A4A, colorC: 0x1E2A16),
+        WeaponSkin(id: "crimson", en: "Basra Palms", ar: "نخيل البصرة", tint: 0x5C4A2A, metallic: 0.15, roughness: 0.65, glow: nil, price: 300, unlockLevel: 4,
+                   pattern: .palmCamo, colorB: 0x2F4A1E, colorC: 0xC9A45C),
+        WeaponSkin(id: "neon", en: "Euphrates Glow", ar: "الفرات", tint: 0x0B1030, metallic: 0.6, roughness: 0.3, glow: 0x2CE0C8, price: 450, unlockLevel: 5,
+                   pattern: .neonFlow, colorB: 0x2CE0C8, colorC: 0x1D3A9E),
+        WeaponSkin(id: "obsidian", en: "Baghdad Night Carbon", ar: "ليل بغداد", tint: 0x121318, metallic: 0.3, roughness: 0.35, glow: nil, price: 600, unlockLevel: 7,
+                   pattern: .carbon, colorB: 0x2A2C34, colorC: 0x07080B),
+        WeaponSkin(id: "gold", en: "Mosul Gold", ar: "ذهب الموصل", tint: 0xD9A441, metallic: 1.0, roughness: 0.22, glow: nil, price: 900, unlockLevel: 10,
+                   pattern: .damascus, colorB: 0x8C5E1A, colorC: 0xFFE2A0),
         // premium (Lumo Shop) — cosmetic only
-        WeaponSkin(id: "midnight", en: "Midnight Carbon", ar: "كاربون ليلي", tint: 0x15171C, metallic: 0.7, roughness: 0.24, glow: 0x2A6BFF, price: 0, unlockLevel: 1, product: PurchaseIDs.midnight),
-        WeaponSkin(id: "ghost", en: "Ghost Steel", ar: "فولاذ شبحي", tint: 0x9DA6B2, metallic: 1.0, roughness: 0.2, glow: nil, price: 0, unlockLevel: 1, product: PurchaseIDs.midnight),
-        WeaponSkin(id: "magma", en: "Magma", ar: "حمم", tint: 0x2A0E08, metallic: 0.5, roughness: 0.4, glow: 0xFF5A1F, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno),
-        WeaponSkin(id: "ember", en: "Ember Chrome", ar: "كروم جمري", tint: 0xB8733D, metallic: 1.0, roughness: 0.12, glow: 0xFFB547, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno),
-        WeaponSkin(id: "plasma", en: "Plasma", ar: "بلازما", tint: 0x140A2A, metallic: 0.6, roughness: 0.3, glow: 0xB36BFF, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno),
-        WeaponSkin(id: "founder", en: "Founder", ar: "المؤسس", tint: 0x0E2A33, metallic: 0.85, roughness: 0.2, glow: 0x3DF5FF, price: 0, unlockLevel: 1, product: PurchaseIDs.founder),
+        WeaponSkin(id: "midnight", en: "Babylon Lapis", ar: "بابل", tint: 0x1D3A9E, metallic: 0.2, roughness: 0.18, glow: nil, price: 0, unlockLevel: 1, product: PurchaseIDs.midnight,
+                   pattern: .glazedBrick, colorB: 0xE2B04A, colorC: 0x0F1F5C),
+        WeaponSkin(id: "ghost", en: "Ur Mosaic", ar: "أور", tint: 0x23408F, metallic: 0.3, roughness: 0.3, glow: nil, price: 0, unlockLevel: 1, product: PurchaseIDs.midnight,
+                   pattern: .mosaic, colorB: 0xF2EAD8, colorC: 0xB3542E),
+        WeaponSkin(id: "magma", en: "Samarra Spiral", ar: "سامراء", tint: 0xC08A52, metallic: 0.25, roughness: 0.5, glow: nil, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno,
+                   pattern: .spiral, colorB: 0x6B3E1E, colorC: 0xF0D2A0),
+        WeaponSkin(id: "ember", en: "Ishtar Anodised", ar: "عشتار", tint: 0x2A4FD0, metallic: 1.0, roughness: 0.28, glow: nil, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno,
+                   pattern: .anodised, colorB: 0x6A8BFF, colorC: 0x10204F),
+        WeaponSkin(id: "plasma", en: "Mushhushshu Scales", ar: "تنين بابل", tint: 0x18306E, metallic: 0.7, roughness: 0.25, glow: 0xE2B04A, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno,
+                   pattern: .scales, colorB: 0xE2B04A, colorC: 0x0A1430),
+        WeaponSkin(id: "founder", en: "Lamassu Founder", ar: "لاماسو المؤسس", tint: 0x0D0E14, metallic: 0.9, roughness: 0.2, glow: 0xE2B04A, price: 0, unlockLevel: 1, product: PurchaseIDs.founder,
+                   pattern: .goldInlay, colorB: 0xE2B04A, colorC: 0x1D3A9E),
     ]
     static func by(_ id: String) -> WeaponSkin { all.first { $0.id == id } ?? all[0] }
 }

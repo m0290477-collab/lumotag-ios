@@ -5,6 +5,8 @@ import QuartzCore
 /// Lobby + match coordination for a same-room party. The host's MatchEngine is the single source of truth.
 final class PartyController: ObservableObject {
     enum Role { case none, host, guest }
+    /// Build 9: per-peer message budget (beams + lobby + snapshots stay far below it; floods are dropped).
+    private var partyLimiter = RateLimiter(rate: 40, burst: 60)
     enum Phase: Equatable { case browsing, lobby, sync, countdown(Int), playing, results }
 
     @Published private(set) var role: Role = .none
@@ -343,8 +345,21 @@ final class PartyController: ObservableObject {
             return
         }
         guard let msg = Wire.decode(data) else { return }
+        // build 9: hostile-peer limits — per-peer rate limit, and a peer may only speak for its own player
+        guard partyLimiter.allow(peer.displayName, now: Self.now()) else { return }
+        if let known = peerToPlayer[peer] {
+            switch msg {
+            case .beam(let shooter, _, _, _) where shooter != known: return
+            case .core(let player, _) where player != known: return
+            case .teamSwap(let id) where id != known: return
+            case .leave(let id) where id != known && role == .host: return
+            default: break
+            }
+        }
         switch msg {
-        case .hello(let card):
+        case .hello(let incoming):
+            var card = incoming
+            card.name = NameFilter.sanitised(card.name) ?? (L.lang == .ar ? "لاعب" : "Player")
             peerToPlayer[peer] = card.id
             if isHost, var s = lobby {
                 if !s.players.contains(where: { $0.id == card.id }) && !s.canAdd() { return }
@@ -370,7 +385,7 @@ final class PartyController: ObservableObject {
             runCountdown()
         case .beam(let shooter, let target, let damage, _):
             onRemoteBeam?(shooter, target)
-            if isHost { handleBeam(shooter: shooter, target: target, damage: damage) }
+            if isHost { handleBeam(shooter: shooter, target: target, damage: max(0, min(damage, 150))) }
         case .core(let player, let core):
             if isHost, var e = engine { e.applyCore(core, by: player, at: Self.now()); engine = e; publish() }
             if core == .glare, player != myID, isRival(player) {

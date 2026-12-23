@@ -33,6 +33,10 @@ struct Settings: Codable, Equatable {
     var fireOffsetY: Double = 0
     var autoFire = false
     var steadyAim = false
+    /// Build 9: how strongly Steady aim smooths hand shake (0 light ... 1 strong). Replaces the AR "sensitivity".
+    var steadyStrength: Double = 0.5
+    /// Build 9 debug: main-thread stall watchdog overlay (off by default).
+    var hangWatchdog = false
     // Audio
     var masterVolume: Double = 1
     var musicVolume: Double = 0.8
@@ -78,11 +82,17 @@ struct Settings: Codable, Equatable {
         fireOffsetY = min(1, max(-1, v(.fireOffsetY, 0.0)))
         autoFire = v(.autoFire, false)
         steadyAim = v(.steadyAim, false)
+        steadyStrength = min(1, max(0, v(.steadyStrength, 0.5)))
+        hangWatchdog = v(.hangWatchdog, false)
         masterVolume = min(1, max(0, v(.masterVolume, 1.0)))
         musicVolume = min(1, max(0, v(.musicVolume, 0.8)))
         sfxVolume = min(1, max(0, v(.sfxVolume, 1.0)))
         voiceVolume = min(1, max(0, v(.voiceVolume, 1.0)))
         hapticStrength = min(1, max(0, v(.hapticStrength, 1.0)))
+        // build 9: the on/off toggles are gone; an old "off" becomes volume / strength 0 (0 = muted)
+        if !sound { sfxVolume = 0; voiceVolume = 0; sound = true }
+        if !music { musicVolume = 0; music = true }
+        if !haptics { hapticStrength = 0; haptics = true }
         hudScale = min(1.25, max(0.75, v(.hudScale, 1.0)))
         hudOpacity = min(1, max(0.4, v(.hudOpacity, 1.0)))
         minimap = v(.minimap, true)
@@ -148,6 +158,13 @@ struct Profile: Codable, Equatable {
     /// Build 8: fitted attachments per weapon id, and owned ones as "weaponID:attachment".
     var attachments: [String: [String]] = [:]
     var ownedAttachments: [String] = []
+    /// Build 9: chosen player title, daily challenges (stats snapshot at the start of the day + claimed ids).
+    var titleID: String? = nil
+    var dailyDay: String? = nil
+    var dailyBase = Stats()
+    var dailyClaimed: [String] = []
+    /// Accepted terms version (the gate shows again when the terms change).
+    var termsVersion = 0
 
     init() {}
 
@@ -182,6 +199,11 @@ struct Profile: Codable, Equatable {
         modeWins = v(.modeWins, [:])
         attachments = v(.attachments, [:])
         ownedAttachments = v(.ownedAttachments, [])
+        titleID = v(.titleID, nil as String?)
+        dailyDay = v(.dailyDay, nil as String?)
+        dailyBase = v(.dailyBase, Stats())
+        dailyClaimed = v(.dailyClaimed, [])
+        termsVersion = v(.termsVersion, 0)
     }
 }
 
@@ -218,10 +240,10 @@ enum TagEffect: String, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .spark: return ar ? "شرارة" : "Spark"
-        case .prism: return ar ? "موشور" : "Prism"
-        case .nova: return ar ? "نوفا" : "Nova Ring"
-        case .star: return ar ? "نجمة" : "Starburst"
+        case .spark: return ar ? "شرارة عشتار" : "Ishtar Spark"
+        case .prism: return ar ? "ضوء القمر" : "Moonlight"
+        case .nova: return ar ? "رمال الصحراء" : "Desert Sands"
+        case .star: return ar ? "نجمة بابل" : "Star of Babylon"
         }
     }
 }
@@ -280,8 +302,10 @@ struct Achievement: Identifiable {
         Achievement(id: "time_gold", en: "Time Attack gold medal", ar: "ميدالية ذهبية بسباق الوقت", symbol: "timer") { ($0.modeWins["timeAttack"] ?? 0) >= 1 },
         Achievement(id: "rush_clear", en: "Boss Rush cleared", ar: "خلّصت تحدي الزعماء", symbol: "flame.fill") { ($0.modeWins["bossRush"] ?? 0) >= 1 },
         Achievement(id: "sharp", en: "70% accuracy (100+ beams)", ar: "دقة ٧٠٪ (١٠٠+ شعاع)", symbol: "target") {
-            $0.stats.beamsFired >= 100 && Double($0.stats.beamsLanded) / Double($0.stats.beamsFired) >= 0.7
+            $0.stats.beamsFired >= 100 && $0.stats.accuracyPercent >= 70
         },
+        Achievement(id: "online_first", en: "First online arena", ar: "أول ساحة أونلاين", symbol: "globe.asia.australia.fill") { ($0.modeWins["_online"] ?? 0) >= 1 },
+        Achievement(id: "collector", en: "Own 4 weapon finishes", ar: "عندك ٤ أشكال أسلحة", symbol: "paintpalette.fill") { $0.ownedSkins.count >= 4 },
     ]
 }
 
@@ -588,6 +612,21 @@ final class ProfileStore: ObservableObject {
     func checkAchievements() {
         let got = Achievement.all.filter { $0.test(profile) && !profile.achievements.contains($0.id) }.map(\.id)
         if !got.isEmpty { profile.achievements.append(contentsOf: got) }
+        // Game Center gets every unlocked achievement (re-reporting is harmless; Apple keeps the first date)
+        let all = profile.achievements
+        DispatchQueue.main.async { GameCenter.shared.report(achievements: all) }
+    }
+
+    /// Build 9: an online match finished (counted for achievements and daily challenges).
+    func recordOnline(score: Int, won: Bool) {
+        var p = profile
+        p.modeWins["_online", default: 0] += 1
+        p.stats.matches += 1
+        if won { p.stats.wins += 1 }
+        p.xp += 40 + (won ? 80 : 0)
+        p.sparks += 15 + (won ? 40 : 0)
+        profile = p
+        checkAchievements()
     }
 
     func reset() {

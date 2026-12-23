@@ -23,8 +23,8 @@ enum DroneKind: String, Codable, CaseIterable {
 
 enum BossKind: String, Codable, CaseIterable {
     case prismCore, twinComets, orbitMother, eclipse, glacierEye
-    var en: String { switch self { case .prismCore: return "Prism Core"; case .twinComets: return "Twin Comets"; case .orbitMother: return "Orbit Mother"; case .eclipse: return "Eclipse"; case .glacierEye: return "Glacier Eye" } }
-    var ar: String { switch self { case .prismCore: return "نواة الموشور"; case .twinComets: return "المذنبان"; case .orbitMother: return "أم المدارات"; case .eclipse: return "الكسوف"; case .glacierEye: return "عين الجليد" } }
+    var en: String { switch self { case .prismCore: return "Lamassu Guardian"; case .twinComets: return "Twin Stars"; case .orbitMother: return "Moon of Ur"; case .eclipse: return "Winged Bull"; case .glacierEye: return "Eye of the Marshes" } }
+    var ar: String { switch self { case .prismCore: return "حارس اللاماسو"; case .twinComets: return "النجمتان"; case .orbitMother: return "قمر أور"; case .eclipse: return "الثور المجنح"; case .glacierEye: return "عين الأهوار" } }
     var name: String { L.lang == .ar ? ar : en }
     var hex: UInt32 { switch self { case .prismCore: return 0xFF4FD8; case .twinComets: return 0xFFB547; case .orbitMother: return 0x8A7CFF; case .eclipse: return 0xFF7A6B; case .glacierEye: return 0x3DF5FF } }
     var baseHP: Int { switch self { case .prismCore: return 420; case .twinComets: return 360; case .orbitMother: return 520; case .eclipse: return 600; case .glacierEye: return 680 } }

@@ -258,6 +258,8 @@ enum ModelLibrary {
             pbr.emissiveIntensity = 0.6
         }
         pbr.faceCulling = .none
+        // build 9: patterned skins on photo-real weapon parts (not glass)
+        if textured, !isGlass, let s = skin, let custom = SkinMaterial.make(s, from: pbr) { return custom }
         return pbr
     }
 
@@ -266,6 +268,7 @@ enum ModelLibrary {
     static func entity(_ name: String, skin: WeaponSkin? = nil) -> (Entity, LMesh)? {
         guard let built = mesh(name) else { return nil }
         let m = built.0, res = built.1
+        SkinMaterial.invLength = 1 / max(0.05, max(m.bboxMax.z - m.bboxMin.z, max(m.bboxMax.x - m.bboxMin.x, m.bboxMax.y - m.bboxMin.y)))
         let root = Entity()
         root.name = name
         var groups: [String: Entity] = [:]
@@ -293,7 +296,8 @@ enum ModelLibrary {
     static func preload(_ names: [String]) { for n in names { _ = mesh(n) } }
 
     static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0",
-                                  "dec_hole", "dec_crack", "dec_web", "dec_scorch", "dec_break", "portal_ring", "portal_vortex"]
+                                  "dec_hole", "dec_crack", "dec_web", "dec_scorch", "dec_break", "portal_ring", "portal_vortex",
+                                  "portal_gate", "boss_wing", "glyph_rosette"]
 
     /// Picks the texture tier for this match: the primary weapon gets 2048 maps on A17 Pro / A18 / A19 iPhones.
     static func chooseTier(primaryModel: String) {

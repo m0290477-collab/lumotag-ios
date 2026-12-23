@@ -9,6 +9,8 @@ struct ArmoryView: View {
     @State private var slot: Slot = .primary
     @State private var selected: String = ""
     @State private var inspect = false
+    /// Build 9: an attachment being previewed on the 3D model before buying.
+    @State private var preview: Attachment?
 
     enum Slot: String, CaseIterable { case primary, secondary, kit }
 
@@ -21,7 +23,7 @@ struct ArmoryView: View {
         VStack(spacing: 8) {
             if isSheet {
                 HStack {
-                    Text(L.t("home.armory").uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic()
+                    Text(L.t("home.armory").uppercased()).font(Theme.display(22))
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12))) }
                         .foregroundStyle(.white)
@@ -44,13 +46,15 @@ struct ArmoryView: View {
 
     private var weaponPanel: some View {
         let base = weapon
-        let b = base.modded(store.attachments(for: base))
+        var chosen = store.attachments(for: base)
+        if let p = preview, p.fits(base) { chosen.removeAll { $0.slot == p.slot }; chosen.append(p) }
+        let b = base.modded(chosen)
         let unlocked = store.isUnlocked(b)
         let equippedHere = (slot == .primary ? store.profile.blasterID : store.profile.secondaryID) == b.id
         let tune = store.tune(b.id)
         return HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(b.name.uppercased()).font(.system(size: 24, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                Text(b.name.uppercased()).font(Theme.display(24)).foregroundStyle(.white)
                 Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
                 ZStack(alignment: .topTrailing) {
                     WeaponShowcase(blaster: b, skin: store.skin(for: b), inspect: inspect)
@@ -64,6 +68,7 @@ struct ArmoryView: View {
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("inspectWeapon")
                 }
+                if let p = preview { previewBar(p, base) }
                 attachmentsRow(base)
                 skins(for: b)
             }
@@ -79,10 +84,10 @@ struct ArmoryView: View {
                 .accessibilityIdentifier("weaponLevel")
                 bar(L.t("stat.damage"), b.statDamage * (1 + 0.06 * Double(tune)), "\(b.damage(tune: tune))\(b.pellets > 1 ? "×\(b.pellets)" : "")")
                 bar(L.t("stat.rate"), b.statRate, "\(Int(60 / b.interval)) rpm")
-                bar(L.t("stat.range"), b.statRange, "")
+                bar(L.t("stat.range"), b.statRange, "\(Int((b.statRange * 100).rounded()))")
                 bar(L.t("stat.reload"), b.statReload, String(format: "%.1fs", b.reload(tune: tune)))
                 bar(L.t("stat.mag"), b.statMag, "\(b.mag)")
-                bar(L.t("stat.handling"), b.statHandling, "")
+                bar(L.t("stat.handling"), b.statHandling, "\(Int((b.statHandling * 100).rounded()))")
                 if unlocked {
                     let cost = Blaster.tuneCost(next: tune + 1)
                     Button {
@@ -124,9 +129,8 @@ struct ArmoryView: View {
                     let lvOK = Blaster.level(tune: store.tune(b.id)) >= a.needsLevel
                     Button {
                         if builtIn { Haptics.shared.tap(); return }
-                        if owned { store.toggleAttachment(a, for: b); SFX.shared.play(.tap); Haptics.shared.tap() }
-                        else if store.buyAttachment(a, for: b) { SFX.shared.play(.cache); Haptics.shared.success() }
-                        else { Haptics.shared.warning() }
+                        if owned { preview = nil; store.toggleAttachment(a, for: b); SFX.shared.play(.tap); Haptics.shared.tap() }
+                        else { preview = preview == a ? nil : a; SFX.shared.play(.whoosh, volume: 0.4); Haptics.shared.tap() }
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: a.symbol).font(.system(size: 14, weight: .bold))
@@ -137,7 +141,7 @@ struct ArmoryView: View {
                         }
                         .frame(width: 66).padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.teal.opacity(0.2) : Color.white.opacity(0.05)))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.teal : Color.white.opacity(0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(preview == a ? Theme.gold : (on ? Theme.teal : Color.white.opacity(0.12)), lineWidth: preview == a ? 2 : 1))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.white)
@@ -146,6 +150,29 @@ struct ArmoryView: View {
             }
         }
         .frame(height: 58)
+    }
+
+    /// Preview banner: the part is shown on the 3D weapon; buy it or put it back.
+    private func previewBar(_ a: Attachment, _ b: Blaster) -> some View {
+        let can = store.canBuyAttachment(a, for: b)
+        let lvOK = Blaster.level(tune: store.tune(b.id)) >= a.needsLevel
+        return HStack(spacing: 10) {
+            Image(systemName: "eye.fill").foregroundStyle(Theme.gold)
+            Text(L.lang == .ar ? "معاينة: \(a.name)" : "Preview: \(a.name)").font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1)
+            Spacer()
+            if !lvOK { Text(L.f("common.lv", a.needsLevel)).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim) }
+            Button(L.lang == .ar ? "اشتري ✦\(a.price)" : "Buy ✦\(a.price)") {
+                if store.buyAttachment(a, for: b) { preview = nil; SFX.shared.play(.cache); Haptics.shared.success() } else { Haptics.shared.warning() }
+            }
+            .font(Theme.body(12, .heavy)).foregroundStyle(can ? Color.black : Theme.dim)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(can ? Theme.gold : Color.white.opacity(0.08)))
+            .disabled(!can)
+            .accessibilityIdentifier("buyPreview")
+            Button { preview = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.dim) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Capsule().fill(Color.black.opacity(0.4)))
     }
 
     private func bar(_ name: String, _ v: Double, _ value: String) -> some View {
@@ -174,8 +201,8 @@ struct ArmoryView: View {
                         else { Haptics.shared.warning() }
                     } label: {
                         VStack(spacing: 2) {
-                            RoundedRectangle(cornerRadius: 6).fill(sk.tint.map { Color(hex: $0) } ?? Color(hex: 0x3A3D45))
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.glow.map { Color(hex: $0) } ?? .clear, lineWidth: 2))
+                            SkinSwatch(skin: sk)
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.glow.map { Color(hex: $0) } ?? Color.white.opacity(0.15), lineWidth: sk.glow == nil ? 1 : 2))
                                 .frame(width: 44, height: 22)
                                 .overlay { if !owned { Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white) } }
                             Text(owned ? sk.name : (sk.isPremium ? L.t("store.shop") : (store.level < sk.unlockLevel ? L.f("common.lv", sk.unlockLevel) : "✦\(sk.price)")))
@@ -202,7 +229,7 @@ struct ArmoryView: View {
                     selected = s == .secondary ? store.profile.secondaryID : store.profile.blasterID
                     Haptics.shared.tap()
                 } label: {
-                    Text(L.t("armory.\(s.rawValue)").uppercased()).font(.system(size: 12, weight: .black, design: .rounded))
+                    Text(L.t("armory.\(s.rawValue)").uppercased()).font(Theme.display(12))
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(RoundedRectangle(cornerRadius: 8).fill(slot == s ? Theme.teal : Color.white.opacity(0.1)))
                         .foregroundStyle(slot == s ? .black : .white)
@@ -221,11 +248,11 @@ struct ArmoryView: View {
                     let unlocked = store.isUnlocked(b)
                     let isSel = weapon.id == b.id
                     let eqP = store.profile.blasterID == b.id, eqS = store.profile.secondaryID == b.id
-                    Button { selected = b.id; Haptics.shared.tap() } label: {
+                    Button { selected = b.id; preview = nil; Haptics.shared.tap() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             WeaponThumb(model: b.model, height: 34).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
                             HStack(spacing: 3) {
-                                Text(b.name.uppercased()).font(.system(size: 9, weight: .black, design: .rounded)).lineLimit(1)
+                                Text(b.name.uppercased()).font(Theme.display(9)).lineLimit(1)
                                 Spacer(minLength: 0)
                                 if !unlocked { Image(systemName: "lock.fill").font(.system(size: 8)) }
                                 if eqP { Text("1").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.lime) }
@@ -235,7 +262,7 @@ struct ArmoryView: View {
                         }
                         .padding(6)
                         .frame(width: 104, height: 58)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.55), b.rarity.color.opacity(0.15)], startPoint: .top, endPoint: .bottom)))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
                     }
                     .buttonStyle(.plain)

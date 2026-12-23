@@ -497,11 +497,18 @@ final class RoomDamage {
             DispatchQueue.main.async {
                 guard let self else { return }
                 for (id, c) in out { self.perAnchor[id] = c }
-                var g: [Int64: UInt8] = [:]
-                g.reserveCapacity(self.grid.count + 64)
-                for (_, c) in self.perAnchor { g.merge(c) { a, b in max(a, b) } }
-                self.grid = g
-                self.gridBusy = false
+                // build 9: merge the per-anchor cells off the main thread (it grows with the room)
+                let snapshot = self.perAnchor
+                self.work.async { [weak self] in
+                    var g: [Int64: UInt8] = [:]
+                    g.reserveCapacity(snapshot.values.reduce(0) { $0 + $1.count })
+                    for (_, c) in snapshot { g.merge(c) { a, b in max(a, b) } }
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        self.grid = g
+                        self.gridBusy = false
+                    }
+                }
             }
         }
     }

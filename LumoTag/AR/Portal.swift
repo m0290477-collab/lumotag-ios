@@ -42,6 +42,9 @@ final class PortalFX {
     private let vortex: ModelEntity
     private let core: ModelEntity
     private let spill: ModelEntity
+    /// Build 9: the Ishtar-style glazed-brick gate (original art) framing the energy ring.
+    private let gate: ModelEntity
+    private static let inner: Float = 0.5
     private var t: Double = -1
     private var closedAt: Double?
     private var flare: Float = 0
@@ -56,7 +59,7 @@ final class PortalFX {
     var center: SIMD3<Float> { root.position }
     var normal: SIMD3<Float> { root.orientation.act(SIMD3<Float>(0, 0, 1)) }
 
-    init(color: UIColor = UIColor(hex: 0x3DF5FF), color2: UIColor = UIColor(hex: 0xB36BFF)) {
+    init(color: UIColor = UIColor(hex: 0xE2B04A), color2: UIColor = UIColor(hex: 0x2CE0C8)) {
         self.color = color
         self.color2 = color2
         func quad(_ tex: String, _ c: UIColor, _ a: Float, _ size: Float, _ z: Float) -> ModelEntity {
@@ -66,15 +69,19 @@ final class PortalFX {
             m.position.z = z
             return m
         }
-        spill = quad("fx_glow", color, 0.35, 2.6, -0.004)
-        core = quad("fx_glow", UIColor(hex: 0x05030F), 0.9, 1.25, 0)
-        vortex = quad("portal_vortex", color2, 0.85, 1.15, 0.002)
-        ringB = quad("portal_ring", color2, 0.9, 1.3, 0.004)
-        ringA = quad("portal_ring", color, 1, 1.42, 0.006)
-        for e in [spill, core, vortex, ringB, ringA] { root.addChild(e) }
+        let k = Self.inner
+        let g = quad("portal_gate", .white, 1, 2.6, -0.008)
+        g.position.y = 0.16 * 2.6
+        gate = g
+        spill = quad("fx_glow", color, 0.3, 2.6, -0.004)
+        core = quad("fx_glow", UIColor(hex: 0x05030F), 0.9, 1.25 * k, 0)
+        vortex = quad("portal_vortex", color2, 0.85, 1.15 * k, 0.002)
+        ringB = quad("portal_ring", color2, 0.9, 1.3 * k, 0.004)
+        ringA = quad("portal_ring", color, 1, 1.42 * k, 0.006)
+        for e in [gate, spill, core, vortex, ringB, ringA] { root.addChild(e) }
         root.isEnabled = false
         // the fade steps the opening uses, so no material is made while it opens
-        for (tex, c) in [("portal_ring", color), ("portal_ring", color2), ("portal_vortex", color2), ("fx_glow", color)] {
+        for (tex, c) in [("portal_ring", color), ("portal_ring", color2), ("portal_vortex", color2), ("fx_glow", color), ("portal_gate", UIColor.white)] {
             guard let tt = ModelLibrary.texture(tex) else { continue }
             for i in 0...12 { _ = FX.sprite(tt, color: c, alpha: Float(i) / 12) }
         }
@@ -116,14 +123,14 @@ final class PortalFX {
         ringB.orientation = simd_quatf(angle: -tt * 1.9, axis: [0, 0, 1])
         vortex.orientation = simd_quatf(angle: -tt * 3.2, axis: [0, 0, 1])
         let pulse = 1 + 0.04 * sin(tt * 6) + flare * 0.12
-        ringA.scale = SIMD3<Float>(1.42 * pulse, 1.42 * pulse, 1)
-        vortex.scale = SIMD3<Float>(repeating: 1.15 * (1 + 0.05 * sin(tt * 3.3))).with(z: 1)
+        ringA.scale = SIMD3<Float>(1.42 * Self.inner * pulse, 1.42 * Self.inner * pulse, 1)
+        vortex.scale = SIMD3<Float>(repeating: 1.15 * Self.inner * (1 + 0.05 * sin(tt * 3.3))).with(z: 1)
         // sparkles drawn in from the rim (pooled sprites; fewer when the phone is busy)
         sparkT -= dt
         if sparkT <= 0, arena.perf.level >= 1 {
             sparkT = arena.perf.level >= 2 ? 0.07 : 0.16
             let a = Float.random(in: 0...(2 * .pi))
-            let rim = root.convert(position: SIMD3<Float>(cos(a) * 0.68, sin(a) * 0.68, 0.01), to: arena.root)
+            let rim = root.convert(position: SIMD3<Float>(cos(a) * 0.68 * Self.inner, sin(a) * 0.68 * Self.inner, 0.01), to: arena.root)
             let c = root.position(relativeTo: arena.root)
             arena.sprite("fx_flash", at: rim, size: 0.05 * k, color: Bool.random() ? color : color2, alpha: 0.9, life: 0.45, grow: 0.4,
                          velocity: (c - rim) * 1.6)
@@ -143,8 +150,8 @@ struct PortalIris: View {
         ZStack {
             Color.black.opacity(open ? 0.95 : 0).ignoresSafeArea()
             ZStack {
-                Circle().fill(RadialGradient(colors: [Color(hex: 0x05030F), Color(hex: 0x2A0F55), .clear], center: .center, startRadius: 0, endRadius: 160))
-                AngularGradient(colors: [Color(hex: 0x3DF5FF), Color(hex: 0xB36BFF), Color(hex: 0x3DF5FF).opacity(0.2), Color(hex: 0xB36BFF), Color(hex: 0x3DF5FF)], center: .center)
+                Circle().fill(RadialGradient(colors: [Color(hex: 0x05030F), Color(hex: 0x0F1F5C), .clear], center: .center, startRadius: 0, endRadius: 160))
+                AngularGradient(colors: [Color(hex: 0xFFD98A), Color(hex: 0x1D3A9E), Color(hex: 0xE2B04A).opacity(0.2), Color(hex: 0x2CE0C8), Color(hex: 0xFFD98A)], center: .center)
                     .mask(Circle().strokeBorder(lineWidth: 14))
                     .blur(radius: 1.5)
                     .rotationEffect(.degrees(spin ? 360 : 0))
@@ -152,7 +159,7 @@ struct PortalIris: View {
                     .rotationEffect(.degrees(spin ? -360 : 0))
             }
             .frame(width: 300, height: 300)
-            .shadow(color: Color(hex: 0x3DF5FF).opacity(0.8), radius: 30)
+            .shadow(color: Color(hex: 0xE2B04A).opacity(0.8), radius: 30)
             .scaleEffect(open ? 6 : 0.05)
             .opacity(open ? 0 : 1)
         }

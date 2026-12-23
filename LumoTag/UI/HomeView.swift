@@ -3,9 +3,9 @@ import SwiftUI
 // MARK: - Shared menu pieces (landscape, deep blue / navy with teal-neon accents)
 
 extension Theme {
-    static let navy = Color(hex: 0x0B1533)
-    static let teal = Color(hex: 0x2EE6C8)
-    static let play = Color(hex: 0x39E46B)
+    static let navy = Color(hex: 0x0B0F22)
+    static let teal = Color(hex: 0x2CE0C8)
+    static let play = Color(hex: 0xE2B04A)
 }
 
 enum Rarity: Int {
@@ -51,20 +51,13 @@ extension Blaster {
 
 struct ArenaBackdrop: View {
     var body: some View {
-        ZStack {
-            BlueBackdrop()
-            CinematicOverlay()
-        }
+        HeritageBackdrop()
     }
 }
 
 struct MenuPanel: View {
     var tint: Color = Theme.teal
-    var body: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(LinearGradient(colors: [Theme.navy.opacity(0.88), Color(hex: 0x10244F).opacity(0.82)], startPoint: .top, endPoint: .bottom))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.35), lineWidth: 1))
-    }
+    var body: some View { HeritagePanel(tint: tint == Theme.teal ? Theme.gold : tint) }
 }
 
 struct MenuHeader: View {
@@ -79,29 +72,17 @@ struct MenuHeader: View {
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("menuBack")
-            Text(title.uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+            Text(title).font(Theme.display(22)).foregroundStyle(Theme.goldHi)
             Spacer()
         }
     }
 }
 
-/// Big green slanted PLAY-style button.
+/// Build 9: the hexagonal gold "ignite" button (see Heritage.swift).
 struct PlayButtonStyle: ButtonStyle {
     var enabled = true
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 22, weight: .black, design: .rounded)).italic()
-            .foregroundStyle(enabled ? Color.black.opacity(0.85) : Color.white.opacity(0.5))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(
-                Parallelogram().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Theme.play, Color(hex: 0x1FB24C)], startPoint: .top, endPoint: .bottom))
-                                     : AnyShapeStyle(Color.white.opacity(0.15)))
-            )
-            .shadow(color: enabled ? Theme.play.opacity(configuration.isPressed ? 0.2 : 0.55) : .clear, radius: 12)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.fire() } }
+        IgniteButtonStyle(enabled: enabled, compact: true).makeBody(configuration: configuration)
     }
 }
 
@@ -180,7 +161,7 @@ struct SurroundingsCheck: View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
-                Text(L.t("check.title")).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                Text(L.t("check.title")).font(Theme.display(22)).foregroundStyle(.white)
                 // build 7: a short, prominent driving reminder
                 HStack(spacing: 8) {
                     Image(systemName: "car.fill").font(.system(size: 13, weight: .bold))
@@ -226,11 +207,18 @@ enum ShellTab: String, CaseIterable, Identifiable {
 struct HomeView: View {
     var open: (Screen) -> Void
     @EnvironmentObject var store: ProfileStore
-    @State private var tab: ShellTab = .home
+    @State private var tab: String = ShellTab.home.rawValue
     @State private var sheet: HomeSheet?
     @State private var chooseMode = false
 
     enum HomeSheet: String, Identifiable { case settings, spin, badge; var id: String { rawValue } }
+
+    private var items: [RailItem] {
+        [RailItem(id: ShellTab.home.rawValue, symbol: "house.fill", title: ShellTab.home.title),
+         RailItem(id: ShellTab.armory.rawValue, symbol: "scope", title: ShellTab.armory.title),
+         RailItem(id: ShellTab.standings.rawValue, symbol: "trophy.fill", title: ShellTab.standings.title),
+         RailItem(id: ShellTab.store.rawValue, symbol: "bag.fill", title: ShellTab.store.title)]
+    }
 
     var body: some View {
         ZStack {
@@ -238,14 +226,16 @@ struct HomeView: View {
             VStack(spacing: 0) {
                 topBar
                 Group {
-                    switch tab {
-                    case .home: HomeTab(play: { SFX.shared.play(.tap); chooseMode = true }, spin: { sheet = .spin })
+                    switch ShellTab(rawValue: tab) ?? .home {
+                    case .home: HomeTab(play: { SFX.shared.play(.tap); chooseMode = true }, spin: { sheet = .spin }, menuCovered: sheet != nil || chooseMode)
                     case .armory: ArmoryView(isSheet: false)
-                    case .standings: StandingsView()
+                    case .standings: RankingsView()
                     case .store: StoreView(spin: { sheet = .spin })
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                NavDock(items: items, selection: $tab)
+                    .padding(.bottom, 6)
             }
             if chooseMode {
                 ChooseModeView(close: { chooseMode = false }, open: { s in chooseMode = false; open(s) })
@@ -253,7 +243,11 @@ struct HomeView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: chooseMode)
-        .onAppear { Music.shared.play(.menu) }
+        .onAppear {
+            Music.shared.play(.menu)
+            store.refreshDaily()
+            store.payRanks()
+        }
         .sheet(item: $sheet) { s in
             Group {
                 switch s {
@@ -264,7 +258,7 @@ struct HomeView: View {
             }
             .environmentObject(store)
             .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
-            .presentationBackground(Theme.navy)
+            .presentationBackground(Theme.night)
             .preferredColorScheme(.dark)
         }
     }
@@ -273,89 +267,61 @@ struct HomeView: View {
         let lv = Progression.level(for: store.profile.xp)
         return HStack(spacing: 14) {
             LumoMark(size: 30)
-            HStack(spacing: 4) {
-                ForEach(ShellTab.allCases) { t in
-                    Button { Haptics.shared.tap(); tab = t } label: {
-                        VStack(spacing: 3) {
-                            Text(t.title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
-                                .foregroundStyle(tab == t ? .white : .white.opacity(0.6))
-                            Capsule().fill(tab == t ? Theme.teal : .clear).frame(height: 3)
-                        }
-                        .padding(.horizontal, 8)
-                    }
-                    .accessibilityIdentifier("tab_\(t.rawValue)")
-                }
-            }
+            Text(Brand.short).font(Theme.display(20)).foregroundStyle(Theme.goldHi)
             Spacer()
             Button { sheet = .spin } label: {
-                Image(systemName: "gift.fill").font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(store.canSpin() ? Theme.amber : .white.opacity(0.7))
-                    .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Color.red).frame(width: 8, height: 8).offset(x: 4, y: -3) } }
+                Rosette().fill(store.canSpin() ? Theme.gold : Color.white.opacity(0.5)).frame(width: 20, height: 20)
+                    .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Theme.teal).frame(width: 8, height: 8).offset(x: 4, y: -3) } }
             }
             .accessibilityIdentifier("spinButton")
-            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
-                .accessibilityIdentifier("sparksLabel")
-            Text(L.f("home.level", lv.level)).font(Theme.body(13, .heavy)).foregroundStyle(.white)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Capsule().fill(Theme.violet.opacity(0.4)))
+            HStack(spacing: 4) {
+                Image(systemName: "sparkles")
+                Text("\(store.profile.sparks)").font(Theme.num(16))
+            }
+            .foregroundStyle(Theme.gold)
+            .accessibilityIdentifier("sparksLabel")
+            HStack(spacing: 4) {
+                Text(L.lang == .ar ? "مستوى" : "LV").font(Theme.body(11, .heavy))
+                Text("\(lv.level)").font(Theme.num(16))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .background(Capsule().fill(Theme.lapis.opacity(0.6)))
+            .overlay(Capsule().strokeBorder(Theme.gold.opacity(0.6)))
             Button { sheet = .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .bold)) }
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("settingsButton")
         }
-        .padding(.horizontal, 22).padding(.vertical, 8)
-        .background(Theme.navy.opacity(0.55))
+        .padding(.horizontal, 22).padding(.vertical, 6)
     }
 }
 
 private struct HomeTab: View {
     var play: () -> Void
     var spin: () -> Void
+    var menuCovered: Bool
     @EnvironmentObject var store: ProfileStore
+    @ObservedObject private var thermal = ThermalWatch.shared
 
     var body: some View {
         let b = store.blaster
-        let lv = Progression.level(for: store.profile.xp)
         HStack(alignment: .center, spacing: 10) {
-            // player card
-            VStack(alignment: .leading, spacing: 8) {
-                Text(store.profile.name).font(Theme.title(18)).foregroundStyle(.white).lineLimit(1)
-                ProgressView(value: Double(lv.into), total: Double(lv.needed)).tint(Theme.teal)
-                Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(11)).foregroundStyle(Theme.dim)
-                Divider().overlay(Color.white.opacity(0.15))
-                statRow("trophy.fill", L.t("stats.wins"), "\(store.profile.stats.wins)")
-                statRow("water.waves", L.t("stats.bestWave"), "\(store.profile.stats.bestWave)")
-                statRow("scope", L.t("stats.tags"), "\(store.profile.stats.tags)")
-                Spacer(minLength: 0)
-                if store.canSpin() {
-                    Button { spin() } label: {
-                        Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(13, .heavy))
-                            .frame(maxWidth: .infinity).padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
-                            .foregroundStyle(.black)
-                    }
-                    .accessibilityIdentifier("dailyBanner")
-                }
-            }
-            .padding(14)
-            .frame(width: 190)
-            .frame(maxHeight: .infinity)
-            .background(MenuPanel())
+            ProfileCard()
 
-            // weapon showcase
+            // weapon showcase on the ziggurat podium (3D pauses while a sheet covers it or the phone is warm)
             VStack(spacing: 2) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(b.name.uppercased()).font(.system(size: 26, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
-                        Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
-                    }
-                    Spacer()
+                VStack(spacing: 0) {
+                    Text(b.name).font(Theme.display(26)).foregroundStyle(.white)
+                    Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
                 }
-                WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    HexPodium()
+                    WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true, paused: menuCovered || thermal.warm)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // play column
             VStack(alignment: .trailing, spacing: 10) {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
@@ -364,22 +330,29 @@ private struct HomeTab: View {
                     Text(store.secondary.name).font(Theme.body(11, .heavy)).foregroundStyle(.white)
                 }
                 Button(L.t("home.play")) { play() }
-                    .buttonStyle(PlayButtonStyle())
-                    .frame(width: 200)
+                    .buttonStyle(IgniteButtonStyle())
+                    .frame(width: 210)
                     .accessibilityIdentifier("playButton")
             }
-            .frame(width: 210)
+            .frame(width: 220)
         }
-        .padding(.horizontal, 22).padding(.vertical, 12)
+        .padding(.horizontal, 22).padding(.vertical, 6)
     }
+}
 
-    private func statRow(_ sym: String, _ name: String, _ value: String) -> some View {
-        HStack {
-            Image(systemName: sym).foregroundStyle(Theme.teal).frame(width: 18)
-            Text(name).font(Theme.body(11, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
-            Spacer()
-            Text(value).font(Theme.body(13, .heavy)).foregroundStyle(.white)
-        }
+/// Thermal state for menus: when the iPhone is warm the menu 3D turntable shows a still picture instead.
+final class ThermalWatch: ObservableObject {
+    static let shared = ThermalWatch()
+    @Published private(set) var warm = false
+    private var token: NSObjectProtocol?
+    init() {
+        update()
+        token = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.update() }
+    }
+    private func update() {
+        let t = ProcessInfo.processInfo.thermalState
+        let w = t == .serious || t == .critical
+        if w != warm { warm = w }
     }
 }
 
@@ -390,6 +363,8 @@ struct ChooseModeView: View {
     var open: (Screen) -> Void
     @State private var pending: Screen?
     @State private var soloMenu = false
+    @State private var onlinePending = false
+    @State private var onlineOpen = false
     @EnvironmentObject var store: ProfileStore
 
     var body: some View {
@@ -398,18 +373,21 @@ struct ChooseModeView: View {
             VStack(spacing: 12) {
                 MenuHeader(title: L.t("mode.choose"), back: close)
                 HStack(spacing: 14) {
-                    card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0xFF8A3D), Color(hex: 0xD7263D)], id: "modeSolo",
+                    card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0x1D3A9E), Color(hex: 0x0A1238)], id: "modeSolo",
                          art: AnyView(WeaponThumb(model: "d_quad", height: 96))) { withAnimation(.spring(response: 0.35)) { soloMenu = true } }
-                    card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0xFF4F7B), Color(hex: 0x8E1E5A)], id: "modeFFA",
+                    card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0x8C5E1A), Color(hex: 0x2A1A06)], id: "modeFFA",
                          art: AnyView(ZStack {
                              WeaponThumb(model: "w_ar", height: 50).rotationEffect(.degrees(-28))
                              WeaponThumb(model: "w_ak", height: 50).scaleEffect(x: -1, y: 1).rotationEffect(.degrees(28))
                          })) { pending = .party(.ffa) }
-                    card(title: L.t("lobby.teams"), sub: L.t("lobby.teams.sub"), colors: [Color(hex: 0x7B5CFF), Color(hex: 0x2B2A8C)], id: "modeTeams",
+                    card(title: L.t("lobby.teams"), sub: L.t("lobby.teams.sub"), colors: [Color(hex: 0x0E5A63), Color(hex: 0x06222A)], id: "modeTeams",
                          art: AnyView(HStack(spacing: -8) {
                              Image(systemName: "shield.lefthalf.filled").font(.system(size: 56)).foregroundStyle(Color(hex: 0x3DA9FF))
                              Image(systemName: "shield.righthalf.filled").font(.system(size: 56)).foregroundStyle(Theme.amber)
                          })) { pending = .party(.teams) }
+                    card(title: L.lang == .ar ? "ساحة أونلاين" : "Online Arena", sub: L.lang == .ar ? "٢-٦ لاعبين حقيقيين بـ Game Center، نفس الموجات" : "2–6 real players via Game Center, same waves",
+                         colors: [Color(hex: 0x5A2A6E), Color(hex: 0x1A0A24)], id: "modeOnline",
+                         art: AnyView(Image(systemName: "globe.asia.australia.fill").font(.system(size: 56)).foregroundStyle(Theme.goldHi))) { onlinePending = true; pending = .solo }
                 }
                 HStack {
                     Button { pending = .practice } label: {
@@ -436,7 +414,14 @@ struct ChooseModeView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
             if pending != nil {
-                SurroundingsCheck(onAgree: { if let p = pending { pending = nil; soloMenu = false; open(p) } }, onBack: { pending = nil })
+                SurroundingsCheck(onAgree: {
+                    if onlinePending { pending = nil; onlinePending = false; onlineOpen = true; return }
+                    if let p = pending { pending = nil; soloMenu = false; open(p) }
+                }, onBack: { pending = nil; onlinePending = false })
+            }
+            if onlineOpen {
+                OnlineArenaView(close: { onlineOpen = false }, play: { onlineOpen = false; open(.solo) })
+                    .transition(.opacity)
             }
         }
     }
@@ -448,12 +433,12 @@ struct ChooseModeView: View {
                 Circle().fill(Color.white.opacity(0.18)).frame(width: 120).offset(x: 60, y: -110)
                 art.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title.uppercased()).font(.system(size: 18, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                    Text(title).font(Theme.display(18)).foregroundStyle(Theme.goldHi)
                     Text(sub).font(Theme.body(11, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
                 }
                 .padding(12)
             }
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.35), lineWidth: 1.2))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.gold.opacity(0.6), lineWidth: 1.2))
             .shadow(color: colors[0].opacity(0.4), radius: 10)
         }
         .buttonStyle(.plain)
@@ -474,7 +459,7 @@ struct SoloModeMenu: View {
             Color.black.opacity(0.72).ignoresSafeArea().onTapGesture { close() }
             VStack(spacing: 12) {
                 HStack {
-                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : "CHOOSE A SOLO MODE").font(.system(size: 20, weight: .black, design: .rounded)).italic()
+                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : "CHOOSE A SOLO MODE").font(Theme.display(20))
                         .foregroundStyle(.white)
                     Spacer()
                     CircleIconButton(symbol: "xmark") { close() }
@@ -525,7 +510,7 @@ struct SoloModeMenu: View {
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
                 .frame(height: 72)
-                Text(m.title.uppercased()).font(.system(size: 14, weight: .black, design: .rounded)).italic().foregroundStyle(.white).lineLimit(1)
+                Text(m.title.uppercased()).font(Theme.display(14)).foregroundStyle(.white).lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(m.subtitle).font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)

@@ -26,7 +26,10 @@ targets:
     info:
       path: LumoTag/Info.plist
       properties:
-        CFBundleDisplayName: Lumo Tag
+        CFBundleDisplayName: Babylon AR
+        UIAppFonts: [Rajdhani-Bold.ttf, Tajawal-Bold.ttf, Tajawal-Medium.ttf, Tajawal-ExtraBold.ttf]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
         CFBundleName: LumoTag
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, ar]
@@ -41,8 +44,8 @@ targets:
         UIViewControllerBasedStatusBarAppearance: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UIRequiresFullScreen: true
-        NSCameraUsageDescription: "Lumo Tag uses the rear camera only to show your room in augmented reality and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded. — يستخدم Lumo Tag الكاميرا الخلفية فقط لعرض الغرفة بالواقع المعزز وإيجاد الإشارات والشارات. كل شي يتعالج على جهازك، وما يتسجل أو يتحفظ أو ينرفع أي شي."
-        NSLocalNetworkUsageDescription: "Lumo Tag connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used. — يتصل Lumo Tag مباشرة بأجهزة أصدقائك القريبة بنفس المكان للعب الجماعي، بدون أي سيرفر."
+        NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded. — تستخدم بابل الكاميرا الخلفية فقط لعرض الغرفة بالواقع المعزز وإيجاد الإشارات والشارات. كل شي يتعالج على جهازك، وما يتسجل أو يتحفظ أو ينرفع أي شي."
+        NSLocalNetworkUsageDescription: "Babylon AR connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used. — تتصل بابل مباشرة بأجهزة أصدقائك القريبة بنفس المكان للعب الجماعي، بدون أي سيرفر."
         NSBonjourServices: [_lumotag._tcp, _lumotag._udp]
     settings:
       base:
@@ -51,6 +54,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: LumoTag/LumoTag.entitlements
         ENABLE_PREVIEWS: NO
         INFOPLIST_KEY_UIStatusBarHidden: YES
   LumoTagTests:

@@ -23,14 +23,16 @@ struct WeaponShowcase: View {
     /// Home screen: the 3D turntable stops (2D picture instead) while a match is on screen, so it never renders
     /// a second 3D scene behind the game.
     var pauseInMatch = false
+    /// Build 9: the 3D view is removed (no GPU work) while a sheet covers it or the phone is warm.
+    var paused = false
     @ObservedObject private var activity = AppActivity.shared
     var body: some View {
         ZStack {
             // pedestal glow
-            Ellipse().fill(RadialGradient(colors: [Theme.cyan.opacity(0.45), .clear], center: .center, startRadius: 0, endRadius: 160))
+            Ellipse().fill(RadialGradient(colors: [Theme.gold.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 160))
                 .frame(width: 320, height: 70)
                 .offset(y: 70)
-            if AppEnv.no3D || (pauseInMatch && activity.inMatch) {
+            if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) {
                 WeaponThumb(model: blaster.model, height: 120)
                     .colorMultiply(skin?.tint.map { Color(hex: $0) } ?? .white)
             } else {
@@ -103,11 +105,11 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             key.look(at: [0, 0, 0], from: [0.5, 1.6, 1.0], relativeTo: nil)
             let rim = DirectionalLight()
             rim.light.intensity = 2600
-            rim.light.color = UIColor(hex: 0x6FE3FF)
+            rim.light.color = UIColor(hex: 0x6F8BFF)
             rim.look(at: .zero, from: [-1, 0.5, -0.9], relativeTo: nil)
             let kick = DirectionalLight()
             kick.light.intensity = 1200
-            kick.light.color = UIColor(hex: 0xFF6FE0)
+            kick.light.color = UIColor(hex: 0xFFC46B)
             kick.look(at: .zero, from: [1.1, 0.2, -0.7], relativeTo: nil)
             let fill = PointLight()
             fill.light.intensity = 9000
@@ -126,20 +128,20 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private func buildStage() {
             // glossy dark pedestal disc
             var floor = PhysicallyBasedMaterial()
-            floor.baseColor = .init(tint: UIColor(hex: 0x0D1430))
+            floor.baseColor = .init(tint: UIColor(hex: 0x0F1F5C))
             floor.metallic = .init(floatLiteral: 0.9)
             floor.roughness = .init(floatLiteral: 0.28)
             let disc = ModelEntity(mesh: .generatePlane(width: 0.9, depth: 0.9, cornerRadius: 0.45), materials: [floor])
             disc.position = [0, -0.16, 0]
             stage.addChild(disc)
             if let t = ModelLibrary.texture("fx_ring") {
-                let ring = ModelEntity(mesh: .generatePlane(width: 0.95, depth: 0.95), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)])
+                let ring = ModelEntity(mesh: .generatePlane(width: 0.95, depth: 0.95), materials: [FX.sprite(t, color: UIColor(hex: 0xE2B04A), alpha: 0.85)])
                 ring.position = [0, -0.158, 0]
                 stage.addChild(ring)
                 ringEntity = ring
             }
             if let g = ModelLibrary.texture("fx_glow") {
-                let pool = ModelEntity(mesh: .generatePlane(width: 1.4, depth: 1.4), materials: [FX.sprite(g, color: UIColor(hex: 0x2A6BFF), alpha: 0.45)])
+                let pool = ModelEntity(mesh: .generatePlane(width: 1.4, depth: 1.4), materials: [FX.sprite(g, color: UIColor(hex: 0x1D3A9E), alpha: 0.5)])
                 pool.position = [0, -0.161, 0]
                 stage.addChild(pool)
             }

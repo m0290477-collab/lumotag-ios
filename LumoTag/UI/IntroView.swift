@@ -25,13 +25,13 @@ struct IntroView: View {
                     .shadow(color: Theme.cyan.opacity(0.8), radius: 30)
                 ZStack {
                     Text("LUMO TAG")
-                        .font(.system(size: 64, weight: .black, design: .rounded)).italic()
+                        .font(Theme.display(52)).minimumScaleFactor(0.5).lineLimit(1)
                         .tracking(phase >= 2 ? 6 : 40)
                         .foregroundStyle(LinearGradient(colors: [.white, Theme.cyan], startPoint: .top, endPoint: .bottom))
                         .shadow(color: Theme.cyan.opacity(0.9), radius: 18)
                     // specular light sweep across the title
                     Text("LUMO TAG")
-                        .font(.system(size: 64, weight: .black, design: .rounded)).italic()
+                        .font(Theme.display(52)).minimumScaleFactor(0.5).lineLimit(1)
                         .tracking(phase >= 2 ? 6 : 40)
                         .foregroundStyle(.white)
                         .mask(

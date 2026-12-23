@@ -416,7 +416,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Drag-to-look for preview mode.
     func look(dx: Float, dy: Float) {
         guard !isAR else { return }
-        let sens = Float(aimingDownSights ? GameConfig.settings.adsSensitivity : GameConfig.settings.lookSensitivity)
+        let sens: Float = aimingDownSights ? 0.6 : 1
         yaw -= dx * 0.005 * sens
         pitch = max(-1.1, min(1.1, pitch - dy * 0.005 * sens))
         camEntity?.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
@@ -455,8 +455,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         guard GameConfig.settings.steadyAim else { steadyFwd = nil; return }
         let f = pose().fwd
         guard let s = steadyFwd else { steadyFwd = f; return }
-        let sens = Float(aimingDownSights ? GameConfig.settings.adsSensitivity : GameConfig.settings.lookSensitivity)
-        let k = min(1, dt * (5 + 22 * sens))
+        // build 9: one honest "smoothing" slider (strong = slower follow = steadier)
+        let k = min(1, dt * (6 + 40 * Float(1 - GameConfig.settings.steadyStrength)))
         steadyFwd = simd_normalize(s + (f - s) * k)
     }
 

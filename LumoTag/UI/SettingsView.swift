@@ -10,6 +10,13 @@ struct SettingsView: View {
     @State private var confirmReset = false
     @State private var showBadge = false
     @State private var showLayout = false
+    @State private var nameDraft = ""
+    @State private var showLicenses = false
+    @State private var nameRejected = false
+
+    private func commitName() {
+        if let n = NameFilter.sanitised(nameDraft) { store.profile.name = n; nameRejected = false } else { nameRejected = true; nameDraft = store.profile.name }
+    }
 
     enum Tab: String, CaseIterable {
         case account, graphics, controls, audio, hud, gameplay, safety, privacy, help
@@ -51,14 +58,14 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.navy.ignoresSafeArea()
+            HeritageBackdrop(motes: false)
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.12))) }
                             .foregroundStyle(.white)
                             .accessibilityIdentifier("closeSheet")
-                        Text(L.t("home.settings").uppercased()).font(.system(size: 16, weight: .black, design: .rounded)).italic()
+                        Text(L.t("home.settings").uppercased()).font(Theme.display(16))
                     }
                     .padding(.bottom, 4)
                     ScrollView(showsIndicators: false) {
@@ -66,7 +73,7 @@ struct SettingsView: View {
                             ForEach(Tab.allCases, id: \.self) { t in
                                 Button { tab = t; Haptics.shared.tap() } label: {
                                     Label(t.title.uppercased(), systemImage: t.symbol)
-                                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                        .font(Theme.display(12))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.horizontal, 10).padding(.vertical, 7)
                                         .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Theme.teal.opacity(0.25) : .clear))
@@ -89,11 +96,12 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 22).padding(.vertical, 14)
         }
-        .confirmationDialog(L.t("settings.reset"), isPresented: $confirmReset, titleVisibility: .visible) {
+        .alert(L.t("settings.reset"), isPresented: $confirmReset) {
             Button(L.t("settings.reset"), role: .destructive) { store.reset() }
+            Button(L.t("common.back"), role: .cancel) {}
         } message: {
             Text(ar ? "يرجّع المستوى والشرارات والأسلحة والإحصائيات للبداية. مشتريات المتجر (الأشكال المدفوعة) تبقى." :
-                    "Level, Sparks, weapons and stats go back to the start. Lumo Shop finishes you bought stay yours.")
+                    "Level, Sparks, weapons and stats go back to the start. Babylon Shop finishes you bought stay yours.")
         }
         .sheet(isPresented: $showBadge) {
             BadgeView().environmentObject(store).presentationBackground(Theme.navy)
@@ -134,14 +142,21 @@ struct SettingsView: View {
         switch tab {
         case .account:
             header(L.t("settings.name"))
-            TextField(L.t("settings.name"), text: Binding(get: { store.profile.name }, set: { store.profile.name = String($0.prefix(16)) }))
+            TextField(L.t("settings.name"), text: $nameDraft, onCommit: commitName)
                 .font(Theme.title(20))
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
                 .accessibilityIdentifier("nameField")
-            note(L.t("settings.account.local"))
+                .onAppear { nameDraft = store.profile.name }
+                .onChange(of: nameDraft) { _, v in if v.count > 16 { nameDraft = String(v.prefix(16)) } }
+            if nameRejected { note(ar ? "هالاسم ما ينفع. جرّب اسم ثاني." : "That name isn't allowed. Try another.") }
+            note(ar ? "اسمك المحلي يبين بالحفلات بنفس الغرفة. أونلاين يبين اسمك بـ Game Center." :
+                    "Your local name shows in same-room parties. Online, your Game Center name is shown.")
+            GameCenterRow()
+            header(ar ? "اللقب" : "Title")
+            TitlePicker()
             Picker(L.t("settings.lang"), selection: Binding(get: { store.profile.settings.lang }, set: { store.setLang($0) })) {
                 ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
             }
@@ -196,10 +211,11 @@ struct SettingsView: View {
         case .controls:
             header(ar ? "التصويب" : "Aim")
             toggle(ar ? "تثبيت التصويب (يخفف رجفة الإيد)" : "Steady aim (smooths hand shake)", \.steadyAim, id: "steadyAimToggle")
-            slider(ar ? "حساسية التصويب" : "Aim sensitivity", \.lookSensitivity, 0.3...2, percent: false, id: "lookSens")
-            slider(ar ? "حساسية التصويب بالمنظار" : "ADS sensitivity", \.adsSensitivity, 0.2...1.5, percent: false, id: "adsSens")
-            note(ar ? "بالواقع المعزز التصويب يكون بتحريك الجهاز. الحساسية تحدد سرعة تثبيت التصويب، وسرعة السحب بوضع المعاينة." :
-                    "In AR you aim by moving the phone. Sensitivity sets how fast Steady aim follows, and the drag speed in preview mode.")
+            if store.profile.settings.steadyAim {
+                slider(ar ? "قوة التثبيت" : "Steadiness", \.steadyStrength, 0...1, id: "steadyStrength")
+            }
+            note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون نفسه، فماكو حساسية مثل ألعاب الشاشة. التثبيت يخفف الرجفة بس، وكل ما قوّيته يصير التصويب أنعم وأبطأ شوية." :
+                    "In AR you aim by moving the iPhone itself, so there is no look sensitivity like a screen game. Steady aim only smooths shake: stronger is smoother and slightly slower.")
             toggle(ar ? "رمي تلقائي لما يكون الهدف بالنص" : "Auto-fire when the crosshair is on a target", \.autoFire, id: "autoFireToggle")
             header(ar ? "الأزرار" : "Buttons")
             toggle(L.t("settings.lefty"), \.lefty, id: "leftyToggle")
@@ -218,11 +234,8 @@ struct SettingsView: View {
             slider(ar ? "الموسيقى" : "Music", \.musicVolume, 0...1, id: "musicVol")
             slider(ar ? "المؤثرات" : "Sound effects", \.sfxVolume, 0...1, id: "sfxVol")
             slider(ar ? "التنبيهات الصوتية (العد، الموجات، الزعيم)" : "Voice & call-outs", \.voiceVolume, 0...1, id: "voiceVol")
-            toggle(L.t("settings.sound"), \.sound, id: "soundToggle")
-            toggle(L.t("settings.music"), \.music, id: "musicToggle")
-            header(ar ? "الاهتزاز" : "Haptics")
-            toggle(L.t("settings.haptics"), \.haptics, id: "hapticsToggle")
             slider(ar ? "قوة الاهتزاز" : "Haptics intensity", \.hapticStrength, 0...1, id: "hapticStrength")
+            note(ar ? "صفر يعني مطفي (للصوت والموسيقى والاهتزاز)." : "0 means off (sound, music and haptics).")
 
         case .hud:
             slider(ar ? "حجم الواجهة" : "HUD scale", \.hudScale, 0.75...1.25, id: "hudScale")
@@ -231,6 +244,9 @@ struct SettingsView: View {
             toggle(ar ? "الرادار (الخريطة الصغيرة)" : "Minimap radar", \.minimap, id: "minimapToggle")
             toggle(ar ? "أرقام النقاط الطايرة" : "Damage / score numbers", \.damageNumbers, id: "damageNumbersToggle")
             toggle(ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens", \.intro, id: "introToggle")
+            header(ar ? "تشخيص" : "Diagnostics")
+            toggle(ar ? "مراقب التعليق (يسجّل أي توقف أكثر من ٢٥٠ ملي ثانية)" : "Hang watchdog (logs stalls over 250 ms)", \.hangWatchdog, id: "watchdogToggle")
+            note(ar ? "للتجربة بس: يطلع سجل صغير أثناء اللعب. مطفي افتراضياً." : "For testing only: shows a small log during play. Off by default.")
 
         case .gameplay:
             header(ar ? "شكل علامة التصويب" : "Crosshair")
@@ -284,16 +300,28 @@ struct SettingsView: View {
             note(ar ? "تخريب الغرفة: شبكة الغرفة وأي قطعة صغيرة من صورة الكاميرا تُستعمل للتأثير تبقى بذاكرة الجهاز لثواني وتنمسح. ما يتسجل أو يتحفظ أو ينرفع شي." :
                     "Room damage: the room mesh and any small camera tile used for a break stay in this iPhone's memory for seconds and are dropped. Nothing is recorded, saved or uploaded.")
             Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
-            Link(L.t("settings.support"), destination: URL(string: "https://irqus.com/lumotag/privacy/")!).font(Theme.body(14, .heavy))
+            if let u = Brand.privacyURL { Link(ar ? "سياسة الخصوصية" : "Privacy Policy", destination: u).font(Theme.body(14, .heavy)) }
+            note(ar ? "Game Center تديره Apple: اسمك المستعار ونقاطك عند Apple، مو عندنا. المشتريات كلها عن طريق Apple." :
+                    "Game Center is run by Apple: your alias and scores are held by Apple, not by us. All purchases go through Apple.")
         case .help:
             ForEach(1...4, id: \.self) { i in
                 Text(L.t("help.\(i)")).font(Theme.body(13, .medium)).fixedSize(horizontal: false, vertical: true)
             }
-            Link(L.t("settings.support"), destination: URL(string: "https://irqus.com/lumotag/support/")!).font(Theme.body(14, .heavy))
+            if let u = Brand.supportURL { Link(L.t("settings.support"), destination: u).font(Theme.body(14, .heavy)) }
+            if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : "Terms of Use", destination: u).font(Theme.body(14, .heavy)) }
             Divider().overlay(Color.white.opacity(0.2))
-            Text(L.t("credits.title")).font(Theme.body(14, .heavy))
-            Text(Credits.text).font(Theme.body(11, .regular)).foregroundStyle(Theme.dim)
-                .accessibilityIdentifier("credits")
+            DisclosureGroup(isExpanded: $showLicenses) {
+                Text(Credits.text)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.dim)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .accessibilityIdentifier("credits")
+            } label: {
+                Text(ar ? "التراخيص (Licenses)" : "Licenses").font(Theme.body(14, .heavy)).foregroundStyle(.white)
+            }
+            .tint(Theme.gold)
             Text(L.f("settings.version", (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1") + ")"))
                 .font(Theme.body(12)).foregroundStyle(Theme.dim)
         }
@@ -320,7 +348,7 @@ struct LayoutEditor: View {
         let s = store.profile.settings
         let lefty = s.lefty
         ZStack {
-            BlueBackdrop().ignoresSafeArea()
+            CameraBackdrop().ignoresSafeArea()
             Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false)
             VStack(spacing: 8) {
                 Text(L.lang == .ar ? "اسحب زر الرمي الأحمر لمكان إبهامك" : "Drag the red fire button to where your thumb rests")
@@ -377,8 +405,10 @@ private struct StatsGrid: View {
     @EnvironmentObject var store: ProfileStore
     var body: some View {
         let s = store.profile.stats
-        let acc = s.beamsFired == 0 ? 0 : Int(Double(s.beamsLanded) / Double(s.beamsFired) * 100)
+        let acc = s.accuracyPercent
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+            StatTile(title: L.lang == .ar ? "الطلقات" : "Shots", value: "\(s.beamsFired)", color: Theme.gold)
+            StatTile(title: L.lang == .ar ? "الإصابات" : "Hits", value: "\(s.hitsCounted)", color: Theme.teal)
             StatTile(title: L.t("stats.matches"), value: "\(s.matches)", color: Theme.magenta)
             StatTile(title: L.t("stats.wins"), value: "\(s.wins)", color: Theme.amber)
             StatTile(title: L.t("stats.tags"), value: "\(s.tags)", color: Theme.cyan)
@@ -391,19 +421,20 @@ private struct StatsGrid: View {
     }
 }
 
-/// Licences for the third-party assets bundled in Lumo Tag.
+/// Licences for the third-party assets bundled in Babylon AR.
 enum Credits {
     static let text = """
-    3D weapons and their PBR textures: "Arsenal 128" by RetroFleshed (Marc Macbain, retrofleshed.itch.io) — royalty-free game licence, credit appreciated. Renamed and re-finished for Lumo Tag.
+    3D weapons and their PBR textures: "Arsenal 128" by RetroFleshed (Marc Macbain, retrofleshed.itch.io) — royalty-free game licence, credit appreciated. Renamed and re-finished for Babylon AR.
     Real weapon recordings (shots, reloads, bolts, pumps): Free Firearms SFX Library (github.com/buddingmonkey) via RetroFleshed Arsenal 128 — CC0 1.0.
     Muzzle flame card: RetroFleshed Arsenal 128 muzzle-flash pack — same licence as above.
     3D drones & boss: "Quad-Rotor Recon Drone", "Spherical Hover Sentry Drone" and "Bipedal Combat Mech" by tevy (tevy.dev) — CC0 1.0.
-    First-person arms: "fps arms (rigged only)" by para (opengameart.org, made with MakeHuman) — CC0 1.0. Gloves and sleeves re-textured for Lumo Tag with ambientCG materials (Leather027, Leather039, Fabric036) — CC0 1.0.
-    Layered gunshots: the CC0 recordings above mixed with original sub punch, mechanical action and room-tail layers made for Lumo Tag.
+    First-person arms: "fps arms (rigged only)" by para (opengameart.org, made with MakeHuman) — CC0 1.0. Gloves and sleeves re-textured for Babylon AR with ambientCG materials (Leather027, Leather039, Fabric036) — CC0 1.0.
+    Layered gunshots: the CC0 recordings above mixed with original sub punch, mechanical action and room-tail layers made for Babylon AR.
     Other weapon and impact sounds: "Impacts/Gun/sfx" by Eldritch Grim; "Gunshots" by kurt — CC0 (opengameart.org).
     Effects: "50 CC0 Sci-Fi SFX" and "100 CC0 SFX" by rubberduck; "Explosion" by TinyWorlds; "Chunky Explosion" by Joth — CC0.
-    Music: "Chill Main Menu music" by HaelDB; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.
+    Music: menu theme (maqam Hijaz, oud-style and frame drum) original to Babylon AR; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.
     Preview lighting for store images: Poly Haven HDRIs (polyhaven.com) — CC0.
-    Interface, light effects, beacons, badges, weapon attachments, room-damage decals, portal and their sounds: original to Lumo Tag.
+    Fonts: Rajdhani (Indian Type Foundry) and Tajawal (Boutros Fonts) — SIL Open Font License 1.1.
+    Interface, Babylon heritage art (glazed bricks, star lattice, cuneiform-style border, palms), app icon, gate art, light effects, beacons, badges, weapon attachments, room-damage decals, weapon skin shaders, music and their sounds: original to Babylon AR.
     """
 }

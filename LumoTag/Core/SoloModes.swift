@@ -8,10 +8,10 @@ enum SoloModeKind: String, Codable, CaseIterable, Identifiable {
     var title: String {
         let ar = L.lang == .ar
         switch self {
-        case .waves: return ar ? "موجات" : "Waves"
-        case .defend: return ar ? "احمِ النواة" : "Defend the Core"
+        case .waves: return ar ? "أمواج بابل" : "Waves of Babylon"
+        case .defend: return ar ? "احمِ الزقورة" : "Defend the Ziggurat"
         case .timeAttack: return ar ? "سباق الوقت" : "Time Attack"
-        case .bossRush: return ar ? "تحدي الزعماء" : "Boss Rush"
+        case .bossRush: return ar ? "حراس البوابة" : "Gate Guardians"
         }
     }
 

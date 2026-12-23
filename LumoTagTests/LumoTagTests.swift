@@ -998,7 +998,8 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(o.crosshair, .cross)
         XCTAssertTrue(o.lefty)
         XCTAssertTrue(o.showFPS)
-        XCTAssertFalse(o.music)
+        XCTAssertEqual(o.musicVolume, 0)   // build 9: "music off" became volume 0
+        XCTAssertTrue(o.music)
         // out-of-range values are clamped
         let bad = #"{"hudScale":9,"effectsDensity":0,"frameRate":144,"fireOffsetY":-7}"#
         let b = try JSONDecoder().decode(Settings.self, from: Data(bad.utf8))

@@ -26,8 +26,8 @@ enum L {
     // (English, Arabic)
     static let table: [String: (String, String)] = [
         // brand / home
-        "app.name": ("Lumo Tag", "لومو تاغ"),
-        "app.tagline": ("AR laser tag in your real room", "ليزر تاغ بالواقع المعزز بغرفتك"),
+        "app.name": (Brand.nameEN, Brand.nameAR),
+        "app.tagline": ("AR battles in your own room", "معارك واقع معزز بغرفتك"),
         "home.solo": ("Solo vs Drones", "فردي ضد الدرونات"),
         "home.solo.sub": ("Waves, bosses and power cores", "موجات وزعماء وطاقات"),
         "home.party": ("Party Match", "لعب جماعي"),
@@ -177,7 +177,7 @@ enum L {
         "settings.haptics": ("Haptics", "الاهتزاز"),
         "settings.lefty": ("Swap controls (main fire on the left)", "اعكس الأزرار (زر الرمي الرئيسي يسار)"),
         "settings.privacy": ("Privacy", "الخصوصية"),
-        "settings.privacy.body": ("Lumo Tag collects no data. The rear camera feed is processed on this iPhone only to place AR content and find beacons and badges; frames are never recorded, saved or sent. Party matches talk directly to nearby phones over Apple's peer-to-peer networking; only game messages (names, scores, AR anchors) are exchanged and nothing is stored after the match. No accounts, ads, analytics or tracking.", "لومو تاغ ما يجمع أي بيانات. صورة الكاميرا الخلفية تتعالج على جهازك بس حتى نحط عناصر الواقع المعزز ونلقى الإشارات والشارات، وما تتسجل ولا تتحفظ ولا تنرسل. اللعب الجماعي يتصل مباشرة بالأجهزة القريبة، وتنتقل بس رسائل اللعبة (الأسماء والنقاط ومراسي الواقع المعزز) وما يتحفظ شي بعد المباراة. لا حسابات ولا إعلانات ولا تتبع."),
+        "settings.privacy.body": ("Babylon AR collects no data. The rear camera feed is processed on this iPhone only to place AR content and find beacons and badges; frames are never recorded, saved or sent. Party matches talk directly to nearby phones over Apple's peer-to-peer networking; only game messages (names, scores, AR anchors) are exchanged and nothing is stored after the match. No accounts, ads, analytics or tracking.", "بابل ما يجمع أي بيانات. صورة الكاميرا الخلفية تتعالج على جهازك بس حتى نحط عناصر الواقع المعزز ونلقى الإشارات والشارات، وما تتسجل ولا تتحفظ ولا تنرسل. اللعب الجماعي يتصل مباشرة بالأجهزة القريبة، وتنتقل بس رسائل اللعبة (الأسماء والنقاط ومراسي الواقع المعزز) وما يتحفظ شي بعد المباراة. لا حسابات ولا إعلانات ولا تتبع."),
         "settings.safety": ("Safety rules", "قواعد الأمان"),
         "settings.support": ("Support & privacy page", "صفحة الدعم والخصوصية"),
         "settings.reset": ("Reset progress", "صفّر التقدم"),
@@ -226,8 +226,8 @@ enum L {
         "store.tracers": ("Tracers", "ألوان الطلقات"),
         "store.effects": ("Tag effects", "مؤثرات الإصابة"),
         "store.rewards": ("Rewards", "المكافآت"),
-        "store.free": ("Everything in the game can be earned with Sparks from playing. The Lumo Shop only sells looks and Spark shortcuts.", "كل شي باللعبة تكدر تحصّله بالشرارات من اللعب. متجر لومو يبيع أشكال واختصارات شرارات بس."),
-        "store.shop": ("Lumo Shop", "متجر لومو"),
+        "store.free": ("Everything in the game can be earned with Sparks from playing. The Babylon Shop only sells looks and Spark shortcuts.", "كل شي باللعبة تكدر تحصّله بالشرارات من اللعب. سوق بابل يبيع أشكال واختصارات شرارات بس."),
+        "store.shop": ("Babylon Shop", "سوق بابل"),
         "store.got": ("Unlocked: %@", "انفتح: %@"),
         "spin.title": ("Daily spin", "عجلة اليوم"),
         "spin.body": ("One free spin every day. Every slot is a prize.", "لفة مجانية كل يوم. كل خانة بيها جائزة."),
@@ -259,7 +259,7 @@ enum L {
         "settings.tab.privacy": ("Privacy", "الخصوصية"),
         "settings.tab.help": ("Help", "المساعدة"),
         "settings.account.local": ("Your profile lives on this iPhone. No sign-in, no account, nothing uploaded.", "ملفك محفوظ على جهازك. بدون تسجيل دخول ولا حساب ولا رفع أي شي."),
-        "settings.alerts.body": ("Lumo Tag sends no notifications and never runs in the background.", "لومو تاغ ما يرسل إشعارات وما يشتغل بالخلفية."),
+        "settings.alerts.body": ("Babylon AR sends no notifications and never runs in the background.", "بابل ما يرسل إشعارات وما يشتغل بالخلفية."),
         "settings.safety.age": ("Realistic-looking taggers: recommended for teens and up. Younger kids only with an adult.", "أسلحة شكلها واقعي: مناسبة للمراهقين وفوق. الصغار بس ويا شخص كبير."),
         "help.1": ("Solo: aim at the drones and press either fire button. Hit the glowing core for bonus damage. Bosses every 5 waves.", "فردي: صوّب على الدرونات واضغط أي زر رمي. اضرب النواة المضوية لضرر أكبر. زعيم كل ٥ موجات."),
         "help.2": ("Aim button zooms in; the sniper uses a scope. Reload with the circular-arrows button; switch weapons with the weapon card.", "زر التنشين يقرّب، والقنّاص بيه منظار. عبّي بزر الأسهم الدائرية، وبدّل السلاح من كرت السلاح."),
@@ -267,7 +267,7 @@ enum L {
         "help.4": ("No beacon yet? Print your badge (Account › My Badge) and hold it — hits register on it right away.", "ما طلعت الإشارة؟ اطبع شارتك (الحساب › شارتي) وامسكها، الإصابة تنحسب عليها فوراً."),
         "credits.title": ("Credits & licences", "الحقوق والتراخيص"),
         "ar.unsupported": ("This device can't run AR world tracking.", "هذا الجهاز ما يدعم الواقع المعزز."),
-        "ar.camera.denied": ("Camera access is off. Turn it on in Settings › Lumo Tag to play in AR.", "صلاحية الكاميرا مطفية. شغّلها من الإعدادات › Lumo Tag حتى تلعب بالواقع المعزز."),
+        "ar.camera.denied": ("Camera access is off. Turn it on in Settings › Babylon AR to play in AR.", "صلاحية الكاميرا مطفية. شغّلها من الإعدادات › Babylon ARg حتى تلعب بالواقع المعزز."),
         "ar.limited": ("Move slowly — tracking is warming up", "تحرك على مهل — التتبع دا يجهز"),
     ]
 }

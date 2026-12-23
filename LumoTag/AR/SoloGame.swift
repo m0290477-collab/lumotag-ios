@@ -179,7 +179,7 @@ final class SoloGame: ObservableObject {
         self.store = store
         ModelLibrary.preload(ModelLibrary.droneIDs + [store.blaster.model, store.secondary.model])
         self.core = ArenaCore()
-        let sd = UInt64.random(in: 1...999_999)
+        let sd = (kind == .solo ? OnlineSession.current?.seed : nil) ?? UInt64.random(in: 1...999_999)
         self.seed = sd
         self.engine = SoloEngine(seed: sd)
         switch kind {
@@ -295,6 +295,11 @@ final class SoloGame: ObservableObject {
     private func frame(_ dt: Float) {
         if paused { flushHUD(); return }
         let pose = core.pose()
+        // build 9 Online Arena: send the real score, end the run when the 5 minutes are up
+        if kind == .solo, let o = OnlineSession.current, state != .over {
+            o.tick(score: engine.score, wave: engine.wave, alive: true)
+            if o.timeUp { endRun(); return }
+        }
 
         updateFeel(dt, pose)
         switch state {
@@ -797,6 +802,13 @@ final class SoloGame: ObservableObject {
         core.post.slowmo = 0
         award = store.recordSolo(wave: engine.wave, score: engine.score, drones: engine.dronesCleared, bosses: engine.bossesBeaten,
                                  fired: engine.beamsFired, landed: engine.hitsLanded)
+        if let o = OnlineSession.current, o.playing {
+            let top = o.finish(score: engine.score)
+            store.recordOnline(score: engine.score, won: top)
+            GameCenter.shared.submitOnline(score: engine.score, seconds: now)
+        } else {
+            GameCenter.shared.submit(mode: .waves, score: engine.score, seconds: now, wave: engine.wave)
+        }
         SFX.shared.play(.lose)
         Music.shared.play(.menu)
     }
@@ -910,6 +922,7 @@ final class SoloGame: ObservableObject {
         o.coreLeft = max(0, coreHP)
         outcome = o
         award = store.recordMode(o, drones: engine.dronesCleared, fired: engine.beamsFired, landed: engine.hitsLanded)
+        GameCenter.shared.submit(mode: m, score: o.score, seconds: now, wave: o.waves, rushClear: m == .bossRush && won ? o.seconds : nil)
         SFX.shared.play(won ? .win : .lose)
         Music.shared.play(.menu)
     }

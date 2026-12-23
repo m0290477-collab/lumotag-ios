@@ -16,7 +16,11 @@ struct LumoTagApp: App {
         }
         let s = ProfileStore(defaults: defaults)
         if let i = args.firstIndex(of: "-lang"), i + 1 < args.count, let l = Lang(rawValue: args[i + 1]) { s.setLang(l) }
-        if args.contains("-skipSafety") { s.profile.settings.safetyAccepted = true }
+        if args.contains("-skipSafety") {
+            s.profile.settings.safetyAccepted = true
+            s.profile.termsVersion = TermsInfo.version
+            AgeGate().save(.adult)
+        }
         if args.contains("-richProfile") {
             s.profile.xp = 2600; s.profile.sparks = 640; s.profile.caches = 2
         }
@@ -56,11 +60,18 @@ struct RootView: View {
     @State private var showIntro = true
     @State private var iris = false
     @AppStorage("lumo.introSeen") private var introSeen = false
+    @State private var gatePassed = false
+
+    /// Age answered (12+), safety ticked and the current terms accepted: the gate is skipped and Game Center signs in quietly.
+    private func gateSatisfied() -> Bool {
+        guard let b = AgeGate().stored, b.canPlay else { return false }
+        return store.profile.settings.safetyAccepted && store.profile.termsVersion >= TermsInfo.version
+    }
 
     var body: some View {
         ZStack {
             ArenaBackdrop()
-            if store.profile.settings.safetyAccepted {
+            if gatePassed {
                 HomeView(open: { s in
                     // through the gate: a short portal iris, then the match screen
                     SFX.shared.play(.portal, volume: 0.6); Haptics.shared.heavy()
@@ -69,7 +80,7 @@ struct RootView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { iris = false }
                 })
             } else {
-                SafetyView(isGate: true) { store.profile.settings.safetyAccepted = true }
+                EntryGate { withAnimation(.easeOut(duration: 0.3)) { gatePassed = true } }
             }
             if showIntro && (store.profile.settings.intro || !introSeen) {
                 IntroView(long: !introSeen) {
@@ -82,9 +93,11 @@ struct RootView: View {
             if iris { PortalIris().zIndex(20) }
         }
         .onAppear {
-            SFX.shared.enabled = store.profile.settings.sound
-            Haptics.shared.enabled = store.profile.settings.haptics
-            Music.shared.enabled = store.profile.settings.music
+            if gateSatisfied() { gatePassed = true; GameCenter.shared.authenticate() }
+            SFX.shared.enabled = store.profile.settings.sfxVolume + store.profile.settings.voiceVolume > 0 && store.profile.settings.masterVolume > 0
+            Haptics.shared.enabled = store.profile.settings.hapticStrength > 0
+            Music.shared.enabled = store.profile.settings.musicVolume > 0 && store.profile.settings.masterVolume > 0
+            if store.profile.settings.hangWatchdog { HangWatchdog.shared.start() }
             PostFX.enabled = store.profile.settings.cinematic
             ArenaCore.occlusionWanted = store.profile.settings.occlusion
             GameConfig.settings = store.profile.settings
@@ -92,9 +105,10 @@ struct RootView: View {
             Music.shared.play(.menu)
         }
         .onChange(of: store.profile.settings) { _, s in
-            SFX.shared.enabled = s.sound
-            Haptics.shared.enabled = s.haptics
-            Music.shared.enabled = s.music
+            SFX.shared.enabled = s.sfxVolume + s.voiceVolume > 0 && s.masterVolume > 0
+            Haptics.shared.enabled = s.hapticStrength > 0
+            Music.shared.enabled = s.musicVolume > 0 && s.masterVolume > 0
+            if s.hangWatchdog { HangWatchdog.shared.start() } else { HangWatchdog.shared.stop() }
             PostFX.enabled = s.cinematic
             ArenaCore.occlusionWanted = s.occlusion
             GameConfig.settings = s

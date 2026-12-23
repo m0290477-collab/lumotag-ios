@@ -12,7 +12,7 @@ struct SoloView: View {
     var body: some View {
         ZStack {
             if let g = game.game {
-                SoloStage(game: g, lefty: store.profile.settings.lefty, onExit: { g.stop(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
+                SoloStage(game: g, lefty: store.profile.settings.lefty, onExit: { g.stop(); OnlineSession.current?.leave(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
             } else {
                 Color.black.ignoresSafeArea()
             }
@@ -72,6 +72,12 @@ private struct SoloStage: View {
                 .accessibilityIdentifier("arena")
 
             CinematicEdges(slowmo: hud.slowmo)
+            if game.kind == .solo, let o = OnlineSession.current {
+                OnlineScoreboard(session: o)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 54)
+            }
+            if HangWatchdog.shared.running { HangOverlay() }
             if hud.scope { ScopeOverlay(lens: game.core.isAR) }
             RedFlash(pulse: hud.hurtPulse)
             if store.profile.settings.showFPS {
