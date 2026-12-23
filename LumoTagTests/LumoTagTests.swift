@@ -418,7 +418,7 @@ final class ModelFileTests: XCTestCase {
             XCTAssertEqual(m.kind, "weapon")
             XCTAssertEqual(m.muzzle.z, m.bboxMin.z, accuracy: 0.001, b.id)    // barrel along -Z
             XCTAssertGreaterThan(m.bboxMax.z - m.bboxMin.z, m.bboxMax.x - m.bboxMin.x, b.id)
-            XCTAssertNotNil(UIImage(named: b.model), "thumbnail \(b.model)")
+            XCTAssertNotNil(UIImage(named: "thumb_" + b.model), "thumbnail \(b.model)")
             // the held model stays in front of the camera
             let rear = b.hold.z + m.bboxMax.z * b.hold.scale
             XCTAssertLessThan(rear, -0.05, b.id)
