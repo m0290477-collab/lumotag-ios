@@ -1,0 +1,153 @@
+# Lumo Tag (AR light-tag party game) - gates on the iOS Simulator (unit + UI tests; AR camera is not
+# available in the Simulator, so game screens run in the app's preview stage), then (upload=yes) a signed IPA
+# uploaded to App Store Connect for TestFlight ONLY. Never submits for App Review or external testing.
+# Signing values arrive in the per-run `blob` input (base64 JSON, masked). Screenshots are uploaded only
+# encrypted (AES-256, key in the blob). Manual only, owner only, read-only token. Delete each run afterwards.
+name: ci
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build number (digits)"
+        required: true
+        default: "1"
+      blob:
+        description: "base64 JSON: signing values + SHOTS_KEY"
+        required: true
+        default: ""
+      upload:
+        description: "yes = gates then TestFlight upload; no = gates only"
+        required: false
+        default: "no"
+      tests:
+        description: "all | unit | none"
+        required: false
+        default: "all"
+      runner:
+        description: "Runner label"
+        required: false
+        default: "macos-15"
+permissions:
+  contents: read
+concurrency:
+  group: lumotag-ci
+  cancel-in-progress: false
+jobs:
+  ci:
+    if: github.actor == 'm0290477-collab' && github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 90
+    env:
+      BUNDLE_ID: com.irqus.lumotag
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Load per-run values
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, sys
+          raw = (json.load(open(os.environ["GITHUB_EVENT_PATH"])).get("inputs") or {}).get("blob", "").strip()
+          if not raw:
+              print("blob missing"); sys.exit(1)
+          print(f"::add-mask::{raw}")
+          d = json.loads(base64.b64decode(raw))
+          for k, v in d.items():
+              for line in str(v).splitlines():
+                  if line.strip() and "BEGIN" not in line and "END" not in line:
+                      print(f"::add-mask::{line.strip()}")
+          names = ["APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_KEY_IDENTIFIER", "APP_STORE_CONNECT_PRIVATE_KEY", "CERTIFICATE_PRIVATE_KEY", "SHOTS_KEY"]
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              for k in names:
+                  if d.get(k):
+                      f.write(f"{k}<<__LUMO_EOF__\n{d[k]}\n__LUMO_EOF__\n")
+          print("values loaded")
+          PY
+      - name: Xcode + tools
+        run: |
+          X=$(ls -d /Applications/Xcode_2*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"; xcodebuild -version
+          curl -sSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xg.zip && unzip -q /tmp/xg.zip -d /tmp/xg || brew install xcodegen
+          XG=/tmp/xg/xcodegen/bin/xcodegen; [ -x "$XG" ] || XG=$(which xcodegen)
+          "$XG" generate --spec project.yml
+          if [ "${{ inputs.upload }}" = "yes" ]; then python3 -m pip install --quiet --break-system-packages codemagic-cli-tools || python3 -m pip install --quiet codemagic-cli-tools; fi
+      - name: Simulator build
+        run: |
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x.get('isAvailable')];print(r[-1])")
+          DT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;rt=sys.argv[1];r=[x for x in json.load(sys.stdin)['runtimes'] if x['identifier']==rt][0];n=[(d['name'],d['identifier']) for d in r['supportedDeviceTypes'] if d['name'].startswith('iPhone') and 'Pro' in d['name'] and 'Max' not in d['name']];print(n[-1][1])" "$RT")
+          echo "runtime $RT device $DT"
+          U=$(xcrun simctl create lumo_gate "$DT" "$RT"); echo "SIM=$U" >> $GITHUB_ENV
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
+          xcrun simctl status_bar "$U" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -configuration Debug -destination "id=$U" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO build-for-testing > /tmp/build.log 2>&1 || {
+            echo "==== COMPILE ERRORS ===="; grep -E "error:" /tmp/build.log | sort -u | head -200
+            echo "==== CONTEXT ===="; grep -E "error:" -B2 -A6 /tmp/build.log | head -300
+            exit 1; }
+          grep -E "warning:" /tmp/build.log | grep -v "Run script" | sort -u | head -40 || true
+          echo "build ok"
+      - name: Unit tests
+        if: inputs.tests != 'none'
+        run: |
+          R=0
+          xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$SIM" -derivedDataPath build/dd \
+            -only-testing:LumoTagTests -resultBundlePath out/unit.xcresult test-without-building > /tmp/unit.log 2>&1 || R=$?
+          grep -E "Test Case .*(passed|failed|skipped)|error: |XCTAssert|failed -" /tmp/unit.log | sed 's/^.*Test Case/Test Case/' | head -100
+          grep -E "Executed [0-9]+ tests" /tmp/unit.log | tail -2
+          exit $R
+      - name: UI tests + screenshots
+        if: inputs.tests == 'all'
+        run: |
+          R=0
+          xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$SIM" -derivedDataPath build/dd \
+            -only-testing:LumoTagUITests -resultBundlePath out/ui.xcresult test-without-building > /tmp/ui.log 2>&1 || R=$?
+          grep -E "Test Case .*(passed|failed)|error: |XCTAssert|failed -|crash" /tmp/ui.log | sed 's/^.*Test Case/Test Case/' | head -100
+          grep -E "Executed [0-9]+ tests" /tmp/ui.log | tail -2
+          exit $R
+      - name: Encrypt screenshots
+        if: always() && inputs.tests == 'all'
+        run: |
+          mkdir -p out/shots
+          [ -d out/ui.xcresult ] && xcrun xcresulttool export attachments --path out/ui.xcresult --output-path out/shots > /dev/null 2>&1 || true
+          ls out/shots | wc -l
+          if [ -n "$SHOTS_KEY" ]; then
+            (cd out && zip -qr shots.zip shots) && openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:SHOTS_KEY -in out/shots.zip -out out/shots.enc
+            rm -rf out/shots out/shots.zip
+          else
+            rm -rf out/shots
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.tests == 'all'
+        with:
+          name: shots-encrypted
+          path: out/shots.enc
+          retention-days: 2
+          if-no-files-found: ignore
+      - name: Signing
+        if: inputs.upload == 'yes'
+        run: |
+          set -e
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create --strict-match-identifier
+          keychain add-certificates
+          xcode-project use-profiles --project LumoTag.xcodeproj
+      - name: Build number
+        if: inputs.upload == 'yes'
+        env:
+          MOLIER_BUILD: ${{ inputs.build }}
+        run: |
+          [[ "$MOLIER_BUILD" =~ ^[0-9]{1,5}$ ]] || { echo "build must be digits"; exit 1; }
+          agvtool new-version -all "$MOLIER_BUILD"
+      - name: Build IPA
+        if: inputs.upload == 'yes'
+        run: |
+          xcode-project build-ipa --project LumoTag.xcodeproj --scheme LumoTag || {
+            echo "==== ERRORS ===="; grep -h -E "error:|: error" /tmp/xcodebuild_logs/*.log | sort -u | head -120; exit 1; }
+      - name: Upload to App Store Connect (TestFlight only, no review submission)
+        if: inputs.upload == 'yes'
+        run: app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"
+      - name: Clean up
+        if: always()
+        run: |
+          rm -rf build out ~/Library/MobileDevice/Provisioning\ Profiles/* 2>/dev/null || true
+          keychain use-login 2>/dev/null || true
