@@ -50,6 +50,7 @@ struct PartyView: View {
             // load both possible loadouts (own and fair-play) while you sit in the lobby, never mid-match
             let mine = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
             let fair = [Blaster.base, Blaster.sidearm].map { (model: $0.model, skin: WeaponSkin?.none) }
+            ModelLibrary.chooseTier(primaryModel: store.blaster.model)
             ModelLibrary.preloadAsync([], weapons: mine + fair) {}
         }
         .alert(party.notice ?? "", isPresented: Binding(get: { party.notice != nil }, set: { if !$0 { party.notice = nil } })) {
@@ -348,7 +349,7 @@ private struct MatchStage: View {
                     lastDrag = v.translation
                 }.onEnded { _ in lastDrag = .zero }, including: arena.core.isAR ? .none : .all)
             CinematicEdges(slowmo: hud.letterbox)
-            if hud.scope { ScopeOverlay() }
+            if hud.scope { ScopeOverlay(lens: arena.core.isAR) }
             RedFlash(pulse: hud.hurtPulse)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: arena.core.perf)

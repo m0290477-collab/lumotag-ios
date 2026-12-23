@@ -380,6 +380,8 @@ struct ChooseModeView: View {
     var close: () -> Void
     var open: (Screen) -> Void
     @State private var pending: Screen?
+    @State private var soloMenu = false
+    @EnvironmentObject var store: ProfileStore
 
     var body: some View {
         ZStack {
@@ -388,7 +390,7 @@ struct ChooseModeView: View {
                 MenuHeader(title: L.t("mode.choose"), back: close)
                 HStack(spacing: 14) {
                     card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0xFF8A3D), Color(hex: 0xD7263D)], id: "modeSolo",
-                         art: AnyView(WeaponThumb(model: "ship_bob", height: 96))) { pending = .solo }
+                         art: AnyView(WeaponThumb(model: "d_quad", height: 96))) { withAnimation(.spring(response: 0.35)) { soloMenu = true } }
                     card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0xFF4F7B), Color(hex: 0x8E1E5A)], id: "modeFFA",
                          art: AnyView(ZStack {
                              WeaponThumb(model: "w_ar", height: 50).rotationEffect(.degrees(-28))
@@ -413,8 +415,19 @@ struct ChooseModeView: View {
                 }
             }
             .padding(.horizontal, 22).padding(.vertical, 12)
+            if soloMenu && pending == nil {
+                SoloModeMenu(store: store, pick: { m in
+                    switch m {
+                    case .waves: pending = .solo
+                    case .defend: pending = .defend
+                    case .timeAttack: pending = .timeAttack
+                    case .bossRush: pending = .bossRush
+                    }
+                }, close: { withAnimation { soloMenu = false } })
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
             if pending != nil {
-                SurroundingsCheck(onAgree: { if let p = pending { pending = nil; open(p) } }, onBack: { pending = nil })
+                SurroundingsCheck(onAgree: { if let p = pending { pending = nil; soloMenu = false; open(p) } }, onBack: { pending = nil })
             }
         }
     }
@@ -436,5 +449,87 @@ struct ChooseModeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
+    }
+}
+
+
+// MARK: - Solo modes menu (Waves · Defend the Core · Time Attack · Boss Rush)
+
+struct SoloModeMenu: View {
+    @ObservedObject var store: ProfileStore
+    var pick: (SoloModeKind) -> Void
+    var close: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.72).ignoresSafeArea().onTapGesture { close() }
+            VStack(spacing: 12) {
+                HStack {
+                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : "CHOOSE A SOLO MODE").font(.system(size: 20, weight: .black, design: .rounded)).italic()
+                        .foregroundStyle(.white)
+                    Spacer()
+                    CircleIconButton(symbol: "xmark") { close() }
+                        .accessibilityIdentifier("soloModesClose")
+                }
+                HStack(spacing: 12) {
+                    ForEach(SoloModeKind.allCases) { m in modeCard(m) }
+                }
+                Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.65))
+            }
+            .padding(18)
+            .frame(maxWidth: 820)
+            .background(RoundedRectangle(cornerRadius: 24).fill(Theme.bg.opacity(0.96)))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.white.opacity(0.15)))
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func best(_ m: SoloModeKind) -> String {
+        let ar = L.lang == .ar
+        switch m {
+        case .waves:
+            let w = store.profile.stats.bestWave
+            return w > 0 ? (ar ? "أفضل موجة \(w)" : "Best wave \(w)") : (ar ? "ما لعبتها بعد" : "Not played yet")
+        case .bossRush:
+            guard let r = store.profile.runs.filter({ $0.modeKind == .bossRush }).max(by: { ProfileStore.rushRank($0) < ProfileStore.rushRank($1) }) else {
+                return ar ? "ما لعبتها بعد" : "Not played yet"
+            }
+            if r.won == true, let s = r.seconds { return (ar ? "أسرع تصفية " : "Best clear ") + SoloModeMenu.clock(s) }
+            return ar ? "أبعد زعيم \(r.wave)/5" : "Reached boss \(r.wave)/5"
+        default:
+            guard let b = store.profile.modeBest[m.rawValue] else { return ar ? "ما لعبتها بعد" : "Not played yet" }
+            return (ar ? "أفضل نقاط " : "Best score ") + "\(b)"
+        }
+    }
+
+    static func clock(_ s: Double) -> String {
+        let t = max(0, Int(s.rounded()))
+        return String(format: "%d:%02d", t / 60, t % 60)
+    }
+
+    private func modeCard(_ m: SoloModeKind) -> some View {
+        Button { Haptics.shared.tap(); SFX.shared.play(.tap); pick(m) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(hex: m.hex).opacity(0.9), Color(hex: m.hex).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: m.symbol).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.4), radius: 4)
+                }
+                .frame(height: 72)
+                Text(m.title.uppercased()).font(.system(size: 14, weight: .black, design: .rounded)).italic().foregroundStyle(.white).lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(m.subtitle).font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Label(m.rewardLine, systemImage: "gift.fill").font(Theme.body(9, .bold)).foregroundStyle(Theme.amber).lineLimit(2)
+                Text(best(m)).font(Theme.body(10, .heavy)).foregroundStyle(Color(hex: m.hex)).lineLimit(1)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 244, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: m.hex).opacity(0.6), lineWidth: 1.2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("solo_" + m.rawValue)
     }
 }

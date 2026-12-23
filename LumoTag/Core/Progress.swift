@@ -84,6 +84,9 @@ struct Profile: Codable, Equatable {
     var lastSpinDay: String? = nil
     var runs: [RunRecord] = []
     var board: [BoardEntry] = []
+    /// Best result per solo mode (`SoloModeKind.rawValue` -> rank value), plus defend wins / time-attack gold medals.
+    var modeBest: [String: Int] = [:]
+    var modeWins: [String: Int] = [:]
 
     init() {}
 
@@ -114,6 +117,8 @@ struct Profile: Codable, Equatable {
         lastSpinDay = v(.lastSpinDay, nil as String?)
         runs = v(.runs, [])
         board = v(.board, [])
+        modeBest = v(.modeBest, [:])
+        modeWins = v(.modeWins, [:])
     }
 }
 
@@ -123,6 +128,13 @@ struct RunRecord: Codable, Equatable, Identifiable {
     var wave: Int
     var score: Int
     var date: Date
+    /// nil = classic Waves (runs saved by builds 1-5)
+    var mode: String? = nil
+    /// Boss Rush clear time / Defend waves held, Time Attack tags (shown on the standings line)
+    var seconds: Double? = nil
+    var tags: Int? = nil
+    var won: Bool? = nil
+    var modeKind: SoloModeKind { SoloModeKind(rawValue: mode ?? "waves") ?? .waves }
 }
 
 /// A player met in local party matches (name as they chose it; nothing leaves the device).
@@ -199,6 +211,11 @@ struct Achievement: Identifiable {
         Achievement(id: "drones_100", en: "Clear 100 drones", ar: "طفّيت ١٠٠ درون", symbol: "circle.hexagongrid.fill") { $0.stats.drones >= 100 },
         Achievement(id: "streak_7", en: "7-day streak", ar: "سبع أيام ورا بعض", symbol: "flame.fill") { $0.streak >= 7 },
         Achievement(id: "level_10", en: "Level 10", ar: "المستوى ١٠", symbol: "star.circle.fill") { Progression.level(for: $0.xp).level >= 10 },
+        Achievement(id: "core_keeper", en: "Defend the Core: hold all 6 waves", ar: "احمِ النواة: صمدت ٦ موجات", symbol: "shield.lefthalf.filled") {
+            ($0.modeWins["defend"] ?? 0) >= 1
+        },
+        Achievement(id: "time_gold", en: "Time Attack gold medal", ar: "ميدالية ذهبية بسباق الوقت", symbol: "timer") { ($0.modeWins["timeAttack"] ?? 0) >= 1 },
+        Achievement(id: "rush_clear", en: "Boss Rush cleared", ar: "خلّصت تحدي الزعماء", symbol: "flame.fill") { ($0.modeWins["bossRush"] ?? 0) >= 1 },
         Achievement(id: "sharp", en: "70% accuracy (100+ beams)", ar: "دقة ٧٠٪ (١٠٠+ شعاع)", symbol: "target") {
             $0.stats.beamsFired >= 100 && Double($0.stats.beamsLanded) / Double($0.stats.beamsFired) >= 0.7
         },
@@ -443,7 +460,8 @@ final class ProfileStore: ObservableObject {
         p.stats.bestScore = max(p.stats.bestScore, score)
         if wave > 0 {
             p.runs.append(RunRecord(wave: wave, score: score, date: Date()))
-            p.runs = Array(p.runs.sorted { ($0.wave, $0.score) > ($1.wave, $1.score) }.prefix(20))
+            let classic = p.runs.filter { $0.modeKind == .waves }.sorted { ($0.wave, $0.score) > ($1.wave, $1.score) }.prefix(20)
+            p.runs = Array(classic) + p.runs.filter { $0.modeKind != .waves }
         }
         p.stats.beamsFired += fired
         p.stats.beamsLanded += landed
@@ -451,6 +469,46 @@ final class ProfileStore: ObservableObject {
         profile = p
         checkAchievements()
         return a
+    }
+
+    /// Defend the Core, Time Attack, Boss Rush: rewards, standings line, best-per-mode, mode wins.
+    @discardableResult
+    func recordMode(_ o: ModeOutcome, drones: Int, fired: Int, landed: Int) -> Award {
+        let a = o.award
+        var p = profile
+        p.stats.drones += drones
+        p.stats.bosses += o.bosses
+        p.stats.beamsFired += fired
+        p.stats.beamsLanded += landed
+        let key = o.mode.rawValue
+        p.modeBest[key] = max(p.modeBest[key] ?? Int.min, o.rankValue)
+        let win = o.mode == .timeAttack ? o.medal >= 3 : o.won
+        if win { p.modeWins[key, default: 0] += 1 }
+        if o.score > 0 || o.bosses > 0 || o.tags > 0 || o.waves > 0 {
+            p.runs.append(RunRecord(wave: o.mode == .defend ? o.waves : o.bosses, score: o.score, date: Date(), mode: key,
+                                    seconds: o.mode == .bossRush ? o.seconds : nil, tags: o.tags, won: o.won))
+            // keep the best 20 per mode
+            var kept: [RunRecord] = []
+            for m in SoloModeKind.allCases {
+                let mine = p.runs.filter { $0.modeKind == m }
+                let sorted: [RunRecord]
+                switch m {
+                case .waves: sorted = mine.sorted { ($0.wave, $0.score) > ($1.wave, $1.score) }
+                case .bossRush: sorted = mine.sorted { Self.rushRank($0) > Self.rushRank($1) }
+                default: sorted = mine.sorted { $0.score > $1.score }
+                }
+                kept += sorted.prefix(20)
+            }
+            p.runs = kept
+        }
+        p.xp += a.xp; p.sparks += a.sparks; p.caches += a.caches
+        profile = p
+        checkAchievements()
+        return a
+    }
+
+    static func rushRank(_ r: RunRecord) -> Int {
+        (r.won ?? false) ? 100_000 - Int((r.seconds ?? 0).rounded()) : r.wave * 1000 + r.score / 100
     }
 
     @discardableResult

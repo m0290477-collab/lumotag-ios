@@ -138,8 +138,20 @@ enum ModelLibrary {
     private static var texCache: [String: TextureResource] = [:]
 
     static let weaponIDs = ["w_ar", "w_p9", "w_smg", "w_shotgun", "w_magnum", "w_ak", "w_sniper", "w_launcher"]
-    static let shipIDs = ["ship_bob", "ship_challenger", "ship_dispatcher", "ship_executioner", "ship_imperial", "ship_insurgent",
-                          "ship_omen", "ship_pancake", "ship_spitfire", "ship_striker", "ship_zenith"]
+    /// Round-4 drones and boss (CC0 models by tevy.dev): quad-rotor recon drone, spherical sentry, bipedal combat mech.
+    static let droneIDs = ["d_quad", "d_orb", "d_mech"]
+    /// Gloved first-person arms posed for each weapon (CC0 rig, see Credits).
+    static var handIDs: [String] { weaponIDs.map { "hands_" + $0 } }
+
+    /// Strong iPhones load 2048 colour/normal maps for the equipped weapon only ("ar", "p9", ...); nil = 1024 everywhere.
+    static var hiResWeapon: String?
+
+    /// Texture name to load: the `_2k` variant when the equipped weapon gets the high tier and the file exists.
+    static func tiered(_ name: String) -> String {
+        guard let w = hiResWeapon, name.hasPrefix("wt_\(w)_"), name.hasSuffix("_albedo") || name.hasSuffix("_normal") else { return name }
+        let hi = name + "_2k"
+        return Bundle.main.url(forResource: hi, withExtension: "jpg") != nil ? hi : name
+    }
 
     static func mesh(_ name: String) -> (LMesh, [MeshResource])? {
         if let c = meshCache[name] { return c }
@@ -202,7 +214,7 @@ enum ModelLibrary {
             metal = s.metallic; rough = s.roughness
         }
         var tex: MaterialParameters.Texture? = nil
-        if let tn = m.texture, let t = ModelLibrary.map(tn, semantic: .color) { tex = MaterialParameters.Texture(t) }
+        if let tn = m.texture, let t = ModelLibrary.map(tiered(tn), semantic: .color) { tex = MaterialParameters.Texture(t) }
         let textured = tex != nil && m.normalMap != nil
         if textured, let s = skin, let tint = s.tint, !isGlass {
             // photo-real weapon: keep every map, wash the paint toward the finish colour
@@ -212,7 +224,10 @@ enum ModelLibrary {
             b = 1 - k + k * Float(tint & 0xFF) / 255 * 1.25
             metal = 1; rough = s.roughness < 0.25 ? 0.7 : 1
         } else if textured {
-            r = 1; g = 1; b = 1; metal = 1; rough = 1
+            // the maps carry the values; without a map the material's own value is used (gloves, drones)
+            r = 1; g = 1; b = 1
+            metal = m.metalMap != nil ? 1 : m.metallic
+            rough = m.roughMap != nil ? 1 : m.roughness
         }
         pbr.baseColor = PhysicallyBasedMaterial.BaseColor(tint: UIColor(red: CGFloat(min(1, r)), green: CGFloat(min(1, g)), blue: CGFloat(min(1, b)), alpha: 1),
                                                           texture: tex)
@@ -226,7 +241,7 @@ enum ModelLibrary {
         } else {
             pbr.roughness = .init(floatLiteral: rough)
         }
-        if let nn = m.normalMap, let t = ModelLibrary.map(nn, semantic: .normal) {
+        if let nn = m.normalMap, let t = ModelLibrary.map(tiered(nn), semantic: .normal) {
             pbr.normal = PhysicallyBasedMaterial.Normal(texture: MaterialParameters.Texture(t))
         }
         if let an = m.aoMap, let t = ModelLibrary.map(an, semantic: .raw) {
@@ -279,10 +294,22 @@ enum ModelLibrary {
 
     static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0"]
 
+    /// Picks the texture tier for this match: the primary weapon gets 2048 maps on A17 Pro / A18 / A19 iPhones.
+    static func chooseTier(primaryModel: String) {
+        let key = primaryModel.hasPrefix("w_") ? String(primaryModel.dropFirst(2)) : primaryModel
+        let want: String? = DeviceTier.high ? key : nil
+        if want != hiResWeapon {
+            // drop cached weapon maps so the tier switch takes effect (they reload on the loading screen)
+            texCache = texCache.filter { k, _ in !k.hasPrefix("wt_") }
+            hiResWeapon = want
+        }
+    }
+
     /// Loading screen: parses the model files on a background thread, then builds meshes, textures (with mipmaps)
     /// and the held weapons' materials on the main thread in small steps, so nothing is loaded during play.
     static func preloadAsync(_ names: [String], weapons: [(model: String, skin: WeaponSkin?)], done: @escaping () -> Void) {
-        let need = Array(Set(names + weapons.map { $0.model })).filter { meshCache[$0] == nil }
+        let hands = weapons.map { "hands_" + $0.model }.filter { LMesh.url($0) != nil }
+        let need = Array(Set(names + weapons.map { $0.model } + hands)).filter { meshCache[$0] == nil }
         DispatchQueue.global(qos: .userInitiated).async {
             var parsed: [(String, LMesh)] = []
             for n in need { if let m = try? LMesh.load(n) { parsed.append((n, m)) } }
@@ -290,6 +317,8 @@ enum ModelLibrary {
             steps.append { FX.warm() }
             steps.append { for t in fxTextures { _ = texture(t) } }
             for w in weapons { steps.append { _ = entity(w.model, skin: w.skin) } }
+            for h in hands { steps.append { _ = entity(h) } }
+            for d in droneIDs where names.contains(d) { steps.append { _ = entity(d) } }
             let all = steps
             DispatchQueue.main.async { run(all[...], done) }
         }
@@ -299,5 +328,34 @@ enum ModelLibrary {
         guard let first = steps.first else { done(); return }
         first()
         DispatchQueue.main.async { run(steps.dropFirst(), done) }
+    }
+}
+
+
+/// Device class for texture quality. High = A17 Pro and newer iPhones (iPhone 15 Pro / Pro Max, all iPhone 16 and
+/// 17 models including 16e and 17 Pro Max) with at least ~7 GB of memory; everything else keeps 1024 maps.
+enum DeviceTier {
+    static let identifier: String = {
+        var s = utsname()
+        uname(&s)
+        return withUnsafeBytes(of: &s.machine) { raw in
+            String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+    }()
+
+    static func isHigh(identifier id: String, memory: UInt64) -> Bool {
+        guard id.hasPrefix("iPhone") else { return false }
+        let digits = id.dropFirst("iPhone".count).split(separator: ",").first.map(String.init) ?? ""
+        guard let major = Int(digits) else { return false }
+        return major >= 16 && memory >= 7_000_000_000
+    }
+
+    static var high: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        if ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical { return false }
+        return isHigh(identifier: identifier, memory: ProcessInfo.processInfo.physicalMemory)
+        #endif
     }
 }

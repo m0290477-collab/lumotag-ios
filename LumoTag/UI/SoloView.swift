@@ -32,6 +32,8 @@ struct SoloView: View {
             if let g = game.game { g.resume(); return }
             guard loading else { return }
             let weapons = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
+            // strong iPhones: 2048 maps for the equipped (primary) weapon only, picked before anything loads
+            ModelLibrary.chooseTier(primaryModel: store.blaster.model)
             ModelLibrary.preloadAsync(DroneFactory.soloModels, weapons: weapons) {
                 loading = false
                 if game.game == nil { restart() }
@@ -70,7 +72,7 @@ private struct SoloStage: View {
                 .accessibilityIdentifier("arena")
 
             CinematicEdges(slowmo: hud.slowmo)
-            if hud.scope { ScopeOverlay() }
+            if hud.scope { ScopeOverlay(lens: game.core.isAR) }
             RedFlash(pulse: hud.hurtPulse)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: game.core.perf)
@@ -88,14 +90,41 @@ private struct SoloStage: View {
                     RadarView(blips: hud.blips)
                     Spacer()
                     VStack(spacing: 4) {
-                        if game.kind == .solo {
+                        switch game.kind {
+                        case .solo:
                             Text(L.f("solo.wave", max(1, hud.wave))).font(Theme.title(17)).foregroundStyle(.white)
                                 .accessibilityIdentifier("waveLabel")
                             Text(L.f("solo.score", hud.score)).font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
-                        } else {
+                        case .practice:
                             Label("\(hud.timeLeft)s", systemImage: "timer").font(Theme.title(17))
                                 .accessibilityIdentifier("practiceTimer")
                             Text(L.f("practice.score", hud.rings)).font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
+                        case .timeAttack:
+                            Label("\(hud.timeLeft)s", systemImage: "timer").font(Theme.title(19))
+                                .foregroundStyle(hud.timeLeft <= 10 ? Theme.magenta : .white)
+                                .accessibilityIdentifier("timeAttackTimer")
+                            Text((L.lang == .ar ? "تاغ \(hud.tags) · " : "Tags \(hud.tags) · ") + L.f("solo.score", hud.score))
+                                .font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
+                        case .defend:
+                            Text(L.lang == .ar ? "الموجة \(max(1, hud.modeWave))/\(DefendRules.waves)" : "Wave \(max(1, hud.modeWave))/\(DefendRules.waves)")
+                                .font(Theme.title(17)).foregroundStyle(.white)
+                                .accessibilityIdentifier("defendWave")
+                            VStack(spacing: 3) {
+                                Text(L.lang == .ar ? "النواة" : "CORE").font(Theme.body(10, .heavy)).foregroundStyle(Theme.cyan)
+                                GeometryReader { g in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.white.opacity(0.15))
+                                        Capsule().fill((hud.coreFrac ?? 1) > 0.35 ? Theme.cyan : Theme.magenta).frame(width: g.size.width * (hud.coreFrac ?? 1))
+                                    }
+                                }
+                                .frame(width: 200, height: 6)
+                            }
+                            .accessibilityIdentifier("coreBar")
+                        case .bossRush:
+                            Text(L.lang == .ar ? "زعيم \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)" : "Boss \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)")
+                                .font(Theme.title(17)).foregroundStyle(.white)
+                                .accessibilityIdentifier("rushLabel")
+                            Label(SoloModeMenu.clock(Double(hud.elapsed)), systemImage: "stopwatch").font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
                         }
                         if let boss = hud.bossName {
                             VStack(spacing: 3) {
@@ -126,7 +155,7 @@ private struct SoloStage: View {
                 }
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
-                        if game.kind == .solo && !hud.missions.isEmpty { MissionList(missions: hud.missions) }
+                        if game.kind != .practice && !hud.missions.isEmpty { MissionList(missions: hud.missions) }
                         ComboMeter(combo: hud.combo, mult: hud.mult, frac: hud.comboFrac)
                     }
                     Spacer()
@@ -210,7 +239,7 @@ private struct SoloStage: View {
                 if lefty { right } else { left }
                 Spacer()
                 HealthBar(value: hud.shield, max: hud.maxShield).padding(.bottom, 4)
-                    .opacity(game.kind == .solo ? 1 : 0)
+                    .opacity(game.kind == .practice || game.kind == .timeAttack ? 0 : 1)
                 Spacer()
                 if lefty { left } else { right }
             }
@@ -257,6 +286,45 @@ private struct SoloStage: View {
     }
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {
+        Group {
+            if let o = game.outcome { modeOverCard(hud, o) } else { classicOverCard(hud) }
+        }
+    }
+
+    /// Results for Defend the Core / Time Attack / Boss Rush.
+    private func modeOverCard(_ hud: SoloGame.HUD, _ o: ModeOutcome) -> some View {
+        let ar = L.lang == .ar
+        let a = game.award
+        var stats: [(String, String)] = []
+        var title = "", sub = ""
+        switch o.mode {
+        case .defend:
+            title = o.won ? (ar ? "النواة صمدت!" : "CORE HELD!") : (ar ? "النواة طفت" : "CORE LOST")
+            sub = ar ? "صمدت \(o.waves)/\(DefendRules.waves) موجات" : "Held \(o.waves)/\(DefendRules.waves) waves"
+            stats.append((ar ? "النواة" : "Core", "\(o.coreLeft)%"))
+        case .timeAttack:
+            let medals = ar ? ["بدون ميدالية", "برونزية", "فضية", "ذهبية"] : ["No medal", "Bronze", "Silver", "Gold"]
+            title = ar ? "انتهى الوقت!" : "TIME!"
+            sub = (ar ? "ميدالية: " : "Medal: ") + medals[o.medal]
+            stats.append((ar ? "تاغ" : "Tags", "\(o.tags)"))
+        case .bossRush:
+            title = o.won ? (ar ? "خلّصت الزعماء!" : "RUSH CLEARED!") : (ar ? "انتهى التحدي" : "RUSH OVER")
+            sub = o.won ? (ar ? "الوقت " : "Time ") + SoloModeMenu.clock(o.seconds) : (ar ? "هزمت \(o.bosses)/5 زعماء" : "Beat \(o.bosses)/5 bosses")
+            stats.append((ar ? "زعماء" : "Bosses", "\(o.bosses)/5"))
+            stats.append((ar ? "الوقت" : "Time", SoloModeMenu.clock(o.seconds)))
+        case .waves: break
+        }
+        stats.append((ar ? "النقاط" : "Score", "\(o.score)"))
+        stats.append((ar ? "أعلى كومبو" : "Best combo", "\(game.bestCombo)"))
+        stats.append((ar ? "المهمات" : "Missions", "\(game.missions.completed)/\(game.missions.list.count)"))
+        stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
+        let model = ResultModel(title: title, win: o.won || o.medal > 0, subtitle: sub, mvpName: store.profile.name,
+                                mvpLine: o.mode.title, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+        return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
+            .id(a?.xp ?? -1)
+    }
+
+    private func classicOverCard(_ hud: SoloGame.HUD) -> some View {
         let solo = game.kind == .solo
         let a = game.award
         var stats: [(String, String)] = []

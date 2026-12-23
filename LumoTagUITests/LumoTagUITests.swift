@@ -97,6 +97,12 @@ final class LumoTagUITests: XCTestCase {
         XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 10))
         app.buttons["playButton"].tap()
         app.buttons["modeSolo"].tap()
+        XCTAssertTrue(app.buttons["solo_waves"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["solo_defend"].exists)
+        XCTAssertTrue(app.buttons["solo_timeAttack"].exists)
+        XCTAssertTrue(app.buttons["solo_bossRush"].exists)
+        shot(app, "13b-solo-modes")
+        app.buttons["solo_waves"].tap()
         app.buttons["checkAgree"].tap()
         let fire = app.descendants(matching: .any)["fireButton"]
         XCTAssertTrue(fire.waitForExistence(timeout: 10))

@@ -135,7 +135,8 @@ final class PartyArena: ObservableObject {
         hud.zoom = hud.aiming ? blaster.zoom : 1
         hud.scope = hud.aiming && blaster.cls == .sniper
         core.weapon.hidden = hud.scope
-        core.setZoom(hud.zoom)
+        // sniper: magnified lens of the camera (party beacons stay on their own anchors, so only the lens zooms)
+        core.setScope(hud.scope, zoom: blaster.zoom)
     }
 
     func reload() {
@@ -313,6 +314,7 @@ final class PartyArena: ObservableObject {
         case .empty:
             pressConsumed = true
             SFX.shared.play(.empty, volume: 0.8)
+            Haptics.shared.dryFire()
             if !wasRel && loadout.isReloading {
                 core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
             }
@@ -346,7 +348,7 @@ final class PartyArena: ObservableObject {
         core.weapon.setLoaded(loadout.rounds > 0)
         spreadHeat = min(4, spreadHeat + Double(b.recoil))
         SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1)
-        Haptics.shared.recoil(b.recoil)
+        Haptics.shared.fire(b.cls, recoil: b.recoil)
         if target != nil {
             hud.hitPulse += 1
             combo.hit(now: now)

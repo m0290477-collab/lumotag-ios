@@ -55,6 +55,12 @@ final class WeaponRig {
     private var pendingWeapon: (Blaster, WeaponSkin?)?
     private var adsBlend: Float = 0
 
+    // gloved first-person arms (children of the weapon model, posed offline per weapon)
+    private var hands: Entity?
+    private var handL: Entity?
+    private var handLMag: Entity?
+    private var restHandL: Transform?
+
     private var casings: [(ModelEntity, SIMD3<Float>, SIMD3<Float>, Float, Bool)] = []
     private var casingCount = 0
 
@@ -120,6 +126,7 @@ final class WeaponRig {
                 parts[c.name] = c
                 rest[c.name] = c.transform
             }
+            attachHands(to: e, model: b.model)
             let mz = m.muzzle * b.hold.scale
             flash.position = mz + SIMD3<Float>(0, 0, -0.02)
             flame.position = mz
@@ -127,10 +134,31 @@ final class WeaponRig {
         } else {
             model = nil
             mesh = nil
+            hands = nil; handL = nil; handLMag = nil; restHandL = nil
         }
         let s: Float = b.cls == .shotgun || b.cls == .launcher ? 1.6 : (b.cls == .pistol ? 0.8 : 1.1)
         flash.scale = SIMD3<Float>(repeating: s)
         flame.scale = SIMD3<Float>(repeating: s)
+    }
+
+    /// The gloved arms holding this weapon: right hand on the grip, left on the handguard / pump / fore-grip, plus a
+    /// second left hand that carries a fresh magazine during reloads.
+    private func attachHands(to e: Entity, model: String) {
+        hands = nil; handL = nil; handLMag = nil; restHandL = nil
+        guard let built = ModelLibrary.entity("hands_" + model) else { return }
+        let h = built.0
+        h.name = "hands"
+        e.addChild(h)
+        hands = h
+        handL = h.children.first { $0.name == "hand_l" }
+        handLMag = h.children.first { $0.name == "hand_lmag" }
+        restHandL = handL?.transform
+        handLMag?.isEnabled = false
+    }
+
+    private func resetHands() {
+        if let h = handL, let r = restHandL { h.transform = r; h.isEnabled = true }
+        handLMag?.isEnabled = false
     }
 
     private var length: Float { guard let mesh else { return 0.5 }; return mesh.bboxMax.z - mesh.bboxMin.z }
@@ -139,7 +167,7 @@ final class WeaponRig {
     /// World-space muzzle point (for tracers).
     func muzzleWorld() -> SIMD3<Float>? {
         guard let model, let mesh, !hidden else { return nil }
-        return model.convert(position: mesh.muzzle, to: nil)
+        return model.convert(position: mesh.muzzle, to: core?.root)
     }
 
     /// Show / hide the visible rounds (empty magazine).
@@ -196,6 +224,7 @@ final class WeaponRig {
     private func resetParts() {
         for (k, e) in parts { if let t = rest[k] { e.transform = t } }
         parts["magazine"]?.isEnabled = true
+        resetHands()
     }
 
     /// A brass casing (or a red shotgun shell) pops out of the ejection port.
@@ -310,7 +339,7 @@ final class WeaponRig {
                 dip = k * 0.045; roll = k * 0.45; tilt = k * 0.3
             }
             animateReload(min(1, reload))
-            if reload >= 1 { reload = -1; resetParts() }
+            if reload >= 1 { reload = -1; resetParts(); Haptics.shared.reloadDone() }
         }
         adsBlend += ((aiming ? 1 : 0) - adsBlend) * min(1, dt * 11)
 
@@ -379,6 +408,12 @@ final class WeaponRig {
         t.translation = r.translation + SIMD3<Float>(dx, dy, dz)
         if let rot { t.rotation = r.rotation * rot }
         e.transform = t
+        // the support hand rides the pump
+        if role == "pump", let h = handL, let rh = restHandL {
+            var th = rh
+            th.translation = rh.translation + SIMD3<Float>(dx, dy, dz)
+            h.transform = th
+        }
     }
 
     /// Per-shot mechanics: slide / bolt carrier slams back, trigger, hammer, revolver cylinder, pump or bolt cycle.
@@ -468,13 +503,27 @@ final class WeaponRig {
         default:
             // magazine out (falls away), new one in, then rack the slide / charging handle / bolt
             once(40, at: 0.14, u) { dropMagazine(); sound("foley_mag_out", 0.9) }
+            // support hand: drops away to fetch a magazine, brings it up into the well, then returns to the handguard
+            if let h = handL, let rh = restHandL {
+                let away: Float = u < 0.28 ? smooth(u / 0.28) : (u < 0.64 ? 1 : 1 - smooth((u - 0.64) / 0.22))
+                var th = rh
+                th.translation = rh.translation + SIMD3<Float>(-0.04, -0.26, 0.10) * away
+                th.rotation = rh.rotation * simd_quatf(angle: 0.5 * away, axis: [0, 0, 1])
+                h.transform = th
+                h.isEnabled = !(handLMag != nil && u >= 0.3 && u < 0.64)
+            }
             if let mag = parts["magazine"], let r = rest["magazine"] {
-                if u >= 0.42 {
+                let start: Float = handLMag != nil ? 0.3 : 0.42
+                if u >= start {
                     mag.isEnabled = true
-                    let k = smooth((u - 0.42) / 0.2)
+                    let k = smooth((u - start) / (0.62 - start))
                     var t = r
-                    t.translation = r.translation + SIMD3<Float>(0, -(1 - k) * L * 0.32, (1 - k) * L * 0.04)
+                    t.translation = r.translation + SIMD3<Float>(0, -(1 - k) * L * 0.36, (1 - k) * L * 0.05)
                     mag.transform = t
+                    if let hm = handLMag {
+                        hm.isEnabled = u < 0.64
+                        hm.transform = t          // same pivot as the magazine: the glove holds it
+                    }
                 }
             }
             once(41, at: 0.6, u) { sound("foley_mag_in", 0.95) }

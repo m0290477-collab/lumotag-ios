@@ -121,7 +121,9 @@ enum PowerUp: String, CaseIterable, Codable, Identifiable {
 
 /// Three small goals per Solo run; each one done gives bonus score.
 struct SoloMission: Equatable, Identifiable {
-    enum Kind: String, CaseIterable { case tags, cores, cleanWave, pickups, multi, boss }
+    enum Kind: String, CaseIterable { case tags, cores, cleanWave, pickups, multi, boss, survive, coreSafe }
+    /// The kinds a classic Waves run draws its three missions from.
+    static let wavesPool: [Kind] = [.tags, .cores, .cleanWave, .pickups, .multi, .boss]
     let kind: Kind
     let target: Int
     var progress = 0
@@ -134,7 +136,9 @@ struct SoloMission: Equatable, Identifiable {
         case .cleanWave: return 250
         case .pickups: return 150
         case .multi: return 250
-        case .boss: return 400
+        case .boss: return target > 1 ? 150 * target : 400
+        case .survive: return 500
+        case .coreSafe: return 400
         }
     }
     var title: String {
@@ -145,7 +149,9 @@ struct SoloMission: Equatable, Identifiable {
         case .cleanWave: return ar ? "خلّص موجة بدون إصابة" : "Clear a wave untouched"
         case .pickups: return ar ? "اجمع \(target) طاقات" : "Collect \(target) power-ups"
         case .multi: return ar ? "سوي دبل تاغ" : "Land a double tag"
-        case .boss: return ar ? "اطفي زعيم" : "Defeat a boss"
+        case .boss: return target > 1 ? (ar ? "اهزم \(target) زعماء" : "Defeat \(target) bosses") : (ar ? "اطفي زعيم" : "Defeat a boss")
+        case .survive: return ar ? "اصمد \(target) موجات" : "Hold \(target) waves"
+        case .coreSafe: return ar ? "خلّي النواة فوق ٥٠٪" : "Keep the core above 50%"
         }
     }
 }
@@ -153,9 +159,19 @@ struct SoloMission: Equatable, Identifiable {
 struct SoloMissions: Equatable {
     private(set) var list: [SoloMission]
 
+    /// Fixed objectives for the round-4 modes.
+    init(mode: SoloModeKind, seed: UInt64) {
+        switch mode {
+        case .waves: self = SoloMissions(seed: seed)
+        case .defend: list = [SoloMission(kind: .survive, target: DefendRules.waves), SoloMission(kind: .coreSafe, target: 1), SoloMission(kind: .cores, target: 8)]
+        case .timeAttack: list = [SoloMission(kind: .tags, target: 25), SoloMission(kind: .multi, target: 1), SoloMission(kind: .cores, target: 8)]
+        case .bossRush: list = [SoloMission(kind: .boss, target: BossRushRules.order.count), SoloMission(kind: .cores, target: 12), SoloMission(kind: .pickups, target: 2)]
+        }
+    }
+
     init(seed: UInt64) {
         var g = SeededRandom(seed: seed &+ 4242)
-        let kinds = SoloMission.Kind.allCases.shuffled(using: &g).prefix(3)
+        let kinds = SoloMission.wavesPool.shuffled(using: &g).prefix(3)
         list = kinds.map { k in
             switch k {
             case .tags: return SoloMission(kind: k, target: 15)
@@ -164,6 +180,7 @@ struct SoloMissions: Equatable {
             case .pickups: return SoloMission(kind: k, target: 2)
             case .multi: return SoloMission(kind: k, target: 1)
             case .boss: return SoloMission(kind: k, target: 1)
+            case .survive, .coreSafe: return SoloMission(kind: k, target: 1)
             }
         }
     }

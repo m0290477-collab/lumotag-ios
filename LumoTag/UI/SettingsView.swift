@@ -158,7 +158,9 @@ enum Credits {
     3D weapons and their PBR textures: "Arsenal 128" by RetroFleshed (Marc Macbain, retrofleshed.itch.io) — royalty-free game licence, credit appreciated. Renamed and re-finished for Lumo Tag.
     Real weapon recordings (shots, reloads, bolts, pumps): Free Firearms SFX Library (github.com/buddingmonkey) via RetroFleshed Arsenal 128 — CC0 1.0.
     Muzzle flame card: RetroFleshed Arsenal 128 muzzle-flash pack — same licence as above.
-    3D drones & bosses: "Ultimate Spaceships" by Quaternius (opengameart.org) — CC0 1.0.
+    3D drones & boss: "Quad-Rotor Recon Drone", "Spherical Hover Sentry Drone" and "Bipedal Combat Mech" by tevy (tevy.dev) — CC0 1.0.
+    First-person arms: "fps arms (rigged only)" by para (opengameart.org, made with MakeHuman) — CC0 1.0. Gloves and sleeves re-textured for Lumo Tag with ambientCG materials (Leather027, Leather039, Fabric036) — CC0 1.0.
+    Layered gunshots: the CC0 recordings above mixed with original sub punch, mechanical action and room-tail layers made for Lumo Tag.
     Other weapon and impact sounds: "Impacts/Gun/sfx" by Eldritch Grim; "Gunshots" by kurt — CC0 (opengameart.org).
     Effects: "50 CC0 Sci-Fi SFX" and "100 CC0 SFX" by rubberduck; "Explosion" by TinyWorlds; "Chunky Explosion" by Joth — CC0.
     Music: "Chill Main Menu music" by HaelDB; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.

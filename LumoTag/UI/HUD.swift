@@ -166,24 +166,46 @@ struct RedFlash: View {
     }
 }
 
-/// Sniper scope view.
+/// Sniper scope view. AR: the magnified lens (drawn in the 3D view by ScopeLens) gets a scope housing and reticle;
+/// outside the lens the camera feed is only dimmed a little (never blurred or scaled). Preview stage: classic black mask.
 struct ScopeOverlay: View {
+    var lens: Bool = false
     var body: some View {
         GeometryReader { g in
-            let d = min(g.size.width, g.size.height) * 0.92
+            let d = min(g.size.width, g.size.height) * (lens ? ScopeLens.radiusFraction * 2 : 0.92)
+            let cx = g.size.width / 2, cy = g.size.height / 2
             ZStack {
-                Rectangle().fill(Color.black)
+                Rectangle().fill(Color.black.opacity(lens ? 0.42 : 1))
                     .mask(
                         Rectangle().overlay(Circle().frame(width: d, height: d).blendMode(.destinationOut))
                             .compositingGroup()
                     )
-                Circle().strokeBorder(Color.black, lineWidth: 6).frame(width: d, height: d)
+                // housing: thick dark ring with a thin bright edge
+                Circle().strokeBorder(Color.black, lineWidth: lens ? 14 : 6).frame(width: d + (lens ? 22 : 0), height: d + (lens ? 22 : 0))
+                if lens {
+                    Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1).frame(width: d + 2, height: d + 2)
+                }
                 Path { p in
-                    p.move(to: CGPoint(x: g.size.width / 2 - d / 2, y: g.size.height / 2)); p.addLine(to: CGPoint(x: g.size.width / 2 + d / 2, y: g.size.height / 2))
-                    p.move(to: CGPoint(x: g.size.width / 2, y: g.size.height / 2 - d / 2)); p.addLine(to: CGPoint(x: g.size.width / 2, y: g.size.height / 2 + d / 2))
+                    let r = d / 2
+                    // reticle: thick outer posts, thin centre cross, gap in the middle
+                    p.move(to: CGPoint(x: cx - r, y: cy)); p.addLine(to: CGPoint(x: cx - 10, y: cy))
+                    p.move(to: CGPoint(x: cx + 10, y: cy)); p.addLine(to: CGPoint(x: cx + r, y: cy))
+                    p.move(to: CGPoint(x: cx, y: cy - r)); p.addLine(to: CGPoint(x: cx, y: cy - 10))
+                    p.move(to: CGPoint(x: cx, y: cy + 10)); p.addLine(to: CGPoint(x: cx, y: cy + r))
                 }
                 .stroke(Color.black.opacity(0.85), lineWidth: 1.2)
-                Circle().fill(Color.red).frame(width: 4, height: 4)
+                Path { p in
+                    let r = d / 2
+                    p.move(to: CGPoint(x: cx - r, y: cy)); p.addLine(to: CGPoint(x: cx - r * 0.55, y: cy))
+                    p.move(to: CGPoint(x: cx + r * 0.55, y: cy)); p.addLine(to: CGPoint(x: cx + r, y: cy))
+                    p.move(to: CGPoint(x: cx, y: cy + r * 0.55)); p.addLine(to: CGPoint(x: cx, y: cy + r))
+                }
+                .stroke(Color.black, lineWidth: 4)
+                ForEach(1..<4) { i in
+                    Capsule().fill(Color.black.opacity(0.8)).frame(width: 7, height: 1.2)
+                        .position(x: cx, y: cy + CGFloat(i) * d * 0.06)
+                }
+                Circle().fill(Color.red).frame(width: 4, height: 4).position(x: cx, y: cy)
             }
         }
         .ignoresSafeArea()

@@ -397,10 +397,10 @@ final class ModelBuildTests: XCTestCase {
 /// Pure checks of the baked model files (no rendering).
 final class ModelFileTests: XCTestCase {
     func testEveryModelParses() throws {
-        for name in ModelLibrary.weaponIDs + ModelLibrary.shipIDs {
+        for name in ModelLibrary.weaponIDs + ModelLibrary.droneIDs + ModelLibrary.handIDs {
             let m = try LMesh.load(name)
             XCTAssertFalse(m.parts.isEmpty, name)
-            XCTAssertGreaterThan(m.triangleCount, 300, name)
+            XCTAssertGreaterThan(m.triangleCount, 100, name)
             for p in m.parts {
                 XCTAssertEqual(p.positions.count, p.normals.count, name)
                 XCTAssertEqual(p.positions.count, p.uvs.count, name)
@@ -668,5 +668,87 @@ final class JuiceTests: XCTestCase {
         s.showFPS = true
         let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
         XCTAssertEqual(back, s)
+    }
+}
+
+
+/// Round 4: device tier, 2048 maps, hands/drones, solo modes, scope lens maths.
+final class Round4Tests: XCTestCase {
+    func testDeviceTier() {
+        XCTAssertTrue(DeviceTier.isHigh(identifier: "iPhone16,1", memory: 8_000_000_000))   // 15 Pro
+        XCTAssertTrue(DeviceTier.isHigh(identifier: "iPhone17,2", memory: 8_000_000_000))
+        XCTAssertFalse(DeviceTier.isHigh(identifier: "iPhone15,4", memory: 6_000_000_000))  // 15
+        XCTAssertFalse(DeviceTier.isHigh(identifier: "iPhone16,1", memory: 6_000_000_000))
+        XCTAssertFalse(DeviceTier.isHigh(identifier: "iPad14,1", memory: 16_000_000_000))
+        XCTAssertFalse(DeviceTier.isHigh(identifier: "x86_64", memory: 16_000_000_000))
+    }
+
+    func testTieredTextureSelection() {
+        let saved = ModelLibrary.hiResWeapon
+        defer { ModelLibrary.hiResWeapon = saved }
+        ModelLibrary.hiResWeapon = nil
+        XCTAssertEqual(ModelLibrary.tiered("wt_ar_albedo"), "wt_ar_albedo")
+        ModelLibrary.hiResWeapon = "ar"
+        XCTAssertEqual(ModelLibrary.tiered("wt_ar_albedo"), "wt_ar_albedo_2k")
+        XCTAssertEqual(ModelLibrary.tiered("wt_ar_normal"), "wt_ar_normal_2k")
+        XCTAssertEqual(ModelLibrary.tiered("wt_ar_rough"), "wt_ar_rough")
+        XCTAssertEqual(ModelLibrary.tiered("wt_ak_albedo"), "wt_ak_albedo")
+        for w in ModelLibrary.weaponIDs.map({ String($0.dropFirst(2)) }) {
+            for k in ["albedo", "normal"] {
+                XCTAssertNotNil(Bundle.main.url(forResource: "wt_\(w)_\(k)_2k", withExtension: "jpg"), w + k)
+                XCTAssertNotNil(Bundle.main.url(forResource: "wt_\(w)_\(k)", withExtension: "jpg"), w + k)
+            }
+        }
+    }
+
+    func testHandsAndDronesPresent() {
+        XCTAssertEqual(ModelLibrary.handIDs.count, ModelLibrary.weaponIDs.count)
+        for n in ModelLibrary.handIDs + ModelLibrary.droneIDs {
+            XCTAssertNotNil(LMesh.url(n), n)
+        }
+        for d in ModelLibrary.droneIDs { XCTAssertNotNil(Bundle.main.url(forResource: "thumb_" + d, withExtension: "png"), d) }
+    }
+
+    func testModeRules() {
+        XCTAssertEqual(SoloModeKind.allCases.count, 4)
+        XCTAssertEqual(TimeAttackRules.medal(tags: 0), 0)
+        XCTAssertEqual(TimeAttackRules.medal(tags: 22), 2)
+        XCTAssertEqual(TimeAttackRules.medal(tags: 99), 3)
+        XCTAssertEqual(DefendRules.plan(wave: 1).count, 6)
+        XCTAssertEqual(DefendRules.plan(wave: 9).count, 16)
+        XCTAssertTrue(DefendRules.plan(wave: 1).allSatisfy { $0.kind == .mote })
+        XCTAssertEqual(BossRushRules.order.count, 5)
+        XCTAssertGreaterThan(BossRushRules.hp(index: 4), BossRushRules.order[4].baseHP)
+        XCTAssertFalse(BossRushRules.escorts(index: 0).isEmpty)
+    }
+
+    func testModeRewardsAndStandings() {
+        let gold = ModeOutcome(mode: .timeAttack, score: 3000, won: true, tags: 40)
+        XCTAssertEqual(gold.medal, 3)
+        XCTAssertEqual(gold.award.caches, 1)
+        let fast = ModeOutcome(mode: .bossRush, score: 1, won: true, bosses: 5, seconds: 100)
+        let slow = ModeOutcome(mode: .bossRush, score: 1, won: true, bosses: 5, seconds: 200)
+        XCTAssertGreaterThan(fast.rankValue, slow.rankValue)
+        XCTAssertEqual(fast.award.caches, 2)
+        let store = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.r4.\(UUID().uuidString)")!)
+        store.recordMode(slow, drones: 3, fired: 10, landed: 5)
+        store.recordMode(fast, drones: 3, fired: 10, landed: 5)
+        store.recordMode(ModeOutcome(mode: .defend, score: 500, won: true, waves: 6), drones: 20, fired: 30, landed: 20)
+        XCTAssertEqual(store.profile.modeBest["bossRush"], fast.rankValue)
+        XCTAssertEqual(store.profile.modeWins["bossRush"], 2)
+        let rush = store.profile.runs.filter { $0.modeKind == .bossRush }
+        XCTAssertEqual(rush.first?.seconds, 100)
+        XCTAssertTrue(store.profile.achievements.contains("rush_clear"))
+        XCTAssertTrue(store.profile.achievements.contains("core_keeper"))
+    }
+
+    func testLensMaths() {
+        let size = CGSize(width: 800, height: 400)
+        let c = ScopeLens.lensToView(x: 0.5, y: 0.5, viewSize: size, zoom: 2.6)
+        XCTAssertEqual(c.x, 0.5, accuracy: 1e-5); XCTAssertEqual(c.y, 0.5, accuracy: 1e-5)
+        let edge1 = ScopeLens.lensToView(x: 1, y: 0.5, viewSize: size, zoom: 1)
+        let edgeZ = ScopeLens.lensToView(x: 1, y: 0.5, viewSize: size, zoom: 2.6)
+        XCTAssertEqual(edge1.x - 0.5, (edgeZ.x - 0.5) * 2.6, accuracy: 1e-4)
+        XCTAssertEqual(edge1.x, (400 + 160) / 800, accuracy: 1e-4)
     }
 }

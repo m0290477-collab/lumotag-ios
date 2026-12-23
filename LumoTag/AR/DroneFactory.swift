@@ -1,10 +1,11 @@
 import RealityKit
 import UIKit
 
-/// Builds drones and bosses from baked CC0 spaceship models (Quaternius) plus glowing cores, engines and halos.
+/// Builds drones and bosses from baked CC0 PBR models (tevy.dev: quad-rotor recon drone, spherical sentry drone,
+/// bipedal combat mech) with spinning rotors, emissive lights, a glowing weak point, hit flash and break-apart wrecks.
 enum DroneFactory {
-    /// Every ship model solo can spawn (drones and bosses), loaded on the loading screen.
-    static let soloModels = ModelLibrary.shipIDs
+    /// Every model solo can spawn (drones and bosses), loaded on the loading screen.
+    static let soloModels = ModelLibrary.droneIDs
 
     struct Parts {
         let root: Entity
@@ -15,6 +16,13 @@ enum DroneFactory {
         var hitGlow: Entity? = nil
         var engines: Entity? = nil
         var radius: Float = 0.15
+        /// Rotor hubs that spin every frame (quad drones).
+        var rotors: [Entity] = []
+        /// Pieces that break off when it is destroyed (rotors, gimbal, arms); the hull is added last.
+        var pieces: [Entity] = []
+        /// Walks on the floor instead of flying (mech bosses). `halfHeight` = metres from feet to centre.
+        var grounded = false
+        var halfHeight: Float = 0
     }
 
     private static func beadRing(radius: Float, count: Int, bead: Float, color: UIColor, alpha: CGFloat = 1) -> Entity {
@@ -29,74 +37,101 @@ enum DroneFactory {
         return ring
     }
 
-    /// Which baked ship model plays each drone, and its wingspan in metres.
+    /// Which baked model plays each drone, and its size (largest horizontal extent) in metres.
     static func look(_ kind: DroneKind) -> (model: String, size: Float) {
         switch kind {
-        case .mote: return ("ship_bob", 0.42)
-        case .dart: return ("ship_striker", 0.34)
-        case .bastion: return ("ship_pancake", 0.62)
-        case .stinger: return ("ship_dispatcher", 0.40)
-        case .seeker: return ("ship_zenith", 0.36)
+        case .mote: return ("d_quad", 0.5)
+        case .dart: return ("d_quad", 0.36)
+        case .bastion: return ("d_orb", 0.46)
+        case .stinger: return ("d_quad", 0.44)
+        case .seeker: return ("d_orb", 0.3)
         }
     }
 
     static func look(_ boss: BossKind) -> (model: String, size: Float) {
         switch boss {
-        case .prismCore: return ("ship_imperial", 1.15)
-        case .twinComets: return ("ship_spitfire", 1.3)
-        case .orbitMother: return ("ship_executioner", 1.4)
-        case .eclipse: return ("ship_insurgent", 1.25)
-        case .glacierEye: return ("ship_omen", 1.4)
+        case .prismCore: return ("d_mech", 1.25)
+        case .twinComets: return ("d_quad", 1.25)
+        case .orbitMother: return ("d_orb", 1.05)
+        case .eclipse: return ("d_mech", 1.45)
+        case .glacierEye: return ("d_orb", 1.2)
         }
     }
 
-    /// Shared build: a textured ship + glowing weak-point core + engine glows + hit flash shell.
+    /// Shared build: the PBR model + a glowing weak point at its sensor, rotor blur discs, nav-light glow, hit flash.
     private static func craft(model: String, size: Float, color c: UIColor, coreScale: Float) -> Parts {
         let root = Entity()
         let body = Entity()
         body.name = "body"
         var bmin = SIMD3<Float>(-0.5, -0.1, -0.5), bmax = SIMD3<Float>(0.5, 0.1, 0.5)
+        var eyePoint = SIMD3<Float>(0, 0, -0.4)
+        var rotors: [Entity] = []
+        var pieces: [Entity] = []
+        var hull: Entity?
         if let built = ModelLibrary.entity(model) {
             built.0.scale = SIMD3<Float>(repeating: size)
             body.addChild(built.0)
+            hull = built.0
             bmin = built.1.bboxMin * size; bmax = built.1.bboxMax * size
+            eyePoint = built.1.muzzle * size
+            for ch in built.0.children {
+                if ch.name.hasPrefix("rotor") {
+                    rotors.append(ch)
+                    // motion-blur disc over the spinning blades
+                    let blur = ModelEntity(mesh: FX.planeXZ(), materials: [FX.glow(UIColor(white: 0.85, alpha: 1), alpha: 0.10)])
+                    blur.scale = SIMD3<Float>(0.36, 1, 0.36)
+                    blur.position = [0, 0.012, 0]
+                    ch.addChild(blur)
+                    pieces.append(ch)
+                } else if ch.name == "gimbal" || ch.name.hasPrefix("arm") {
+                    pieces.append(ch)
+                }
+            }
         } else {
             let fallback = ModelEntity(mesh: FX.sphere(size * 0.3), materials: [FX.metal()])
             body.addChild(fallback)
+            hull = fallback
         }
         root.addChild(body)
         let r = size * coreScale
-        let eye = ModelEntity(mesh: FX.sphere(r), materials: [FX.glow(c)])
-        eye.position = [0, bmin.y * 0.4, bmin.z * 0.45]
-        let pupil = ModelEntity(mesh: FX.sphere(r * 0.5), materials: [FX.glow(.white)])
-        pupil.position = eye.position + SIMD3<Float>(0, 0, -r * 0.6)
+        // weak point: a soft glow on the sensor / lens (the model's own emissive eye stays visible inside it)
+        let eye = ModelEntity(mesh: FX.sphere(r), materials: [FX.glow(c, alpha: 0.5)])
+        eye.position = eyePoint
+        let pupil = ModelEntity(mesh: FX.sphere(r * 0.45), materials: [FX.glow(.white, alpha: 0.9)])
+        pupil.position = eyePoint + SIMD3<Float>(0, 0, -r * 0.4)
         root.addChild(eye); root.addChild(pupil)
-        // engines: glow sprites at the back
+        // engines: a faint downwash glow under the hull (pulses with the thrust)
         let engines = Entity()
         engines.name = "engines"
-        for x: Float in [-0.18, 0.18] {
-            let g = ModelEntity(mesh: FX.sphere(size * 0.05), materials: [FX.glow(.white, alpha: 0.95)])
-            let h = ModelEntity(mesh: FX.sphere(size * 0.09), materials: [FX.glow(c, alpha: 0.4)])
-            g.position = [x * (bmax.x - bmin.x), 0, bmax.z * 0.9]
-            h.position = g.position
-            engines.addChild(g); engines.addChild(h)
-        }
+        let wash = ModelEntity(mesh: FX.sphere(size * 0.08), materials: [FX.glow(c, alpha: 0.28)])
+        wash.position = [0, bmin.y * 0.8, 0]
+        wash.scale = [1.6, 0.4, 1.6]
+        engines.addChild(wash)
         root.addChild(engines)
-        // engine glow casts real light (lights the floor and the drone's own hull in AR)
         if size > 1 {
             let glow = PointLight()
             glow.light.color = c
-            glow.light.intensity = 14000
-            glow.light.attenuationRadius = 2.2
-            glow.position = [0, 0, bmax.z * 0.9]
+            glow.light.intensity = 12000
+            glow.light.attenuationRadius = 2.0
+            glow.position = [0, bmin.y * 0.6, 0]
             engines.addChild(glow)
         }
-        let hit = ModelEntity(mesh: FX.sphere(size * 0.42), materials: [FX.glow(.white, alpha: 0.45)])
-        hit.scale = [1, 0.45, 1]
+        // hit flash: a thin bright shell fitted to the hull
+        let hit = ModelEntity(mesh: FX.sphere(0.5), materials: [FX.glow(.white, alpha: 0.32)])
+        hit.scale = SIMD3<Float>(bmax.x - bmin.x, bmax.y - bmin.y, bmax.z - bmin.z) * 1.05
+        hit.position = (bmin + bmax) / 2
         hit.isEnabled = false
         root.addChild(hit)
-        return Parts(root: root, spinner: nil, eye: eye, flashTargets: [], body: body, hitGlow: hit, engines: engines,
-                     radius: max(0.12, (bmax.x - bmin.x + bmax.z - bmin.z) * 0.25))
+        if let hull { pieces.append(hull) }
+        var p = Parts(root: root, spinner: nil, eye: eye, flashTargets: [], body: body, hitGlow: hit, engines: engines,
+                      radius: max(0.12, (bmax.x - bmin.x + bmax.z - bmin.z) * 0.25))
+        p.rotors = rotors
+        p.pieces = pieces
+        if model == "d_mech" {
+            p.grounded = true
+            p.halfHeight = -bmin.y
+        }
+        return p
     }
 
     static func drone(_ kind: DroneKind) -> Parts {
@@ -119,13 +154,73 @@ enum DroneFactory {
         let c = UIColor(hex: kind.hex)
         var p = craft(model: l.model, size: l.size, color: c, coreScale: 0.07)
         let spin = Entity()
-        let r1 = beadRing(radius: l.size * 0.62, count: 30, bead: 0.012, color: c)
-        let r2 = beadRing(radius: l.size * 0.7, count: 36, bead: 0.009, color: .white, alpha: 0.85)
-        r2.orientation = simd_quatf(angle: .pi / 2.6, axis: [1, 0, 0])
-        spin.addChild(r1); spin.addChild(r2)
+        if p.grounded {
+            // a light ring on the floor around the walker's feet (spins flat)
+            spin.position = [0, -p.halfHeight + 0.01, 0]
+            spin.orientation = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])
+            let flat = Entity()
+            flat.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+            flat.addChild(beadRing(radius: l.size * 0.55, count: 36, bead: 0.011, color: c))
+            spin.addChild(flat)
+        } else {
+            let r1 = beadRing(radius: l.size * 0.62, count: 30, bead: 0.012, color: c)
+            let r2 = beadRing(radius: l.size * 0.7, count: 36, bead: 0.009, color: .white, alpha: 0.85)
+            r2.orientation = simd_quatf(angle: .pi / 2.6, axis: [1, 0, 0])
+            spin.addChild(r1); spin.addChild(r2)
+        }
         p.root.addChild(spin)
         p.spinner = spin
         return p
+    }
+
+    /// Defend the Core: a light core on a metal plinth (stands on the real floor). Child "spin" turns slowly.
+    static func defenceCore() -> Entity {
+        let e = Entity()
+        e.name = "defenceCore"
+        var metal = PhysicallyBasedMaterial()
+        metal.baseColor = .init(tint: UIColor(white: 0.13, alpha: 1))
+        metal.metallic = .init(floatLiteral: 1)
+        metal.roughness = .init(floatLiteral: 0.32)
+        let base = ModelEntity(mesh: FX.box(0.44, 0.06, 0.44, corner: 0.03), materials: [metal])
+        base.position.y = 0.03
+        let pillar = ModelEntity(mesh: FX.box(0.13, 0.2, 0.13, corner: 0.02), materials: [metal])
+        pillar.position.y = 0.16
+        e.addChild(base); e.addChild(pillar)
+        let spin = Entity()
+        spin.name = "spin"
+        spin.position.y = 0.46
+        let crystal = ModelEntity(mesh: FX.box(0.15, 0.15, 0.15, corner: 0.012), materials: [coreMaterial(frac: 1)])
+        crystal.name = "crystal"
+        crystal.orientation = simd_quatf(angle: .pi / 4, axis: [1, 0, 0]) * simd_quatf(angle: .pi / 4, axis: [0, 0, 1])
+        spin.addChild(crystal)
+        spin.addChild(ModelEntity(mesh: FX.sphere(0.16), materials: [FX.glow(UIColor(hex: 0x3DF5FF), alpha: 0.18)]))
+        let ring = beadRing(radius: 0.24, count: 20, bead: 0.01, color: UIColor(hex: 0x3DF5FF))
+        spin.addChild(ring)
+        e.addChild(spin)
+        e.addChild(beadRing(radius: 0.34, count: 28, bead: 0.008, color: UIColor(hex: 0x3DF5FF), alpha: 0.8))
+        let l = PointLight()
+        l.light.color = UIColor(hex: 0x3DF5FF)
+        l.light.intensity = 9000
+        l.light.attenuationRadius = 1.6
+        l.position.y = 0.5
+        e.addChild(l)
+        return e
+    }
+
+    private static func coreMaterial(frac: Float) -> PhysicallyBasedMaterial {
+        let k = CGFloat(max(0, min(1, frac)))
+        let c = UIColor(red: 1 - 0.76 * k, green: 0.29 + 0.67 * k, blue: 0.29 + 0.71 * k, alpha: 1)   // red -> cyan
+        var m = PhysicallyBasedMaterial()
+        m.baseColor = .init(tint: UIColor(white: 0.05, alpha: 1))
+        m.emissiveColor = .init(color: c)
+        m.emissiveIntensity = 2.2
+        m.roughness = .init(floatLiteral: 0.1)
+        return m
+    }
+
+    /// The core's crystal turns from cyan to red as it loses integrity.
+    static func flashCore(_ e: Entity, frac: Float) {
+        if let c = e.findEntity(named: "crystal") as? ModelEntity { c.model?.materials = [coreMaterial(frac: frac)] }
     }
 
     static func orb(color: UIColor) -> Entity {
@@ -174,8 +269,8 @@ enum DroneFactory {
 
     static func buddy() -> Entity {
         let e = Entity()
-        if let built = ModelLibrary.entity("ship_challenger") {
-            built.0.scale = SIMD3<Float>(repeating: 0.2)
+        if let built = ModelLibrary.entity("d_orb") {
+            built.0.scale = SIMD3<Float>(repeating: 0.14)
             e.addChild(built.0)
         } else {
             e.addChild(ModelEntity(mesh: FX.sphere(0.035), materials: [FX.metal()]))

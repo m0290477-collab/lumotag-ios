@@ -9,7 +9,19 @@ import UIKit
 final class ArenaCore: NSObject, ARSessionDelegate {
     let view: ARView
     let isAR: Bool
-    let root = AnchorEntity(world: .zero)
+    /// World anchor; `root` (all match content) hangs under it so the sniper scope can magnify virtual content by
+    /// transforming `root` alone (the camera image itself is never scaled).
+    let stage = AnchorEntity(world: .zero)
+    let root = Entity()
+    private let zoomA = Entity()   // camera pose with a squash along its view axis
+    private let zoomB = Entity()   // inverse camera pose
+    /// Sniper scope: magnified camera crop inside the lens (AR only), built lazily.
+    private(set) var lens: ScopeLens?
+    /// > 1 while scoped: virtual content is magnified around the view axis to match the lens.
+    private(set) var virtualZoom: Float = 1
+    private var zoomTarget: Float = 1
+    /// Solo turns this on (all its content lives under `root`); party keeps beacons on their own anchors.
+    var virtualZoomEnabled = false
     /// Follows the camera; the first-person weapon lives here.
     let camRig: Entity
     let weapon: WeaponRig
@@ -86,7 +98,10 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         view.renderOptions.insert(.disableDepthOfField)
         // no synthetic noise added to virtual content (it read as a grainy / soft camera)
         view.renderOptions.insert(.disableCameraGrain)
-        view.scene.addAnchor(root)
+        stage.addChild(zoomA)
+        zoomA.addChild(zoomB)
+        zoomB.addChild(root)
+        view.scene.addAnchor(stage)
         if ar, let a = camRig as? AnchorEntity {
             view.scene.addAnchor(a)
         } else {
@@ -278,8 +293,49 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Aim-down-sights zoom. In AR the camera image is never scaled (a digital zoom is what made the feed soft in
     /// builds 3-4); only the preview stage narrows its virtual lens.
     func setZoom(_ z: Double) {
-        guard !isAR else { return }
+        guard !isAR else { camEntity?.camera.fieldOfViewInDegrees = 34; return }
         camEntity?.camera.fieldOfViewInDegrees = 34 / Float(max(1, z))
+    }
+
+    /// Sniper scope on/off. AR: a lens in the middle shows a magnified crop of the camera frame (Metal, outside the
+    /// lens the feed is untouched) and virtual content is magnified by the same factor. Preview: narrower lens.
+    func setScope(_ on: Bool, zoom: Double) {
+        if !isAR { setZoom(on ? zoom : 1); return }
+        if on {
+            if lens == nil { lens = ScopeLens() ; if let l = lens { camRig.addChild(l.entity) } }
+            lens?.zoom = Float(max(1, zoom))
+            lens?.active = true
+            zoomTarget = virtualZoomEnabled ? Float(max(1, zoom)) : 1
+        } else {
+            lens?.active = false
+            zoomTarget = 1
+        }
+    }
+
+    /// Where a content point shows on screen (accounts for the scope magnification).
+    func project(_ p: SIMD3<Float>) -> CGPoint? {
+        view.project(root.convert(position: p, to: nil))
+    }
+
+    private func updateScope(_ dt: Float) {
+        if abs(virtualZoom - zoomTarget) > 0.001 {
+            virtualZoom += (zoomTarget - virtualZoom) * min(1, dt * 14)
+            if abs(virtualZoom - zoomTarget) < 0.01 { virtualZoom = zoomTarget }
+        }
+        if virtualZoom > 1.001 {
+            // squash along the view axis around the camera: x/z grows by the zoom factor, the view ray stays the same
+            let c = view.cameraTransform.matrix
+            var a = Transform(matrix: c)
+            a.scale = SIMD3<Float>(1, 1, 1 / virtualZoom)
+            zoomA.transform = a
+            zoomB.transform = Transform(matrix: c.inverse)
+        } else if zoomA.transform.scale.z != 1 || zoomA.transform.translation != .zero {
+            zoomA.transform = .identity
+            zoomB.transform = .identity
+        }
+        if let l = lens, l.active, isAR, let frame = view.session.currentFrame {
+            l.update(frame: frame, view: view)
+        }
     }
 
     /// Drag-to-look for preview mode.
@@ -323,6 +379,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let sd = d * max(0.05, timeScale)
         time += Double(sd)
         weapon.update(dt: d, core: self)
+        updateScope(d)
         updateFX(sd)
         updateFloorMarker(d)
         updateBlobs()
@@ -402,7 +459,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             return false
         }
         for item in blobs {
-            let p = item.target.position(relativeTo: nil)
+            let p = item.target.position(relativeTo: root)
             let h = p.y - fy
             guard h > 0.05, h < 3 else { item.blob.isEnabled = false; continue }
             item.blob.isEnabled = true
@@ -488,7 +545,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         glow.scale = SIMD3<Float>(width, width, len)
         let e = Entity()
         e.addChild(glow); e.addChild(core)
-        e.look(at: b, from: (a + b) / 2, relativeTo: nil)
+        e.look(at: b, from: (a + b) / 2, relativeTo: root)
         root.addChild(e)
         fx.append(FXItem(entity: e, velocity: .zero, life: life, maxLife: life, kind: .beam))
     }
@@ -551,6 +608,34 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         case .star:
             sprite("fx_flash", at: p, size: 0.34, color: color, alpha: 1, life: 0.16, grow: 1.8, spin: 3)
             burst(at: p, color: .white, count: 5, speed: 1.2, size: 0.007)
+        }
+    }
+
+    /// Destruction: the drone's own parts (rotors, gimbal, arms, then the hull) break off and tumble to the floor
+    /// as debris, cooling down. Pieces are re-parented to the content root keeping where they were.
+    func wreck(_ pieces: [Entity], at p: SIMD3<Float>, power: Float = 1) {
+        for (i, piece) in pieces.enumerated() {
+            guard fxRoom > 0 else { piece.removeFromParent(); continue }
+            let m = piece.transformMatrix(relativeTo: root)
+            piece.removeFromParent()
+            root.addChild(piece)
+            piece.setTransformMatrix(m, relativeTo: root)
+            let out = piece.position - p
+            let dir = simd_normalize(SIMD3<Float>(out.x, 0, out.z) + SIMD3<Float>(Float.random(in: -0.4...0.4), 0, Float.random(in: -0.4...0.4)) + 0.0001)
+            let hull = i == pieces.count - 1
+            let v = dir * Float.random(in: 0.5...1.4) * power * (hull ? 0.35 : 1) + SIMD3<Float>(0, Float.random(in: 0.6...1.6) * power * (hull ? 0.5 : 1), 0)
+            var item = FXItem(entity: piece, velocity: v, life: hull ? 2.2 : 1.7, maxLife: hull ? 2.2 : 1.7, kind: .debris)
+            item.base = piece.scale
+            item.spin = Float.random(in: 4...12) * (hull ? 0.35 : 1)
+            item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
+            fx.append(item)
+            if hull {
+                // a smoke trail from the falling hull
+                for k in 0..<3 {
+                    sprite("fx_smoke", at: piece.position + SIMD3<Float>(0, 0.05 * Float(k), 0), size: 0.18, color: UIColor(white: 0.25, alpha: 1), alpha: 0.5,
+                           life: 1.2 + Float(k) * 0.3, grow: 2.4, velocity: v * 0.3 + SIMD3<Float>(0, 0.25, 0), spin: Float.random(in: -1...1))
+                }
+            }
         }
     }
 
@@ -619,8 +704,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             case .sprite:
                 f.entity.position += f.velocity * dt
                 f.velocity *= (1 - 1.5 * dt)
-                let p = f.entity.position(relativeTo: nil)
-                f.entity.look(at: p + (p - cam), from: p, relativeTo: nil)
+                let p = f.entity.position(relativeTo: root)
+                f.entity.look(at: p + (p - cam), from: p, relativeTo: root)
                 f.angle += f.spin * dt
                 f.entity.orientation = f.entity.orientation * simd_quatf(angle: f.angle, axis: [0, 0, 1])
                 f.entity.scale = f.base * (1 + (1 - k) * (f.grow - 1))

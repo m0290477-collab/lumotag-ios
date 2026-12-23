@@ -261,6 +261,7 @@ struct DailySpinView: View {
 struct StandingsView: View {
     @EnvironmentObject var store: ProfileStore
     @State private var squads = false
+    @State private var soloMode: SoloModeKind = .waves
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -273,10 +274,23 @@ struct StandingsView: View {
             ScrollView {
                 VStack(spacing: 4) {
                     if !squads {
-                        header(L.t("standings.player"), L.t("stats.bestWave"), L.t("standings.score"))
-                        if store.profile.runs.isEmpty { empty }
-                        ForEach(Array(store.profile.runs.enumerated()), id: \.element.id) { i, r in
-                            row(i + 1, store.profile.name + " " + flag, "W\(r.wave)", "\(r.score)", sub: r.date.formatted(date: .abbreviated, time: .omitted), me: true)
+                        HStack(spacing: 6) {
+                            ForEach(SoloModeKind.allCases) { m in
+                                Button { soloMode = m; Haptics.shared.tap() } label: {
+                                    Label(m.title, systemImage: m.symbol).font(Theme.body(11, .heavy)).lineLimit(1)
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .background(Capsule().fill(soloMode == m ? Color(hex: m.hex) : Color.white.opacity(0.08)))
+                                        .foregroundStyle(soloMode == m ? .black : .white)
+                                }
+                                .accessibilityIdentifier("standings_" + m.rawValue)
+                            }
+                            Spacer()
+                        }
+                        let runs = modeRuns(soloMode)
+                        header(L.t("standings.player"), columnB(soloMode), L.t("standings.score"))
+                        if runs.isEmpty { empty }
+                        ForEach(Array(runs.enumerated()), id: \.element.id) { i, r in
+                            row(i + 1, store.profile.name + " " + flag, valueB(r), "\(r.score)", sub: r.date.formatted(date: .abbreviated, time: .omitted), me: true)
                         }
                     } else {
                         header(L.t("standings.player"), L.t("stats.wins"), L.t("stats.tags"))
@@ -294,6 +308,34 @@ struct StandingsView: View {
         }
         .padding(.horizontal, 22).padding(.vertical, 12)
         .accessibilityIdentifier("standings")
+    }
+
+    private func modeRuns(_ m: SoloModeKind) -> [RunRecord] {
+        let mine = store.profile.runs.filter { $0.modeKind == m }
+        switch m {
+        case .waves: return mine.sorted { ($0.wave, $0.score) > ($1.wave, $1.score) }
+        case .bossRush: return mine.sorted { ProfileStore.rushRank($0) > ProfileStore.rushRank($1) }
+        default: return mine.sorted { $0.score > $1.score }
+        }
+    }
+
+    private func columnB(_ m: SoloModeKind) -> String {
+        let ar = L.lang == .ar
+        switch m {
+        case .waves: return L.t("stats.bestWave")
+        case .defend: return ar ? "موجات" : "Waves"
+        case .timeAttack: return ar ? "تاغ" : "Tags"
+        case .bossRush: return ar ? "الوقت" : "Time"
+        }
+    }
+
+    private func valueB(_ r: RunRecord) -> String {
+        switch r.modeKind {
+        case .waves: return "W\(r.wave)"
+        case .defend: return (r.won ?? false) ? "\(r.wave)/\(DefendRules.waves) ✓" : "\(r.wave)/\(DefendRules.waves)"
+        case .timeAttack: return "\(r.tags ?? 0)"
+        case .bossRush: return (r.won ?? false) ? SoloModeMenu.clock(r.seconds ?? 0) : "\(r.wave)/5"
+        }
     }
 
     private var flag: String {
