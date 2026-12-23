@@ -48,7 +48,7 @@ struct RadarView: View {
                     }
                 }()
                 let s: CGFloat = b.kind == .boss ? 10 : (b.kind == .orb ? 4 : 7)
-                Circle().fill(c).frame(width: s, height: s).shadow(color: c, radius: 3)
+                Circle().fill(c).frame(width: s, height: s)
                     .position(x: 46 + CGFloat(b.x) * 40, y: 46 - CGFloat(b.y) * 40)
             }
             Image(systemName: "location.north.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
@@ -123,7 +123,7 @@ struct Crosshair: View {
             if !hidden {
                 ForEach(0..<4) { i in
                     Capsule().fill(c).frame(width: 2, height: 9)
-                        .shadow(color: .black.opacity(0.6), radius: 1)
+                        .overlay(Capsule().stroke(Color.black.opacity(0.55), lineWidth: 0.6))
                         .offset(y: -(gap + 4.5))
                         .rotationEffect(.degrees(Double(i) * 90))
                 }

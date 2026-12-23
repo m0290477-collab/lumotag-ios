@@ -181,6 +181,15 @@ struct SurroundingsCheck: View {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
                 Text(L.t("check.title")).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                // build 7: a short, prominent driving reminder
+                HStack(spacing: 8) {
+                    Image(systemName: "car.fill").font(.system(size: 13, weight: .bold))
+                    Text(L.t("check.drive")).font(Theme.body(13, .heavy)).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Color.black)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Capsule().fill(Theme.amber))
+                .accessibilityIdentifier("checkDrive")
                 ForEach(1...5, id: \.self) { i in
                     HStack(alignment: .top, spacing: 8) {
                         Text("•").foregroundStyle(Theme.teal)

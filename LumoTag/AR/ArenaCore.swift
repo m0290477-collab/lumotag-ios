@@ -98,6 +98,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         view.renderOptions.insert(.disableDepthOfField)
         // no synthetic noise added to virtual content (it read as a grainy / soft camera)
         view.renderOptions.insert(.disableCameraGrain)
+        // drones have cheap blob shadows; RealityKit's automatic grounding shadows would add a shadow pass
+        view.renderOptions.insert(.disableGroundingShadows)
+        view.renderOptions.remove(.disableHDR)
         stage.addChild(zoomA)
         zoomA.addChild(zoomB)
         zoomB.addChild(root)
@@ -119,6 +122,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
         weapon.core = self
         perf.onLevel = { [weak self] l in self?.levelChanged(l) }
+        DroneFactory.dynamicLights = perf.level >= 2
         if !ar { floorY = Self.previewFloorY }
     }
 
@@ -146,10 +150,12 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let c = ARWorldTrackingConfiguration()
         c.isCollaborationEnabled = collaboration
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
-        c.environmentTexturing = .automatic
+        // environment reflections for the metal weapons only while the phone is cool and at full effects; dropped
+        // (and kept off for the match) once PerfGuard steps down
+        c.environmentTexturing = perf.level >= 2 && !perf.isHot ? .automatic : .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
-        if let f = Self.bestVideoFormat() { c.videoFormat = f }
+        if let f = Self.bestVideoFormat(lowPower: perf.isHot) { c.videoFormat = f; lowPowerVideo = perf.isHot }
         if occlusionOn { c.frameSemantics.insert(.personSegmentationWithDepth) }
         if !images.isEmpty {
             c.detectionImages = images
@@ -164,8 +170,15 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
 
     /// Sharpest camera format that still runs at 60 fps. 4K formats run at 30 fps (choppy), so they are skipped.
-    static func bestVideoFormat() -> ARConfiguration.VideoFormat? {
+    /// `lowPower` (phone hot): a 30 fps format instead. In AR the renderer follows the camera frame rate, so this
+    /// halves GPU/CPU work while the iPhone cools down.
+    static func bestVideoFormat(lowPower: Bool = false) -> ARConfiguration.VideoFormat? {
         let all = ARWorldTrackingConfiguration.supportedVideoFormats
+        if lowPower {
+            let slow = all.filter { $0.framesPerSecond <= 30 && max($0.imageResolution.width, $0.imageResolution.height) <= 1920 }
+            func px(_ f: ARConfiguration.VideoFormat) -> CGFloat { f.imageResolution.width * f.imageResolution.height }
+            if let f = slow.max(by: { px($0) < px($1) }) { return f }
+        }
         let smooth = all.filter { $0.framesPerSecond >= 60 }
         func px(_ f: ARConfiguration.VideoFormat) -> CGFloat { f.imageResolution.width * f.imageResolution.height }
         let normal = smooth.filter { max($0.imageResolution.width, $0.imageResolution.height) <= 1920 }
@@ -174,13 +187,36 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 }
 
-    /// Effects level changed: pause / resume people occlusion without resetting tracking.
+    private var lowPowerVideo = false
+
+    private func setDecorLights(_ on: Bool, in e: Entity) {
+        for c in e.children {
+            if c.name == "dynLight" { c.isEnabled = on } else if !c.children.isEmpty { setDecorLights(on, in: c) }
+        }
+    }
+
+    /// Effects level / thermal state changed: lighten the AR session without resetting tracking (people occlusion
+    /// paused, environment texturing off, 30 fps camera when the phone is hot, HDR off at the lowest level).
     private func levelChanged(_ level: Int) {
-        guard isAR, running, Self.owner === self, let c = config, Self.occlusionWanted, Self.occlusionSupported else { return }
-        let has = c.frameSemantics.contains(.personSegmentationWithDepth)
-        guard has != occlusionOn else { return }
-        if occlusionOn { c.frameSemantics.insert(.personSegmentationWithDepth) } else { c.frameSemantics.remove(.personSegmentationWithDepth) }
-        view.session.run(c)   // no reset options: the camera and tracking carry on
+        DroneFactory.dynamicLights = level >= 2
+        setDecorLights(level >= 2, in: root)
+        if level == 0 { view.renderOptions.insert(.disableHDR) } else if !perf.isHot { view.renderOptions.remove(.disableHDR) }
+        guard isAR, running, Self.owner === self, let c = config else { return }
+        var changed = false
+        if Self.occlusionWanted && Self.occlusionSupported {
+            let has = c.frameSemantics.contains(.personSegmentationWithDepth)
+            if has != occlusionOn {
+                if occlusionOn { c.frameSemantics.insert(.personSegmentationWithDepth) } else { c.frameSemantics.remove(.personSegmentationWithDepth) }
+                changed = true
+            }
+        }
+        if level < 2, c.environmentTexturing != .none { c.environmentTexturing = .none; changed = true }
+        if perf.isHot && !lowPowerVideo, let f = Self.bestVideoFormat(lowPower: true), f.framesPerSecond < c.videoFormat.framesPerSecond {
+            c.videoFormat = f
+            lowPowerVideo = true
+            changed = true
+        }
+        if changed { view.session.run(c) }   // no reset options: tracking carries on
     }
 
     func pause() {
@@ -439,6 +475,11 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// maps every frame were expensive, so drones now get cheap blob shadows instead.)
     private func setFloor(_ y: Float) {
         floorY = y
+        // solo only needs the floor once: stop continuous plane detection (it costs CPU every camera frame)
+        if isAR, running, Self.owner === self, let c = config, !c.isCollaborationEnabled, (c.detectionImages ?? []).isEmpty, !c.planeDetection.isEmpty {
+            c.planeDetection = []
+            view.session.run(c)
+        }
     }
 
     /// A soft dark disc that follows `target` on the floor (fades out when it flies high).
@@ -470,24 +511,87 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
 
     // MARK: - Effects
-    // Every effect uses shared unit meshes scaled per entity (no mesh is generated during play), obeys the live
-    // particle budget from `perf`, and is skipped first when the phone is busy or warm.
+    // Build 7: every effect entity comes from a fixed pool that is created on the loading screen and lives (disabled)
+    // under `root` for the whole match. A shot only re-enables pooled entities and swaps in cached materials: no
+    // entity, mesh, material or light is created during play, and nothing is added to / removed from the scene graph.
 
     private var fxRoom: Int { perf.maxFX - fx.count }
     private func scaled(_ n: Int) -> Int { max(1, Int((Float(n) * perf.particleScale).rounded())) }
 
-    /// A short burst of real light (muzzle blasts, explosions) that also lights nearby drones.
-    func lightFlash(at p: SIMD3<Float>, color: UIColor, intensity: Float = 60000, radius: Float = 3, life: Float = 0.25) {
-        guard lightsLive < perf.maxLights else { return }
+    private static func pooled(_ mesh: MeshResource) -> ModelEntity {
+        let m = ModelEntity(mesh: mesh, materials: [])
+        m.isEnabled = false
+        return m
+    }
+    private lazy var spritePool = Pool<ModelEntity>(capacity: 140) { [unowned self] in self.parked(Self.pooled(FX.unitPlane)) }
+    private lazy var sparkPool = Pool<ModelEntity>(capacity: 110) { [unowned self] in self.parked(Self.pooled(FX.unitSphere)) }
+    private lazy var boxPool = Pool<ModelEntity>(capacity: 50) { [unowned self] in self.parked(Self.pooled(FX.unitBox)) }
+    private lazy var beamPool = Pool<Entity>(capacity: 24) { [unowned self] in
+        let e = Entity()
+        e.addChild(Self.pooled(FX.unitBox))   // glow
+        e.addChild(Self.pooled(FX.unitBox))   // core
+        e.children.forEach { $0.isEnabled = true }
+        e.isEnabled = false
+        return self.parked(e)
+    }
+    /// Explosion / pickup light flashes: at most 2 real lights ever exist (muzzle flash has its own single light).
+    private lazy var lightPool = Pool<PointLight>(capacity: 2) { [unowned self] in
         let l = PointLight()
+        l.light.intensity = 0
+        l.isEnabled = false
+        return self.parked(l)
+    }
+
+    private func parked<E: Entity>(_ e: E) -> E { root.addChild(e); return e }
+
+    /// Creates every pooled effect entity ahead of play (loading screen / match start).
+    func prewarmFX(colors: [UIColor] = []) {
+        FX.warm()
+        // fade materials for the effects every shot uses (impact flash/glow, muzzle smoke, tracer glow)
+        let tint = colors + [.white, UIColor(white: 0.85, alpha: 1), UIColor(hex: 0xFFB547)]
+        for c in tint {
+            _ = FX.glow(c, alpha: 0.45); _ = FX.glow(c, alpha: 0.95)
+            for name in ["fx_flash", "fx_glow", "fx_smoke"] {
+                guard let t = ModelLibrary.texture(name) else { continue }
+                for i in 0...12 { _ = FX.sprite(t, color: c, alpha: Float(i) / 12) }
+            }
+        }
+        spritePool.prewarm(90)
+        sparkPool.prewarm(70)
+        boxPool.prewarm(30)
+        beamPool.prewarm(12)
+        lightPool.prewarm(2)
+    }
+
+    /// Test / diagnostics: how many effect objects were ever created (must stay flat during sustained fire).
+    var fxCreated: Int { spritePool.created + sparkPool.created + boxPool.created + beamPool.created + lightPool.created }
+
+    private func recycle(_ f: FXItem) {
+        guard let kind = f.pool else { f.entity.removeFromParent(); return }
+        f.entity.isEnabled = false
+        switch kind {
+        case .sprite: if let m = f.entity as? ModelEntity { spritePool.release(m) }
+        case .spark: if let m = f.entity as? ModelEntity { sparkPool.release(m) }
+        case .box: if let m = f.entity as? ModelEntity { boxPool.release(m) }
+        case .beam: beamPool.release(f.entity)
+        case .light:
+            if let l = f.entity as? PointLight { l.light.intensity = 0; lightPool.release(l) }
+            lightsLive = max(0, lightsLive - 1)
+        }
+    }
+
+    /// A short burst of real light (explosions, pickups) that also lights nearby drones. Pooled; skipped when hot.
+    func lightFlash(at p: SIMD3<Float>, color: UIColor, intensity: Float = 60000, radius: Float = 3, life: Float = 0.25) {
+        guard lightsLive < perf.maxLights, let l = lightPool.acquire() else { return }
         l.light.color = color
         l.light.intensity = intensity
         l.light.attenuationRadius = radius
         l.position = p
-        root.addChild(l)
+        l.isEnabled = true
         lightsLive += 1
         var item = FXItem(entity: l, velocity: .zero, life: life, maxLife: life, kind: .light)
         item.alpha = intensity
+        item.pool = .light
         fx.append(item)
     }
 
@@ -511,24 +615,27 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
 
     /// Wreckage: dark metal chunks with hot glowing edges that tumble, fall, bounce on the floor and cool down.
+    /// Simple kinematic motion (no physics bodies).
     func debris(at p: SIMD3<Float>, color: UIColor, count: Int = 10, size: Float = 0.05, speed: Float = 1.6) {
         let n = min(scaled(count), max(0, fxRoom))
         guard n > 0 else { return }
         let hot = hotMat(color)
         for i in 0..<n {
+            guard let e = boxPool.acquire() else { break }
             let s = size * Float.random(in: 0.45...1.2)
-            let e = ModelEntity(mesh: FX.unitBox, materials: [i % 3 == 0 ? hot : Self.hullMat])
+            e.model?.materials = [i % 3 == 0 ? hot : Self.hullMat]
             let base = SIMD3<Float>(s, s * Float.random(in: 0.2...0.6), s * Float.random(in: 0.5...1.1))
             e.scale = base
             e.position = p + SIMD3<Float>(Float.random(in: -0.04...0.04), Float.random(in: -0.04...0.04), Float.random(in: -0.04...0.04))
             e.orientation = simd_quatf(angle: Float.random(in: 0...6.28), axis: simd_normalize(SIMD3<Float>(Float.random(in: -1...1), 1, Float.random(in: -1...1))))
-            root.addChild(e)
+            e.isEnabled = true
             let dir = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -0.2...1.2), Float.random(in: -1...1)) + 0.0001)
             let l = Float.random(in: 1.6...2.6)
             var item = FXItem(entity: e, velocity: dir * speed * Float.random(in: 0.5...1.1), life: l, maxLife: l, kind: .debris)
             item.base = base
             item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
             item.spin = Float.random(in: 4...14)
+            item.pool = .box
             fx.append(item)
             if i % 4 == 0 && perf.level >= 1 {
                 sprite("fx_fire", at: e.position, size: s * 3, color: UIColor(hex: 0xFFB547), alpha: 0.8, life: 0.5, grow: 1.8, velocity: item.velocity * 0.4)
@@ -538,27 +645,32 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.1) {
         let len = simd_length(b - a)
-        guard len > 0.01 else { return }
-        let core = ModelEntity(mesh: FX.unitBox, materials: [FX.glow(.white, alpha: 0.95)])
-        core.scale = SIMD3<Float>(width * 0.35, width * 0.35, len)
-        let glow = ModelEntity(mesh: FX.unitBox, materials: [FX.glow(color, alpha: 0.45)])
-        glow.scale = SIMD3<Float>(width, width, len)
-        let e = Entity()
-        e.addChild(glow); e.addChild(core)
+        guard len > 0.01, fxRoom > 0, let e = beamPool.acquire() else { return }
+        let kids = e.children
+        if kids.count >= 2, let glow = kids[0] as? ModelEntity, let core = kids[1] as? ModelEntity {
+            glow.model?.materials = [FX.glow(color, alpha: 0.45)]
+            glow.scale = SIMD3<Float>(width, width, len)
+            core.model?.materials = [FX.glow(.white, alpha: 0.95)]
+            core.scale = SIMD3<Float>(width * 0.35, width * 0.35, len)
+        }
+        e.scale = .one
         e.look(at: b, from: (a + b) / 2, relativeTo: root)
-        root.addChild(e)
-        fx.append(FXItem(entity: e, velocity: .zero, life: life, maxLife: life, kind: .beam))
+        e.isEnabled = true
+        var item = FXItem(entity: e, velocity: .zero, life: life, maxLife: life, kind: .beam)
+        item.pool = .beam
+        fx.append(item)
     }
 
-    /// A glowing billboard sprite (faces the camera every frame and fades out).
+    /// A glowing billboard sprite (faces the camera every frame and fades out). Pooled.
     @discardableResult
     func sprite(_ tex: String, at p: SIMD3<Float>, size: Float, color: UIColor, alpha: Float = 1, life: Float, grow: Float = 1,
                 velocity: SIMD3<Float> = .zero, spin: Float = 0) -> Entity? {
-        guard fxRoom > 0, let t = ModelLibrary.texture(tex) else { return nil }
-        let m = ModelEntity(mesh: FX.unitPlane, materials: [FX.sprite(t, color: color, alpha: alpha)])
+        guard fxRoom > 0, let t = ModelLibrary.texture(tex), let m = spritePool.acquire() else { return nil }
+        let a0 = FX.alphaStep(alpha)
+        m.model?.materials = [FX.sprite(t, color: color, alpha: a0)]
         m.position = p
         m.scale = SIMD3<Float>(repeating: size)
-        root.addChild(m)
+        m.isEnabled = true
         var item = FXItem(entity: m, velocity: velocity, life: life, maxLife: life, kind: .sprite)
         item.grow = grow
         item.alpha = alpha
@@ -567,7 +679,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         item.spin = spin
         item.angle = Float.random(in: 0...(2 * .pi))
         item.base = SIMD3<Float>(repeating: size)
-        item.shownAlpha = alpha
+        item.shownAlpha = a0
+        item.pool = .sprite
         fx.append(item)
         return m
     }
@@ -577,15 +690,17 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let mat = FX.glow(color, alpha: 0.95)
         let white = FX.glow(.white, alpha: 0.95)
         for i in 0..<n {
-            let s = ModelEntity(mesh: FX.unitSphere, materials: [i % 3 == 0 ? white : mat])
+            guard let s = sparkPool.acquire() else { break }
+            s.model?.materials = [i % 3 == 0 ? white : mat]
             let r = size * Float.random(in: 0.6...1.3)
             s.scale = SIMD3<Float>(repeating: r)
             s.position = p
+            s.isEnabled = true
             let dir = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
-            root.addChild(s)
             let l = Float.random(in: 0.35...0.7)
             var item = FXItem(entity: s, velocity: dir * speed * Float.random(in: 0.5...1.2), life: l, maxLife: l, kind: .spark)
             item.base = SIMD3<Float>(repeating: r)
+            item.pool = .spark
             fx.append(item)
         }
         sprite("fx_glow", at: p, size: size * 9, color: color, alpha: 0.8, life: 0.25, grow: 1.8)
@@ -601,7 +716,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         case .spark:
             burst(at: p, color: color, count: 6, speed: 0.9, size: 0.008)
         case .prism:
-            for c in [0xFF4FD8, 0x3DF5FF, 0xB6FF3B, 0xFFB547] as [UInt32] { burst(at: p, color: UIColor(hex: c), count: 3, speed: 1.1, size: 0.008) }
+            for c in Self.prismColors { burst(at: p, color: c, count: 3, speed: 1.1, size: 0.008) }
         case .nova:
             sprite("fx_ring", at: p, size: 0.18, color: color, alpha: 1, life: 0.3, grow: 3.5)
             burst(at: p, color: color, count: 4, speed: 0.8, size: 0.008)
@@ -610,6 +725,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             burst(at: p, color: .white, count: 5, speed: 1.2, size: 0.007)
         }
     }
+    private static let prismColors: [UIColor] = ([0xFF4FD8, 0x3DF5FF, 0xB6FF3B, 0xFFB547] as [UInt32]).map { UIColor(hex: $0) }
 
     /// Destruction: the drone's own parts (rotors, gimbal, arms, then the hull) break off and tumble to the floor
     /// as debris, cooling down. Pieces are re-parented to the content root keeping where they were.
@@ -629,9 +745,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             item.spin = Float.random(in: 4...12) * (hull ? 0.35 : 1)
             item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
             fx.append(item)
-            if hull {
+            if hull && perf.level >= 1 {
                 // a smoke trail from the falling hull
-                for k in 0..<3 {
+                for k in 0..<(perf.level >= 2 ? 3 : 1) {
                     sprite("fx_smoke", at: piece.position + SIMD3<Float>(0, 0.05 * Float(k), 0), size: 0.18, color: UIColor(white: 0.25, alpha: 1), alpha: 0.5,
                            life: 1.2 + Float(k) * 0.3, grow: 2.4, velocity: v * 0.3 + SIMD3<Float>(0, 0.25, 0), spin: Float.random(in: -1...1))
                 }
@@ -669,8 +785,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             var f = fx[i]
             f.life -= dt
             if f.life <= 0 {
-                if f.kind == .light { lightsLive = max(0, lightsLive - 1) }
-                f.entity.removeFromParent()
+                recycle(f)
                 continue
             }
             let k = max(0.01, f.life / f.maxLife)
@@ -704,13 +819,14 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             case .sprite:
                 f.entity.position += f.velocity * dt
                 f.velocity *= (1 - 1.5 * dt)
-                let p = f.entity.position(relativeTo: root)
-                f.entity.look(at: p + (p - cam), from: p, relativeTo: root)
+                let p = f.entity.position
                 f.angle += f.spin * dt
+                // billboard: face the camera (one look-at, then the sprite's own spin)
+                f.entity.look(at: p + (p - cam), from: p, relativeTo: f.entity.parent)
                 f.entity.orientation = f.entity.orientation * simd_quatf(angle: f.angle, axis: [0, 0, 1])
                 f.entity.scale = f.base * (1 + (1 - k) * (f.grow - 1))
-                // rebuild the material only when the fade moved a visible step (not every frame)
-                let a = (f.alpha * k * 12).rounded() / 12
+                // swap to the next cached fade material only when the fade moved a visible step
+                let a = FX.alphaStep(f.alpha * k, steps: 12)
                 if abs(a - f.shownAlpha) > 0.001, let t = f.texture, let m = f.entity as? ModelEntity {
                     f.shownAlpha = a
                     m.model?.materials = [FX.sprite(t, color: f.color, alpha: a)]
@@ -756,7 +872,11 @@ struct FXItem {
     /// Size the shared unit mesh is scaled to.
     var base = SIMD3<Float>(repeating: 1)
     var shownAlpha: Float = 1
+    /// Which pool the entity goes back to when the effect ends (nil = a real scene entity, removed).
+    var pool: FXPoolKind? = nil
 }
+
+enum FXPoolKind { case sprite, spark, box, beam, light }
 
 enum FX {
     // Shared unit meshes: generated once, scaled per entity.
@@ -784,17 +904,34 @@ enum FX {
     /// Builds the shared meshes ahead of play (loading screen).
     static func warm() { _ = unitSphere; _ = unitBox; _ = unitPlane; _ = planeXZ() }
 
+    // Material caches: effect materials are built once per colour / alpha step and reused (no per-shot materials).
+    private static var glowCache: [UInt64: UnlitMaterial] = [:]
+    private static var spriteCache: [String: UnlitMaterial] = [:]
+    static var materialsBuilt: Int { glowCache.count + spriteCache.count }
+
+    /// Rounds an alpha to a fixed step so fades reuse a small set of cached materials.
+    static func alphaStep(_ a: Float, steps: Float = 24) -> Float { (max(0, min(1, a)) * steps).rounded() / steps }
+
     static func glow(_ c: UIColor, alpha: CGFloat = 1) -> UnlitMaterial {
+        let a = alphaStep(Float(alpha))
+        let key = (UInt64(c.rgbKey) << 8) | UInt64(a * 24)
+        if let m = glowCache[key] { return m }
         var m = UnlitMaterial(color: c.withAlphaComponent(1))
-        if alpha < 0.999 { m.blending = .transparent(opacity: .init(scale: Float(alpha))) }
+        if a < 0.999 { m.blending = .transparent(opacity: .init(scale: a)) }
+        glowCache[key] = m
         return m
     }
 
     /// Soft glowing sprite: white-on-transparent texture tinted with `color`.
     static func sprite(_ t: TextureResource, color: UIColor, alpha: Float) -> UnlitMaterial {
+        let a = alphaStep(alpha)
+        let key = "\(ObjectIdentifier(t).hashValue)_\(color.rgbKey)_\(Int(a * 24))"
+        if let m = spriteCache[key] { return m }
         var m = UnlitMaterial()
         m.color = PhysicallyBasedMaterial.BaseColor(tint: color.withAlphaComponent(1), texture: MaterialParameters.Texture(t))
-        m.blending = .transparent(opacity: PhysicallyBasedMaterial.Opacity(scale: max(0, min(1, alpha)), texture: MaterialParameters.Texture(t)))
+        m.blending = .transparent(opacity: PhysicallyBasedMaterial.Opacity(scale: a, texture: MaterialParameters.Texture(t)))
+        if spriteCache.count > 4000 { spriteCache.removeAll(keepingCapacity: true) }
+        spriteCache[key] = m
         return m
     }
 

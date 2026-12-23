@@ -350,11 +350,14 @@ enum DeviceTier {
         return major >= 16 && memory >= 7_000_000_000
     }
 
+    static func allowsHiRes(_ t: ProcessInfo.ThermalState) -> Bool { t == .nominal }
+
     static var high: Bool {
         #if targetEnvironment(simulator)
         return false
         #else
-        if ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical { return false }
+        // 2048 maps only while the phone is cool; at .fair or warmer the next weapon load uses 1024 again
+        guard allowsHiRes(ProcessInfo.processInfo.thermalState) else { return false }
         return isHigh(identifier: identifier, memory: ProcessInfo.processInfo.physicalMemory)
         #endif
     }

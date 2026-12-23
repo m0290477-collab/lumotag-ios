@@ -61,8 +61,15 @@ final class WeaponRig {
     private var handLMag: Entity?
     private var restHandL: Transform?
 
-    private var casings: [(ModelEntity, SIMD3<Float>, SIMD3<Float>, Float, Bool)] = []
+    /// Ejected casings: 6 entities built once, hard cap of 6 live; the oldest is recycled when a 7th is needed.
+    private struct Casing { let e: ModelEntity; var v: SIMD3<Float>; var spin: SIMD3<Float>; var life: Float; var clink: Bool }
+    static let maxCasings = 6
+    private var casingFree: [ModelEntity] = []
+    private var casings = RecycleRing<Casing>(cap: WeaponRig.maxCasings)
     private var casingCount = 0
+    /// The magazine's visible rounds (cached on install, toggled only when the state changes).
+    private var ammoParts: [Entity] = []
+    private var loadedShown: Bool?
 
     var aiming = false
     var beamColor: UIColor = UIColor(hex: 0x3DF5FF)
@@ -90,11 +97,21 @@ final class WeaponRig {
         flashLight.light.color = UIColor(hex: 0xFFC27A)
         flashLight.light.intensity = 0
         flashLight.light.attenuationRadius = 1.6
+        flashLight.isEnabled = false
         root.addChild(holder)
         holder.addChild(flash)
         holder.addChild(flame)
         holder.addChild(flashLight)
+        for _ in 0..<Self.maxCasings {
+            let c = ModelEntity(mesh: FX.box(0.005, 0.005, 0.016, corner: 0.002), materials: [Self.brassMat])
+            c.isEnabled = false
+            root.addChild(c)
+            casingFree.append(c)
+        }
     }
+
+    /// Test / diagnostics: casing entities that exist (fixed) and are flying now (never above the cap).
+    var casingStats: (built: Int, live: Int) { (casingFree.count + casings.count, casings.count) }
 
     // MARK: weapon
 
@@ -126,6 +143,8 @@ final class WeaponRig {
                 parts[c.name] = c
                 rest[c.name] = c.transform
             }
+            ammoParts = parts.values.compactMap { $0.findEntity(named: "ammo") }
+            loadedShown = nil
             attachHands(to: e, model: b.model)
             let mz = m.muzzle * b.hold.scale
             flash.position = mz + SIMD3<Float>(0, 0, -0.02)
@@ -172,7 +191,9 @@ final class WeaponRig {
 
     /// Show / hide the visible rounds (empty magazine).
     func setLoaded(_ loaded: Bool) {
-        for p in parts.values { p.findEntity(named: "ammo")?.isEnabled = loaded }
+        guard loadedShown != loaded else { return }
+        loadedShown = loaded
+        for a in ammoParts { a.isEnabled = loaded }
     }
 
     /// Extra jolt (explosions near you, getting tagged).
@@ -192,7 +213,10 @@ final class WeaponRig {
         let base: Float = blaster.cls == .shotgun || blaster.cls == .launcher ? 1.6 : (blaster.cls == .pistol ? 0.8 : 1.1)
         flash.scale = SIMD3<Float>(repeating: base * jitter)
         flame.scale = SIMD3<Float>(repeating: base * Float.random(in: 0.85...1.2))
-        flashLight.light.intensity = (core?.perf.level ?? 2) >= 1 ? 14000 * jitter : 0
+        // one muzzle light, reused; off entirely when the phone is busy or warm
+        let lit = (core?.perf.level ?? 2) >= 1
+        flashLight.isEnabled = lit
+        flashLight.light.intensity = lit ? 14000 * jitter : 0
         slideT = 0
         triggerT = 0
         if parts["cylinder"] != nil { cylTarget += .pi / 3 }
@@ -202,7 +226,7 @@ final class WeaponRig {
         case "revolver", "cylinder": break
         default: ejectCasing()
         }
-        if let core, let mw = muzzleWorld() {
+        if let core, core.perf.level >= 1 || casingCount % 2 == 0, let mw = muzzleWorld() {
             let p = core.pose()
             core.sprite("fx_smoke", at: mw + p.fwd * 0.03, size: blaster.cls == .shotgun || blaster.cls == .launcher ? 0.12 : 0.06,
                         color: UIColor(white: 0.85, alpha: 1), alpha: 0.28, life: Float.random(in: 0.7...1.1), grow: 3.2,
@@ -236,15 +260,18 @@ final class WeaponRig {
         let len: Float = shell ? 0.024 : (blaster.cls == .pistol || blaster.cls == .smg ? 0.009 : 0.016)
         let rad: Float = shell ? 0.0045 : (blaster.cls == .sniper ? 0.0035 : 0.0025)
         let mat = shell ? Self.shellMat : Self.brassMat
-        let c = ModelEntity(mesh: FX.box(rad * 2, rad * 2, len, corner: rad * 0.9), materials: [mat])
+        // reuse a parked casing, or recycle the oldest one still flying (hard cap)
+        let c: ModelEntity
+        if let f = casingFree.popLast() { c = f } else if let old = casings.items.first { c = old.e } else { return }
+        c.model?.mesh = FX.box(rad * 2, rad * 2, len, corner: rad * 0.9)   // cached mesh per size
+        c.model?.materials = [mat]
         c.position = holder.convert(position: port, to: root)
         c.orientation = holder.orientation * simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
-        root.addChild(c)
+        c.isEnabled = true
         let v = SIMD3<Float>(Float.random(in: 0.5...0.8), Float.random(in: 0.45...0.75), Float.random(in: 0.0...0.15))
         let spin = SIMD3<Float>(Float.random(in: 8...18), Float.random(in: -6...6), Float.random(in: 10...22))
         casingCount += 1
-        casings.append((c, v, spin, 0.55, casingCount % 2 == 0))
-        if casings.count > 14 { casings.first?.0.removeFromParent(); casings.removeFirst() }
+        casings.push(Casing(e: c, v: v, spin: spin, life: 0.55, clink: casingCount % 3 == 0))
     }
 
     private static let shellMat: PhysicallyBasedMaterial = {
@@ -320,7 +347,7 @@ final class WeaponRig {
         if flashT > 0 {
             flashT -= dt
             flashLight.light.intensity *= 0.6
-            if flashT <= 0 { flash.isEnabled = false; flame.isEnabled = false; flashLight.light.intensity = 0 }
+            if flashT <= 0 { flash.isEnabled = false; flame.isEnabled = false; flashLight.light.intensity = 0; flashLight.isEnabled = false }
         }
 
         animateParts(dt)
@@ -376,17 +403,19 @@ final class WeaponRig {
         holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1])
 
         // ejected casings (camera space)
-        var keep: [(ModelEntity, SIMD3<Float>, SIMD3<Float>, Float, Bool)] = []
-        for var c in casings {
-            c.3 -= dt
-            if c.3 <= 0 { c.0.removeFromParent(); continue }
-            if c.4 && c.3 < 0.12 && c.3 + dt >= 0.12 { sound("casing", 0.35) }
-            c.1.y -= 3.2 * dt
-            c.0.position += c.1 * dt
-            c.0.orientation = c.0.orientation * simd_quatf(angle: simd_length(c.2) * dt, axis: simd_normalize(c.2))
-            keep.append(c)
+        if casings.count > 0 {
+            var parked: [ModelEntity] = []
+            casings.retain { c in
+                c.life -= dt
+                if c.life <= 0 { c.e.isEnabled = false; parked.append(c.e); return false }
+                if c.clink && c.life < 0.12 && c.life + dt >= 0.12 { SFX.shared.play(.casing, volume: 0.35) }
+                c.v.y -= 3.2 * dt
+                c.e.position += c.v * dt
+                c.e.orientation = c.e.orientation * simd_quatf(angle: simd_length(c.spin) * dt, axis: simd_normalize(c.spin))
+                return true
+            }
+            if !parked.isEmpty { casingFree.append(contentsOf: parked) }
         }
-        casings = keep
         // dropped magazines fall out of view
         var mags: [(Entity, SIMD3<Float>, SIMD3<Float>, Float)] = []
         for var m in droppedMags {

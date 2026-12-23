@@ -70,7 +70,7 @@ private struct PopupText: View {
         Text(p.text)
             .font(.system(size: p.big ? 26 : 16, weight: .black, design: .rounded)).italic()
             .foregroundStyle(Color(hex: p.color))
-            .shadow(color: Color(hex: p.color).opacity(0.8), radius: 6)
+            // one cheap shadow (build 7: the extra coloured glow blur was re-rendered every animation frame)
             .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
             .scaleEffect(up ? 1 : 1.7)
             .offset(y: up ? -46 : 0)

@@ -1,4 +1,5 @@
 import ARKit
+import QuartzCore
 import Combine
 import RealityKit
 import SwiftUI
@@ -47,7 +48,20 @@ final class PartyArena: ObservableObject {
         }
     }
 
-    @Published private(set) var hud = HUD()
+    /// Not @Published: changes reach SwiftUI through `flushHUD()` (throttled).
+    private(set) var hud = HUD()
+
+    // HUD publishing (build 7): `hud` is mutated freely by game code, but SwiftUI hears about it at most 30 times a
+    // second (20 when the phone is hot), never once per bullet / hit / popup.
+    private var sentHUD = HUD()
+    private var hudThrottle = PublishThrottle(hz: 30)
+    private func flushHUD(force: Bool = false) {
+        guard hud != sentHUD else { return }
+        hudThrottle.interval = core.perf.level == 0 ? 1.0 / 20 : 1.0 / 30
+        guard hudThrottle.ready(CACurrentMediaTime(), force: force) else { return }
+        sentHUD = hud
+        objectWillChange.send()
+    }
     let core: ArenaCore
     let party: PartyController
     private let store: ProfileStore
@@ -97,6 +111,7 @@ final class PartyArena: ObservableObject {
         party.$snapshot.sink { [weak self] s in self?.snapshotChanged(s) }.store(in: &cancellables)
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.weapon.beamColor = myColor
+        core.prewarmFX(colors: [myColor])
         core.weapon.set(loadout.current, skin: fairSkin(loadout.current), animated: false)
         syncHUD()
     }
@@ -278,7 +293,8 @@ final class PartyArena: ObservableObject {
             lastLockCheck = now
             h.lockedOn = resolve(origin: pose.pos, dir: pose.fwd)?.0
         }
-        if h != hud { hud = h }
+        hud = h
+        flushHUD()
     }
 
     private func myState() -> MatchPlayer? { party.snapshot?.players.first { $0.id == party.myID } }

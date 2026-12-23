@@ -1,4 +1,5 @@
 import ARKit
+import QuartzCore
 import RealityKit
 import SwiftUI
 
@@ -109,7 +110,8 @@ final class SoloGame: ObservableObject {
 
     private enum State: Equatable { case warmup(Double), intro(Double), fighting, between(Double), perk, over }
 
-    @Published private(set) var hud = HUD()
+    /// Not @Published: changes reach SwiftUI through `flushHUD()` (throttled).
+    private(set) var hud = HUD()
     @Published private(set) var award: ProfileStore.Award?
     /// Round-4 modes: how the run ended (results card).
     private(set) var outcome: ModeOutcome?
@@ -187,6 +189,7 @@ final class SoloGame: ObservableObject {
         self.beamColor = BeamColor.by(store.profile.colorID).ui
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.weapon.beamColor = beamColor
+        core.prewarmFX(colors: [beamColor])
         core.weapon.set(loadout.current, skin: store.skin(for: loadout.current), animated: false)
         core.virtualZoomEnabled = true
         core.onFrame = { [weak self] dt in self?.frame(dt) }
@@ -223,6 +226,7 @@ final class SoloGame: ObservableObject {
         paused = p
         hud.paused = p
         if p { trigger = false }
+        flushHUD(force: true)
     }
 
     func look(dx: Float, dy: Float) { core.look(dx: dx, dy: dy) }
@@ -276,7 +280,7 @@ final class SoloGame: ObservableObject {
     private var now: Double { core.time }
 
     private func frame(_ dt: Float) {
-        if paused { return }
+        if paused { flushHUD(); return }
         let pose = core.pose()
 
         updateFeel(dt, pose)
@@ -333,12 +337,22 @@ final class SoloGame: ObservableObject {
         publish()
     }
 
-    private var publishTick = 0
+
+    // HUD publishing (build 7): `hud` is mutated freely by game code, but SwiftUI hears about it at most 30 times a
+    // second (20 when the phone is hot), never once per bullet / hit / popup.
+    private var sentHUD = HUD()
+    private var hudThrottle = PublishThrottle(hz: 30)
+    private func flushHUD(force: Bool = false) {
+        guard hud != sentHUD else { return }
+        hudThrottle.interval = core.perf.level == 0 ? 1.0 / 20 : 1.0 / 30
+        guard hudThrottle.ready(CACurrentMediaTime(), force: force) else { return }
+        sentHUD = hud
+        objectWillChange.send()
+    }
 
     private func publish() {
-        // the HUD refreshes at 30 Hz (SwiftUI diffing the whole HUD 60x a second cost main-thread time)
-        publishTick &+= 1
-        if publishTick % 2 == 1 { return }
+        // the HUD refreshes at most 30 Hz; skip building it on frames that could not publish anyway
+        if hudThrottle.last >= 0 && CACurrentMediaTime() - hudThrottle.last < hudThrottle.interval - 0.0005 { return }
         var h = hud
         h.shield = engine.shield
         h.maxShield = engine.maxShield
@@ -377,7 +391,8 @@ final class SoloGame: ObservableObject {
         default: break
         }
         wasReloading = r != nil
-        if h != hud { hud = h }
+        hud = h
+        flushHUD()
     }
 
     private func updateRadar(_ pose: ArenaCore.Pose) {
@@ -953,6 +968,8 @@ final class SoloGame: ObservableObject {
         }
     }
 
+    private var hitBuf: [(Float, Drone)] = []
+
     private var assist: Float { loadout.current.assist * (hud.aiming ? 0.85 : 1) }
 
     private func castBeam(origin o: SIMD3<Float>, dir d: SIMD3<Float>, muzzle: SIMD3<Float>, power: Double, pose: ArenaCore.Pose, width: Float, splash: Float) {
@@ -987,11 +1004,13 @@ final class SoloGame: ObservableObject {
                 return
             }
         }
-        var hits: [(Float, Drone)] = []
+        // reused buffer: no per-shot array allocation
+        hitBuf.removeAll(keepingCapacity: true)
         for dr in drones where dr.spawnT >= 0.6 {
-            if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist) { hits.append((t, dr)) }
+            if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist) { hitBuf.append((t, dr)) }
         }
-        hits.sort { $0.0 < $1.0 }
+        if hitBuf.count > 1 { hitBuf.sort { $0.0 < $1.0 } }
+        let hits = hitBuf
         var orbHit: (Int, Float)? = nil
         for (i, ob) in orbs.enumerated() {
             if let t = ArenaCore.rayHit(origin: o, dir: d, center: ob.entity.position, radius: 0.12 * assist), t < (orbHit?.1 ?? .infinity) { orbHit = (i, t) }

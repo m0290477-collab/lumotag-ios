@@ -752,3 +752,145 @@ final class Round4Tests: XCTestCase {
         XCTAssertEqual(edge1.x, (400 + 160) / 800, accuracy: 1e-4)
     }
 }
+
+/// Build 7: sustained fire must not grow anything, heat guard, solo results, pistol hold, driving reminder.
+final class Build7Tests: XCTestCase {
+    private final class Dummy {}
+
+    /// 300 shots at a realistic rate through pools sized like the game's (impact flash + glow, smoke, 6 sparks,
+    /// tracer): objects are only created while the pools warm up, then the count stays flat to shot 300.
+    func testPoolsDoNotGrowOver300Shots() {
+        let sprites = Pool<Dummy>(capacity: 140) { Dummy() }
+        let sparks = Pool<Dummy>(capacity: 110) { Dummy() }
+        let beams = Pool<Dummy>(capacity: 24) { Dummy() }
+        sprites.prewarm(90); sparks.prewarm(70); beams.prewarm(12)
+        var live: [(Pool<Dummy>, Dummy, Double)] = []
+        var t = 0.0
+        var createdAt50 = 0
+        for shot in 1...300 {
+            // fire: 3 sprites, 6 sparks, 1 beam (lives 0.08 ... 1.1 s)
+            for life in [0.08, 0.18, 1.1] { if let d = sprites.acquire() { live.append((sprites, d, t + life)) } }
+            for _ in 0..<6 { if let d = sparks.acquire() { live.append((sparks, d, t + 0.7)) } }
+            if let d = beams.acquire() { live.append((beams, d, t + 0.1)) }
+            // 0.075 s between shots (Viper SMG), simulated at 60 fps
+            for _ in 0..<5 {
+                t += 1.0 / 60
+                live.removeAll { item in
+                    if item.2 <= t { item.0.release(item.1); return true }
+                    return false
+                }
+            }
+            if shot == 50 { createdAt50 = sprites.created + sparks.created + beams.created }
+        }
+        let createdAt300 = sprites.created + sparks.created + beams.created
+        XCTAssertEqual(createdAt300, createdAt50, "pools grew during sustained fire")
+        XCTAssertLessThanOrEqual(sprites.created, 140)
+        XCTAssertLessThanOrEqual(sparks.created, 110)
+        XCTAssertLessThanOrEqual(beams.created, 24)
+    }
+
+    func testPoolRefusesBeyondCapacity() {
+        let p = Pool<Dummy>(capacity: 3) { Dummy() }
+        let a = p.acquire(), b = p.acquire(), c = p.acquire()
+        XCTAssertNotNil(a); XCTAssertNotNil(b); XCTAssertNotNil(c)
+        XCTAssertNil(p.acquire())
+        p.release(a!)
+        XCTAssertTrue(p.acquire() === a)
+        XCTAssertEqual(p.created, 3)
+    }
+
+    /// Ejected casings: never more than 6 alive, the oldest is recycled.
+    func testCasingRingHardCap() {
+        var ring = RecycleRing<Int>(cap: WeaponRig.maxCasings)
+        var evicted = 0
+        for i in 0..<300 { if ring.push(i) != nil { evicted += 1 } }
+        XCTAssertEqual(ring.count, 6)
+        XCTAssertEqual(evicted, 294)
+        XCTAssertEqual(ring.items, [294, 295, 296, 297, 298, 299])
+        ring.retain { $0 % 2 == 0 }
+        XCTAssertEqual(ring.items, [294, 296, 298])
+    }
+
+    /// HUD publishes are capped at 30 per second however many bullets / hits change it.
+    func testHUDThrottleCapsPublishes() {
+        var th = PublishThrottle(hz: 30)
+        var t = 0.0
+        for _ in 0..<600 {          // 10 s of 60 fps frames, each with a change
+            _ = th.ready(t)
+            t += 1.0 / 60
+        }
+        XCTAssertLessThanOrEqual(th.sent, 301)
+        XCTAssertGreaterThanOrEqual(th.sent, 290)
+        var hot = PublishThrottle(hz: 20)
+        t = 0
+        for _ in 0..<600 { _ = hot.ready(t); t += 1.0 / 60 }
+        XCTAssertLessThanOrEqual(hot.sent, 201)
+    }
+
+    /// The real effect pools: 300 shots worth of effects through ArenaCore create nothing after warm-up.
+    func testArenaEffectsDoNotGrowOver300Shots() throws {
+        #if arch(x86_64)
+        throw XCTSkip("RealityKit needs an Apple-silicon Simulator or a real iPhone")
+        #else
+        let core = ArenaCore(preferAR: false)
+        core.prewarmFX(colors: [.cyan])
+        let before = core.fxCreated
+        for i in 0..<300 {
+            let p = SIMD3<Float>(Float(i % 7) * 0.1, 0, -2)
+            core.beam(from: .zero, to: p, color: .cyan, width: 0.009)
+            core.impact(at: p, color: .cyan)
+        }
+        XCTAssertLessThanOrEqual(core.fxCreated - before, 140 + 110 + 24)
+        let mats = FX.materialsBuilt
+        for _ in 0..<300 { core.impact(at: [0, 0, -2], color: .cyan) }
+        XCTAssertEqual(FX.materialsBuilt, mats, "materials created during sustained fire")
+        #endif
+    }
+
+    /// Audio: shots never create players or voices.
+    func testSFXObjectsFixedOver300Shots() {
+        let sfx = SFX.shared
+        let before = sfx.objectCounts()
+        for _ in 0..<300 { sfx.play(.shotSMG, volume: 0.75); sfx.play(.casing, volume: 0.35) }
+        let after = sfx.objectCounts()
+        XCTAssertEqual(before.players, after.players)
+        XCTAssertEqual(before.voices, after.voices)
+        XCTAssertLessThanOrEqual(after.voices, SFX.voiceCount)
+    }
+
+    func testThermalReactsEarly() {
+        XCTAssertEqual(PerfGuard.cap(for: .nominal), 2)
+        XCTAssertEqual(PerfGuard.cap(for: .fair), 1)
+        XCTAssertEqual(PerfGuard.cap(for: .serious), 0)
+        XCTAssertEqual(PerfGuard.cap(for: .critical), 0)
+        let g = PerfGuard()
+        g.simulateThermal(.fair)
+        XCTAssertLessThanOrEqual(g.level, 1)
+        g.simulateThermal(.serious)
+        XCTAssertEqual(g.level, 0)
+        XCTAssertTrue(g.isHot)
+        XCTAssertEqual(g.maxLights, 0)
+        XCTAssertLessThanOrEqual(g.maxFX, 40)
+        XCTAssertTrue(DeviceTier.allowsHiRes(.nominal))
+        XCTAssertFalse(DeviceTier.allowsHiRes(.fair))
+        XCTAssertFalse(DeviceTier.allowsHiRes(.serious))
+    }
+
+    /// Handguns sit further out and smaller, like a real FPS pistol (owner: P9 looked oversized / too close).
+    func testHandgunHoldsFurtherOut() {
+        for id in ["p9", "magnum"] {
+            let h = Blaster.by(id).hold
+            XCTAssertLessThanOrEqual(h.z, -0.48, id)
+            XCTAssertLessThanOrEqual(h.scale, 0.75, id)
+        }
+    }
+
+    func testDrivingReminderIsLocalised() {
+        let saved = L.lang
+        defer { L.lang = saved }
+        L.lang = .en
+        XCTAssertTrue(L.t("check.drive").lowercased().contains("driving"))
+        L.lang = .ar
+        XCTAssertTrue(L.t("check.drive").contains("سايق"))
+    }
+}

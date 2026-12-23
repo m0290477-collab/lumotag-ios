@@ -318,8 +318,9 @@ private struct SoloStage: View {
         stats.append((ar ? "أعلى كومبو" : "Best combo", "\(game.bestCombo)"))
         stats.append((ar ? "المهمات" : "Missions", "\(game.missions.completed)/\(game.missions.list.count)"))
         stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
-        let model = ResultModel(title: title, win: o.won || o.medal > 0, subtitle: sub, mvpName: store.profile.name,
-                                mvpLine: o.mode.title, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+        // solo: no MVP card (there is only one player); MVP is a party-match thing
+        let model = ResultModel(title: title, win: o.won || o.medal > 0, subtitle: sub, mvpName: nil,
+                                mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
         return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
             .id(a?.xp ?? -1)
     }
@@ -331,6 +332,7 @@ private struct SoloStage: View {
         if solo {
             stats.append((L.lang == .ar ? "الموجة" : "Wave", "\(hud.wave)"))
             stats.append((L.lang == .ar ? "النقاط" : "Score", "\(hud.score)"))
+            stats.append((L.lang == .ar ? "درونات" : "Drones", "\(game.engine.dronesCleared)"))
             stats.append((L.lang == .ar ? "أعلى كومبو" : "Best combo", "\(game.bestCombo)"))
             stats.append((L.lang == .ar ? "المهمات" : "Missions", "\(game.missions.completed)/\(game.missions.list.count)"))
             stats.append((L.lang == .ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
@@ -342,8 +344,8 @@ private struct SoloStage: View {
             title: solo ? (best ? (L.lang == .ar ? "رقم قياسي!" : "NEW RECORD!") : L.t("solo.over").uppercased()) : L.t("home.practice").uppercased(),
             win: best || !solo,
             subtitle: solo ? L.f("solo.best", store.profile.stats.bestWave) : L.f("practice.score", hud.rings),
-            mvpName: solo ? store.profile.name : nil,
-            mvpLine: solo ? (L.lang == .ar ? "طفيت \(game.engine.dronesCleared) درون" : "\(game.engine.dronesCleared) drones tagged") : nil,
+            mvpName: nil,
+            mvpLine: nil,
             stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
         return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
             .id(a?.xp ?? -1)

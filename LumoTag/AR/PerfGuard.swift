@@ -32,25 +32,35 @@ final class PerfGuard: ObservableObject {
 
     deinit { if let token { NotificationCenter.default.removeObserver(token) } }
 
-    /// Particle budget multiplier for the current level.
-    var particleScale: Float { level >= 2 ? 1 : (level == 1 ? 0.55 : 0.25) }
+    /// Particle budget multiplier for the current level (smaller again when the phone is hot).
+    var particleScale: Float { level >= 2 ? 1 : (level == 1 ? 0.55 : (isHot ? 0.18 : 0.25)) }
     /// Max live effect entities (sparks, sprites, debris, beams).
-    var maxFX: Int { level >= 2 ? 200 : (level == 1 ? 120 : 60) }
-    /// Max short-lived point lights at once.
-    var maxLights: Int { level >= 2 ? 2 : (level == 1 ? 1 : 0) }
+    var maxFX: Int { level >= 2 ? 160 : (level == 1 ? 100 : (isHot ? 36 : 50)) }
+    /// Max short-lived point lights at once (explosions / pickups; the muzzle flash has its own single light).
+    var maxLights: Int { level >= 2 ? 1 : 0 }
 
-    /// The highest level the thermal state allows.
-    private var thermalCap: Int {
-        switch thermal {
-        case .critical: return 0
-        case .serious: return 0
+    /// Thermal state is serious or critical: effects capped, 30 fps camera, HUD at 20 Hz.
+    var isHot: Bool { thermal == .serious || thermal == .critical }
+
+    /// The highest level a thermal state allows: nominal 2, fair 1 (react early), serious / critical 0.
+    static func cap(for t: ProcessInfo.ThermalState) -> Int {
+        switch t {
+        case .critical, .serious: return 0
         case .fair: return 1
         default: return 2
         }
     }
+    private var thermalCap: Int { Self.cap(for: thermal) }
 
     private func thermalChanged() {
+        let was = isHot
         thermal = ProcessInfo.processInfo.thermalState
+        if level > thermalCap { set(thermalCap) } else if isHot != was { onLevel?(level) }
+    }
+
+    /// Tests: drive the guard with a given thermal state.
+    func simulateThermal(_ t: ProcessInfo.ThermalState) {
+        thermal = t
         if level > thermalCap { set(thermalCap) }
     }
 
@@ -66,13 +76,15 @@ final class PerfGuard: ObservableObject {
             frames = 0
             sinceFPS = 0
         }
-        // below ~45 fps for 1.5 s -> step down; above ~57 fps for 10 s (and the phone is cool) -> step up
-        if avgDT > 1.0 / 45 {
+        // below ~45 fps for 1.5 s -> step down; above ~57 fps for 10 s (and the phone is cool) -> step up.
+        // A 30 fps camera (hot phone) is expected to run at 30, so it is not treated as "slow".
+        let slowLine = isHot ? 1.0 / 26 : 1.0 / 45
+        if avgDT > slowLine {
             slowFor += dt; fastFor = 0
             if slowFor > 1.5, level > 0 { set(level - 1); slowFor = 0 }
         } else if avgDT < 1.0 / 57 {
             fastFor += dt; slowFor = 0
-            if fastFor > 10, level < thermalCap { set(level + 1); fastFor = 0 }
+            if fastFor > 12, level < thermalCap { set(level + 1); fastFor = 0 }
         } else {
             slowFor = max(0, slowFor - dt); fastFor = 0
         }

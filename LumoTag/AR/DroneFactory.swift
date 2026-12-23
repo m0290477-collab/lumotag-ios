@@ -4,6 +4,8 @@ import UIKit
 /// Builds drones and bosses from baked CC0 PBR models (tevy.dev: quad-rotor recon drone, spherical sentry drone,
 /// bipedal combat mech) with spinning rotors, emissive lights, a glowing weak point, hit flash and break-apart wrecks.
 enum DroneFactory {
+    /// Decorative always-on lights (boss engines, defend core, power-ups): only at full effects level (build 7).
+    static var dynamicLights = true
     /// Every model solo can spawn (drones and bosses), loaded on the loading screen.
     static let soloModels = ModelLibrary.droneIDs
 
@@ -110,6 +112,8 @@ enum DroneFactory {
         root.addChild(engines)
         if size > 1 {
             let glow = PointLight()
+            glow.name = "dynLight"
+            glow.isEnabled = dynamicLights
             glow.light.color = c
             glow.light.intensity = 12000
             glow.light.attenuationRadius = 2.0
@@ -199,6 +203,8 @@ enum DroneFactory {
         e.addChild(spin)
         e.addChild(beadRing(radius: 0.34, count: 28, bead: 0.008, color: UIColor(hex: 0x3DF5FF), alpha: 0.8))
         let l = PointLight()
+        l.name = "dynLight"
+        l.isEnabled = dynamicLights
         l.light.color = UIColor(hex: 0x3DF5FF)
         l.light.intensity = 9000
         l.light.attenuationRadius = 1.6
@@ -250,6 +256,8 @@ enum DroneFactory {
         r2.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         e.addChild(r1); e.addChild(r2)
         let l = PointLight()
+        l.name = "dynLight"
+        l.isEnabled = dynamicLights
         l.light.color = c
         l.light.intensity = 6000
         l.light.attenuationRadius = 0.8

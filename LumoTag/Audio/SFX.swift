@@ -1,4 +1,5 @@
 import AVFoundation
+import QuartzCore
 import CoreHaptics
 import UIKit
 
@@ -23,21 +24,68 @@ final class SFX {
     }
 
     static let shared = SFX()
+    /// Read on the main thread, applied on the audio queue.
     var enabled = true
+
+    /// Everything audio runs on this serial queue, so the game loop never waits on Core Audio.
+    let queue = DispatchQueue(label: "lumotag.sfx", qos: .userInteractive)
+
+    // Hot sounds (every shot / hit): decoded ONCE into PCM buffers and played on a fixed set of pre-attached
+    // AVAudioEngine voices. Nothing is created, decoded or seeked per shot (builds 3-6 used AVAudioPlayer with
+    // compressed m4a files: every shot rewound and re-decoded AAC on the main thread, which hitched sustained fire).
+    static let hot: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotLauncher,
+                                  .casing, .impact, .hitmark, .crit, .hit, .empty, .droneShot, .tagConfirm, .explosion, .explosionBig,
+                                  .beam, .beamHeavy, .ring, .taggedHit]
+    static let voiceCount = 14
+    private let engine = AVAudioEngine()
+    private var format: AVAudioFormat?
+    private var voices: [(node: AVAudioPlayerNode, speed: AVAudioUnitVarispeed)] = []
+    private var nextVoice = 0
+    private var buffers: [Sound: AVAudioPCMBuffer] = [:]
+    private var engineOK = false
+    private var lastRestart: CFTimeInterval = 0
+
+    // Everything else (menus, banners, foley): small pre-created AVAudioPlayer pools (as before), never grown.
     private var pools: [Sound: [AVAudioPlayer]] = [:]
     private var next: [Sound: Int] = [:]
+    private(set) var ready = false
 
     private init() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
-        for s in Sound.allCases {
+        queue.async { self.setup() }
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            self?.queue.async { self?.restartEngine() }
+        }
+    }
+
+    private func setup() {
+        let fmt = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)
+        format = fmt
+        // no usable audio output (e.g. a headless test machine): keep the AVAudioPlayer fallback only
+        let out = engine.outputNode.outputFormat(forBus: 0)
+        let hasOutput = out.channelCount > 0 && out.sampleRate > 0
+        if let fmt, hasOutput {
+            for s in Self.hot { if let url = Sound.url(s), let b = Self.decode(url, to: fmt) { buffers[s] = b } }
+            for _ in 0..<Self.voiceCount {
+                let n = AVAudioPlayerNode(), v = AVAudioUnitVarispeed()
+                engine.attach(n); engine.attach(v)
+                engine.connect(n, to: v, format: fmt)
+                engine.connect(v, to: engine.mainMixerNode, format: fmt)
+                voices.append((n, v))
+            }
+            engine.prepare()
+            restartEngine()
+        }
+        for s in Sound.allCases where buffers[s] == nil || !engineOK {
             guard let url = Sound.url(s) else { continue }
             let n: Int
             switch s {
-            case .shotSMG, .shotRifle, .shotAK: n = 8
-            case .beam, .hit, .pop, .shotPistol, .impact, .droneShot, .hitmark, .casing, .xpTick: n = 4
+            case .shotSMG, .shotRifle, .shotAK: n = engineOK ? 0 : 6
+            case .beam, .hit, .pop, .shotPistol, .impact, .droneShot, .hitmark, .casing, .xpTick: n = 3
             default: n = 2
             }
+            guard n > 0 else { continue }
             let varies = Self.varied.contains(s)
             pools[s] = (0..<n).compactMap { _ in
                 let p = try? AVAudioPlayer(contentsOf: url)
@@ -46,6 +94,34 @@ final class SFX {
                 return p
             }
         }
+        ready = true
+    }
+
+    private func restartEngine() {
+        guard !voices.isEmpty else { return }
+        if engine.isRunning { engineOK = true; return }
+        do { try engine.start(); engineOK = true } catch { engineOK = false }
+        if engineOK { for v in voices { v.node.play() } }
+    }
+
+    /// Decodes a sound file into one PCM buffer in the engine's format (done once, at launch).
+    static func decode(_ url: URL, to fmt: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard let file = try? AVAudioFile(forReading: url),
+              let src = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: src)) != nil else { return nil }
+        if src.format == fmt { return src }
+        guard let conv = AVAudioConverter(from: src.format, to: fmt) else { return nil }
+        let ratio = fmt.sampleRate / src.format.sampleRate
+        guard let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(Double(src.frameLength) * ratio) + 1024) else { return nil }
+        var fed = false
+        var err: NSError?
+        conv.convert(to: out, error: &err) { _, status in
+            if fed { status.pointee = .endOfStream; return nil }
+            fed = true
+            status.pointee = .haveData
+            return src
+        }
+        return err == nil && out.frameLength > 0 ? out : nil
     }
 
     /// Gunshots and casings get a tiny random pitch so bursts never sound like a loop.
@@ -55,8 +131,33 @@ final class SFX {
         if let s = Sound(rawValue: name) { play(s, volume: volume) }
     }
 
+    /// Never blocks the caller: the work is queued on the audio queue.
     func play(_ s: Sound, volume: Float = 1) {
-        guard enabled, let pool = pools[s], !pool.isEmpty else { return }
+        guard enabled else { return }
+        queue.async { self.playNow(s, volume: volume) }
+    }
+
+    private func playNow(_ s: Sound, volume: Float) {
+        if let b = buffers[s], !voices.isEmpty {
+            if !engineOK || !engine.isRunning {
+                // interrupted (call, Siri): try to bring the engine back at most once a second
+                let t = CACurrentMediaTime()
+                if t - lastRestart > 1 { lastRestart = t; engineOK = false; restartEngine() }
+                guard engineOK else { return fallback(s, volume) }
+            }
+            let v = voices[nextVoice % voices.count]
+            nextVoice = (nextVoice + 1) % voices.count
+            v.node.volume = volume
+            v.speed.rate = Self.varied.contains(s) ? Float.random(in: 0.94...1.06) : 1
+            v.node.scheduleBuffer(b, at: nil, options: .interrupts, completionHandler: nil)
+            if !v.node.isPlaying { v.node.play() }
+            return
+        }
+        fallback(s, volume)
+    }
+
+    private func fallback(_ s: Sound, _ volume: Float) {
+        guard let pool = pools[s], !pool.isEmpty else { return }
         let i = next[s, default: 0] % pool.count
         next[s] = i + 1
         let p = pool[i]
@@ -64,6 +165,11 @@ final class SFX {
         p.currentTime = 0
         if p.enableRate { p.rate = Float.random(in: 0.94...1.06) }
         p.play()
+    }
+
+    /// Test hook: how many audio objects exist (must not grow with the number of shots).
+    func objectCounts() -> (players: Int, voices: Int, buffers: Int) {
+        queue.sync { (pools.values.reduce(0) { $0 + $1.count }, voices.count, buffers.count) }
     }
 }
 
@@ -133,12 +239,21 @@ final class Haptics {
     private var engine: CHHapticEngine?
     private var players: [WeaponClass: CHHapticPatternPlayer] = [:]
     private var engineOK = false
+    private var needsStart = false
+    private var lastFire: CFTimeInterval = 0
+    private let hq = DispatchQueue(label: "lumotag.haptics", qos: .userInteractive)
 
     private init() { setupEngine() }
 
     func tap() { if enabled { select.selectionChanged() } }
     func fire() { if enabled { light.impactOccurred(intensity: 0.7) } }
-    func hit() { if enabled { medium.impactOccurred() } }
+    /// Hit confirmation. Skipped when a shot haptic played a moment ago (one shot = one buzz, not two).
+    func hit() {
+        guard enabled else { return }
+        let t = CACurrentMediaTime()
+        if t - lastFire < 0.07 { return }
+        medium.impactOccurred()
+    }
     func heavy() { if enabled { heavyGen.impactOccurred() } }
     func success() { if enabled { notify.notificationOccurred(.success) } }
     func warning() { if enabled { notify.notificationOccurred(.warning) } }
@@ -151,11 +266,21 @@ final class Haptics {
     func recoil(_ k: Float) { if enabled { medium.impactOccurred(intensity: CGFloat(min(1, max(0.3, k)))) } }
 
     /// A shot: the weapon class's own pattern (snappy pistol, buzzy SMG, punchy rifle, heavy shotgun boom,
-    /// sniper crack with a rolling tail, launcher thump).
+    /// sniper crack with a rolling tail, launcher thump). The players were built once at launch; starting one is
+    /// queued off the main thread, so sustained fire never waits on the haptic server.
     func fire(_ cls: WeaponClass, recoil k: Float) {
         guard enabled else { return }
-        if engineOK, let p = players[cls] {
-            do { try p.start(atTime: CHHapticTimeImmediate); return } catch { engineOK = false; restart() }
+        lastFire = CACurrentMediaTime()
+        if engineOK {
+            hq.async {
+                guard let p = self.players[cls] else { DispatchQueue.main.async { self.recoil(k) }; return }
+                if self.needsStart, let e = self.engine { try? e.start(); self.needsStart = false }
+                do { try p.start(atTime: CHHapticTimeImmediate) } catch {
+                    self.needsStart = true
+                    DispatchQueue.main.async { self.recoil(k) }
+                }
+            }
+            return
         }
         recoil(k)
     }
@@ -171,8 +296,9 @@ final class Haptics {
             let e = try CHHapticEngine()
             e.playsHapticsOnly = true
             e.isAutoShutdownEnabled = true
-            e.resetHandler = { [weak self] in self?.restart() }
-            e.stoppedHandler = { [weak self] _ in self?.engineOK = false }
+            e.resetHandler = { [weak self] in self?.hq.async { self?.restart() } }
+            // auto-shutdown / interruption: the players stay valid, the engine just starts again on the next shot
+            e.stoppedHandler = { [weak self] _ in self?.hq.async { self?.needsStart = true } }
             try e.start()
             engine = e
             for c in WeaponClass.allCases {
