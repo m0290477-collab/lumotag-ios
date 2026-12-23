@@ -75,7 +75,15 @@ final class LumoTagUITests: XCTestCase {
         shot(app, "09-settings-ar")
     }
 
-    func test03SoloPreviewPlays() {
+    /// RealityKit's preview stage needs an Apple-silicon Simulator (Metal); Intel CI simulators can't render it.
+    private func requireRealityKitSimulator() throws {
+        #if arch(x86_64)
+        throw XCTSkip("RealityKit preview stage needs an Apple-silicon Simulator or a real iPhone")
+        #endif
+    }
+
+    func test03SoloPreviewPlays() throws {
+        try requireRealityKitSimulator()
         let app = launch(["-skipSafety"])
         XCTAssertTrue(app.buttons["modeSolo"].waitForExistence(timeout: 10))
         app.buttons["modeSolo"].tap()
@@ -94,7 +102,8 @@ final class LumoTagUITests: XCTestCase {
         XCTAssertTrue(app.buttons["modeSolo"].waitForExistence(timeout: 5))
     }
 
-    func test04PracticePreview() {
+    func test04PracticePreview() throws {
+        try requireRealityKitSimulator()
         let app = launch(["-skipSafety", "-lang", "en"])
         XCTAssertTrue(app.buttons["modePractice"].waitForExistence(timeout: 10))
         app.buttons["modePractice"].tap()
