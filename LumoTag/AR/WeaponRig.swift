@@ -306,10 +306,16 @@ final class WeaponRig {
         let hip = h.position
         var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
         if let mesh {
-            let sightY = (mesh.sight?.y ?? mesh.muzzle.y + 0.02) * h.scale
-            ads.y = -sightY - 0.002
-            let rearZ = mesh.bboxMax.z * h.scale
-            ads.z = min(h.z + 0.05, -rearZ - 0.04)
+            // line of sight over the front sight, eye behind the rear sight area (stock runs past the camera,
+            // like a cheek weld); handguns are held out in front
+            let sight = mesh.sight ?? SIMD3<Float>(mesh.muzzle.x, mesh.muzzle.y + 0.02, mesh.bboxMax.z * 0.4)
+            ads.x = -sight.x * h.scale
+            ads.y = -sight.y * h.scale - 0.003
+            if blaster.cls == .pistol {
+                ads.z = -mesh.bboxMax.z * h.scale - 0.14
+            } else {
+                ads.z = -sight.z * h.scale - 0.12
+            }
         }
         let a = smooth(adsBlend)
         var p = hip + (ads - hip) * a
