@@ -21,6 +21,7 @@ struct LumoTagApp: App {
             s.profile.termsVersion = TermsInfo.version
             AgeGate().save(.adult)
         }
+        if args.contains("-adultAge") { AgeGate().save(.adult) }
         if args.contains("-richProfile") {
             s.profile.xp = 2600; s.profile.sparks = 640; s.profile.caches = 2
         }

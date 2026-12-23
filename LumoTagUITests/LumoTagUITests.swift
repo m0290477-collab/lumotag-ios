@@ -29,12 +29,23 @@ final class LumoTagUITests: XCTestCase {
     }
 
     func test01SafetyGateArabicThenHome() {
-        let app = launch()
+        // Build 9 entry gate: age (pre-set by -adultAge) -> safety + terms ticks -> Game Center (guest) -> home.
+        let app = launch(["-adultAge"])
         let agree = app.buttons["safetyAgree"]
         XCTAssertTrue(agree.waitForExistence(timeout: 10))
         shot(app, "01-safety-ar")
+        for i in 0..<6 {
+            let t = app.buttons["safetyTick\(i)"]
+            if !t.isHittable { app.swipeUp() }
+            XCTAssertTrue(t.waitForExistence(timeout: 3))
+            t.tap()
+        }
+        if !agree.isHittable { app.swipeUp() }
         agree.tap()
-        XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 5))
+        let cont = app.buttons["gateContinue"]
+        XCTAssertTrue(cont.waitForExistence(timeout: 8))
+        cont.tap()
+        XCTAssertTrue(app.buttons["playButton"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["tab_armory"].exists)
         shot(app, "02-home-ar")
     }
