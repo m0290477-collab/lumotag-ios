@@ -17,13 +17,18 @@ enum SkinMaterial {
     /// Packs 0xRRGGBB into a float the shader unpacks exactly (24-bit integers are exact in Float).
     static func pack(_ c: UInt32) -> Float { Float(c & 0xFFFFFF) }
 
+    private static func tex(_ t: PhysicallyBasedMaterial.Texture?) -> CustomMaterial.Texture? {
+        guard let t else { return nil }
+        return CustomMaterial.Texture(t.resource)
+    }
+
     static func make(_ s: WeaponSkin, from pbr: PhysicallyBasedMaterial) -> RealityKit.Material? {
         guard s.pattern != .solid, !failed, let shader else { return nil }
         do {
             var m = try CustomMaterial(surfaceShader: shader, lightingModel: .lit)
-            m.baseColor = CustomMaterial.BaseColor(tint: UIColor(hex: s.tint ?? 0x808080), texture: pbr.baseColor.texture)
-            m.normal = CustomMaterial.Normal(texture: pbr.normal.texture)
-            m.ambientOcclusion = CustomMaterial.AmbientOcclusion(texture: pbr.ambientOcclusion.texture)
+            m.baseColor = CustomMaterial.BaseColor(tint: UIColor(hex: s.tint ?? 0x808080), texture: tex(pbr.baseColor.texture))
+            m.normal = CustomMaterial.Normal(texture: tex(pbr.normal.texture))
+            m.ambientOcclusion = CustomMaterial.AmbientOcclusion(texture: tex(pbr.ambientOcclusion.texture))
             m.roughness = CustomMaterial.Roughness(scale: s.roughness, texture: nil)
             m.metallic = CustomMaterial.Metallic(scale: s.metallic, texture: nil)
             m.emissiveColor = CustomMaterial.EmissiveColor(color: UIColor(hex: s.colorB))

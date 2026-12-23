@@ -527,8 +527,10 @@ struct SkinSwatch: View {
                     g.stroke(p, with: .color(b), lineWidth: 1)
                 }
             case .mosaic:
-                for i in 0..<24 { let x = Double(i % 6) * size.width / 6, y = Double(i / 6) * size.height / 4
-                    g.fill(Path(CGRect(x: x + 1, y: y + 1, width: size.width / 6 - 2, height: size.height / 4 - 2)), with: .color([a, b, c, a][i * 7 % 4])) }
+                let cw: CGFloat = size.width / 6, ch: CGFloat = size.height / 4
+                for i in 0..<24 { let x: CGFloat = CGFloat(i % 6) * cw, y: CGFloat = CGFloat(i / 6) * ch
+                    let r = CGRect(x: x + 1, y: y + 1, width: cw - 2, height: ch - 2)
+                    g.fill(Path(r), with: .color([a, b, c, a][(i * 7) % 4])) }
             case .spiral:
                 var p = Path(); for k in 0..<60 { let t = Double(k) * 0.35, rr = Double(k) * 0.4
                     let pt = CGPoint(x: size.width / 2 + cos(t) * rr, y: size.height / 2 + sin(t) * rr)
