@@ -174,6 +174,13 @@ final class SoloGame: ObservableObject {
         trigger = false
     }
 
+    /// The screen came back after `stop()` (it was covered): pick the same match up again.
+    func resume() {
+        guard core.onFrame == nil, state != .over else { return }
+        core.onFrame = { [weak self] dt in self?.frame(dt) }
+        core.resume()
+    }
+
     func setPaused(_ p: Bool) {
         guard state != .over else { return }
         paused = p
@@ -197,6 +204,7 @@ final class SoloGame: ObservableObject {
         hud.zoom = hud.aiming ? b.zoom : 1
         hud.scope = hud.aiming && b.cls == .sniper
         core.weapon.hidden = hud.scope
+        core.setZoom(hud.zoom)
     }
 
     func reload() {
@@ -275,7 +283,12 @@ final class SoloGame: ObservableObject {
         publish()
     }
 
+    private var publishTick = 0
+
     private func publish() {
+        // the HUD refreshes at 30 Hz (SwiftUI diffing the whole HUD 60x a second cost main-thread time)
+        publishTick &+= 1
+        if publishTick % 2 == 1 { return }
         var h = hud
         h.shield = engine.shield
         h.maxShield = engine.maxShield
@@ -376,6 +389,7 @@ final class SoloGame: ObservableObject {
         d.lastPos = d.parts.root.position
         d.waypoint = d.parts.root.position
         core.root.addChild(d.parts.root)
+        core.addBlobShadow(under: d.parts.root, size: d.parts.radius * 2.2)
         drones.append(d)
         core.sprite("fx_ring", at: d.parts.root.position, size: d.boss != nil ? 1.6 : 0.6, color: d.color, alpha: 0.9, life: 0.5, grow: 2)
         core.burst(at: d.parts.root.position, color: d.color, count: 10, speed: 0.8, size: 0.012)

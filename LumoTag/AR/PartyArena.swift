@@ -135,6 +135,7 @@ final class PartyArena: ObservableObject {
         hud.zoom = hud.aiming ? blaster.zoom : 1
         hud.scope = hud.aiming && blaster.cls == .sniper
         core.weapon.hidden = hud.scope
+        core.setZoom(hud.zoom)
     }
 
     func reload() {

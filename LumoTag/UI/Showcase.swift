@@ -18,13 +18,17 @@ extension AppEnv {
 struct WeaponShowcase: View {
     var blaster: Blaster
     var skin: WeaponSkin?
+    /// Home screen: the 3D turntable stops (2D picture instead) while a match is on screen, so it never renders
+    /// a second 3D scene behind the game.
+    var pauseInMatch = false
+    @ObservedObject private var activity = AppActivity.shared
     var body: some View {
         ZStack {
             // pedestal glow
             Ellipse().fill(RadialGradient(colors: [Theme.cyan.opacity(0.45), .clear], center: .center, startRadius: 0, endRadius: 160))
                 .frame(width: 320, height: 70)
                 .offset(y: 70)
-            if AppEnv.no3D {
+            if AppEnv.no3D || (pauseInMatch && activity.inMatch) {
                 WeaponThumb(model: blaster.model, height: 120)
                     .colorMultiply(skin?.tint.map { Color(hex: $0) } ?? .white)
             } else {

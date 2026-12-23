@@ -3,6 +3,9 @@ import UIKit
 
 /// Builds drones and bosses from baked CC0 spaceship models (Quaternius) plus glowing cores, engines and halos.
 enum DroneFactory {
+    /// Every ship model solo can spawn (drones and bosses), loaded on the loading screen.
+    static let soloModels = ModelLibrary.shipIDs
+
     struct Parts {
         let root: Entity
         var spinner: Entity?     // rotates every frame
@@ -19,7 +22,7 @@ enum DroneFactory {
         let mat = FX.glow(color, alpha: alpha)
         for i in 0..<count {
             let a = Float(i) / Float(count) * .pi * 2
-            let b = ModelEntity(mesh: .generateSphere(radius: bead), materials: [mat])
+            let b = ModelEntity(mesh: FX.sphere(bead), materials: [mat])
             b.position = SIMD3<Float>(cos(a) * radius, 0, sin(a) * radius)
             ring.addChild(b)
         }
@@ -58,22 +61,22 @@ enum DroneFactory {
             body.addChild(built.0)
             bmin = built.1.bboxMin * size; bmax = built.1.bboxMax * size
         } else {
-            let fallback = ModelEntity(mesh: .generateSphere(radius: size * 0.3), materials: [FX.metal()])
+            let fallback = ModelEntity(mesh: FX.sphere(size * 0.3), materials: [FX.metal()])
             body.addChild(fallback)
         }
         root.addChild(body)
         let r = size * coreScale
-        let eye = ModelEntity(mesh: .generateSphere(radius: r), materials: [FX.glow(c)])
+        let eye = ModelEntity(mesh: FX.sphere(r), materials: [FX.glow(c)])
         eye.position = [0, bmin.y * 0.4, bmin.z * 0.45]
-        let pupil = ModelEntity(mesh: .generateSphere(radius: r * 0.5), materials: [FX.glow(.white)])
+        let pupil = ModelEntity(mesh: FX.sphere(r * 0.5), materials: [FX.glow(.white)])
         pupil.position = eye.position + SIMD3<Float>(0, 0, -r * 0.6)
         root.addChild(eye); root.addChild(pupil)
         // engines: glow sprites at the back
         let engines = Entity()
         engines.name = "engines"
         for x: Float in [-0.18, 0.18] {
-            let g = ModelEntity(mesh: .generateSphere(radius: size * 0.05), materials: [FX.glow(.white, alpha: 0.95)])
-            let h = ModelEntity(mesh: .generateSphere(radius: size * 0.09), materials: [FX.glow(c, alpha: 0.4)])
+            let g = ModelEntity(mesh: FX.sphere(size * 0.05), materials: [FX.glow(.white, alpha: 0.95)])
+            let h = ModelEntity(mesh: FX.sphere(size * 0.09), materials: [FX.glow(c, alpha: 0.4)])
             g.position = [x * (bmax.x - bmin.x), 0, bmax.z * 0.9]
             h.position = g.position
             engines.addChild(g); engines.addChild(h)
@@ -88,7 +91,7 @@ enum DroneFactory {
             glow.position = [0, 0, bmax.z * 0.9]
             engines.addChild(glow)
         }
-        let hit = ModelEntity(mesh: .generateSphere(radius: size * 0.42), materials: [FX.glow(.white, alpha: 0.45)])
+        let hit = ModelEntity(mesh: FX.sphere(size * 0.42), materials: [FX.glow(.white, alpha: 0.45)])
         hit.scale = [1, 0.45, 1]
         hit.isEnabled = false
         root.addChild(hit)
@@ -127,8 +130,8 @@ enum DroneFactory {
 
     static func orb(color: UIColor) -> Entity {
         let e = Entity()
-        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.045), materials: [FX.glow(.white)]))
-        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.075), materials: [FX.glow(color, alpha: 0.5)]))
+        e.addChild(ModelEntity(mesh: FX.sphere(0.045), materials: [FX.glow(.white)]))
+        e.addChild(ModelEntity(mesh: FX.sphere(0.075), materials: [FX.glow(color, alpha: 0.5)]))
         return e
     }
 
@@ -142,11 +145,11 @@ enum DroneFactory {
         shell.roughness = .init(floatLiteral: 0.22)
         shell.emissiveColor = .init(color: c)
         shell.emissiveIntensity = 0.6
-        let core = ModelEntity(mesh: .generateBox(size: 0.07, cornerRadius: 0.018), materials: [shell])
+        let core = ModelEntity(mesh: FX.box(0.07, 0.07, 0.07, corner: 0.018), materials: [shell])
         core.orientation = simd_quatf(angle: .pi / 4, axis: simd_normalize(SIMD3<Float>(1, 1, 0)))
         e.addChild(core)
-        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.03), materials: [FX.glow(.white)]))
-        e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.085), materials: [FX.glow(c, alpha: 0.28)]))
+        e.addChild(ModelEntity(mesh: FX.sphere(0.03), materials: [FX.glow(.white)]))
+        e.addChild(ModelEntity(mesh: FX.sphere(0.085), materials: [FX.glow(c, alpha: 0.28)]))
         let r1 = beadRing(radius: 0.11, count: 16, bead: 0.008, color: c)
         let r2 = beadRing(radius: 0.11, count: 16, bead: 0.008, color: .white, alpha: 0.8)
         r2.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
@@ -164,7 +167,7 @@ enum DroneFactory {
         let r = beadRing(radius: 0.22, count: 24, bead: 0.018, color: color)
         r.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         e.addChild(r)
-        let center = ModelEntity(mesh: .generateSphere(radius: 0.05), materials: [FX.glow(.white, alpha: 0.9)])
+        let center = ModelEntity(mesh: FX.sphere(0.05), materials: [FX.glow(.white, alpha: 0.9)])
         e.addChild(center)
         return e
     }
@@ -175,7 +178,7 @@ enum DroneFactory {
             built.0.scale = SIMD3<Float>(repeating: 0.2)
             e.addChild(built.0)
         } else {
-            e.addChild(ModelEntity(mesh: .generateSphere(radius: 0.035), materials: [FX.metal()]))
+            e.addChild(ModelEntity(mesh: FX.sphere(0.035), materials: [FX.metal()]))
         }
         let r = beadRing(radius: 0.08, count: 10, bead: 0.006, color: UIColor(hex: 0x4DFFB0))
         e.addChild(r)
@@ -200,7 +203,7 @@ enum DroneFactory {
         let holder = Entity(); holder.addChild(ring)
         holder.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         root.addChild(holder)
-        let halo = ModelEntity(mesh: .generateSphere(radius: 0.09), materials: [FX.glow(color, alpha: 0.22)])
+        let halo = ModelEntity(mesh: FX.sphere(0.09), materials: [FX.glow(color, alpha: 0.22)])
         root.addChild(halo)
         let label = ModelEntity(mesh: .generateText(name, extrusionDepth: 0.002, font: .systemFont(ofSize: 0.05, weight: .heavy), containerFrame: .zero, alignment: .center, lineBreakMode: .byTruncatingTail),
                                 materials: [FX.glow(.white)])

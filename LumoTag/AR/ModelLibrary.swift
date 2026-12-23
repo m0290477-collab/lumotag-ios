@@ -144,6 +144,12 @@ enum ModelLibrary {
     static func mesh(_ name: String) -> (LMesh, [MeshResource])? {
         if let c = meshCache[name] { return c }
         guard let m = try? LMesh.load(name) else { return nil }
+        return build(name, m)
+    }
+
+    @discardableResult
+    private static func build(_ name: String, _ m: LMesh) -> (LMesh, [MeshResource])? {
+        if let c = meshCache[name] { return c }
         var res: [MeshResource] = []
         for p in m.parts {
             var d = MeshDescriptor(name: p.name)
@@ -161,7 +167,7 @@ enum ModelLibrary {
     static func texture(_ name: String) -> TextureResource? {
         if let t = texCache[name] { return t }
         guard let u = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg"),
-              let t = try? TextureResource.load(contentsOf: u) else { return nil }
+              let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: .color, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
         texCache[name] = t
         return t
     }
@@ -171,7 +177,7 @@ enum ModelLibrary {
         let key = name + "#map"
         if let t = texCache[key] { return t }
         guard let u = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg"),
-              let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: semantic)) else { return nil }
+              let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: semantic, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
         texCache[key] = t
         return t
     }
@@ -270,4 +276,28 @@ enum ModelLibrary {
 
     /// Builds every mesh once (call when a match screen opens so the first shot never hitches).
     static func preload(_ names: [String]) { for n in names { _ = mesh(n) } }
+
+    static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0"]
+
+    /// Loading screen: parses the model files on a background thread, then builds meshes, textures (with mipmaps)
+    /// and the held weapons' materials on the main thread in small steps, so nothing is loaded during play.
+    static func preloadAsync(_ names: [String], weapons: [(model: String, skin: WeaponSkin?)], done: @escaping () -> Void) {
+        let need = Array(Set(names + weapons.map { $0.model })).filter { meshCache[$0] == nil }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var parsed: [(String, LMesh)] = []
+            for n in need { if let m = try? LMesh.load(n) { parsed.append((n, m)) } }
+            var steps: [() -> Void] = parsed.map { item in { _ = build(item.0, item.1) } }
+            steps.append { FX.warm() }
+            steps.append { for t in fxTextures { _ = texture(t) } }
+            for w in weapons { steps.append { _ = entity(w.model, skin: w.skin) } }
+            let all = steps
+            DispatchQueue.main.async { run(all[...], done) }
+        }
+    }
+
+    private static func run(_ steps: ArraySlice<() -> Void>, _ done: @escaping () -> Void) {
+        guard let first = steps.first else { done(); return }
+        first()
+        DispatchQueue.main.async { run(steps.dropFirst(), done) }
+    }
 }

@@ -164,7 +164,7 @@ final class WeaponRig {
         let base: Float = blaster.cls == .shotgun || blaster.cls == .launcher ? 1.6 : (blaster.cls == .pistol ? 0.8 : 1.1)
         flash.scale = SIMD3<Float>(repeating: base * jitter)
         flame.scale = SIMD3<Float>(repeating: base * Float.random(in: 0.85...1.2))
-        flashLight.light.intensity = 14000 * jitter
+        flashLight.light.intensity = (core?.perf.level ?? 2) >= 1 ? 14000 * jitter : 0
         slideT = 0
         triggerT = 0
         if parts["cylinder"] != nil { cylTarget += .pi / 3 }
@@ -206,11 +206,8 @@ final class WeaponRig {
         let shell = blaster.cls == .shotgun
         let len: Float = shell ? 0.024 : (blaster.cls == .pistol || blaster.cls == .smg ? 0.009 : 0.016)
         let rad: Float = shell ? 0.0045 : (blaster.cls == .sniper ? 0.0035 : 0.0025)
-        var mat = PhysicallyBasedMaterial()
-        mat.baseColor = .init(tint: shell ? UIColor(red: 0.62, green: 0.08, blue: 0.06, alpha: 1) : UIColor(red: 0.86, green: 0.66, blue: 0.32, alpha: 1))
-        mat.metallic = .init(floatLiteral: shell ? 0.2 : 1)
-        mat.roughness = .init(floatLiteral: shell ? 0.5 : 0.28)
-        let c = ModelEntity(mesh: .generateBox(width: rad * 2, height: rad * 2, depth: len, cornerRadius: rad * 0.9), materials: [mat])
+        let mat = shell ? Self.shellMat : Self.brassMat
+        let c = ModelEntity(mesh: FX.box(rad * 2, rad * 2, len, corner: rad * 0.9), materials: [mat])
         c.position = holder.convert(position: port, to: root)
         c.orientation = holder.orientation * simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
         root.addChild(c)
@@ -220,6 +217,21 @@ final class WeaponRig {
         casings.append((c, v, spin, 0.55, casingCount % 2 == 0))
         if casings.count > 14 { casings.first?.0.removeFromParent(); casings.removeFirst() }
     }
+
+    private static let shellMat: PhysicallyBasedMaterial = {
+        var m = PhysicallyBasedMaterial()
+        m.baseColor = .init(tint: UIColor(red: 0.62, green: 0.08, blue: 0.06, alpha: 1))
+        m.metallic = .init(floatLiteral: 0.2)
+        m.roughness = .init(floatLiteral: 0.5)
+        return m
+    }()
+    private static let brassMat: PhysicallyBasedMaterial = {
+        var m = PhysicallyBasedMaterial()
+        m.baseColor = .init(tint: UIColor(red: 0.86, green: 0.66, blue: 0.32, alpha: 1))
+        m.metallic = .init(floatLiteral: 1)
+        m.roughness = .init(floatLiteral: 0.28)
+        return m
+    }()
 
     private func dropMagazine() {
         guard let mag = parts["magazine"] else { return }

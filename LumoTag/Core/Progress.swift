@@ -8,8 +8,15 @@ struct Settings: Codable, Equatable {
     var haptics = true
     var lefty = false
     var safetyAccepted = false
-    var cinematic = true
+    /// Cinematic edge effects. Off by default from build 5 (older saved "on" values are reset once).
+    var cinematic = false
     var intro = true
+    /// People occlusion (people in front of drones/beams hide them). Heavy; off by default.
+    var occlusion = false
+    /// Small FPS meter in matches.
+    var showFPS = false
+    /// Settings schema version (5 = build 5 performance defaults).
+    var fxVersion = 5
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -20,8 +27,12 @@ struct Settings: Codable, Equatable {
         haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
         lefty = (try? c.decodeIfPresent(Bool.self, forKey: .lefty)) ?? false
         safetyAccepted = (try? c.decodeIfPresent(Bool.self, forKey: .safetyAccepted)) ?? false
-        cinematic = (try? c.decodeIfPresent(Bool.self, forKey: .cinematic)) ?? true
+        let v = (try? c.decodeIfPresent(Int.self, forKey: .fxVersion)) ?? 0
+        cinematic = v >= 5 ? ((try? c.decodeIfPresent(Bool.self, forKey: .cinematic)) ?? false) : false
         intro = (try? c.decodeIfPresent(Bool.self, forKey: .intro)) ?? true
+        occlusion = (try? c.decodeIfPresent(Bool.self, forKey: .occlusion)) ?? false
+        showFPS = (try? c.decodeIfPresent(Bool.self, forKey: .showFPS)) ?? false
+        fxVersion = 5
     }
 }
 

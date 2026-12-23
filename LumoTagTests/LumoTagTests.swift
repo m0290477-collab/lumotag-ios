@@ -628,10 +628,45 @@ final class JuiceTests: XCTestCase {
         XCTAssertEqual(m.completed, 1)
     }
 
-    func testNewSettingsDefaultOnForOldProfiles() throws {
+    func testNewSettingsDefaultsForOldProfiles() throws {
         let old = Data(#"{"lang":"en","sound":true}"#.utf8)
         let s = try JSONDecoder().decode(Settings.self, from: old)
-        XCTAssertTrue(s.cinematic)
+        XCTAssertFalse(s.cinematic)
         XCTAssertTrue(s.intro)
+        XCTAssertFalse(s.occlusion)
+        XCTAssertFalse(s.showFPS)
+    }
+
+    /// Build 5: a profile saved by builds 3-4 with cinematic ON is switched OFF once; after that the choice sticks.
+    func testCinematicMigratesOffOnceThenSticks() throws {
+        let b4 = Data(#"{"lang":"ar","cinematic":true,"intro":true}"#.utf8)
+        var s = try JSONDecoder().decode(Settings.self, from: b4)
+        XCTAssertFalse(s.cinematic)
+        s.cinematic = true
+        s.occlusion = true
+        let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+        XCTAssertTrue(again.cinematic)
+        XCTAssertTrue(again.occlusion)
+        XCTAssertEqual(again.fxVersion, 5)
+    }
+
+    func testPerfGuardStepsDownWhenSlowAndBackUpWhenSmooth() {
+        let g = PerfGuard()
+        guard ProcessInfo.processInfo.thermalState == .nominal else { return }
+        XCTAssertEqual(g.level, 2)
+        for _ in 0..<200 { g.tick(1.0 / 30) }       // ~6.7 s at 30 fps
+        XCTAssertLessThan(g.level, 2)
+        let low = g.level
+        for _ in 0..<1500 { g.tick(1.0 / 60) }      // 25 s smooth
+        XCTAssertGreaterThan(g.level, low)
+        XCTAssertGreaterThanOrEqual(g.maxFX, 60)
+        XCTAssertLessThanOrEqual(g.maxLights, 2)
+    }
+
+    func testSettingsKeepEveryFieldAcrossSave() throws {
+        var s = Settings()
+        s.showFPS = true
+        let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(back, s)
     }
 }

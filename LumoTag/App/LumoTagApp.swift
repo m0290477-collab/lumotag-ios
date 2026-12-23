@@ -75,6 +75,7 @@ struct RootView: View {
             Haptics.shared.enabled = store.profile.settings.haptics
             Music.shared.enabled = store.profile.settings.music
             PostFX.enabled = store.profile.settings.cinematic
+            ArenaCore.occlusionWanted = store.profile.settings.occlusion
             Music.shared.play(.menu)
         }
         .onChange(of: store.profile.settings) { _, s in
@@ -82,7 +83,9 @@ struct RootView: View {
             Haptics.shared.enabled = s.haptics
             Music.shared.enabled = s.music
             PostFX.enabled = s.cinematic
+            ArenaCore.occlusionWanted = s.occlusion
         }
+        .onChange(of: screen) { _, s in AppActivity.shared.inMatch = s != nil }
         .fullScreenCover(item: $screen) { s in
             Group {
                 switch s {

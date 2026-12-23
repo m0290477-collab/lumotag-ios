@@ -46,6 +46,12 @@ struct PartyView: View {
             }
         }
         .onDisappear { box.arena?.stop(); party.leave(); Music.shared.play(.menu) }
+        .onAppear {
+            // load both possible loadouts (own and fair-play) while you sit in the lobby, never mid-match
+            let mine = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
+            let fair = [Blaster.base, Blaster.sidearm].map { (model: $0.model, skin: WeaponSkin?.none) }
+            ModelLibrary.preloadAsync([], weapons: mine + fair) {}
+        }
         .alert(party.notice ?? "", isPresented: Binding(get: { party.notice != nil }, set: { if !$0 { party.notice = nil } })) {
             Button(L.t("common.close")) { party.notice = nil }
         }
@@ -324,6 +330,7 @@ private struct EmptySlot: View {
 // MARK: - Match
 
 private struct MatchStage: View {
+    @EnvironmentObject var store: ProfileStore
     @ObservedObject var party: PartyController
     @ObservedObject var arena: PartyArena
     var lefty: Bool
@@ -335,15 +342,19 @@ private struct MatchStage: View {
         let me = party.snapshot?.players.first { $0.id == party.myID }
         ZStack {
             ARContainer(view: arena.core.view)
-                .scaleEffect(hud.zoom)
-                .animation(.easeOut(duration: 0.18), value: hud.zoom)
                 .ignoresSafeArea()
                 .gesture(DragGesture().onChanged { v in
                     arena.look(dx: Float(v.translation.width - lastDrag.width), dy: Float(v.translation.height - lastDrag.height))
                     lastDrag = v.translation
                 }.onEnded { _ in lastDrag = .zero }, including: arena.core.isAR ? .none : .all)
+            CinematicEdges(slowmo: hud.letterbox)
             if hud.scope { ScopeOverlay() }
             RedFlash(pulse: hud.hurtPulse)
+            if store.profile.settings.showFPS {
+                FPSMeter(perf: arena.core.perf)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(.leading, 8).padding(.bottom, 4)
+            }
             if party.phase == .playing {
                 Crosshair(locked: hud.lockedOn != nil, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
             }

@@ -7,6 +7,7 @@ struct SoloView: View {
     @Environment(\.dismiss) var dismiss
     @StateObject private var game: SoloGameBox = SoloGameBox()
     @State private var cameraDenied = false
+    @State private var loading = true
 
     var body: some View {
         ZStack {
@@ -15,6 +16,7 @@ struct SoloView: View {
             } else {
                 Color.black.ignoresSafeArea()
             }
+            if loading { LoadingCurtain() }
             if cameraDenied {
                 VStack(spacing: 16) {
                     Image(systemName: "camera.fill").font(.largeTitle)
@@ -26,7 +28,14 @@ struct SoloView: View {
         }
         .onAppear {
             if AVCaptureDevice.authorizationStatus(for: .video) == .denied && ArenaCore.arAvailable { cameraDenied = true }
-            restart()
+            // onAppear can fire again (e.g. after a sheet); a running match is never rebuilt, so the camera never resets
+            if let g = game.game { g.resume(); return }
+            guard loading else { return }
+            let weapons = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
+            ModelLibrary.preloadAsync(DroneFactory.soloModels, weapons: weapons) {
+                loading = false
+                if game.game == nil { restart() }
+            }
         }
         .onDisappear { game.game?.stop() }
     }
@@ -53,8 +62,6 @@ private struct SoloStage: View {
         let hud = game.hud
         ZStack {
             ARContainer(view: game.core.view)
-                .scaleEffect(hud.zoom)
-                .animation(.easeOut(duration: 0.18), value: hud.zoom)
                 .ignoresSafeArea()
                 .gesture(DragGesture().onChanged { v in
                     game.look(dx: Float(v.translation.width - lastDrag.width), dy: Float(v.translation.height - lastDrag.height))
@@ -62,8 +69,14 @@ private struct SoloStage: View {
                 }.onEnded { _ in lastDrag = .zero }, including: game.core.isAR ? .none : .all)
                 .accessibilityIdentifier("arena")
 
+            CinematicEdges(slowmo: hud.slowmo)
             if hud.scope { ScopeOverlay() }
             RedFlash(pulse: hud.hurtPulse)
+            if store.profile.settings.showFPS {
+                FPSMeter(perf: game.core.perf)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(.leading, 8).padding(.bottom, 4)
+            }
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
             DamageIndicatorLayer(marks: hud.damage)
             PopupLayer(popups: hud.popups)

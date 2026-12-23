@@ -100,9 +100,17 @@ struct SettingsView: View {
                 .accessibilityIdentifier("musicToggle")
             Toggle(L.t("settings.haptics"), isOn: Binding(get: { store.profile.settings.haptics }, set: { store.profile.settings.haptics = $0 }))
             Toggle(L.t("settings.lefty"), isOn: Binding(get: { store.profile.settings.lefty }, set: { store.profile.settings.lefty = $0 }))
-            Toggle(L.lang == .ar ? "مؤثرات سينمائية (توهج، ألوان، حبيبات)" : "Cinematic effects (bloom, grade, grain)",
+            Toggle(L.lang == .ar ? "مؤثرات سينمائية (حواف داكنة خفيفة)" : "Cinematic effects (soft dark edges)",
                    isOn: Binding(get: { store.profile.settings.cinematic }, set: { store.profile.settings.cinematic = $0 }))
                 .accessibilityIdentifier("cinematicToggle")
+            if ArenaCore.occlusionSupported {
+                Toggle(L.lang == .ar ? "تغطية الأشخاص (أثقل على الجهاز)" : "People occlusion (heavier on the phone)",
+                       isOn: Binding(get: { store.profile.settings.occlusion }, set: { store.profile.settings.occlusion = $0 }))
+                    .accessibilityIdentifier("occlusionToggle")
+            }
+            Toggle(L.lang == .ar ? "عرض عدد الإطارات (FPS)" : "Show FPS",
+                   isOn: Binding(get: { store.profile.settings.showFPS }, set: { store.profile.settings.showFPS = $0 }))
+                .accessibilityIdentifier("fpsToggle")
             Toggle(L.lang == .ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens",
                    isOn: Binding(get: { store.profile.settings.intro }, set: { store.profile.settings.intro = $0 }))
         case .alerts:

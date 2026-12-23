@@ -341,7 +341,7 @@ private struct HomeTab: View {
                     }
                     Spacer()
                 }
-                WeaponShowcase(blaster: b, skin: store.skin(for: b))
+                WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

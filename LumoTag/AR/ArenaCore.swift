@@ -25,9 +25,32 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private var lastFloorTry: Double = -10
     /// Height of the real floor once ARKit found it (preview stage: the grid).
     private(set) var floorY: Float?
-    private var shadowFloor: Entity?
-    /// Cinematic post-processing (bloom, grade, vignette, grain).
+    /// Cheap blob shadows under drones (a soft dark disc on the real floor; no shadow-map rendering).
+    private var blobs: [(target: Entity, blob: ModelEntity, size: Float)] = []
+    /// Cinematic state (slow motion / hurt). Never post-processes the camera image.
     let post = PostFX()
+    /// Frame-time / thermal guard: lowers effects automatically when the phone is busy or warm.
+    let perf = PerfGuard()
+    private var config: ARWorldTrackingConfiguration?
+    private var running = false
+    private var failRetries = 0
+    private var lightsLive = 0
+
+    /// Settings › Game › People occlusion (off by default; heavy). Only used where the iPhone supports it.
+    static var occlusionWanted = false
+    static var occlusionSupported: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth)
+        #endif
+    }
+
+    /// One ARView for the whole app life (AR mode): created once, reused by every match, so the camera never has
+    /// to be torn down and rebuilt between screens.
+    private static var sharedARView: ARView?
+    /// The arena that currently owns the camera session (a stale screen can never pause a newer match).
+    private static weak var owner: ArenaCore?
     /// 1 = normal; < 1 = slow motion (final tag). The held weapon keeps real time.
     var timeScale: Float = 1
 
@@ -50,7 +73,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     init(preferAR: Bool = true) {
         let ar = preferAR && Self.arAvailable
         isAR = ar
-        view = ARView(frame: .zero, cameraMode: ar ? .ar : .nonAR, automaticallyConfigureSession: false)
+        view = Self.makeView(ar: ar)
         if ar {
             let a = AnchorEntity(.camera)
             camRig = a
@@ -61,7 +84,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         super.init()
         view.renderOptions.insert(.disableMotionBlur)
         view.renderOptions.insert(.disableDepthOfField)
-        // people occlusion stays ON: friends standing in front of a beam or drone hide it, like real objects
+        // no synthetic noise added to virtual content (it read as a grainy / soft camera)
+        view.renderOptions.insert(.disableCameraGrain)
         view.scene.addAnchor(root)
         if ar, let a = camRig as? AnchorEntity {
             view.scene.addAnchor(a)
@@ -79,34 +103,88 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             self?.tick(Float(e.deltaTime))
         }
         weapon.core = self
-        post.attach(to: view)
+        perf.onLevel = { [weak self] l in self?.levelChanged(l) }
         if !ar { floorY = Self.previewFloorY }
     }
 
     deinit { sub?.cancel() }
 
+    private static func makeView(ar: Bool) -> ARView {
+        guard ar else { return ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false) }
+        let v: ARView
+        if let s = sharedARView {
+            v = s
+            for a in Array(v.scene.anchors) { v.scene.removeAnchor(a) }
+            for sv in v.subviews where sv is ARCoachingOverlayView { sv.removeFromSuperview() }
+        } else {
+            v = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+            sharedARView = v
+        }
+        v.environment.background = .cameraFeed()
+        return v
+    }
+
     // MARK: - Session
 
     func runAR(collaboration: Bool, images: Set<ARReferenceImage> = []) {
-        guard isAR else { return }
+        guard isAR, !running else { return }   // never re-run a live session (that blanks the camera)
         let c = ARWorldTrackingConfiguration()
         c.isCollaborationEnabled = collaboration
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
         c.environmentTexturing = .automatic
         c.isLightEstimationEnabled = true
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
-            c.frameSemantics.insert(.personSegmentationWithDepth)
-        }
+        c.isAutoFocusEnabled = true
+        if let f = Self.bestVideoFormat() { c.videoFormat = f }
+        if occlusionOn { c.frameSemantics.insert(.personSegmentationWithDepth) }
         if !images.isEmpty {
             c.detectionImages = images
             c.maximumNumberOfTrackedImages = min(images.count, 4)
         }
+        config = c
+        running = true
+        failRetries = 0
+        Self.owner = self
         view.session.delegate = self
         view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
-        addCoaching()
     }
 
-    func pause() { if isAR { view.session.pause() } }
+    /// Sharpest camera format that still runs at 60 fps. 4K formats run at 30 fps (choppy), so they are skipped.
+    static func bestVideoFormat() -> ARConfiguration.VideoFormat? {
+        let all = ARWorldTrackingConfiguration.supportedVideoFormats
+        let smooth = all.filter { $0.framesPerSecond >= 60 }
+        func px(_ f: ARConfiguration.VideoFormat) -> CGFloat { f.imageResolution.width * f.imageResolution.height }
+        let normal = smooth.filter { max($0.imageResolution.width, $0.imageResolution.height) <= 1920 }
+        return normal.max { px($0) < px($1) } ?? smooth.max { px($0) < px($1) }
+    }
+
+    private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 }
+
+    /// Effects level changed: pause / resume people occlusion without resetting tracking.
+    private func levelChanged(_ level: Int) {
+        guard isAR, running, Self.owner === self, let c = config, Self.occlusionWanted, Self.occlusionSupported else { return }
+        let has = c.frameSemantics.contains(.personSegmentationWithDepth)
+        guard has != occlusionOn else { return }
+        if occlusionOn { c.frameSemantics.insert(.personSegmentationWithDepth) } else { c.frameSemantics.remove(.personSegmentationWithDepth) }
+        view.session.run(c)   // no reset options: the camera and tracking carry on
+    }
+
+    func pause() {
+        guard isAR, running else { return }
+        running = false
+        if Self.owner === self {
+            view.session.pause()
+            Self.owner = nil
+        }
+    }
+
+    /// Back on screen after a pause: continue the same session (no reset, so the camera simply comes back).
+    func resume() {
+        guard isAR, !running, let c = config else { return }
+        running = true
+        Self.owner = self
+        view.session.delegate = self
+        view.session.run(c)
+    }
 
     var sessionID: String { view.session.identifier.uuidString }
 
@@ -121,31 +199,37 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         try? NSKeyedArchiver.archivedData(withRootObject: cd, requiringSecureCoding: true)
     }
 
-    private func addCoaching() {
-        guard !view.subviews.contains(where: { $0 is ARCoachingOverlayView }) else { return }
-        let o = ARCoachingOverlayView()
-        o.session = view.session
-        o.goal = .tracking
-        o.activatesAutomatically = true
-        o.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(o)
-        NSLayoutConstraint.activate([
-            o.leadingAnchor.constraint(equalTo: view.leadingAnchor), o.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            o.topAnchor.constraint(equalTo: view.topAnchor), o.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-    }
-
     func session(_ session: ARSession, didOutputCollaborationData data: ARSession.CollaborationData) {
         onCollabData?(data)
     }
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        guard onAnchorsAdded != nil else { return }
         DispatchQueue.main.async { self.onAnchorsAdded?(anchors) }
     }
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+        guard onAnchorsUpdated != nil else { return }
         DispatchQueue.main.async { self.onAnchorsUpdated?(anchors) }
     }
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+        guard onAnchorsRemoved != nil else { return }
         DispatchQueue.main.async { self.onAnchorsRemoved?(anchors) }
+    }
+    /// The camera session failed (e.g. a sensor hiccup): restart it a few times instead of leaving a black screen.
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, Self.owner === self, self.running, let c = self.config, self.failRetries < 3 else { return }
+            self.failRetries += 1
+            self.onTracking?(.notAvailable)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, self.running, Self.owner === self else { return }
+                self.view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
+            }
+        }
+    }
+    /// Interruptions (a call, Control Centre, another app using the camera): ARKit resumes the same session by
+    /// itself; we only show the "tracking limited" hint until tracking is back.
+    func sessionWasInterrupted(_ session: ARSession) {
+        DispatchQueue.main.async { self.onTracking?(.notAvailable) }
     }
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         let s = camera.trackingState
@@ -191,6 +275,13 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
     }
 
+    /// Aim-down-sights zoom. In AR the camera image is never scaled (a digital zoom is what made the feed soft in
+    /// builds 3-4); only the preview stage narrows its virtual lens.
+    func setZoom(_ z: Double) {
+        guard !isAR else { return }
+        camEntity?.camera.fieldOfViewInDegrees = 34 / Float(max(1, z))
+    }
+
     /// Drag-to-look for preview mode.
     func look(dx: Float, dy: Float) {
         guard !isAR else { return }
@@ -227,12 +318,14 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     // MARK: - Loop
 
     private func tick(_ dt: Float) {
+        perf.tick(Double(dt))
         let d = min(dt, 1.0 / 20)
         let sd = d * max(0.05, timeScale)
         time += Double(sd)
         weapon.update(dt: d, core: self)
         updateFX(sd)
         updateFloorMarker(d)
+        updateBlobs()
         post.hurt = max(0, post.hurt - d * 1.8)
         onFrame?(sd)
     }
@@ -285,65 +378,102 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
     }
 
-    /// Real floor found: an invisible shadow-catcher plane (drones and debris cast soft shadows on your real floor,
-    /// explosions light it up) and a soft overhead light that casts those shadows.
+    /// Real floor found. (Builds 3-4 added a 14 m shadow-catcher plane plus a shadow-casting light here; shadow
+    /// maps every frame were expensive, so drones now get cheap blob shadows instead.)
     private func setFloor(_ y: Float) {
         floorY = y
-        guard isAR, shadowFloor == nil else { return }
-        let holder = Entity()
-        let plane = ModelEntity(mesh: .generatePlane(width: 14, depth: 14), materials: [OcclusionMaterial(receivesDynamicLighting: true)])
-        holder.addChild(plane)
-        let sun = DirectionalLight()
-        sun.light.intensity = 1400
-        sun.light.color = UIColor(white: 1, alpha: 1)
-        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 6, depthBias: 2)
-        sun.look(at: [0, 0, 0], from: [0.6, 4, 0.9], relativeTo: nil)
-        holder.addChild(sun)
-        let p = pose().pos
-        holder.position = SIMD3<Float>(p.x, y + 0.002, p.z)
-        root.addChild(holder)
-        shadowFloor = holder
+    }
+
+    /// A soft dark disc that follows `target` on the floor (fades out when it flies high).
+    func addBlobShadow(under target: Entity, size: Float) {
+        guard let t = ModelLibrary.texture("fx_glow") else { return }
+        let b = ModelEntity(mesh: FX.planeXZ(), materials: [FX.sprite(t, color: .black, alpha: 0.5)])
+        b.scale = SIMD3<Float>(size, 1, size)
+        b.isEnabled = false
+        root.addChild(b)
+        blobs.append((target, b, size))
+    }
+
+    private func updateBlobs() {
+        guard !blobs.isEmpty else { return }
+        guard let fy = floorY else { return }
+        blobs.removeAll { item in
+            if item.target.parent == nil { item.blob.removeFromParent(); return true }
+            return false
+        }
+        for item in blobs {
+            let p = item.target.position(relativeTo: nil)
+            let h = p.y - fy
+            guard h > 0.05, h < 3 else { item.blob.isEnabled = false; continue }
+            item.blob.isEnabled = true
+            let k = item.size * (1 + h * 0.25)
+            item.blob.position = SIMD3<Float>(p.x, fy + 0.004, p.z)
+            item.blob.scale = SIMD3<Float>(k, 1, k)
+        }
     }
 
     // MARK: - Effects
+    // Every effect uses shared unit meshes scaled per entity (no mesh is generated during play), obeys the live
+    // particle budget from `perf`, and is skipped first when the phone is busy or warm.
 
-    /// A short burst of real light (muzzle blasts, explosions) that also lights the room floor and nearby drones.
+    private var fxRoom: Int { perf.maxFX - fx.count }
+    private func scaled(_ n: Int) -> Int { max(1, Int((Float(n) * perf.particleScale).rounded())) }
+
+    /// A short burst of real light (muzzle blasts, explosions) that also lights nearby drones.
     func lightFlash(at p: SIMD3<Float>, color: UIColor, intensity: Float = 60000, radius: Float = 3, life: Float = 0.25) {
+        guard lightsLive < perf.maxLights else { return }
         let l = PointLight()
         l.light.color = color
         l.light.intensity = intensity
         l.light.attenuationRadius = radius
         l.position = p
         root.addChild(l)
+        lightsLive += 1
         var item = FXItem(entity: l, velocity: .zero, life: life, maxLife: life, kind: .light)
         item.alpha = intensity
         fx.append(item)
     }
 
-    /// Wreckage: dark metal chunks with hot glowing edges that tumble, fall, bounce on the floor and cool down.
-    func debris(at p: SIMD3<Float>, color: UIColor, count: Int = 10, size: Float = 0.05, speed: Float = 1.6) {
+    private static let hullMat: PhysicallyBasedMaterial = {
         var hull = PhysicallyBasedMaterial()
         hull.baseColor = .init(tint: UIColor(white: 0.16, alpha: 1))
         hull.metallic = .init(floatLiteral: 0.85)
         hull.roughness = .init(floatLiteral: 0.38)
+        return hull
+    }()
+    private var hotMats: [UInt32: PhysicallyBasedMaterial] = [:]
+    private func hotMat(_ color: UIColor) -> PhysicallyBasedMaterial {
+        let key = color.rgbKey
+        if let m = hotMats[key] { return m }
         var hot = PhysicallyBasedMaterial()
         hot.baseColor = .init(tint: UIColor(white: 0.1, alpha: 1))
         hot.emissiveColor = .init(color: color)
         hot.emissiveIntensity = 2.2
-        for i in 0..<count {
+        hotMats[key] = hot
+        return hot
+    }
+
+    /// Wreckage: dark metal chunks with hot glowing edges that tumble, fall, bounce on the floor and cool down.
+    func debris(at p: SIMD3<Float>, color: UIColor, count: Int = 10, size: Float = 0.05, speed: Float = 1.6) {
+        let n = min(scaled(count), max(0, fxRoom))
+        guard n > 0 else { return }
+        let hot = hotMat(color)
+        for i in 0..<n {
             let s = size * Float.random(in: 0.45...1.2)
-            let e = ModelEntity(mesh: .generateBox(width: s, height: s * Float.random(in: 0.2...0.6), depth: s * Float.random(in: 0.5...1.1), cornerRadius: s * 0.08),
-                                materials: [i % 3 == 0 ? hot : hull])
+            let e = ModelEntity(mesh: FX.unitBox, materials: [i % 3 == 0 ? hot : Self.hullMat])
+            let base = SIMD3<Float>(s, s * Float.random(in: 0.2...0.6), s * Float.random(in: 0.5...1.1))
+            e.scale = base
             e.position = p + SIMD3<Float>(Float.random(in: -0.04...0.04), Float.random(in: -0.04...0.04), Float.random(in: -0.04...0.04))
             e.orientation = simd_quatf(angle: Float.random(in: 0...6.28), axis: simd_normalize(SIMD3<Float>(Float.random(in: -1...1), 1, Float.random(in: -1...1))))
             root.addChild(e)
             let dir = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -0.2...1.2), Float.random(in: -1...1)) + 0.0001)
             let l = Float.random(in: 1.6...2.6)
             var item = FXItem(entity: e, velocity: dir * speed * Float.random(in: 0.5...1.1), life: l, maxLife: l, kind: .debris)
+            item.base = base
             item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
             item.spin = Float.random(in: 4...14)
             fx.append(item)
-            if i % 4 == 0 {
+            if i % 4 == 0 && perf.level >= 1 {
                 sprite("fx_fire", at: e.position, size: s * 3, color: UIColor(hex: 0xFFB547), alpha: 0.8, life: 0.5, grow: 1.8, velocity: item.velocity * 0.4)
             }
         }
@@ -352,8 +482,10 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.1) {
         let len = simd_length(b - a)
         guard len > 0.01 else { return }
-        let core = ModelEntity(mesh: .generateBox(width: width * 0.35, height: width * 0.35, depth: len), materials: [FX.glow(.white, alpha: 0.95)])
-        let glow = ModelEntity(mesh: .generateBox(width: width, height: width, depth: len), materials: [FX.glow(color, alpha: 0.45)])
+        let core = ModelEntity(mesh: FX.unitBox, materials: [FX.glow(.white, alpha: 0.95)])
+        core.scale = SIMD3<Float>(width * 0.35, width * 0.35, len)
+        let glow = ModelEntity(mesh: FX.unitBox, materials: [FX.glow(color, alpha: 0.45)])
+        glow.scale = SIMD3<Float>(width, width, len)
         let e = Entity()
         e.addChild(glow); e.addChild(core)
         e.look(at: b, from: (a + b) / 2, relativeTo: nil)
@@ -365,9 +497,10 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     @discardableResult
     func sprite(_ tex: String, at p: SIMD3<Float>, size: Float, color: UIColor, alpha: Float = 1, life: Float, grow: Float = 1,
                 velocity: SIMD3<Float> = .zero, spin: Float = 0) -> Entity? {
-        guard let t = ModelLibrary.texture(tex) else { return nil }
-        let m = ModelEntity(mesh: .generatePlane(width: size, height: size), materials: [FX.sprite(t, color: color, alpha: alpha)])
+        guard fxRoom > 0, let t = ModelLibrary.texture(tex) else { return nil }
+        let m = ModelEntity(mesh: FX.unitPlane, materials: [FX.sprite(t, color: color, alpha: alpha)])
         m.position = p
+        m.scale = SIMD3<Float>(repeating: size)
         root.addChild(m)
         var item = FXItem(entity: m, velocity: velocity, life: life, maxLife: life, kind: .sprite)
         item.grow = grow
@@ -376,20 +509,27 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         item.color = color
         item.spin = spin
         item.angle = Float.random(in: 0...(2 * .pi))
+        item.base = SIMD3<Float>(repeating: size)
+        item.shownAlpha = alpha
         fx.append(item)
         return m
     }
 
     func burst(at p: SIMD3<Float>, color: UIColor, count: Int = 14, speed: Float = 1.4, size: Float = 0.018) {
+        let n = min(scaled(count), max(0, fxRoom))
         let mat = FX.glow(color, alpha: 0.95)
         let white = FX.glow(.white, alpha: 0.95)
-        for i in 0..<count {
-            let s = ModelEntity(mesh: .generateSphere(radius: size * Float.random(in: 0.6...1.3)), materials: [i % 3 == 0 ? white : mat])
+        for i in 0..<n {
+            let s = ModelEntity(mesh: FX.unitSphere, materials: [i % 3 == 0 ? white : mat])
+            let r = size * Float.random(in: 0.6...1.3)
+            s.scale = SIMD3<Float>(repeating: r)
             s.position = p
             let dir = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
             root.addChild(s)
             let l = Float.random(in: 0.35...0.7)
-            fx.append(FXItem(entity: s, velocity: dir * speed * Float.random(in: 0.5...1.2), life: l, maxLife: l, kind: .spark))
+            var item = FXItem(entity: s, velocity: dir * speed * Float.random(in: 0.5...1.2), life: l, maxLife: l, kind: .spark)
+            item.base = SIMD3<Float>(repeating: r)
+            fx.append(item)
         }
         sprite("fx_glow", at: p, size: size * 9, color: color, alpha: 0.8, life: 0.25, grow: 1.8)
     }
@@ -418,12 +558,12 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     func explosion(at p: SIMD3<Float>, color: UIColor, big: Bool = false, wreck: Bool = true) {
         let s: Float = big ? 2.2 : 1
         sprite("fx_flash", at: p, size: 0.5 * s, color: .white, alpha: 1, life: 0.12, grow: 1.6)
-        for _ in 0..<(big ? 7 : 4) {
+        for _ in 0..<scaled(big ? 7 : 4) {
             let off = SIMD3<Float>(Float.random(in: -0.08...0.08), Float.random(in: -0.08...0.08), Float.random(in: -0.08...0.08)) * s
             sprite("fx_fire", at: p + off, size: Float.random(in: 0.25...0.4) * s, color: UIColor(hex: 0xFFB547), alpha: 0.95,
                    life: Float.random(in: 0.35...0.55), grow: 2.2, velocity: off * 2, spin: Float.random(in: -2...2))
         }
-        for _ in 0..<(big ? 6 : 3) {
+        for _ in 0..<scaled(big ? 6 : 3) {
             let v = SIMD3<Float>(Float.random(in: -0.15...0.15), Float.random(in: 0.1...0.35), Float.random(in: -0.15...0.15)) * s
             sprite("fx_smoke", at: p, size: 0.3 * s, color: UIColor(white: 0.55, alpha: 1), alpha: 0.55, life: Float.random(in: 0.9...1.4),
                    grow: 2.6, velocity: v, spin: Float.random(in: -1...1))
@@ -437,12 +577,17 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
 
     private func updateFX(_ dt: Float) {
+        guard !fx.isEmpty else { return }
         let cam = pose().pos
-        var keep: [FXItem] = []
-        keep.reserveCapacity(fx.count)
-        for var f in fx {
+        var w = 0
+        for i in fx.indices {
+            var f = fx[i]
             f.life -= dt
-            if f.life <= 0 { f.entity.removeFromParent(); continue }
+            if f.life <= 0 {
+                if f.kind == .light { lightsLive = max(0, lightsLive - 1) }
+                f.entity.removeFromParent()
+                continue
+            }
             let k = max(0.01, f.life / f.maxLife)
             switch f.kind {
             case .beam:
@@ -451,9 +596,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 f.entity.position += f.velocity * dt
                 f.velocity *= (1 - 2.2 * dt)
                 f.velocity.y -= 0.6 * dt
-                f.entity.scale = SIMD3<Float>(repeating: k)
+                f.entity.scale = f.base * k
             case .shrink:
-                f.entity.scale = SIMD3<Float>(repeating: k)
+                f.entity.scale = f.base * k
             case .light:
                 if let l = f.entity as? PointLight { l.light.intensity = f.alpha * k * k }
             case .debris:
@@ -468,9 +613,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 }
                 f.entity.position = np
                 f.entity.orientation = f.entity.orientation * simd_quatf(angle: f.spin * dt, axis: f.spinAxis)
-                if k < 0.25 { f.entity.scale = SIMD3<Float>(repeating: max(0.01, k * 4)) }
+                if k < 0.25 { f.entity.scale = f.base * max(0.01, k * 4) }
             case .grow:
-                f.entity.scale = SIMD3<Float>(repeating: 1 + (1 - k) * 3)
+                f.entity.scale = f.base * (1 + (1 - k) * 3)
             case .sprite:
                 f.entity.position += f.velocity * dt
                 f.velocity *= (1 - 1.5 * dt)
@@ -478,14 +623,18 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 f.entity.look(at: p + (p - cam), from: p, relativeTo: nil)
                 f.angle += f.spin * dt
                 f.entity.orientation = f.entity.orientation * simd_quatf(angle: f.angle, axis: [0, 0, 1])
-                f.entity.scale = SIMD3<Float>(repeating: 1 + (1 - k) * (f.grow - 1))
-                if let t = f.texture, let m = f.entity as? ModelEntity {
-                    m.model?.materials = [FX.sprite(t, color: f.color, alpha: f.alpha * k)]
+                f.entity.scale = f.base * (1 + (1 - k) * (f.grow - 1))
+                // rebuild the material only when the fade moved a visible step (not every frame)
+                let a = (f.alpha * k * 12).rounded() / 12
+                if abs(a - f.shownAlpha) > 0.001, let t = f.texture, let m = f.entity as? ModelEntity {
+                    f.shownAlpha = a
+                    m.model?.materials = [FX.sprite(t, color: f.color, alpha: a)]
                 }
             }
-            keep.append(f)
+            fx[w] = f
+            w += 1
         }
-        fx = keep
+        if w < fx.count { fx.removeLast(fx.count - w) }
     }
 
     /// Ray vs sphere: distance along the ray, or nil.
@@ -519,9 +668,37 @@ struct FXItem {
     var spin: Float = 0
     var angle: Float = 0
     var spinAxis = SIMD3<Float>(0, 1, 0)
+    /// Size the shared unit mesh is scaled to.
+    var base = SIMD3<Float>(repeating: 1)
+    var shownAlpha: Float = 1
 }
 
 enum FX {
+    // Shared unit meshes: generated once, scaled per entity.
+    static let unitSphere = MeshResource.generateSphere(radius: 1)
+    static let unitBox = MeshResource.generateBox(size: 1)
+    static let unitPlane = MeshResource.generatePlane(width: 1, height: 1)
+    private static var cache: [String: MeshResource] = [:]
+
+    static func planeXZ() -> MeshResource { cached("pxz") { .generatePlane(width: 1, depth: 1) } }
+    /// Cached fixed-size meshes (drone parts, casings): built once per size, never during a hot loop again.
+    static func sphere(_ r: Float) -> MeshResource {
+        cached("s\((r * 2000).rounded())") { .generateSphere(radius: r) }
+    }
+    static func box(_ w: Float, _ h: Float, _ d: Float, corner: Float = 0) -> MeshResource {
+        cached("b\((w * 2000).rounded())_\((h * 2000).rounded())_\((d * 2000).rounded())_\((corner * 2000).rounded())") {
+            .generateBox(width: w, height: h, depth: d, cornerRadius: corner)
+        }
+    }
+    private static func cached(_ k: String, _ make: () -> MeshResource) -> MeshResource {
+        if let m = cache[k] { return m }
+        let m = make()
+        cache[k] = m
+        return m
+    }
+    /// Builds the shared meshes ahead of play (loading screen).
+    static func warm() { _ = unitSphere; _ = unitBox; _ = unitPlane; _ = planeXZ() }
+
     static func glow(_ c: UIColor, alpha: CGFloat = 1) -> UnlitMaterial {
         var m = UnlitMaterial(color: c.withAlphaComponent(1))
         if alpha < 0.999 { m.blending = .transparent(opacity: .init(scale: Float(alpha))) }
@@ -538,5 +715,14 @@ enum FX {
 
     static func metal(_ c: UIColor = UIColor(hex: 0x1B1E2E)) -> SimpleMaterial {
         SimpleMaterial(color: c, roughness: 0.25, isMetallic: true)
+    }
+}
+
+extension UIColor {
+    /// 0xRRGGBB key for material caches.
+    var rgbKey: UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (UInt32(max(0, min(1, r)) * 255) << 16) | (UInt32(max(0, min(1, g)) * 255) << 8) | UInt32(max(0, min(1, b)) * 255)
     }
 }

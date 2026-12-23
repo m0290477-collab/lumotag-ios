@@ -140,10 +140,25 @@ struct LumoMark: View {
 
 // MARK: - HUD pieces
 
+/// Hosts the game's ARView inside a plain container. The container follows the current arena's view, so
+/// "Play again" (a new arena) always shows the live camera, and SwiftUI tearing down an old screen can never pull
+/// the shared AR view out of the screen that is using it now.
 struct ARContainer: UIViewRepresentable {
     let view: ARView
-    func makeUIView(context: Context) -> ARView { view }
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    func makeUIView(context: Context) -> UIView {
+        let c = UIView()
+        c.backgroundColor = .black
+        attach(c)
+        return c
+    }
+    func updateUIView(_ c: UIView, context: Context) { attach(c) }
+    private func attach(_ c: UIView) {
+        guard view.superview !== c else { return }
+        for sv in c.subviews where sv is ARView { sv.removeFromSuperview() }
+        view.frame = c.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        c.addSubview(view)
+    }
 }
 
 struct Reticle: View {
