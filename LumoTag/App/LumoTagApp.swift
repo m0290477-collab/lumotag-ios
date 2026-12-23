@@ -42,7 +42,7 @@ struct LumoTagApp: App {
 }
 
 enum Screen: Identifiable, Equatable {
-    case solo, practice, party(GameMode), defend, timeAttack, bossRush
+    case solo, practice, party(GameMode), defend, timeAttack, bossRush, treasure
     var id: String {
         switch self {
         case .solo: return "solo"
@@ -50,6 +50,7 @@ enum Screen: Identifiable, Equatable {
         case .defend: return "defend"
         case .timeAttack: return "timeAttack"
         case .bossRush: return "bossRush"
+        case .treasure: return "treasure"
         case .party(let m): return "party-" + m.rawValue
         }
     }
@@ -123,6 +124,7 @@ struct RootView: View {
                 case .defend: SoloView(kind: .defend)
                 case .timeAttack: SoloView(kind: .timeAttack)
                 case .bossRush: SoloView(kind: .bossRush)
+                case .treasure: SoloView(kind: .treasure)
                 case .party(let m): PartyView(store: store, mode: m)
                 }
             }

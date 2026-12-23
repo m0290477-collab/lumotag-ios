@@ -410,7 +410,7 @@ struct ChooseModeView: View {
                     case .timeAttack: pending = .timeAttack
                     case .bossRush: pending = .bossRush
                     }
-                }, close: { withAnimation { soloMenu = false } })
+                }, close: { withAnimation { soloMenu = false } }, pickTreasure: { pending = .treasure })
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
             if pending != nil {
@@ -453,6 +453,8 @@ struct SoloModeMenu: View {
     @ObservedObject var store: ProfileStore
     var pick: (SoloModeKind) -> Void
     var close: () -> Void
+    /// Build 10: Babylon treasure hunt (not a ranked mode, so it is its own card).
+    var pickTreasure: (() -> Void)? = nil
 
     var body: some View {
         ZStack {
@@ -467,11 +469,12 @@ struct SoloModeMenu: View {
                 }
                 HStack(spacing: 12) {
                     ForEach(SoloModeKind.allCases) { m in modeCard(m) }
+                    if let pt = pickTreasure { treasureCard(pt) }
                 }
                 Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.65))
             }
             .padding(18)
-            .frame(maxWidth: 820)
+            .frame(maxWidth: 900)
             .background(RoundedRectangle(cornerRadius: 24).fill(Theme.bg.opacity(0.96)))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.white.opacity(0.15)))
             .padding(.horizontal, 20)
@@ -499,6 +502,35 @@ struct SoloModeMenu: View {
     static func clock(_ s: Double) -> String {
         let t = max(0, Int(s.rounded()))
         return String(format: "%d:%02d", t / 60, t % 60)
+    }
+
+    private func treasureCard(_ go: @escaping () -> Void) -> some View {
+        let ar = L.lang == .ar
+        let c: UInt32 = 0xFFD98A
+        return Button { Haptics.shared.tap(); SFX.shared.play(.tap); go() } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(hex: c).opacity(0.9), Theme.lapis.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.4), radius: 4)
+                }
+                .frame(height: 72)
+                Text(ar ? "كنوز بابل" : "BABYLON TREASURE").font(Theme.display(14)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Text(ar ? "٦ آثار مخفية ورا وجوّه أثاث غرفتك. السكان يكشفها. ٣ دقايق" : "6 artifacts hidden behind and under your real furniture. Scan to find them. 3 min")
+                    .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Label(ar ? "خبرة + شرارات، كلها = صندوق" : "XP + Sparks, all 6 = a cache", systemImage: "gift.fill").font(Theme.body(9, .bold)).foregroundStyle(Theme.amber).lineLimit(2)
+                Text(store.profile.modeBest["treasure"].map { (ar ? "أفضل نقاط " : "Best score ") + "\($0)" } ?? (ar ? "جديد" : "New"))
+                    .font(Theme.body(10, .heavy)).foregroundStyle(Color(hex: c)).lineLimit(1)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 244, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: c).opacity(0.6), lineWidth: 1.2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("solo_treasure")
     }
 
     private func modeCard(_ m: SoloModeKind) -> some View {

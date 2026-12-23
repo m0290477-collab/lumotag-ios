@@ -53,6 +53,14 @@ struct Settings: Codable, Equatable {
     var crosshairColor: UInt32 = 0xFFFFFF
     var hitMarker: HitMarkerStyle = .cross
     var colorBlind: ColorBlindMode = .off
+    // Build 10
+    /// First-person weapon size (0.6...1.2) and reach / weapon FOV (0.9...1.4): bigger reach = further and smaller.
+    var weaponSize: Double = ViewmodelFit.defaultSize
+    var weaponReach: Double = ViewmodelFit.defaultReach
+    /// Iraqi Arabic voice commands (on-device speech only). Off by default.
+    var voiceCommands = false
+    /// Ghost of your best run replays in the next one.
+    var ghost = true
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -101,6 +109,10 @@ struct Settings: Codable, Equatable {
         crosshairColor = v(.crosshairColor, UInt32(0xFFFFFF))
         hitMarker = v(.hitMarker, HitMarkerStyle.cross)
         colorBlind = v(.colorBlind, ColorBlindMode.off)
+        weaponSize = min(1.2, max(0.6, v(.weaponSize, ViewmodelFit.defaultSize)))
+        weaponReach = min(1.4, max(0.9, v(.weaponReach, ViewmodelFit.defaultReach)))
+        voiceCommands = v(.voiceCommands, false)
+        ghost = v(.ghost, true)
     }
 }
 
@@ -604,6 +616,19 @@ final class ProfileStore: ObservableObject {
         var p = profile
         p.stats.practiceBest = max(p.stats.practiceBest, rings)
         p.xp += a.xp; p.sparks += a.sparks
+        profile = p
+        checkAchievements()
+        return a
+    }
+
+    /// Build 10: a treasure hunt finished (found = artifacts found out of TreasureRules.count).
+    @discardableResult
+    func recordTreasure(found: Int, score: Int) -> Award {
+        let all = found >= TreasureRules.count
+        let a = Award(xp: 30 + found * 20 + (all ? 60 : 0), sparks: 10 + found * 8 + (all ? 40 : 0), caches: all ? 1 : 0)
+        var p = profile
+        p.modeBest["treasure"] = max(p.modeBest["treasure"] ?? 0, score)
+        p.xp += a.xp; p.sparks += a.sparks; p.caches += a.caches
         profile = p
         checkAchievements()
         return a

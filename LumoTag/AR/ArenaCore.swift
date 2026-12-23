@@ -486,25 +486,23 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     // MARK: - Portal
 
-    /// Opens the gate on a real wall ahead (LiDAR mesh or estimated vertical plane, 1.2-4.5 m away); otherwise it
-    /// stands upright 2.6 m ahead at chest height. Returns its centre (content root).
+    /// Build 10: the gate opens ONLY on a real wall at least 2 m away (found by the room probes; LiDAR mesh or an
+    /// estimated vertical plane). No wall = no gate (enemies materialise in open space instead). Never on a near
+    /// surface such as a windscreen. Returns its centre (content root), or nil.
     @discardableResult
-    func openPortal(_ p: Pose) -> SIMD3<Float> {
-        let flat = simd_normalize(SIMD3<Float>(p.fwd.x, 0, p.fwd.z) + 0.0001)
-        var center = p.pos + flat * 2.6 + SIMD3<Float>(0, -0.15, 0)
-        var normal = -flat
-        var r: Float = 0.62
-        if isAR, let hit = room.raycast(origin: p.pos, dir: flat, maxDist: 4.5), hit.distance > 1.2, abs(hit.normal.y) < 0.4 {
-            center = hit.position + hit.normal * 0.03
-            normal = hit.normal
-            if let fy = floorY { center.y = max(fy + 0.75, min(center.y, fy + 1.6)) }
-            r = 0.7
-        } else if let fy = floorY {
-            center.y = max(fy + 0.8, center.y)
-        }
+    func openPortal(_ p: Pose, arena: RoomArena?) -> SIMD3<Float>? {
+        guard isAR, let a = arena else { return nil }
+        let facing = atan2(p.fwd.z, p.fwd.x)
+        guard let i = a.portalWall(facing: facing) else { return nil }
+        let ang = a.probes[i].angle
+        let dir = SIMD3<Float>(cos(ang), 0, sin(ang))
+        guard let hit = room.raycast(origin: p.pos, dir: dir, maxDist: RoomArena.range),
+              PortalRules.allowed(distance: hit.distance, kindIsWall: hit.kind == .wall, normalY: hit.normal.y) else { return nil }
+        var center = hit.position + hit.normal * 0.03
+        if let fy = floorY { center.y = max(fy + 0.75, min(center.y, fy + 1.6)) }
         let c = root.convert(position: center, from: nil)
-        let n = simd_normalize(root.convert(direction: normal, from: nil))
-        portal.open(at: c, normal: n, radius: r)
+        let n = simd_normalize(root.convert(direction: hit.normal, from: nil))
+        portal.open(at: c, normal: n, radius: hit.distance > 3 ? 0.72 : 0.6)
         lightFlash(at: c + n * 0.3, color: UIColor(hex: 0x8A7CFF), intensity: 60000, radius: 3, life: 0.6)
         sprite("fx_ring", at: c + n * 0.02, size: 0.6, color: UIColor(hex: 0x3DF5FF), alpha: 1, life: 0.5, grow: 3)
         return c

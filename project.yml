@@ -46,6 +46,8 @@ targets:
         UIRequiresFullScreen: true
         NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded. — تستخدم بابل الكاميرا الخلفية فقط لعرض الغرفة بالواقع المعزز وإيجاد الإشارات والشارات. كل شي يتعالج على جهازك، وما يتسجل أو يتحفظ أو ينرفع أي شي."
         NSLocalNetworkUsageDescription: "Babylon AR connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used. — تتصل بابل مباشرة بأجهزة أصدقائك القريبة بنفس المكان للعب الجماعي، بدون أي سيرفر."
+        NSMicrophoneUsageDescription: "Only if you turn on voice commands: Babylon AR listens for short game words (reload, swap, shield, stop) during a match. Speech is recognised on this iPhone; nothing is recorded, saved or uploaded. — فقط إذا شغّلت الأوامر الصوتية: بابل تسمع كلمات اللعب القصيرة (ريلود، بدّل، درع، وكف) أثناء الجولة. التعرف يصير على جهازك، وما يتسجل أو يتحفظ أو ينرفع أي شي."
+        NSSpeechRecognitionUsageDescription: "Voice commands (optional, off by default) are recognised on this iPhone only to control the game. Nothing is recorded, saved or sent. — الأوامر الصوتية (اختيارية ومطفية افتراضياً) تتعرف على جهازك بس حتى تتحكم باللعبة. ما يتسجل أو يتحفظ أو ينرسل أي شي."
         NSBonjourServices: [_lumotag._tcp, _lumotag._udp]
     settings:
       base:

@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject private var shop = PurchaseStore.shared
     @Environment(\.dismiss) var dismiss
     @State private var tab: Tab = .account
+    @State private var voiceNote: String?
     @State private var confirmReset = false
     @State private var showBadge = false
     @State private var showLayout = false
@@ -240,6 +241,10 @@ struct SettingsView: View {
         case .hud:
             slider(ar ? "حجم الواجهة" : "HUD scale", \.hudScale, 0.75...1.25, id: "hudScale")
             slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacity")
+            header(ar ? "السلاح بالإيد" : "Weapon in hand")
+            slider(ar ? "حجم السلاح" : "Weapon size", \.weaponSize, 0.6...1.2, id: "weaponSize")
+            slider(ar ? "بُعد السلاح (مجال الرؤية)" : "Weapon distance (FOV)", \.weaponReach, 0.9...1.4, percent: false, id: "weaponReach")
+            note(ar ? "صغّر الحجم أو زيد البُعد إذا السلاح يغطي الشاشة." : "Lower the size or raise the distance if the gun covers too much of the screen.")
             toggle(ar ? "عرض عدد الإطارات (FPS)" : "Show FPS", \.showFPS, id: "fpsToggle")
             toggle(ar ? "الرادار (الخريطة الصغيرة)" : "Minimap radar", \.minimap, id: "minimapToggle")
             toggle(ar ? "أرقام النقاط الطايرة" : "Damage / score numbers", \.damageNumbers, id: "damageNumbersToggle")
@@ -249,6 +254,22 @@ struct SettingsView: View {
             note(ar ? "للتجربة بس: يطلع سجل صغير أثناء اللعب. مطفي افتراضياً." : "For testing only: shows a small log during play. Off by default.")
 
         case .gameplay:
+            header(ar ? "الشبح" : "Ghost")
+            toggle(ar ? "شبح أفضل جولة (يلعب وياك)" : "Ghost of your best run", \.ghost, id: "ghostToggle")
+            note(ar ? "نحفظ مسار أفضل جولة لكل نمط على جهازك بس، وتطلع كخيال شفاف بالجولة الجاية." : "Your best run's path per mode is kept on this iPhone only and replays as a see-through ghost next time.")
+            header(ar ? "أوامر صوتية (لهجة عراقية)" : "Voice commands (Iraqi Arabic)")
+            Toggle(ar ? "أوامر صوتية: ريلود · بدّل · درع · وكف" : "Voice commands: reload · swap · shield · stop", isOn: Binding(
+                get: { store.profile.settings.voiceCommands },
+                set: { on in
+                    if !on { store.profile.settings.voiceCommands = false; return }
+                    VoiceCommander.requestAccess { ok, why in
+                        store.profile.settings.voiceCommands = ok
+                        voiceNote = why
+                    }
+                }))
+                .font(Theme.body(13, .heavy)).accessibilityIdentifier("voiceToggle")
+            note(voiceNote ?? (ar ? "مطفية افتراضياً. التعرّف يصير على الآيفون نفسه بس (بدون إنترنت)، وما نسجّل أو نحفظ صوتك. الأزرار تبقى شغالة دائماً." :
+                                "Off by default. Recognition runs on this iPhone only (no internet); your voice is never recorded or saved. Buttons always work too."))
             header(ar ? "شكل علامة التصويب" : "Crosshair")
             Picker("", selection: bind(\.crosshair)) {
                 ForEach(CrosshairStyle.allCases) { Text($0.name).tag($0) }

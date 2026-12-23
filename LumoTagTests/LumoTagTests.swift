@@ -940,7 +940,7 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(SurfaceClassifier.kind(nil, normal: side, aboveFloor: 1.0), .wall)
         XCTAssertEqual(SurfaceClassifier.kind(nil, normal: down, aboveFloor: nil), .ceiling)
         // LiDAR mesh seen but not classed, upright at screen height: treated as a screen / glass
-        XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 1.0), .glass)
+        XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 1.0), .wall)  // build 10: no TV/glass guess
         XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 2.6), .wall)
         // effects per surface
         XCTAssertEqual(SurfaceFX.of(.wall).decals, [.hole, .crack])

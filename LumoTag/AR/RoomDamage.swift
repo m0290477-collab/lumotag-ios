@@ -47,9 +47,8 @@ enum SurfaceClassifier {
             return .floor
         }
         if n.y < -0.7 { return .ceiling }
-        // upright but NOT classed as wall by the LiDAR mesh, at screen height: treat as a screen / glass panel
-        // (TVs and monitors are usually left unclassified). Without LiDAR every upright surface is a wall.
-        if c == MeshClass.unclassified, let h, h > 0.35, h < 2.1 { return .glass }
+        // build 10: no more "TV" guess. Glass only when ARKit's mesh says window; every other upright surface
+        // (unclassified, or no LiDAR) gets wall / plaster damage.
         return .wall
     }
 }
@@ -542,6 +541,9 @@ final class RoomDamage {
         }
         return out
     }
+
+    /// Build 10: the classification grid as it is now (copy-on-write; safe to hand to a background queue).
+    var gridSnapshot: RoomGrid { RoomGrid(cells: grid, cell: Self.cell) }
 
     /// Test hook: classification grid size.
     var gridCells: Int { grid.count }

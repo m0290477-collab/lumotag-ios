@@ -131,6 +131,18 @@ private struct SoloStage: View {
                                 .font(Theme.title(17)).foregroundStyle(.white)
                                 .accessibilityIdentifier("rushLabel")
                             Label(SoloModeMenu.clock(Double(hud.elapsed)), systemImage: "stopwatch").font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
+                        case .treasure:
+                            Label(SoloModeMenu.clock(Double(hud.timeLeft)), systemImage: "hourglass").font(Theme.title(17))
+                                .foregroundStyle(hud.timeLeft <= 20 ? Theme.magenta : .white)
+                                .accessibilityIdentifier("treasureTimer")
+                            Text((L.lang == .ar ? "الآثار " : "Artifacts ") + Bidi.num("\(hud.found)/\(game.treasureFound.total)"))
+                                .font(Theme.body(12, .heavy)).foregroundStyle(Theme.goldHi)
+                                .accessibilityIdentifier("treasureFound")
+                        }
+                        if let gs = hud.ghostScore {
+                            Text((L.lang == .ar ? "الشبح " : "Ghost ") + Bidi.num(gs))
+                                .font(Theme.body(10, .heavy)).foregroundStyle(Theme.goldHi.opacity(0.85))
+                                .accessibilityIdentifier("ghostScore")
                         }
                         if let boss = hud.bossName {
                             VStack(spacing: 3) {
@@ -150,18 +162,19 @@ private struct SoloStage: View {
                                 .accessibilityIdentifier("previewNote")
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(BabylonPlate())
                     Spacer()
                     VStack(alignment: .trailing, spacing: 6) {
                         CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
                             .accessibilityIdentifier("pauseButton")
-                        TagFeedView(lines: hud.feed)
+                        // build 10: no per-drone kill feed in solo (kills show as compact "+100 كشّاف" popups)
+                        if hud.voiceOn || hud.voiceHeard != nil { VoiceChip(on: hud.voiceOn, heard: hud.voiceHeard) }
                     }
                 }
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
-                        if game.kind != .practice && !hud.missions.isEmpty { MissionList(missions: hud.missions) }
+                        if game.kind != .practice && game.kind != .treasure && !hud.missions.isEmpty { MissionList(missions: hud.missions) }
                         ComboMeter(combo: hud.combo, mult: hud.mult, frac: hud.comboFrac)
                     }
                     Spacer()
@@ -197,6 +210,7 @@ private struct SoloStage: View {
                 .scaleEffect(store.profile.settings.hudScale, anchor: .bottom)
                 .opacity(max(0.55, store.profile.settings.hudOpacity))
 
+            if hud.smallRoom { SmallRoomCard(recheck: { game.recheckRoom() }, anyway: { game.playAnyway() }, leave: onExit) }
             if !hud.perkOffer.isEmpty { perkPicker(hud.perkOffer) }
             if hud.paused { pauseMenu }
             if hud.over { overCard(hud) }
@@ -220,6 +234,23 @@ private struct SoloStage: View {
                 }
             }
             .accessibilityIdentifier("aimButton")
+            if game.kind == .treasure {
+                Button { game.scanPulse() } label: {
+                    HUDRound(size: 54, tint: Theme.goldHi, active: hud.scanWait == 0) {
+                        Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 18, weight: .bold))
+                    }
+                    .overlay(CooldownRing(frac: hud.scanWait))
+                }
+                .accessibilityIdentifier("scanButton")
+            } else if game.kind != .practice {
+                Button { game.useShield() } label: {
+                    HUDRound(size: 46, tint: Theme.lapisGlow, active: hud.shieldOn) {
+                        Image(systemName: "shield.lefthalf.filled").font(.system(size: 16, weight: .bold))
+                    }
+                    .overlay(CooldownRing(frac: hud.shieldWait))
+                }
+                .accessibilityIdentifier("shieldButton")
+            }
         }
         let right = VStack(alignment: .trailing, spacing: 12) {
             HStack(spacing: 12) {
@@ -260,8 +291,13 @@ private struct SoloStage: View {
             HStack(alignment: .bottom) {
                 if lefty { right } else { left }
                 Spacer()
-                HealthBar(value: hud.shield, max: hud.maxShield).padding(.bottom, 4)
-                    .opacity(game.kind == .practice || game.kind == .timeAttack ? 0 : 1)
+                VStack(spacing: 6) {
+                    if hud.covered { CoveredBadge(pulse: hud.coverPulse) }
+                    HealthBar(value: hud.shield, max: hud.maxShield)
+                        .opacity(game.kind == .practice || game.kind == .timeAttack || game.kind == .treasure ? 0 : 1)
+                }
+                .padding(.bottom, 4)
+                .animation(.easeOut(duration: 0.2), value: hud.covered)
                 Spacer()
                 if lefty { left } else { right }
             }
@@ -351,6 +387,17 @@ private struct SoloStage: View {
         let solo = game.kind == .solo
         let a = game.award
         var stats: [(String, String)] = []
+        if game.kind == .treasure {
+            let ar = L.lang == .ar
+            let t = game.treasureFound
+            stats.append((ar ? "الآثار" : "Artifacts", "\(t.found)/\(t.total)"))
+            stats.append((ar ? "النقاط" : "Score", "\(hud.score)"))
+            let model = ResultModel(title: t.found >= t.total ? (ar ? "لگيت كل الكنوز!" : "ALL TREASURE FOUND!") : (ar ? "انتهى الصيد" : "HUNT OVER"),
+                                    win: t.found >= t.total, subtitle: ar ? "صيد كنوز بابل" : "Babylon treasure hunt",
+                                    mvpName: nil, mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+            return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
+                .id(a?.xp ?? -1)
+        }
         if solo {
             stats.append((L.lang == .ar ? "الموجة" : "Wave", "\(hud.wave)"))
             stats.append((L.lang == .ar ? "النقاط" : "Score", "\(hud.score)"))
@@ -382,15 +429,18 @@ struct MissionList: View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(missions) { m in
                 HStack(spacing: 5) {
-                    Image(systemName: m.done ? "checkmark.circle.fill" : "circle").font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(m.done ? Theme.lime : .white.opacity(0.6))
-                    Text(m.title).font(Theme.body(10, .bold)).foregroundStyle(m.done ? Theme.lime : .white.opacity(0.85)).lineLimit(1)
-                    if !m.done && m.target > 1 { Text("\(m.progress)/\(m.target)").font(Theme.body(10, .heavy)).foregroundStyle(Theme.amber) }
+                    Image(systemName: m.done ? "checkmark.circle.fill" : "circle").font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(m.done ? Theme.lime : Theme.goldHi.opacity(0.7))
+                    Text(m.title).font(Theme.body(9, .bold)).foregroundStyle(m.done ? Theme.lime.opacity(0.8) : .white.opacity(0.85)).lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if !m.done && m.target > 1 { Text(Bidi.num("\(m.progress)/\(m.target)")).font(Theme.body(9, .heavy)).foregroundStyle(Theme.goldHi) }
                 }
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+        .padding(.horizontal, 7).padding(.vertical, 4)
+        .frame(maxWidth: 190, alignment: .leading)
+        .background(BabylonPlate(corner: 7, opacity: 0.4))
+        .opacity(0.9)
         .allowsHitTesting(false)
         .accessibilityIdentifier("missions")
     }

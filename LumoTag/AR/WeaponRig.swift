@@ -411,18 +411,23 @@ final class WeaponRig {
         adsBlend += ((aiming ? 1 : 0) - adsBlend) * min(1, dt * 11)
 
         let h = blaster.hold
-        let hip = h.position
+        // build 10: smaller, lower and further by default; Settings › HUD sets size and reach (weapon FOV)
+        let vmSize = Float(GameConfig.settings.weaponSize)
+        let vmReach = Float(GameConfig.settings.weaponReach)
+        if abs(holder.scale.x - vmSize) > 0.0005 { holder.scale = SIMD3<Float>(repeating: vmSize) }
+        let hip = ViewmodelFit.hip(h.position, reach: vmReach)
         var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
         if let mesh {
             // line of sight over the front sight, eye behind the rear sight area (stock runs past the camera,
             // like a cheek weld); handguns are held out in front
             let sight = mesh.sight ?? SIMD3<Float>(mesh.muzzle.x, mesh.muzzle.y + 0.02, mesh.bboxMax.z * 0.4)
-            ads.x = -sight.x * h.scale
-            ads.y = -(sight.y + opticRise) * h.scale - 0.003
+            let k = h.scale * vmSize
+            ads.x = -sight.x * k
+            ads.y = -(sight.y + opticRise) * k - 0.003
             if blaster.cls == .pistol {
-                ads.z = -mesh.bboxMax.z * h.scale - 0.14
+                ads.z = -mesh.bboxMax.z * k - 0.14
             } else {
-                ads.z = -sight.z * h.scale - 0.12
+                ads.z = -sight.z * k - 0.12
             }
         }
         let a = smooth(adsBlend)
