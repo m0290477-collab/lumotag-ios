@@ -17,6 +17,7 @@ final class SFX {
         // juice
         case hitmark, crit, tagConfirm = "tag_confirm", streak, levelup, unlock, powerup, mission, slowmo, whoosh, introHit = "intro_hit", xpTick = "xp_tick"
         case heartbeat, countdownTick = "countdown_tick"
+        case portal, hitWall = "hit_wall", hitGlass = "hit_glass", hitWood = "hit_wood", breakWall = "break_wall", breakGlass = "break_glass"
 
         static func url(_ s: Sound) -> URL? {
             Bundle.main.url(forResource: s.rawValue, withExtension: "wav") ?? Bundle.main.url(forResource: s.rawValue, withExtension: "m4a")
@@ -26,6 +27,11 @@ final class SFX {
     static let shared = SFX()
     /// Read on the main thread, applied on the audio queue.
     var enabled = true
+    /// Settings › Audio: master × SFX level, and master × voice level for announcer call-outs.
+    var sfxLevel: Float = 1
+    var voiceLevel: Float = 1
+    /// Call-outs (countdown, wave, boss, streaks): follow the Voice slider instead of SFX.
+    static let voice: Set<Sound> = [.count, .countdownTick, .go, .wave, .boss, .streak, .mission, .levelup, .unlock, .slowmo, .win, .lose, .perk, .portal]
 
     /// Everything audio runs on this serial queue, so the game loop never waits on Core Audio.
     let queue = DispatchQueue(label: "lumotag.sfx", qos: .userInteractive)
@@ -35,7 +41,8 @@ final class SFX {
     // compressed m4a files: every shot rewound and re-decoded AAC on the main thread, which hitched sustained fire).
     static let hot: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotLauncher,
                                   .casing, .impact, .hitmark, .crit, .hit, .empty, .droneShot, .tagConfirm, .explosion, .explosionBig,
-                                  .beam, .beamHeavy, .ring, .taggedHit]
+                                  .beam, .beamHeavy, .ring, .taggedHit,
+                                  .hitWall, .hitGlass, .hitWood, .breakWall, .breakGlass]
     static let voiceCount = 14
     private let engine = AVAudioEngine()
     private var format: AVAudioFormat?
@@ -134,10 +141,20 @@ final class SFX {
     /// Never blocks the caller: the work is queued on the audio queue.
     func play(_ s: Sound, volume: Float = 1) {
         guard enabled else { return }
-        queue.async { self.playNow(s, volume: volume) }
+        let lv = volume * (Self.voice.contains(s) ? voiceLevel : sfxLevel)
+        guard lv > 0.001 else { return }
+        queue.async { self.playNow(s, volume: lv) }
     }
 
-    private func playNow(_ s: Sound, volume: Float) {
+    /// Suppressed gunshot: quieter and pitched down (a muffled crack) on the same pooled voices.
+    func playMuffled(named name: String, volume: Float = 1) {
+        guard enabled, let s = Sound(rawValue: name) else { return }
+        let lv = volume * sfxLevel * 0.42
+        guard lv > 0.001 else { return }
+        queue.async { self.playNow(s, volume: lv, rate: Float.random(in: 0.78...0.84)) }
+    }
+
+    private func playNow(_ s: Sound, volume: Float, rate: Float? = nil) {
         if let b = buffers[s], !voices.isEmpty {
             if !engineOK || !engine.isRunning {
                 // interrupted (call, Siri): try to bring the engine back at most once a second
@@ -148,7 +165,7 @@ final class SFX {
             let v = voices[nextVoice % voices.count]
             nextVoice = (nextVoice + 1) % voices.count
             v.node.volume = volume
-            v.speed.rate = Self.varied.contains(s) ? Float.random(in: 0.94...1.06) : 1
+            v.speed.rate = rate ?? (Self.varied.contains(s) ? Float.random(in: 0.94...1.06) : 1)
             v.node.scheduleBuffer(b, at: nil, options: .interrupts, completionHandler: nil)
             if !v.node.isPlaying { v.node.play() }
             return
@@ -178,6 +195,8 @@ final class Music {
     enum Track: String { case menu = "music_menu", match = "music_match", match2 = "music_match2", boss = "music_boss" }
     static let shared = Music()
     var enabled = true { didSet { if !enabled { stop() } else if let t = wanted { play(t) } } }
+    /// Settings › Audio: master × music level (applied to the playing track right away).
+    var level: Float = 0.8 { didSet { player?.volume = 0.45 * level } }
     private var player: AVAudioPlayer?
     private var current: Track?
     private var wanted: Track?
@@ -194,7 +213,7 @@ final class Music {
         p.volume = 0
         p.prepareToPlay()
         p.play()
-        p.setVolume(volume, fadeDuration: 0.8)
+        p.setVolume(volume * level, fadeDuration: 0.8)
         player = p
         current = t
     }
@@ -204,7 +223,7 @@ final class Music {
         guard let p = player else { return }
         let v = p.volume
         p.setVolume(level, fadeDuration: 0.15)
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak p] in p?.setVolume(max(v, 0.3), fadeDuration: 0.6) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak p] in p?.setVolume(v, fadeDuration: 0.6) }
     }
 
     /// Adaptive score: calm/normal fights use the main match loop, pressure (low shield, crowded wave) switches
@@ -228,7 +247,14 @@ final class Music {
 
 final class Haptics {
     static let shared = Haptics()
-    var enabled = true
+    /// Settings › Audio › Haptics intensity (0 = off).
+    var strength: Float = 1
+    private var _enabled = true
+    var enabled: Bool {
+        get { _enabled && strength > 0.04 }
+        set { _enabled = newValue }
+    }
+    private var k: CGFloat { CGFloat(max(0.05, min(1, strength))) }
     private let light = UIImpactFeedbackGenerator(style: .light)
     private let medium = UIImpactFeedbackGenerator(style: .medium)
     private let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
@@ -246,24 +272,24 @@ final class Haptics {
     private init() { setupEngine() }
 
     func tap() { if enabled { select.selectionChanged() } }
-    func fire() { if enabled { light.impactOccurred(intensity: 0.7) } }
+    func fire() { if enabled { light.impactOccurred(intensity: 0.7 * k) } }
     /// Hit confirmation. Skipped when a shot haptic played a moment ago (one shot = one buzz, not two).
     func hit() {
         guard enabled else { return }
         let t = CACurrentMediaTime()
         if t - lastFire < 0.07 { return }
-        medium.impactOccurred()
+        medium.impactOccurred(intensity: k)
     }
-    func heavy() { if enabled { heavyGen.impactOccurred() } }
+    func heavy() { if enabled { heavyGen.impactOccurred(intensity: k) } }
     func success() { if enabled { notify.notificationOccurred(.success) } }
     func warning() { if enabled { notify.notificationOccurred(.warning) } }
     /// Being tagged: a strong double thump.
     func tagged() {
         guard enabled else { return }
-        heavyGen.impactOccurred(intensity: 1)
+        heavyGen.impactOccurred(intensity: k)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { self.notify.notificationOccurred(.error) }
     }
-    func recoil(_ k: Float) { if enabled { medium.impactOccurred(intensity: CGFloat(min(1, max(0.3, k)))) } }
+    func recoil(_ k: Float) { if enabled { medium.impactOccurred(intensity: CGFloat(min(1, max(0.3, k))) * self.k) } }
 
     /// A shot: the weapon class's own pattern (snappy pistol, buzzy SMG, punchy rifle, heavy shotgun boom,
     /// sniper crack with a rolling tail, launcher thump). The players were built once at launch; starting one is
@@ -271,7 +297,7 @@ final class Haptics {
     func fire(_ cls: WeaponClass, recoil k: Float) {
         guard enabled else { return }
         lastFire = CACurrentMediaTime()
-        if engineOK {
+        if engineOK && strength >= 0.7 {
             hq.async {
                 guard let p = self.players[cls] else { DispatchQueue.main.async { self.recoil(k) }; return }
                 if self.needsStart, let e = self.engine { try? e.start(); self.needsStart = false }
@@ -286,9 +312,9 @@ final class Haptics {
     }
 
     /// Dry fire: a thin, sharp click.
-    func dryFire() { if enabled { rigid.impactOccurred(intensity: 0.45) } }
+    func dryFire() { if enabled { rigid.impactOccurred(intensity: 0.45 * k) } }
     /// Magazine seated / reload complete.
-    func reloadDone() { if enabled { rigid.impactOccurred(intensity: 0.75) } }
+    func reloadDone() { if enabled { rigid.impactOccurred(intensity: 0.75 * k) } }
 
     private func setupEngine() {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }

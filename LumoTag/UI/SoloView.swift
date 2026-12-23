@@ -81,13 +81,13 @@ private struct SoloStage: View {
             }
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
             DamageIndicatorLayer(marks: hud.damage)
-            PopupLayer(popups: hud.popups)
+            if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
             Letterbox(on: hud.letterbox)
 
             // top bar
             VStack(spacing: 6) {
                 HStack(alignment: .top) {
-                    RadarView(blips: hud.blips)
+                    if store.profile.settings.minimap { RadarView(blips: hud.blips) } else { Color.clear.frame(width: 10, height: 10) }
                     Spacer()
                     VStack(spacing: 4) {
                         switch game.kind {
@@ -164,6 +164,8 @@ private struct SoloStage: View {
                 PowerChips(powers: hud.powers).padding(.bottom, 96)
             }
             .padding(.horizontal, 14).padding(.top, 8)
+            .scaleEffect(store.profile.settings.hudScale, anchor: .top)
+            .opacity(store.profile.settings.hudOpacity)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hud.combo >= 3)
 
             if let t = hud.toast {
@@ -186,6 +188,8 @@ private struct SoloStage: View {
             }
 
             controls(hud)
+                .scaleEffect(store.profile.settings.hudScale, anchor: .bottom)
+                .opacity(max(0.55, store.profile.settings.hudOpacity))
 
             if !hud.perkOffer.isEmpty { perkPicker(hud.perkOffer) }
             if hud.paused { pauseMenu }
@@ -217,10 +221,21 @@ private struct SoloStage: View {
                     HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
                 }
                 .accessibilityIdentifier("reloadButton")
-                FireButton(size: 86, empty: empty) { game.trigger = $0 }
+                FireButton(size: 86 * store.profile.settings.fireScale, empty: empty) { game.trigger = $0 }
+                    .offset(x: store.profile.settings.fireOffsetX * 110 * (lefty ? -1 : 1), y: store.profile.settings.fireOffsetY * 70)
                     .accessibilityIdentifier("fireButton")
             }
             AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
+                .onTapGesture { game.inspect() }
+            HStack(spacing: 8) {
+            Button { game.inspect() } label: {
+                Image(systemName: "eye.fill").font(.system(size: 12, weight: .bold))
+                    .frame(width: 34, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+            }
+            .foregroundStyle(.white)
+            .accessibilityIdentifier("inspectButton")
             Button { game.switchWeapon() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold))
@@ -232,6 +247,7 @@ private struct SoloStage: View {
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("switchButton")
+            }
         }
         return VStack {
             Spacer()

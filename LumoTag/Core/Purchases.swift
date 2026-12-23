@@ -1,0 +1,220 @@
+import Foundation
+import StoreKit
+import SwiftUI
+
+// Build 8: Lumo Shop (real money) with StoreKit 2. Direct items only: Spark packs (consumable), premium finish
+// bundles and the Founder Pack (non-consumable). No random rewards for money, no ads, no account, no server:
+// every transaction is checked on the iPhone by StoreKit 2 (`VerificationResult.verified`, signed by Apple).
+// Everything in the game stays earnable by playing; paid items are cosmetic or Spark shortcuts.
+
+enum PurchaseIDs {
+    static let sparks500 = "com.irqus.lumotag.sparks.500"
+    static let sparks1200 = "com.irqus.lumotag.sparks.1200"
+    static let sparks3000 = "com.irqus.lumotag.sparks.3000"
+    static let midnight = "com.irqus.lumotag.bundle.midnight"
+    static let inferno = "com.irqus.lumotag.bundle.inferno"
+    static let founder = "com.irqus.lumotag.founder"
+
+    static let all = [sparks500, sparks1200, sparks3000, midnight, inferno, founder]
+    static let consumables: Set<String> = [sparks500, sparks1200, sparks3000]
+
+    /// Sparks a product adds (consumables every purchase; the Founder Pack once).
+    static func sparks(for id: String) -> Int {
+        switch id {
+        case sparks500: return 500
+        case sparks1200: return 1200
+        case sparks3000: return 3000
+        case founder: return 2000
+        default: return 0
+        }
+    }
+    /// Premium finishes a product unlocks.
+    static func skins(for id: String) -> [String] { WeaponSkin.all.filter { $0.product == id }.map(\.id) }
+
+    static func title(_ id: String) -> String {
+        let ar = L.lang == .ar
+        switch id {
+        case sparks500: return ar ? "٥٠٠ شرارة" : "500 Sparks"
+        case sparks1200: return ar ? "١٢٠٠ شرارة" : "1,200 Sparks"
+        case sparks3000: return ar ? "٣٠٠٠ شرارة" : "3,000 Sparks"
+        case midnight: return ar ? "أشكال العمليات الليلية" : "Midnight Ops Skins"
+        case inferno: return ar ? "أشكال الجحيم" : "Inferno Skins"
+        case founder: return ar ? "حزمة المؤسس" : "Founder Pack"
+        default: return id
+        }
+    }
+    /// Shown while the App Store price has not loaded yet (US prices).
+    static func fallbackPrice(_ id: String) -> String {
+        switch id {
+        case sparks500: return "$0.99"
+        case sparks1200, midnight: return "$1.99"
+        case inferno: return "$2.99"
+        default: return "$4.99"
+        }
+    }
+}
+
+/// On-device ledger of what was bought (kept apart from the game profile, so "Reset progress" never takes a
+/// purchase away and a restore never pays Sparks twice). Pure logic, unit-tested with a private UserDefaults.
+final class Entitlements {
+    static let shared = Entitlements()
+    private let defaults: UserDefaults
+    private let key: String
+    private(set) var owned: Set<String> = []
+    private(set) var granted: Set<String> = []
+
+    init(defaults: UserDefaults = .standard, key: String = "lumotag.entitlements.v1") {
+        self.defaults = defaults
+        self.key = key
+        if let d = defaults.dictionary(forKey: key) {
+            owned = Set(d["owned"] as? [String] ?? [])
+            granted = Set(d["granted"] as? [String] ?? [])
+        }
+    }
+
+    func owns(_ product: String) -> Bool { owned.contains(product) }
+
+    /// Records a verified transaction. Returns the Sparks to add now (0 when this transaction was already paid out,
+    /// e.g. a restore or a repeated update).
+    func record(transactionID: String, originalID: String, product: String) -> Int {
+        var sparks = 0
+        if PurchaseIDs.consumables.contains(product) {
+            if !granted.contains(transactionID) {
+                granted.insert(transactionID)
+                sparks = PurchaseIDs.sparks(for: product)
+            }
+        } else {
+            owned.insert(product)
+            let k = "once:" + originalID
+            if PurchaseIDs.sparks(for: product) > 0 && !granted.contains(k) {
+                granted.insert(k)
+                sparks = PurchaseIDs.sparks(for: product)
+            }
+        }
+        save()
+        return sparks
+    }
+
+    /// Refunded / revoked by Apple: the item is taken back (Sparks already spent are not clawed back).
+    func revoke(product: String) { owned.remove(product); save() }
+
+    private func save() { defaults.set(["owned": Array(owned), "granted": Array(granted)], forKey: key) }
+}
+
+final class PurchaseStore: ObservableObject {
+    static let shared = PurchaseStore()
+
+    enum Phase: Equatable { case idle, loading, buying(String), restoring }
+
+    @Published private(set) var products: [String: Product] = [:]
+    @Published private(set) var phase: Phase = .loading
+    @Published var message: String?
+    weak var store: ProfileStore?
+    private var updates: Task<Void, Never>?
+
+    private init() {}
+
+    /// Call once at launch: listens for transactions (Ask to Buy, purchases on another device, refunds), loads the
+    /// products and re-checks current entitlements.
+    @MainActor
+    func start(store: ProfileStore) {
+        self.store = store
+        guard updates == nil else { return }
+        updates = Task { @MainActor [weak self] in
+            for await result in Transaction.updates { await self?.handle(result) }
+        }
+        Task { @MainActor in await self.load(); await self.refreshEntitlements() }
+    }
+
+    @MainActor
+    func load() async {
+        phase = .loading
+        do {
+            let list = try await Product.products(for: PurchaseIDs.all)
+            var m: [String: Product] = [:]
+            for p in list { m[p.id] = p }
+            products = m
+        } catch {
+            // offline / not available yet: the shop shows US fallback prices and retries on the next open
+        }
+        phase = .idle
+    }
+
+    @MainActor
+    func price(_ id: String) -> String { products[id]?.displayPrice ?? PurchaseIDs.fallbackPrice(id) }
+
+    @MainActor
+    func buy(_ id: String) async {
+        guard phase == .idle || phase == .loading else { return }
+        if products[id] == nil { await load() }
+        guard let p = products[id] else {
+            message = L.lang == .ar ? "المتجر مو متوفر هسه. جرّب بعدين." : "The store isn't available right now. Try again later."
+            return
+        }
+        phase = .buying(id)
+        defer { phase = .idle }
+        do {
+            switch try await p.purchase() {
+            case .success(let v):
+                await handle(v)
+            case .pending:
+                message = L.lang == .ar ? "الشراء ينتظر موافقة." : "Purchase is waiting for approval."
+            case .userCancelled:
+                break
+            @unknown default:
+                break
+            }
+        } catch {
+            message = L.lang == .ar ? "ما كمل الشراء." : "The purchase didn't go through."
+        }
+    }
+
+    /// Settings › Account › Restore Purchases.
+    @MainActor
+    func restore() async {
+        phase = .restoring
+        defer { phase = .idle }
+        try? await AppStore.sync()
+        let n = await refreshEntitlements()
+        message = L.lang == .ar ? (n > 0 ? "رجّعنا مشترياتك." : "ما لگينا مشتريات سابقة.") : (n > 0 ? "Purchases restored." : "No previous purchases found.")
+    }
+
+    @discardableResult
+    @MainActor
+    func refreshEntitlements() async -> Int {
+        var n = 0
+        for await r in Transaction.currentEntitlements {
+            if case .verified(let t) = r, t.revocationDate == nil {
+                apply(t)
+                n += 1
+            }
+        }
+        return n
+    }
+
+    @MainActor
+    private func handle(_ r: VerificationResult<Transaction>) async {
+        guard case .verified(let t) = r else {
+            message = L.lang == .ar ? "ما قدرنا نتأكد من الشراء." : "The purchase couldn't be verified."
+            return
+        }
+        if t.revocationDate != nil {
+            Entitlements.shared.revoke(product: t.productID)
+        } else {
+            apply(t)
+            message = L.lang == .ar ? "تم! \(PurchaseIDs.title(t.productID))" : "Done! \(PurchaseIDs.title(t.productID))"
+        }
+        await t.finish()
+        objectWillChange.send()
+    }
+
+    @MainActor
+    private func apply(_ t: Transaction) {
+        let sparks = Entitlements.shared.record(transactionID: String(t.id), originalID: String(t.originalID), product: t.productID)
+        guard let store else { return }
+        var p = store.profile
+        if sparks > 0 { p.sparks += sparks }
+        for s in PurchaseIDs.skins(for: t.productID) where !p.ownedSkins.contains(s) { p.ownedSkins.append(s) }
+        if p != store.profile { store.profile = p }
+    }
+}

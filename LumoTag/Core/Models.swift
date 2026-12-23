@@ -44,7 +44,7 @@ extension UIColor {
 
 // MARK: - Weapons (laser-tag taggers: realistic 3D models, shots are light tracers)
 
-enum FireStyle: String, Codable { case single, auto, charge, spread }
+enum FireStyle: String, Codable { case single, auto, charge, spread, burst }
 
 enum WeaponClass: String, Codable, CaseIterable {
     case pistol, smg, rifle, shotgun, sniper, launcher
@@ -74,24 +74,31 @@ struct Blaster: Identifiable, Hashable {
     let ar: String
     let cls: WeaponClass
     let model: String        // Resources/Models/<model>.lmsh
-    let damage: Int          // shield points per hit (party) / drone damage (solo), per pellet for shotguns
-    let interval: Double     // seconds between shots
-    let mag: Int             // rounds per magazine
-    let reload: Double       // seconds
+    var damage: Int          // shield points per hit (party) / drone damage (solo), per pellet for shotguns
+    var interval: Double     // seconds between shots
+    var mag: Int             // rounds per magazine
+    var reload: Double       // seconds
     let pellets: Int
-    let spread: Float        // radians, random cone for pellets / hip fire
-    let assist: Float        // aim tolerance multiplier
+    var spread: Float        // radians, random cone for pellets / hip fire
+    var assist: Float        // aim tolerance multiplier
     let style: FireStyle
-    let zoom: Double         // view zoom while aiming
+    var zoom: Double         // view zoom while aiming
     let splash: Float        // metres (solo only)
-    let recoil: Float        // kick strength
+    var recoil: Float        // kick strength
     let unlockLevel: Int
     let symbol: String
     let sound: String
     let reloadSound: String
     let hold: WeaponHold
+    /// Fitted attachments (build 8). Solo applies their stat changes; party keeps fair base stats.
+    var attachments: [Attachment] = []
+    /// Attachments every copy of this weapon carries (part of its look, not bought).
+    var builtIn: [Attachment] = []
     var name: String { L.lang == .ar ? ar : en }
     var isAuto: Bool { style == .auto }
+    var isBurst: Bool { style == .burst }
+    /// Rounds per trigger pull for burst weapons.
+    static let burstCount = 3
 
     static let all: [Blaster] = [
         Blaster(id: "ar", en: "Falcon AR", ar: "فالكون AR", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
@@ -118,6 +125,15 @@ struct Blaster: Identifiable, Hashable {
         Blaster(id: "launcher", en: "Nova Launcher", ar: "نوفا لانشر", cls: .launcher, model: "w_launcher", damage: 60, interval: 1.8, mag: 1, reload: 2.6,
                 pellets: 1, spread: 0.0, assist: 1.4, style: .charge, zoom: 1.2, splash: 0.7, recoil: 2.0, unlockLevel: 8,
                 symbol: "burst.fill", sound: "shot_launcher", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.32, x: 0.11, y: -0.095, z: -0.48)),
+        // Build 8: two new variants on existing licensed bodies (new fire behaviour, built-in fittings, own finish)
+        Blaster(id: "tempest", en: "Tempest BR", ar: "تيمبست BR", cls: .rifle, model: "w_ar", damage: 15, interval: 0.075, mag: 30, reload: 2.0,
+                pellets: 1, spread: 0.003, assist: 1.02, style: .burst, zoom: 1.4, splash: 0, recoil: 0.5, unlockLevel: 3,
+                symbol: "dot.squareshape.split.2x2", sound: "shot_rifle", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36),
+                builtIn: [.holo]),
+        Blaster(id: "lmg", en: "Hailstorm LMG", ar: "هيلستورم LMG", cls: .rifle, model: "w_ak", damage: 14, interval: 0.09, mag: 75, reload: 3.4,
+                pellets: 1, spread: 0.011, assist: 1.05, style: .auto, zoom: 1.3, splash: 0, recoil: 0.62, unlockLevel: 7,
+                symbol: "square.stack.3d.down.forward.fill", sound: "shot_ak", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36),
+                builtIn: [.extMag, .grip]),
     ]
     static func by(_ id: String) -> Blaster { all.first { $0.id == id } ?? all[0] }
     static func exists(_ id: String) -> Bool { all.contains { $0.id == id } }
@@ -126,10 +142,11 @@ struct Blaster: Identifiable, Hashable {
     static let sidearm = all[1]
     static var fairCap: Int { max(base.damage, sidearm.damage) }
 
-    /// Stats after tuning (0...3). Tuning adds +6% damage and -6% reload time per step.
-    func damage(tune: Int) -> Int { Int((Double(damage) * (1 + 0.06 * Double(min(max(tune, 0), 3)))).rounded()) }
-    func reload(tune: Int) -> Double { reload * (1 - 0.06 * Double(min(max(tune, 0), 3))) }
-    static func tuneCost(next: Int) -> Int { [0, 120, 260, 450][min(max(next, 0), 3)] }
+    /// Upgrade level 1...5 is tune 0...4. Each step adds +6% damage and -6% reload time.
+    static let maxTune = 4
+    func damage(tune: Int) -> Int { Int((Double(damage) * (1 + 0.06 * Double(min(max(tune, 0), Self.maxTune)))).rounded()) }
+    func reload(tune: Int) -> Double { reload * (1 - 0.06 * Double(min(max(tune, 0), Self.maxTune))) }
+    static func tuneCost(next: Int) -> Int { [0, 120, 260, 450, 700][min(max(next, 0), maxTune)] }
 }
 
 // MARK: - Weapon skins (earned/bought with Sparks only)
@@ -144,8 +161,11 @@ struct WeaponSkin: Identifiable, Hashable {
     let glow: UInt32?        // emissive accent
     let price: Int           // Sparks; 0 = free
     let unlockLevel: Int
+    /// Build 8: premium finishes come only from a Lumo Shop purchase (StoreKit product id); nil = Sparks.
+    var product: String? = nil
     var name: String { L.lang == .ar ? ar : en }
     var color: Color { Color(hex: tint ?? 0x3A3D45) }
+    var isPremium: Bool { product != nil }
 
     static let all: [WeaponSkin] = [
         WeaponSkin(id: "factory", en: "Factory", ar: "الأصلي", tint: nil, metallic: 0, roughness: 0, glow: nil, price: 0, unlockLevel: 1),
@@ -156,6 +176,13 @@ struct WeaponSkin: Identifiable, Hashable {
         WeaponSkin(id: "neon", en: "Neon Pulse", ar: "نيون", tint: 0x1B2240, metallic: 0.6, roughness: 0.3, glow: 0x3DF5FF, price: 450, unlockLevel: 5),
         WeaponSkin(id: "obsidian", en: "Obsidian", ar: "أوبسيديان", tint: 0x141418, metallic: 0.9, roughness: 0.15, glow: 0x8A7CFF, price: 600, unlockLevel: 7),
         WeaponSkin(id: "gold", en: "Royal Gold", ar: "ذهبي ملكي", tint: 0xE8B64A, metallic: 1.0, roughness: 0.18, glow: nil, price: 900, unlockLevel: 10),
+        // premium (Lumo Shop) — cosmetic only
+        WeaponSkin(id: "midnight", en: "Midnight Carbon", ar: "كاربون ليلي", tint: 0x15171C, metallic: 0.7, roughness: 0.24, glow: 0x2A6BFF, price: 0, unlockLevel: 1, product: PurchaseIDs.midnight),
+        WeaponSkin(id: "ghost", en: "Ghost Steel", ar: "فولاذ شبحي", tint: 0x9DA6B2, metallic: 1.0, roughness: 0.2, glow: nil, price: 0, unlockLevel: 1, product: PurchaseIDs.midnight),
+        WeaponSkin(id: "magma", en: "Magma", ar: "حمم", tint: 0x2A0E08, metallic: 0.5, roughness: 0.4, glow: 0xFF5A1F, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno),
+        WeaponSkin(id: "ember", en: "Ember Chrome", ar: "كروم جمري", tint: 0xB8733D, metallic: 1.0, roughness: 0.12, glow: 0xFFB547, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno),
+        WeaponSkin(id: "plasma", en: "Plasma", ar: "بلازما", tint: 0x140A2A, metallic: 0.6, roughness: 0.3, glow: 0xB36BFF, price: 0, unlockLevel: 1, product: PurchaseIDs.inferno),
+        WeaponSkin(id: "founder", en: "Founder", ar: "المؤسس", tint: 0x0E2A33, metallic: 0.85, roughness: 0.2, glow: 0x3DF5FF, price: 0, unlockLevel: 1, product: PurchaseIDs.founder),
     ]
     static func by(_ id: String) -> WeaponSkin { all.first { $0.id == id } ?? all[0] }
 }

@@ -14,6 +14,10 @@ final class PerfGuard: ObservableObject {
 
     /// Called when the level changes (ArenaCore pauses / resumes people occlusion).
     var onLevel: ((Int) -> Void)?
+    /// Settings › Graphics quality preset: the highest level allowed (thermal can only lower it further).
+    var presetCap = 2 { didSet { if level > thermalCap { set(thermalCap) } } }
+    /// Settings › Graphics › 30 fps: a 30 fps camera is expected, so it is not treated as slow.
+    var expect30 = false
 
     private var avgDT: Double = 1.0 / 60
     private var slowFor: Double = 0
@@ -24,6 +28,7 @@ final class PerfGuard: ObservableObject {
     private var token: NSObjectProtocol?
 
     init() {
+        level = 2
         token = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.thermalChanged()
         }
@@ -50,7 +55,7 @@ final class PerfGuard: ObservableObject {
         default: return 2
         }
     }
-    private var thermalCap: Int { Self.cap(for: thermal) }
+    private var thermalCap: Int { min(Self.cap(for: thermal), max(0, min(2, presetCap))) }
 
     private func thermalChanged() {
         let was = isHot
@@ -78,7 +83,7 @@ final class PerfGuard: ObservableObject {
         }
         // below ~45 fps for 1.5 s -> step down; above ~57 fps for 10 s (and the phone is cool) -> step up.
         // A 30 fps camera (hot phone) is expected to run at 30, so it is not treated as "slow".
-        let slowLine = isHot ? 1.0 / 26 : 1.0 / 45
+        let slowLine = isHot || expect30 ? 1.0 / 26 : 1.0 / 45
         if avgDT > slowLine {
             slowFor += dt; fastFor = 0
             if slowFor > 1.5, level > 0 { set(level - 1); slowFor = 0 }

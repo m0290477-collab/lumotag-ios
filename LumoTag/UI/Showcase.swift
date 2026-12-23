@@ -18,6 +18,8 @@ extension AppEnv {
 struct WeaponShowcase: View {
     var blaster: Blaster
     var skin: WeaponSkin?
+    /// Inspect: the camera moves in and the weapon turns slowly so its details show.
+    var inspect = false
     /// Home screen: the 3D turntable stops (2D picture instead) while a match is on screen, so it never renders
     /// a second 3D scene behind the game.
     var pauseInMatch = false
@@ -32,7 +34,7 @@ struct WeaponShowcase: View {
                 WeaponThumb(model: blaster.model, height: 120)
                     .colorMultiply(skin?.tint.map { Color(hex: $0) } ?? .white)
             } else {
-                ShowcaseRepresentable(blaster: blaster, skin: skin)
+                ShowcaseRepresentable(blaster: blaster, skin: skin, inspect: inspect)
             }
         }
         .accessibilityIdentifier("weaponShowcase")
@@ -42,6 +44,7 @@ struct WeaponShowcase: View {
 private struct ShowcaseRepresentable: UIViewRepresentable {
     var blaster: Blaster
     var skin: WeaponSkin?
+    var inspect = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -61,6 +64,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
 
     func updateUIView(_ v: ARView, context: Context) {
         context.coordinator.show(blaster, skin: skin)
+        context.coordinator.inspect = inspect
     }
 
     static func dismantleUIView(_ v: ARView, coordinator: Coordinator) { coordinator.teardown() }
@@ -78,6 +82,8 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private var dust: [ModelEntity] = []
         private var cam: PerspectiveCamera?
         private var ringEntity: ModelEntity?
+        var inspect = false
+        private var zoomK: Float = 0
 
         func setup(_ v: ARView) {
             let cam = PerspectiveCamera()
@@ -158,11 +164,12 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
 
         private func tick(_ dt: Float) {
             time += dt
-            spinVel += (0.55 - spinVel) * min(1, dt * 1.5)
+            zoomK += ((inspect ? 1 : 0) - zoomK) * min(1, dt * 4)
+            spinVel += ((inspect ? 0.25 : 0.55) - spinVel) * min(1, dt * 1.5)
             angle += dt * spinVel
             pop += (1 - pop) * min(1, dt * 7)
             let wobble = 1 + (1 - pop) * 0.15 * sin(time * 30)
-            turn.orientation = simd_quatf(angle: angle - .pi / 2, axis: [0, 1, 0]) * simd_quatf(angle: 0.08, axis: [1, 0, 0])
+            turn.orientation = simd_quatf(angle: angle - .pi / 2, axis: [0, 1, 0]) * simd_quatf(angle: 0.08 + zoomK * 0.35 * sin(time * 0.6), axis: [1, 0, 0])
             turn.position.y = sin(angle * 1.7) * 0.012
             turn.scale = SIMD3<Float>(repeating: pop * wobble)
             for d in dust {
@@ -173,7 +180,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             ringEntity?.orientation = simd_quatf(angle: time * 0.4, axis: [0, 1, 0])
             // slow camera drift
             if let cam {
-                let p = SIMD3<Float>(sin(time * 0.21) * 0.05, 0.1 + sin(time * 0.17) * 0.02, 1.25)
+                let p = SIMD3<Float>(sin(time * 0.21) * 0.05, 0.1 + sin(time * 0.17) * 0.02 - zoomK * 0.05, 1.25 - zoomK * 0.55)
                 cam.look(at: [0, -0.01, 0], from: p, relativeTo: nil)
             }
         }
@@ -184,7 +191,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         }
 
         func show(_ b: Blaster, skin: WeaponSkin?) {
-            let key = b.id + "|" + (skin?.id ?? "")
+            let key = b.id + "|" + (skin?.id ?? "") + "|" + b.attachments.map(\.rawValue).joined(separator: ",")
             guard key != current else { return }
             let first = current.isEmpty
             current = key
@@ -193,6 +200,10 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             let m = built.1
             let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
             built.0.scale = SIMD3<Float>(repeating: 0.78 / len)
+            if !b.attachments.isEmpty { built.0.addChild(AttachmentFactory.build(b.attachments, mesh: m)) }
+            if b.attachments.contains(.extMag), let mag = built.0.children.first(where: { $0.name == "magazine" }) {
+                mag.scale = SIMD3<Float>(mag.scale.x * 1.08, mag.scale.y * 1.45, mag.scale.z * 1.05)
+            }
             turn.addChild(built.0)
             if !first {
                 // reveal: pop in with a quick spin

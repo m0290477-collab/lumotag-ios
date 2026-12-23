@@ -1,0 +1,139 @@
+import Foundation
+import SwiftUI
+
+// Build 8: advanced settings types and the runtime snapshot the game reads every frame (no UserDefaults reads in
+// the hot loop). `GameConfig.settings` is updated on the main thread whenever the player changes a setting.
+
+/// Graphics preset. Each preset caps the PerfGuard level (the thermal guard can still lower it further, never raise).
+enum QualityPreset: String, Codable, CaseIterable, Identifiable {
+    case auto, low, medium, high, ultra
+    var id: String { rawValue }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .auto: return ar ? "تلقائي" : "Auto"
+        case .low: return ar ? "منخفض" : "Low"
+        case .medium: return ar ? "متوسط" : "Medium"
+        case .high: return ar ? "عالي" : "High"
+        case .ultra: return ar ? "فائق" : "Ultra"
+        }
+    }
+
+    struct Caps: Equatable {
+        /// Highest PerfGuard level this preset allows (0 light ... 2 full).
+        var maxLevel: Int
+        /// 2048 weapon maps allowed (still only on iPhone 15 Pro and newer while the phone is cool).
+        var hiRes: Bool
+        /// Particle multiplier on top of PerfGuard's own.
+        var effects: Float
+        /// Room damage: big "break" cut-outs textured from the camera frame.
+        var cutouts: Bool
+        /// LiDAR scene reconstruction (room mesh). Off = plane raycasts only.
+        var sceneMesh: Bool
+        /// Live bullet-hole / crack decals.
+        var maxDecals: Int
+        /// Metal reflections from the room (environment texturing).
+        var reflections: Bool
+    }
+
+    var caps: Caps {
+        switch self {
+        case .low: return Caps(maxLevel: 0, hiRes: false, effects: 0.5, cutouts: false, sceneMesh: false, maxDecals: 16, reflections: false)
+        case .medium: return Caps(maxLevel: 1, hiRes: false, effects: 0.75, cutouts: false, sceneMesh: true, maxDecals: 28, reflections: false)
+        case .high: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: true, sceneMesh: true, maxDecals: 40, reflections: false)
+        case .ultra: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: true, sceneMesh: true, maxDecals: 40, reflections: true)
+        case .auto: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: true, sceneMesh: true, maxDecals: 40, reflections: true)
+        }
+    }
+}
+
+enum CrosshairStyle: String, Codable, CaseIterable, Identifiable {
+    case cross, dot, circle, chevron
+    var id: String { rawValue }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .cross: return ar ? "صليب" : "Cross"
+        case .dot: return ar ? "نقطة" : "Dot"
+        case .circle: return ar ? "دائرة" : "Circle"
+        case .chevron: return ar ? "سهم" : "Chevron"
+        }
+    }
+}
+
+enum HitMarkerStyle: String, Codable, CaseIterable, Identifiable {
+    case cross, ring, off
+    var id: String { rawValue }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .cross: return ar ? "علامة X" : "X marker"
+        case .ring: return ar ? "حلقة" : "Ring"
+        case .off: return ar ? "بدون" : "Off"
+        }
+    }
+}
+
+/// Colour-blind palettes: replace the red/green signals (target lock, damage, health) with colours that stay
+/// distinct for each type.
+enum ColorBlindMode: String, Codable, CaseIterable, Identifiable {
+    case off, protanopia, deuteranopia, tritanopia
+    var id: String { rawValue }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .off: return ar ? "عادي" : "Off"
+        case .protanopia: return ar ? "عمى الأحمر" : "Protanopia"
+        case .deuteranopia: return ar ? "عمى الأخضر" : "Deuteranopia"
+        case .tritanopia: return ar ? "عمى الأزرق" : "Tritanopia"
+        }
+    }
+    /// Crosshair colour when it is on a target.
+    var lock: UInt32 {
+        switch self {
+        case .off, .tritanopia: return 0xFF3B3B
+        case .protanopia, .deuteranopia: return 0xFFB000
+        }
+    }
+    /// Damage flash / danger colour.
+    var danger: UInt32 {
+        switch self {
+        case .off: return 0xFF4A4A
+        case .protanopia, .deuteranopia: return 0x3D7BFF
+        case .tritanopia: return 0xFF3B7A
+        }
+    }
+    /// "Good" signal (healthy shield).
+    var good: UInt32 {
+        switch self {
+        case .off: return 0xB6FF3B
+        case .protanopia, .deuteranopia: return 0x3DF5FF
+        case .tritanopia: return 0x4DFFB0
+        }
+    }
+}
+
+/// Runtime snapshot of the player's settings (main thread).
+enum GameConfig {
+    static var settings = Settings() { didSet { apply() } }
+
+    static var caps: QualityPreset.Caps {
+        var c = settings.quality.caps
+        if !settings.hiResTextures { c.hiRes = false }
+        c.effects *= Float(settings.effectsDensity)
+        return c
+    }
+    /// Room damage on (the Settings toggle).
+    static var roomDamage: Bool { settings.roomDamage }
+    static var frameRate: Int { settings.frameRate }
+
+    /// Pushes the audio / haptics levels into their engines.
+    static func apply() {
+        let s = settings
+        SFX.shared.sfxLevel = Float(s.masterVolume * s.sfxVolume)
+        SFX.shared.voiceLevel = Float(s.masterVolume * s.voiceVolume)
+        Music.shared.level = Float(s.masterVolume * s.musicVolume)
+        Haptics.shared.strength = Float(s.hapticStrength)
+        ArenaCore.occlusionWanted = s.occlusion
+    }
+}

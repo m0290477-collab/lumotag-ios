@@ -894,3 +894,236 @@ final class Build7Tests: XCTestCase {
         XCTAssertTrue(L.t("check.drive").contains("سايق"))
     }
 }
+
+/// Build 8: room damage, portal, advanced settings, attachments / upgrade levels, Lumo Shop ledger.
+final class Build8Tests: XCTestCase {
+    private func freshStore() -> ProfileStore {
+        ProfileStore(defaults: UserDefaults(suiteName: "lumotag.b8.\(UUID().uuidString)")!)
+    }
+
+    func testDecalPoolCapsAndRecyclesOldest() {
+        var r = DecalRing(cap: 40, life: 20, fade: 3)
+        var recycled = 0
+        for i in 0..<45 {
+            let (idx, rec) = r.place(now: Double(i) * 0.1)
+            XCTAssertTrue(idx >= 0 && idx < 40)
+            if rec { recycled += 1 }
+        }
+        XCTAssertEqual(r.liveCount, 40)
+        XCTAssertEqual(recycled, 5)
+        XCTAssertEqual(r.slots.count, 40)                 // never grows
+        // a lower live limit (hot phone) recycles earlier
+        var hot = DecalRing(cap: 40)
+        for i in 0..<20 { _ = hot.place(now: Double(i), limit: 14) }
+        XCTAssertEqual(hot.liveCount, 14)
+        // fade over the last 3 s, gone after 20 s
+        var f = DecalRing(cap: 4, life: 20, fade: 3)
+        let (i, _) = f.place(now: 0)
+        XCTAssertEqual(f.alpha(i, now: 10), 1)
+        XCTAssertEqual(f.alpha(i, now: 18.5), 0.5, accuracy: 0.01)
+        XCTAssertEqual(f.alpha(i, now: 20.5), 0)
+        XCTAssertEqual(f.expire(now: 21), 1)
+        XCTAssertEqual(f.liveCount, 0)
+    }
+
+    func testSurfaceClassificationToEffect() {
+        let up = SIMD3<Float>(0, 1, 0), down = SIMD3<Float>(0, -1, 0), side = SIMD3<Float>(1, 0, 0)
+        XCTAssertEqual(SurfaceClassifier.kind(.wall, normal: side, aboveFloor: 1), .wall)
+        XCTAssertEqual(SurfaceClassifier.kind(.window, normal: side, aboveFloor: 1.2), .glass)
+        XCTAssertEqual(SurfaceClassifier.kind(.table, normal: up, aboveFloor: 0.75), .wood)
+        XCTAssertEqual(SurfaceClassifier.kind(.seat, normal: up, aboveFloor: 0.45), .fabric)
+        XCTAssertEqual(SurfaceClassifier.kind(.floor, normal: up, aboveFloor: 0), .floor)
+        XCTAssertEqual(SurfaceClassifier.kind(.ceiling, normal: down, aboveFloor: 2.5), .ceiling)
+        // no LiDAR mesh: planes only
+        XCTAssertEqual(SurfaceClassifier.kind(nil, normal: up, aboveFloor: 0.02), .floor)
+        XCTAssertEqual(SurfaceClassifier.kind(nil, normal: up, aboveFloor: 0.8), .wood)
+        XCTAssertEqual(SurfaceClassifier.kind(nil, normal: side, aboveFloor: 1.0), .wall)
+        XCTAssertEqual(SurfaceClassifier.kind(nil, normal: down, aboveFloor: nil), .ceiling)
+        // LiDAR mesh seen but not classed, upright at screen height: treated as a screen / glass
+        XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 1.0), .glass)
+        XCTAssertEqual(SurfaceClassifier.kind(.unclassified, normal: side, aboveFloor: 2.6), .wall)
+        // effects per surface
+        XCTAssertEqual(SurfaceFX.of(.wall).decals, [.hole, .crack])
+        XCTAssertTrue(SurfaceFX.of(.glass).shards)
+        XCTAssertEqual(SurfaceFX.of(.glass).decals.first, .web)
+        XCTAssertEqual(SurfaceFX.of(.glass).sound, .hitGlass)
+        XCTAssertEqual(SurfaceFX.of(.wood).sound, .hitWood)
+        XCTAssertEqual(SurfaceFX.of(.wall).sound, .hitWall)
+        XCTAssertTrue(SurfaceFX.of(.floor).sparks)
+        XCTAssertTrue(SurfaceFX.of(.ceiling).dust)
+        for k in SurfaceKind.allCases { XCTAssertFalse(SurfaceFX.of(k).decals.isEmpty) }
+        for d in DecalKind.allCases { XCTAssertNotNil(Bundle.main.url(forResource: d.texture, withExtension: "png"), d.texture) }
+        // grid keys: same cell -> same key, next cell -> different
+        XCTAssertEqual(RoomDamage.key([0.01, 0.01, 0.01]), RoomDamage.key([0.15, 0.1, 0.19]))
+        XCTAssertNotEqual(RoomDamage.key([0.01, 0.01, 0.01]), RoomDamage.key([0.25, 0.01, 0.01]))
+        XCTAssertNotEqual(RoomDamage.key([-0.01, 0, 0]), RoomDamage.key([0.01, 0, 0]))
+    }
+
+    func testShatterNeedsFiveCloseHits() {
+        var t = ShatterTracker()
+        let p = SIMD3<Float>(1, 1, -2)
+        for i in 0..<4 { XCTAssertFalse(t.register(p + SIMD3<Float>(Float(i) * 0.05, 0, 0), now: Double(i) * 0.2)) }
+        XCTAssertFalse(t.register(p + SIMD3<Float>(2, 0, 0), now: 1))        // far away: not the same spot
+        XCTAssertTrue(t.register(p, now: 1.1))                                  // 5th close hit breaks
+        XCTAssertFalse(t.register(p, now: 1.2))                                 // hits used up
+        var slow = ShatterTracker(window: 6)
+        for i in 0..<4 { _ = slow.register(p, now: Double(i)) }
+        XCTAssertFalse(slow.register(p, now: 30))                               // old hits expired
+    }
+
+    func testSettingsPersistAndDecodeOldSaves() throws {
+        let suite = "lumotag.b8.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        let s = ProfileStore(defaults: d)
+        s.profile.settings.quality = .low
+        s.profile.settings.roomDamage = false
+        s.profile.settings.frameRate = 30
+        s.profile.settings.crosshair = .circle
+        s.profile.settings.crosshairColor = 0xB6FF3B
+        s.profile.settings.colorBlind = .deuteranopia
+        s.profile.settings.hudScale = 1.2
+        s.profile.settings.fireOffsetX = 0.4
+        s.profile.settings.masterVolume = 0.3
+        s.profile.settings.autoFire = true
+        let again = ProfileStore(defaults: d)
+        XCTAssertEqual(again.profile.settings, s.profile.settings)
+        XCTAssertEqual(again.profile.settings.quality, .low)
+        XCTAssertEqual(again.profile.settings.colorBlind, .deuteranopia)
+        // a build-7 save without the new keys gets the defaults
+        let old = #"{"lang":"en","sound":true,"music":false,"haptics":true,"lefty":true,"safetyAccepted":true,"fxVersion":5,"showFPS":true}"#
+        let o = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
+        XCTAssertEqual(o.quality, .auto)
+        XCTAssertTrue(o.roomDamage)
+        XCTAssertEqual(o.frameRate, 60)
+        XCTAssertEqual(o.crosshair, .cross)
+        XCTAssertTrue(o.lefty)
+        XCTAssertTrue(o.showFPS)
+        XCTAssertFalse(o.music)
+        // out-of-range values are clamped
+        let bad = #"{"hudScale":9,"effectsDensity":0,"frameRate":144,"fireOffsetY":-7}"#
+        let b = try JSONDecoder().decode(Settings.self, from: Data(bad.utf8))
+        XCTAssertEqual(b.hudScale, 1.25)
+        XCTAssertEqual(b.effectsDensity, 0.3)
+        XCTAssertEqual(b.frameRate, 60)
+        XCTAssertEqual(b.fireOffsetY, -1)
+    }
+
+    func testQualityPresetMapping() {
+        XCTAssertEqual(QualityPreset.low.caps.maxLevel, 0)
+        XCTAssertFalse(QualityPreset.low.caps.cutouts)
+        XCTAssertFalse(QualityPreset.low.caps.sceneMesh)
+        XCTAssertEqual(QualityPreset.medium.caps.maxLevel, 1)
+        XCTAssertFalse(QualityPreset.medium.caps.cutouts)
+        XCTAssertTrue(QualityPreset.medium.caps.sceneMesh)
+        XCTAssertEqual(QualityPreset.high.caps.maxLevel, 2)
+        XCTAssertFalse(QualityPreset.high.caps.reflections)
+        XCTAssertTrue(QualityPreset.ultra.caps.reflections)
+        XCTAssertEqual(QualityPreset.auto.caps.maxDecals, 40)
+        for q in QualityPreset.allCases { XCTAssertLessThanOrEqual(q.caps.maxDecals, 40) }
+        // PerfGuard never goes above the preset
+        let g = PerfGuard()
+        g.presetCap = QualityPreset.low.caps.maxLevel
+        XCTAssertEqual(g.level, 0)
+        let m = PerfGuard()
+        m.presetCap = 1
+        XCTAssertLessThanOrEqual(m.level, 1)
+        // settings feed the runtime caps
+        let saved = GameConfig.settings
+        defer { GameConfig.settings = saved }
+        var s = Settings()
+        s.quality = .high
+        s.effectsDensity = 0.5
+        s.hiResTextures = false
+        GameConfig.settings = s
+        XCTAssertEqual(GameConfig.caps.effects, 0.5, accuracy: 0.001)
+        XCTAssertFalse(GameConfig.caps.hiRes)
+        XCTAssertEqual(GameConfig.caps.maxLevel, 2)
+    }
+
+    func testPortalTimeline() {
+        XCTAssertEqual(PortalTimeline.scale(at: 0), 0)
+        XCTAssertEqual(PortalTimeline.scale(at: PortalTimeline.openTime), 1, accuracy: 0.001)
+        XCTAssertEqual(PortalTimeline.scale(at: 5), 1)
+        let peak = stride(from: 0.0, through: PortalTimeline.openTime, by: 0.02).map { PortalTimeline.scale(at: $0) }.max() ?? 0
+        XCTAssertGreaterThan(peak, 1)                                      // snaps open with a small overshoot
+        XCTAssertFalse(PortalTimeline.canSpawn(at: 0.3))
+        XCTAssertTrue(PortalTimeline.canSpawn(at: 1.0))
+        XCTAssertFalse(PortalTimeline.canSpawn(at: 4, closedAt: 3))
+        XCTAssertTrue(PortalTimeline.isOpen(at: 3.2, closedAt: 3))
+        XCTAssertFalse(PortalTimeline.isOpen(at: 3 + PortalTimeline.closeTime + 0.01, closedAt: 3))
+        XCTAssertLessThan(PortalTimeline.scale(at: 3.3, closedAt: 3), 1)
+        for t in ["portal_ring", "portal_vortex"] { XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png"), t) }
+    }
+
+    func testAttachmentsAndUpgradeLevels() {
+        let ar = Blaster.by("ar")
+        let m = ar.modded([.extMag, .grip, .holo])
+        XCTAssertEqual(m.mag, 45)
+        XCTAssertLessThan(m.recoil, ar.recoil)
+        XCTAssertGreaterThan(m.assist, ar.assist)
+        XCTAssertGreaterThan(m.reload, ar.reload)
+        XCTAssertEqual(m.attachments.count, 3)
+        // one per slot: the later optic wins
+        XCTAssertEqual(ar.fitted([.redDot, .scope4x]).filter { $0.slot == .optic }, [.scope4x])
+        XCTAssertTrue(ar.modded([.scope4x]).usesScopeLens)
+        XCTAssertTrue(ar.modded([.suppressor]).suppressed)
+        XCTAssertFalse(Attachment.scope4x.fits(Blaster.by("p9")))
+        XCTAssertFalse(Attachment.suppressor.fits(Blaster.by("shotgun")))
+        XCTAssertTrue(Attachment.allCases.allSatisfy { !$0.fits(Blaster.by("launcher")) })
+        // new weapons
+        XCTAssertTrue(Blaster.by("tempest").isBurst)
+        XCTAssertEqual(Blaster.burstCount, 3)
+        XCTAssertTrue(Blaster.by("lmg").fitted([]).contains(.extMag))
+        XCTAssertGreaterThan(Blaster.by("lmg").modded([]).mag, 100)
+        // levels 1...5
+        XCTAssertEqual(Blaster.maxTune, 4)
+        XCTAssertEqual(Blaster.level(tune: 0), 1)
+        XCTAssertEqual(Blaster.level(tune: 9), 5)
+        XCTAssertGreaterThan(ar.damage(tune: 4), ar.damage(tune: 3))
+        XCTAssertEqual(Blaster.tuneCost(next: 4), 700)
+        // buying needs Sparks and the weapon level
+        let s = freshStore()
+        s.profile.sparks = 5000
+        XCTAssertFalse(s.buyAttachment(.scope4x, for: ar))          // needs level 4
+        XCTAssertTrue(s.buyAttachment(.redDot, for: ar))
+        XCTAssertEqual(s.attachments(for: ar), [.redDot])
+        for _ in 0..<3 { XCTAssertTrue(s.tuneUp(ar)) }
+        XCTAssertEqual(Blaster.level(tune: s.tune("ar")), 4)
+        XCTAssertTrue(s.buyAttachment(.scope4x, for: ar))
+        XCTAssertEqual(s.attachments(for: ar), [.scope4x])            // replaced the red dot in the optic slot
+        s.toggleAttachment(.redDot, for: ar)
+        XCTAssertEqual(s.attachments(for: ar), [.redDot])
+        XCTAssertTrue(s.tuneUp(ar))
+        XCTAssertFalse(s.tuneUp(ar))                                  // level 5 is the top
+        XCTAssertEqual(s.moddedPrimary.attachments, [.redDot])
+    }
+
+    func testShopLedgerGrantsOnce() {
+        let e = Entitlements(defaults: UserDefaults(suiteName: "lumotag.b8.\(UUID().uuidString)")!)
+        XCTAssertEqual(e.record(transactionID: "1", originalID: "1", product: PurchaseIDs.sparks500), 500)
+        XCTAssertEqual(e.record(transactionID: "1", originalID: "1", product: PurchaseIDs.sparks500), 0)   // same transaction again
+        XCTAssertEqual(e.record(transactionID: "2", originalID: "2", product: PurchaseIDs.sparks500), 500) // bought again
+        XCTAssertEqual(e.record(transactionID: "3", originalID: "3", product: PurchaseIDs.founder), 2000)
+        XCTAssertEqual(e.record(transactionID: "9", originalID: "3", product: PurchaseIDs.founder), 0)     // restore: no Sparks twice
+        XCTAssertTrue(e.owns(PurchaseIDs.founder))
+        XCTAssertEqual(e.record(transactionID: "4", originalID: "4", product: PurchaseIDs.inferno), 0)
+        XCTAssertTrue(e.owns(PurchaseIDs.inferno))
+        e.revoke(product: PurchaseIDs.inferno)
+        XCTAssertFalse(e.owns(PurchaseIDs.inferno))
+        XCTAssertEqual(PurchaseIDs.all.count, 6)
+        XCTAssertEqual(PurchaseIDs.skins(for: PurchaseIDs.inferno).count, 3)
+        XCTAssertEqual(PurchaseIDs.skins(for: PurchaseIDs.midnight).count, 2)
+        XCTAssertEqual(PurchaseIDs.skins(for: PurchaseIDs.founder), ["founder"])
+        // premium finishes can't be bought with Sparks; Sparks finishes still can
+        let s = freshStore()
+        s.profile.sparks = 99999
+        s.profile.xp = 999999
+        let magma = WeaponSkin.by("magma")
+        XCTAssertFalse(s.canBuy(magma))
+        XCTAssertFalse(s.buySkin(magma))
+        XCTAssertTrue(s.buySkin(WeaponSkin.by("gold")))
+        // everything that is not premium stays earnable
+        XCTAssertTrue(WeaponSkin.all.filter { !$0.isPremium }.allSatisfy { $0.price >= 0 })
+        XCTAssertTrue(Blaster.all.allSatisfy { $0.unlockLevel <= 10 })
+    }
+}

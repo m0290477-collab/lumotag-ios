@@ -44,6 +44,14 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Frame-time / thermal guard: lowers effects automatically when the phone is busy or warm.
     let perf = PerfGuard()
     private var config: ARWorldTrackingConfiguration?
+    /// Build 8: shots mark the real room (decals, debris, camera-textured breaks).
+    private(set) lazy var room = RoomDamage(core: self)
+    private var roomReady = false
+    /// Build 8: the entry gate enemies come out of.
+    private(set) lazy var portal = PortalFX()
+    /// Steady aim (Settings › Controls): a smoothed aim direction for shots.
+    private var steadyFwd: SIMD3<Float>?
+    var aimingDownSights = false
     private var running = false
     private var failRetries = 0
     private var lightsLive = 0
@@ -72,6 +80,15 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     var onAnchorsUpdated: (([ARAnchor]) -> Void)?
     var onAnchorsRemoved: (([ARAnchor]) -> Void)?
     var onTracking: ((ARCamera.TrackingState) -> Void)?
+
+    /// LiDAR room mesh with classes (iPhone Pro models).
+    static var sceneMeshSupported: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
+        #endif
+    }
 
     static var arAvailable: Bool {
         #if targetEnvironment(simulator)
@@ -121,6 +138,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             self?.tick(Float(e.deltaTime))
         }
         weapon.core = self
+        perf.presetCap = GameConfig.caps.maxLevel
+        perf.expect30 = GameConfig.frameRate == 30
         perf.onLevel = { [weak self] l in self?.levelChanged(l) }
         DroneFactory.dynamicLights = perf.level >= 2
         if !ar { floorY = Self.previewFloorY }
@@ -152,10 +171,20 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
         // environment reflections for the metal weapons only while the phone is cool and at full effects; dropped
         // (and kept off for the match) once PerfGuard steps down
-        c.environmentTexturing = perf.level >= 2 && !perf.isHot ? .automatic : .none
+        c.environmentTexturing = perf.level >= 2 && !perf.isHot && GameConfig.caps.reflections ? .automatic : .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
-        if let f = Self.bestVideoFormat(lowPower: perf.isHot) { c.videoFormat = f; lowPowerVideo = perf.isHot }
+        let slow = perf.isHot || GameConfig.frameRate == 30
+        if let f = Self.bestVideoFormat(lowPower: slow) { c.videoFormat = f; lowPowerVideo = slow }
+        // room damage: LiDAR room mesh (collision only, no occlusion / physics pass) when the preset allows
+        let mesh = GameConfig.roomDamage && GameConfig.caps.sceneMesh && Self.sceneMeshSupported && !perf.isHot && !collaboration
+        if mesh {
+            c.sceneReconstruction = .meshWithClassification
+            view.environment.sceneUnderstanding.options = [.collision]
+        } else {
+            view.environment.sceneUnderstanding.options = []
+        }
+        room.setMeshActive(mesh)
         if occlusionOn { c.frameSemantics.insert(.personSegmentationWithDepth) }
         if !images.isEmpty {
             c.detectionImages = images
@@ -211,6 +240,13 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             }
         }
         if level < 2, c.environmentTexturing != .none { c.environmentTexturing = .none; changed = true }
+        // hot phone: stop rebuilding the room mesh (shots fall back to plane raycasts)
+        if (level == 0 || perf.isHot), !c.sceneReconstruction.isEmpty {
+            c.sceneReconstruction = []
+            view.environment.sceneUnderstanding.options = []
+            room.setMeshActive(false)
+            changed = true
+        }
         if perf.isHot && !lowPowerVideo, let f = Self.bestVideoFormat(lowPower: true), f.framesPerSecond < c.videoFormat.framesPerSecond {
             c.videoFormat = f
             lowPowerVideo = true
@@ -254,14 +290,17 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         onCollabData?(data)
     }
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        if room.meshActive { DispatchQueue.main.async { self.room.meshAnchors(anchors) } }
         guard onAnchorsAdded != nil else { return }
         DispatchQueue.main.async { self.onAnchorsAdded?(anchors) }
     }
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+        if room.meshActive { DispatchQueue.main.async { self.room.meshAnchors(anchors) } }
         guard onAnchorsUpdated != nil else { return }
         DispatchQueue.main.async { self.onAnchorsUpdated?(anchors) }
     }
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+        if room.meshActive { DispatchQueue.main.async { self.room.meshAnchors(anchors, removed: true) } }
         guard onAnchorsRemoved != nil else { return }
         DispatchQueue.main.async { self.onAnchorsRemoved?(anchors) }
     }
@@ -377,8 +416,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Drag-to-look for preview mode.
     func look(dx: Float, dy: Float) {
         guard !isAR else { return }
-        yaw -= dx * 0.005
-        pitch = max(-1.1, min(1.1, pitch - dy * 0.005))
+        let sens = Float(aimingDownSights ? GameConfig.settings.adsSensitivity : GameConfig.settings.lookSensitivity)
+        yaw -= dx * 0.005 * sens
+        pitch = max(-1.1, min(1.1, pitch - dy * 0.005 * sens))
         camEntity?.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
     }
 
@@ -401,6 +441,25 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         return Pose(pos: pos, fwd: fwd, up: up, right: right)
     }
 
+    /// The pose shots use: with Steady aim on, the aim direction follows the phone through a short low-pass filter
+    /// (hand shake is smoothed out; the sensitivity sliders set how fast it follows).
+    func aimPose() -> Pose {
+        var p = pose()
+        if let f = steadyFwd, GameConfig.settings.steadyAim {
+            p.fwd = f
+        }
+        return p
+    }
+
+    private func updateSteady(_ dt: Float) {
+        guard GameConfig.settings.steadyAim else { steadyFwd = nil; return }
+        let f = pose().fwd
+        guard let s = steadyFwd else { steadyFwd = f; return }
+        let sens = Float(aimingDownSights ? GameConfig.settings.adsSensitivity : GameConfig.settings.lookSensitivity)
+        let k = min(1, dt * (5 + 22 * sens))
+        steadyFwd = simd_normalize(s + (f - s) * k)
+    }
+
     /// Where tracers leave from: the held weapon's muzzle (falls back to a point below the lens).
     func muzzle(_ p: Pose) -> SIMD3<Float> {
         if let w = weapon.muzzleWorld() { return w }
@@ -419,8 +478,36 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         updateFX(sd)
         updateFloorMarker(d)
         updateBlobs()
+        updateSteady(d)
+        if roomReady { room.update(dt: sd); portal.update(dt: d, arena: self) }
         post.hurt = max(0, post.hurt - d * 1.8)
         onFrame?(sd)
+    }
+
+    // MARK: - Portal
+
+    /// Opens the gate on a real wall ahead (LiDAR mesh or estimated vertical plane, 1.2-4.5 m away); otherwise it
+    /// stands upright 2.6 m ahead at chest height. Returns its centre (content root).
+    @discardableResult
+    func openPortal(_ p: Pose) -> SIMD3<Float> {
+        let flat = simd_normalize(SIMD3<Float>(p.fwd.x, 0, p.fwd.z) + 0.0001)
+        var center = p.pos + flat * 2.6 + SIMD3<Float>(0, -0.15, 0)
+        var normal = -flat
+        var r: Float = 0.62
+        if isAR, let hit = room.raycast(origin: p.pos, dir: flat, maxDist: 4.5), hit.distance > 1.2, abs(hit.normal.y) < 0.4 {
+            center = hit.position + hit.normal * 0.03
+            normal = hit.normal
+            if let fy = floorY { center.y = max(fy + 0.75, min(center.y, fy + 1.6)) }
+            r = 0.7
+        } else if let fy = floorY {
+            center.y = max(fy + 0.8, center.y)
+        }
+        let c = root.convert(position: center, from: nil)
+        let n = simd_normalize(root.convert(direction: normal, from: nil))
+        portal.open(at: c, normal: n, radius: r)
+        lightFlash(at: c + n * 0.3, color: UIColor(hex: 0x8A7CFF), intensity: 60000, radius: 3, life: 0.6)
+        sprite("fx_ring", at: c + n * 0.02, size: 0.6, color: UIColor(hex: 0x3DF5FF), alpha: 1, life: 0.5, grow: 3)
+        return c
     }
 
     // MARK: - Floor marker (AR ground ring where the action is centred)
@@ -516,7 +603,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     // entity, mesh, material or light is created during play, and nothing is added to / removed from the scene graph.
 
     private var fxRoom: Int { perf.maxFX - fx.count }
-    private func scaled(_ n: Int) -> Int { max(1, Int((Float(n) * perf.particleScale).rounded())) }
+    private func scaled(_ n: Int) -> Int { max(1, Int((Float(n) * perf.particleScale * GameConfig.caps.effects).rounded())) }
 
     private static func pooled(_ mesh: MeshResource) -> ModelEntity {
         let m = ModelEntity(mesh: mesh, materials: [])
@@ -556,6 +643,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 for i in 0...12 { _ = FX.sprite(t, color: c, alpha: Float(i) / 12) }
             }
         }
+        if !roomReady { room.prewarm(); root.addChild(portal.root); roomReady = true }
         spritePool.prewarm(90)
         sparkPool.prewarm(70)
         boxPool.prewarm(30)
@@ -640,6 +728,46 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             if i % 4 == 0 && perf.level >= 1 {
                 sprite("fx_fire", at: e.position, size: s * 3, color: UIColor(hex: 0xFFB547), alpha: 0.8, life: 0.5, grow: 1.8, velocity: item.velocity * 0.4)
             }
+        }
+    }
+
+    private var chunkMats: [UInt32: PhysicallyBasedMaterial] = [:]
+    private func chunkMat(_ c: UIColor, glass: Bool) -> PhysicallyBasedMaterial {
+        let key = c.rgbKey | (glass ? 0x1000000 : 0)
+        if let m = chunkMats[key] { return m }
+        var m = PhysicallyBasedMaterial()
+        m.baseColor = .init(tint: c)
+        m.roughness = .init(floatLiteral: glass ? 0.05 : 0.85)
+        m.metallic = .init(floatLiteral: glass ? 0.6 : 0)
+        if glass { m.blending = .transparent(opacity: .init(floatLiteral: 0.55)) }
+        chunkMats[key] = m
+        return m
+    }
+
+    /// Room debris (plaster chunks, glass shards, wood splinters) thrown out of a real surface along its normal.
+    /// Pooled boxes with cached materials, kinematic fall and bounce on the real floor (no physics bodies).
+    func chunks(at p: SIMD3<Float>, normal n: SIMD3<Float>, color: UIColor, count: Int, size: Float, flat: Bool = false, glass: Bool = false, speed: Float = 1.1) {
+        let cnt = min(count, max(0, fxRoom))
+        guard cnt > 0 else { return }
+        let mat = chunkMat(color, glass: glass)
+        for _ in 0..<cnt {
+            guard let e = boxPool.acquire() else { break }
+            e.model?.materials = [mat]
+            let s = size * Float.random(in: 0.4...1.15)
+            let base = flat ? SIMD3<Float>(s, s * Float.random(in: 0.6...1.3), s * 0.08) : SIMD3<Float>(s, s * Float.random(in: 0.4...0.9), s * Float.random(in: 0.5...1))
+            e.scale = base
+            e.position = p
+            e.orientation = simd_quatf(angle: Float.random(in: 0...6.28), axis: simd_normalize(SIMD3<Float>(Float.random(in: -1...1), 1, Float.random(in: -1...1))))
+            e.isEnabled = true
+            let jitter = SIMD3<Float>(Float.random(in: -0.6...0.6), Float.random(in: -0.2...0.7), Float.random(in: -0.6...0.6))
+            let dir = simd_normalize(n + jitter + 0.0001)
+            let l = Float.random(in: 1.4...2.2)
+            var item = FXItem(entity: e, velocity: dir * speed * Float.random(in: 0.5...1.1), life: l, maxLife: l, kind: .debris)
+            item.base = base
+            item.spinAxis = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -1...1), Float.random(in: -1...1)) + 0.0001)
+            item.spin = Float.random(in: 5...14)
+            item.pool = .box
+            fx.append(item)
         }
     }
 

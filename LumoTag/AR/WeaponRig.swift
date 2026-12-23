@@ -72,6 +72,13 @@ final class WeaponRig {
     private var loadedShown: Bool?
 
     var aiming = false
+    /// Build 8: fitted attachments (built once per weapon + set, re-used on every switch).
+    private var attachCache: [String: Entity] = [:]
+    private var opticRise: Float = 0
+    private var suppressed = false
+    private var laser: Entity?
+    /// Inspect animation: 0...1 while the weapon is tilted for a look, -1 otherwise.
+    private var inspectT: Float = -1
     var beamColor: UIColor = UIColor(hex: 0x3DF5FF)
     /// Hide the model (sniper scope view).
     var hidden = false { didSet { holder.isEnabled = !hidden } }
@@ -146,6 +153,7 @@ final class WeaponRig {
             ammoParts = parts.values.compactMap { $0.findEntity(named: "ammo") }
             loadedShown = nil
             attachHands(to: e, model: b.model)
+            mountAttachments(b, on: e, mesh: m)
             let mz = m.muzzle * b.hold.scale
             flash.position = mz + SIMD3<Float>(0, 0, -0.02)
             flame.position = mz
@@ -154,6 +162,7 @@ final class WeaponRig {
             model = nil
             mesh = nil
             hands = nil; handL = nil; handLMag = nil; restHandL = nil
+            opticRise = 0; suppressed = false; laser = nil
         }
         let s: Float = b.cls == .shotgun || b.cls == .launcher ? 1.6 : (b.cls == .pistol ? 0.8 : 1.1)
         flash.scale = SIMD3<Float>(repeating: s)
@@ -174,6 +183,35 @@ final class WeaponRig {
         restHandL = handL?.transform
         handLMag?.isEnabled = false
     }
+
+    private func mountAttachments(_ b: Blaster, on e: Entity, mesh m: LMesh) {
+        opticRise = b.attachments.map(AttachmentFactory.opticRise).max() ?? 0
+        suppressed = b.attachments.contains(.suppressor)
+        laser = nil
+        guard !b.attachments.isEmpty else { return }
+        let key = b.model + "|" + b.attachments.map(\.rawValue).joined(separator: ",")
+        let g = attachCache[key] ?? AttachmentFactory.build(b.attachments, mesh: m)
+        attachCache[key] = g
+        g.removeFromParent()
+        e.addChild(g)
+        laser = g.findEntity(named: "laserBeam")
+        // extended magazine: the weapon's own magazine part is lengthened downwards
+        if b.attachments.contains(.extMag), let mag = parts["magazine"], var r = rest["magazine"] {
+            r.scale = SIMD3<Float>(r.scale.x * 1.08, r.scale.y * 1.45, r.scale.z * 1.05)
+            rest["magazine"] = r
+            mag.transform = r
+        }
+    }
+
+    /// Builds a weapon's attachments ahead of play (loading screen), so a weapon switch only re-parents them.
+    func prebuild(_ b: Blaster) {
+        guard !b.attachments.isEmpty, let built = ModelLibrary.mesh(b.model) else { return }
+        let key = b.model + "|" + b.attachments.map(\.rawValue).joined(separator: ",")
+        if attachCache[key] == nil { attachCache[key] = AttachmentFactory.build(b.attachments, mesh: built.0) }
+    }
+
+    /// Tilt the weapon to the side for a look, then back (~2.2 s).
+    func inspect() { if inspectT < 0 && reload < 0 { inspectT = 0; sound("foley_draw", 0.5) } }
 
     private func resetHands() {
         if let h = handL, let r = restHandL { h.transform = r; h.isEnabled = true }
@@ -211,10 +249,12 @@ final class WeaponRig {
         flame.orientation = simd_quatf(angle: Float.random(in: -0.4...0.4), axis: [0, 0, 1])
         let jitter = Float.random(in: 0.8...1.25)
         let base: Float = blaster.cls == .shotgun || blaster.cls == .launcher ? 1.6 : (blaster.cls == .pistol ? 0.8 : 1.1)
-        flash.scale = SIMD3<Float>(repeating: base * jitter)
-        flame.scale = SIMD3<Float>(repeating: base * Float.random(in: 0.85...1.2))
-        // one muzzle light, reused; off entirely when the phone is busy or warm
-        let lit = (core?.perf.level ?? 2) >= 1
+        let sup: Float = suppressed ? 0.4 : 1
+        flash.scale = SIMD3<Float>(repeating: base * jitter * sup)
+        flame.scale = SIMD3<Float>(repeating: base * Float.random(in: 0.85...1.2) * sup)
+        inspectT = -1
+        // one muzzle light, reused; off entirely when the phone is busy or warm (and with a suppressor)
+        let lit = (core?.perf.level ?? 2) >= 1 && !suppressed
         flashLight.isEnabled = lit
         flashLight.light.intensity = lit ? 14000 * jitter : 0
         slideT = 0
@@ -378,7 +418,7 @@ final class WeaponRig {
             // like a cheek weld); handguns are held out in front
             let sight = mesh.sight ?? SIMD3<Float>(mesh.muzzle.x, mesh.muzzle.y + 0.02, mesh.bboxMax.z * 0.4)
             ads.x = -sight.x * h.scale
-            ads.y = -sight.y * h.scale - 0.003
+            ads.y = -(sight.y + opticRise) * h.scale - 0.003
             if blaster.cls == .pistol {
                 ads.z = -mesh.bboxMax.z * h.scale - 0.14
             } else {
@@ -396,10 +436,25 @@ final class WeaponRig {
             p.x += Float.random(in: -1...1) * 0.004 * shakeAmt
             p.y += Float.random(in: -1...1) * 0.004 * shakeAmt
         }
+        var iYaw: Float = 0, iRoll: Float = 0, iPitch: Float = 0
+        if inspectT >= 0 {
+            inspectT += dt / 2.2
+            if inspectT >= 1 || aiming { inspectT = -1 } else {
+                let e = smooth(min(1, inspectT * 4)) * smooth(min(1, (1 - inspectT) * 4))
+                let sweep = sin(inspectT * .pi * 2) * 0.35
+                iYaw = e * (0.85 + sweep)
+                iRoll = -e * 0.55
+                iPitch = e * 0.18
+                p.x -= e * 0.05
+                p.y += e * 0.025
+                p.z += e * 0.06
+            }
+        }
+        laser?.isEnabled = !hidden && reload < 0 && inspectT < 0
         holder.position = p
-        let yaw = -0.07 * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02
-        let pitch = 0.045 * (1 - a) + kick.y * 0.03 + tilt - (1 - raise) * 0.55 + sway.y * 0.08 * free
-        let rollAll = roll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.02 * moving * free - sway.x * 0.1 * free
+        let yaw = -0.07 * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02 + iYaw
+        let pitch = 0.045 * (1 - a) + kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.08 * free
+        let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.02 * moving * free - sway.x * 0.1 * free
         holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1])
 
         // ejected casings (camera space)

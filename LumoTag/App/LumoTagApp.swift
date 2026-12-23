@@ -54,13 +54,20 @@ struct RootView: View {
     @EnvironmentObject var store: ProfileStore
     @State private var screen: Screen?
     @State private var showIntro = true
+    @State private var iris = false
     @AppStorage("lumo.introSeen") private var introSeen = false
 
     var body: some View {
         ZStack {
             ArenaBackdrop()
             if store.profile.settings.safetyAccepted {
-                HomeView(open: { s in SFX.shared.play(.whoosh, volume: 0.6); Haptics.shared.heavy(); screen = s })
+                HomeView(open: { s in
+                    // through the gate: a short portal iris, then the match screen
+                    SFX.shared.play(.portal, volume: 0.6); Haptics.shared.heavy()
+                    iris = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (AppEnv.uiTest ? 0.05 : 0.55)) { screen = s }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { iris = false }
+                })
             } else {
                 SafetyView(isGate: true) { store.profile.settings.safetyAccepted = true }
             }
@@ -72,6 +79,7 @@ struct RootView: View {
                 .transition(.opacity)
                 .zIndex(10)
             }
+            if iris { PortalIris().zIndex(20) }
         }
         .onAppear {
             SFX.shared.enabled = store.profile.settings.sound
@@ -79,6 +87,8 @@ struct RootView: View {
             Music.shared.enabled = store.profile.settings.music
             PostFX.enabled = store.profile.settings.cinematic
             ArenaCore.occlusionWanted = store.profile.settings.occlusion
+            GameConfig.settings = store.profile.settings
+            PurchaseStore.shared.start(store: store)
             Music.shared.play(.menu)
         }
         .onChange(of: store.profile.settings) { _, s in
@@ -87,6 +97,7 @@ struct RootView: View {
             Music.shared.enabled = s.music
             PostFX.enabled = s.cinematic
             ArenaCore.occlusionWanted = s.occlusion
+            GameConfig.settings = s
         }
         .onChange(of: screen) { _, s in AppActivity.shared.inMatch = s != nil }
         .fullScreenCover(item: $screen) { s in

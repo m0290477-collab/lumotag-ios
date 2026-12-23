@@ -8,6 +8,7 @@ struct ArmoryView: View {
     @Environment(\.dismiss) var dismiss
     @State private var slot: Slot = .primary
     @State private var selected: String = ""
+    @State private var inspect = false
 
     enum Slot: String, CaseIterable { case primary, secondary, kit }
 
@@ -42,7 +43,8 @@ struct ArmoryView: View {
     // MARK: top: showcase + stats
 
     private var weaponPanel: some View {
-        let b = weapon
+        let base = weapon
+        let b = base.modded(store.attachments(for: base))
         let unlocked = store.isUnlocked(b)
         let equippedHere = (slot == .primary ? store.profile.blasterID : store.profile.secondaryID) == b.id
         let tune = store.tune(b.id)
@@ -50,13 +52,32 @@ struct ArmoryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(b.name.uppercased()).font(.system(size: 24, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
                 Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
-                WeaponShowcase(blaster: b, skin: store.skin(for: b))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack(alignment: .topTrailing) {
+                    WeaponShowcase(blaster: b, skin: store.skin(for: b), inspect: inspect)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Button { inspect.toggle(); Haptics.shared.tap(); SFX.shared.play(.whoosh, volume: 0.4) } label: {
+                        Label(inspect ? (L.lang == .ar ? "رجوع" : "Back") : (L.lang == .ar ? "تفحّص" : "Inspect"), systemImage: inspect ? "arrow.uturn.backward" : "eye.fill")
+                            .font(Theme.body(11, .heavy)).padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Capsule().fill(Color.black.opacity(0.45)))
+                            .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.7)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("inspectWeapon")
+                }
+                attachmentsRow(base)
                 skins(for: b)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 7) {
-                bar(L.t("stat.damage"), b.statDamage, "\(b.damage(tune: tune))\(b.pellets > 1 ? "×\(b.pellets)" : "")")
+                HStack(spacing: 4) {
+                    Text((L.lang == .ar ? "المستوى " : "LEVEL ") + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
+                    Spacer()
+                    ForEach(1...5, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2).fill(i <= Blaster.level(tune: tune) ? Theme.amber : Color.white.opacity(0.15)).frame(width: 18, height: 6)
+                    }
+                }
+                .accessibilityIdentifier("weaponLevel")
+                bar(L.t("stat.damage"), b.statDamage * (1 + 0.06 * Double(tune)), "\(b.damage(tune: tune))\(b.pellets > 1 ? "×\(b.pellets)" : "")")
                 bar(L.t("stat.rate"), b.statRate, "\(Int(60 / b.interval)) rpm")
                 bar(L.t("stat.range"), b.statRange, "")
                 bar(L.t("stat.reload"), b.statReload, String(format: "%.1fs", b.reload(tune: tune)))
@@ -65,14 +86,14 @@ struct ArmoryView: View {
                 if unlocked {
                     let cost = Blaster.tuneCost(next: tune + 1)
                     Button {
-                        if store.tuneUp(b) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
+                        if store.tuneUp(base) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
                     } label: {
-                        Text(tune >= 3 ? L.t("loadout.tune.max") : L.f("loadout.tune.cost", cost))
+                        Text(tune >= Blaster.maxTune ? L.t("loadout.tune.max") : (L.lang == .ar ? "طوّر للمستوى \(Blaster.level(tune: tune) + 1) · ✦\(cost)" : "Upgrade to Lv \(Blaster.level(tune: tune) + 1) · ✦\(cost)"))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.amber.opacity(0.7)))
-                            .foregroundStyle(tune >= 3 || store.profile.sparks < cost ? Theme.dim : Theme.amber)
+                            .foregroundStyle(tune >= Blaster.maxTune || store.profile.sparks < cost ? Theme.dim : Theme.amber)
                     }
-                    .disabled(tune >= 3 || store.profile.sparks < cost)
+                    .disabled(tune >= Blaster.maxTune || store.profile.sparks < cost)
                     .accessibilityIdentifier("tune_\(b.id)")
                     Button(equippedHere ? L.t("common.equipped") : L.t("common.equip")) {
                         store.equip(b, secondary: slot == .secondary)
@@ -89,6 +110,42 @@ struct ArmoryView: View {
             .background(MenuPanel())
         }
         .frame(maxHeight: .infinity)
+    }
+
+    /// Attachments for this weapon: fit / take off owned ones, buy others with Sparks (needs the weapon level).
+    private func attachmentsRow(_ b: Blaster) -> some View {
+        let fitted = b.fitted(store.attachments(for: b))
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Attachment.allCases.filter { $0.fits(b) }) { a in
+                    let owned = store.ownsAttachment(a, for: b)
+                    let on = fitted.contains(a)
+                    let builtIn = b.builtIn.contains(a)
+                    let lvOK = Blaster.level(tune: store.tune(b.id)) >= a.needsLevel
+                    Button {
+                        if builtIn { Haptics.shared.tap(); return }
+                        if owned { store.toggleAttachment(a, for: b); SFX.shared.play(.tap); Haptics.shared.tap() }
+                        else if store.buyAttachment(a, for: b) { SFX.shared.play(.cache); Haptics.shared.success() }
+                        else { Haptics.shared.warning() }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: a.symbol).font(.system(size: 14, weight: .bold))
+                            Text(a.name).font(Theme.body(9, .heavy)).lineLimit(1)
+                            Text(builtIn ? (L.lang == .ar ? "مدمج" : "Built-in") : (owned ? (on ? (L.lang == .ar ? "مركّب" : "Fitted") : (L.lang == .ar ? "ركّب" : "Fit"))
+                                 : (lvOK ? "✦\(a.price)" : L.f("common.lv", a.needsLevel))))
+                                .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : (lvOK || owned ? Theme.amber : Theme.dim))
+                        }
+                        .frame(width: 66).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.teal.opacity(0.2) : Color.white.opacity(0.05)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.teal : Color.white.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("att_\(a.rawValue)")
+                }
+            }
+        }
+        .frame(height: 58)
     }
 
     private func bar(_ name: String, _ v: Double, _ value: String) -> some View {
@@ -121,7 +178,7 @@ struct ArmoryView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.glow.map { Color(hex: $0) } ?? .clear, lineWidth: 2))
                                 .frame(width: 44, height: 22)
                                 .overlay { if !owned { Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white) } }
-                            Text(owned ? sk.name : (store.level < sk.unlockLevel ? L.f("common.lv", sk.unlockLevel) : "✦\(sk.price)"))
+                            Text(owned ? sk.name : (sk.isPremium ? L.t("store.shop") : (store.level < sk.unlockLevel ? L.f("common.lv", sk.unlockLevel) : "✦\(sk.price)")))
                                 .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : Theme.dim).lineLimit(1)
                         }
                         .padding(4)

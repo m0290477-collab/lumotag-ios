@@ -117,28 +117,50 @@ struct Crosshair: View {
     var hidden: Bool
     @State private var marker = false
     var body: some View {
+        let st = GameConfig.settings
         let gap = 7 + spread
-        let c: Color = locked ? Color(hex: 0xFF3B3B) : .white
+        let c: Color = locked ? Color(hex: st.colorBlind.lock) : Color(hex: st.crosshairColor)
         ZStack {
             if !hidden {
-                ForEach(0..<4) { i in
-                    Capsule().fill(c).frame(width: 2, height: 9)
-                        .overlay(Capsule().stroke(Color.black.opacity(0.55), lineWidth: 0.6))
-                        .offset(y: -(gap + 4.5))
-                        .rotationEffect(.degrees(Double(i) * 90))
+                switch st.crosshair {
+                case .cross:
+                    ForEach(0..<4) { i in
+                        Capsule().fill(c).frame(width: 2, height: 9)
+                            .overlay(Capsule().stroke(Color.black.opacity(0.55), lineWidth: 0.6))
+                            .offset(y: -(gap + 4.5))
+                            .rotationEffect(.degrees(Double(i) * 90))
+                    }
+                    Circle().fill(c).frame(width: 3, height: 3)
+                case .dot:
+                    Circle().fill(c).frame(width: 6, height: 6).overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 1))
+                case .circle:
+                    Circle().stroke(c, lineWidth: 2).frame(width: gap * 2 + 10, height: gap * 2 + 10)
+                        .overlay(Circle().stroke(Color.black.opacity(0.4), lineWidth: 0.6).frame(width: gap * 2 + 13, height: gap * 2 + 13))
+                    Circle().fill(c).frame(width: 3, height: 3)
+                case .chevron:
+                    Image(systemName: "chevron.up").font(.system(size: 14, weight: .heavy)).foregroundStyle(c)
+                        .shadow(color: .black.opacity(0.6), radius: 1)
+                        .offset(y: 5 + spread * 0.4)
                 }
-                Circle().fill(c).frame(width: 3, height: 3)
             }
             if marker {
-                ForEach(0..<4) { i in
-                    Capsule().fill(Color.white).frame(width: 2.5, height: 8)
-                        .offset(y: -9)
-                        .rotationEffect(.degrees(45 + Double(i) * 90))
+                switch st.hitMarker {
+                case .cross:
+                    ForEach(0..<4) { i in
+                        Capsule().fill(Color.white).frame(width: 2.5, height: 8)
+                            .offset(y: -9)
+                            .rotationEffect(.degrees(45 + Double(i) * 90))
+                    }
+                case .ring:
+                    Circle().stroke(Color.white, lineWidth: 2.5).frame(width: 22, height: 22)
+                case .off:
+                    EmptyView()
                 }
             }
         }
         .animation(.easeOut(duration: 0.08), value: spread)
         .onChange(of: hitPulse) { _, _ in
+            guard GameConfig.settings.hitMarker != .off else { return }
             marker = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { marker = false }
         }
@@ -153,8 +175,9 @@ struct RedFlash: View {
     @State private var on = false
     var body: some View {
         ZStack {
-            Color(hex: 0xFF1A1A).opacity(on ? 0.38 : 0)
-            RadialGradient(colors: [.clear, Color(hex: 0xC80000).opacity(on ? 0.75 : 0)], center: .center, startRadius: 120, endRadius: 520)
+            let d = GameConfig.settings.colorBlind == .off ? 0xFF1A1A : GameConfig.settings.colorBlind.danger
+            Color(hex: d).opacity(on ? 0.38 : 0)
+            RadialGradient(colors: [.clear, Color(hex: d).opacity(on ? 0.7 : 0)], center: .center, startRadius: 120, endRadius: 520)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -220,7 +243,7 @@ struct HealthBar: View {
     var max: Int
     var body: some View {
         let f = CGFloat(Swift.max(0, Swift.min(1, Double(value) / Double(Swift.max(1, max)))))
-        let c: Color = f > 0.5 ? .white : (f > 0.25 ? Theme.amber : Color(hex: 0xFF3B3B))
+        let c: Color = f > 0.5 ? .white : (f > 0.25 ? Theme.amber : Color(hex: GameConfig.settings.colorBlind == .off ? 0xFF3B3B : GameConfig.settings.colorBlind.danger))
         VStack(spacing: 3) {
             GeometryReader { g in
                 ZStack(alignment: .leading) {

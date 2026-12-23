@@ -92,6 +92,8 @@ final class SoloGame: ObservableObject {
         var lastPos: SIMD3<Float> = .zero
         var bank: Float = 0
         var rotorPhase = Float.random(in: 0...6)
+        /// Build 8: where it came out of the portal (blends to its flight path while it materialises).
+        var emerge: SIMD3<Float>?
         init(parts: DroneFactory.Parts, kind: DroneKind?, boss: BossKind?, uid: Int, hp: Int, theta: Float, radius: Float, height: Float, omega: Float, fire: Double) {
             self.parts = parts; self.kind = kind; self.boss = boss; self.uid = uid; self.hp = hp; self.maxHP = hp
             self.theta = theta; self.radius = radius; self.height = height; self.omega = omega
@@ -167,6 +169,9 @@ final class SoloGame: ObservableObject {
 
     var trigger = false { didSet { if !trigger { pressConsumed = false } } }
     private var pressConsumed = false
+    /// Burst weapons: rounds still to fire from the current trigger pull.
+    private var burstLeft = 0
+    private var portalOpened = false
     var aiming: Bool { hud.aiming }
 
     init(kind: Kind, store: ProfileStore) {
@@ -184,12 +189,13 @@ final class SoloGame: ObservableObject {
         default: self.missions = SoloMissions(seed: sd)
         }
         self.xpBefore = store.profile.xp
-        self.loadout = Loadout(primary: store.blaster, secondary: store.secondary,
+        self.loadout = Loadout(primary: store.moddedPrimary, secondary: store.moddedSecondary,
                                tunes: [store.tune(store.blaster.id), store.tune(store.secondary.id)])
         self.beamColor = BeamColor.by(store.profile.colorID).ui
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.weapon.beamColor = beamColor
         core.prewarmFX(colors: [beamColor])
+        for w in loadout.weapons { core.weapon.prebuild(w) }
         core.weapon.set(loadout.current, skin: store.skin(for: loadout.current), animated: false)
         core.virtualZoomEnabled = true
         core.onFrame = { [weak self] dt in self?.frame(dt) }
@@ -236,6 +242,7 @@ final class SoloGame: ObservableObject {
     func toggleAim() {
         hud.aiming.toggle()
         core.weapon.aiming = hud.aiming
+        core.aimingDownSights = hud.aiming
         applyZoom()
         Haptics.shared.tap()
     }
@@ -243,10 +250,16 @@ final class SoloGame: ObservableObject {
     private func applyZoom() {
         let b = loadout.current
         hud.zoom = hud.aiming ? b.zoom : 1
-        hud.scope = hud.aiming && b.cls == .sniper
+        hud.scope = hud.aiming && b.usesScopeLens
         core.weapon.hidden = hud.scope
         // sniper: magnified lens (camera crop inside the lens only + virtual content); other weapons never zoom
         core.setScope(hud.scope, zoom: b.zoom)
+    }
+
+    /// Tilt the weapon to look it over (Inspect button); ignored while reloading / switching.
+    func inspect() {
+        guard !loadout.isReloading, !hud.aiming else { return }
+        core.weapon.inspect()
     }
 
     func reload() {
@@ -287,6 +300,12 @@ final class SoloGame: ObservableObject {
         switch state {
         case .warmup(let t):
             let left = t - Double(dt)
+            // the gate opens on a real wall while the countdown runs (gives tracking time to settle too)
+            if !portalOpened && left <= 3.3 {
+                portalOpened = true
+                core.openPortal(pose)
+                hud.banner = L.lang == .ar ? "البوابة تنفتح…" : "PORTAL OPENING…"
+            }
             // cinematic 3 · 2 · 1 · GO over the last seconds of warm-up (gives tracking time to settle too)
             let n: Int? = left > 3 ? nil : Int(ceil(left))
             if n != lastCountdown {
@@ -300,6 +319,7 @@ final class SoloGame: ObservableObject {
                 hud.letterbox = false
                 SFX.shared.play(.go)
                 Haptics.shared.heavy()
+                if hud.banner == (L.lang == .ar ? "البوابة تنفتح…" : "PORTAL OPENING…") { hud.banner = nil }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.hud.countdown = nil }
                 origin = pose.pos
                 core.placeFloorMarker(near: pose.pos + simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001) * 2.2)
@@ -329,7 +349,9 @@ final class SoloGame: ObservableObject {
 
         if kind == .practice { practiceFrame(dt, pose) } else { soloFrame(dt, pose) }
         loadout.update(now: now)
-        if trigger { tryFire(pose) }
+        // auto-fire (Settings › Controls): fires while the crosshair is on a target
+        let auto = GameConfig.settings.autoFire && hud.onTarget && state == .fighting
+        if trigger || burstLeft > 0 || auto { tryFire(core.aimPose(), auto: auto && !trigger) }
         core.weapon.setLoaded(loadout.rounds > 0 || loadout.isReloading)
         spreadHeat = max(0, spreadHeat - Double(dt) * 3)
         updateTargetLock(pose)
@@ -471,12 +493,18 @@ final class SoloGame: ObservableObject {
         nextUID += 1
         d.parts.root.scale = SIMD3<Float>(repeating: 0.01)
         d.parts.root.position = orbitPos(d)
+        if core.portal.canSpawn {
+            d.emerge = core.portal.center + core.portal.normal * 0.05
+            d.parts.root.position = d.emerge!
+            core.portal.pulse()
+        }
         d.lastPos = d.parts.root.position
         d.waypoint = d.parts.root.position
         core.root.addChild(d.parts.root)
         core.addBlobShadow(under: d.parts.root, size: d.parts.radius * 2.2)
         drones.append(d)
         core.sprite("fx_ring", at: d.parts.root.position, size: d.boss != nil ? 1.6 : 0.6, color: d.color, alpha: 0.9, life: 0.5, grow: 2)
+        if d.emerge != nil { SFX.shared.play(.whoosh, volume: 0.45) }
         core.burst(at: d.parts.root.position, color: d.color, count: 10, speed: 0.8, size: 0.012)
     }
 
@@ -518,8 +546,8 @@ final class SoloGame: ObservableObject {
         let speedScale = Float(1 + 0.025 * Double(engine.wave)) * worldSlow
         for d in drones {
             if d.spawnT < 1 {
-                d.spawnT = min(1, d.spawnT + dt * 2.6)
-                d.parts.root.scale = SIMD3<Float>(repeating: max(0.01, d.spawnT))
+                d.spawnT = min(1, d.spawnT + dt * (d.emerge != nil ? 1.2 : 2.6))
+                d.parts.root.scale = SIMD3<Float>(repeating: max(0.01, d.emerge != nil ? min(1, 0.35 + d.spawnT) : d.spawnT))
             }
             let stunned = now < d.stunUntil
             if !stunned && state != .over {
@@ -571,6 +599,11 @@ final class SoloGame: ObservableObject {
                         fireOrb(from: d, pose: pose)
                     }
                 }
+            }
+            // coming out of the portal: fly from the gate onto the flight path
+            if d.spawnT < 1, let e = d.emerge {
+                let k = d.spawnT * d.spawnT * (3 - 2 * d.spawnT)
+                d.parts.root.position = e + (d.parts.root.position - e) * k
             }
             // face the player and bank into turns
             let p = d.parts.root.position
@@ -749,6 +782,7 @@ final class SoloGame: ObservableObject {
     }
 
     private func endRun() {
+        core.portal.close()
         state = .over
         trigger = false
         hud.over = true
@@ -855,6 +889,7 @@ final class SoloGame: ObservableObject {
     /// End of a round-4 mode run: rewards, standings, results card.
     private func endMode(won: Bool) {
         guard state != .over, let m = mode, m != .waves else { return }
+        core.portal.close()
         state = .over
         trigger = false
         hud.over = true
@@ -882,6 +917,7 @@ final class SoloGame: ObservableObject {
     // MARK: - Practice
 
     private func beginPractice(_ pose: ArenaCore.Pose) {
+        core.portal.close()
         practiceEnd = now + 60
         hud.banner = L.t("home.practice")
         state = .intro(1.2)
@@ -926,17 +962,19 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Firing
 
-    private func tryFire(_ pose: ArenaCore.Pose) {
-        guard state != .over, state != .perk, !paused else { return }
+    private func tryFire(_ pose: ArenaCore.Pose, auto: Bool = false) {
+        guard state != .over, state != .perk, !paused else { burstLeft = 0; return }
         if case .warmup = state { return }
         let b = loadout.current
-        if !b.isAuto && pressConsumed { return }
+        // auto-fire holds like a trigger for automatics and taps semi-autos at their own fire rate
+        if !b.isAuto && pressConsumed && burstLeft == 0 && !auto { return }
         let wasReloading = loadout.isReloading
         switch loadout.fire(now: now, rateMultiplier: engine.fireRateMultiplier * (active(.rapid) ? 0.55 : 1)) {
         case .busy:
             return
         case .empty:
             pressConsumed = true
+            burstLeft = 0
             SFX.shared.play(.empty, volume: 0.8)
             Haptics.shared.dryFire()
             if !wasReloading && loadout.isReloading {
@@ -947,6 +985,7 @@ final class SoloGame: ObservableObject {
             break
         }
         pressConsumed = true
+        if b.isBurst { burstLeft = burstLeft > 0 ? burstLeft - 1 : Blaster.burstCount - 1 }
         engine.fired()
         let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1)
         let muzzle = core.muzzle(pose)
@@ -958,7 +997,8 @@ final class SoloGame: ObservableObject {
         }
         core.weapon.fire()
         spreadHeat = min(4, spreadHeat + Double(b.recoil))
-        SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1)
+        if b.suppressed { SFX.shared.playMuffled(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
+        else { SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
         Haptics.shared.fire(b.cls, recoil: b.recoil)
         if loadout.rounds == 0 {
             // auto reload on the last round
@@ -991,6 +1031,9 @@ final class SoloGame: ObservableObject {
                 SFX.shared.play(.ring)
                 Haptics.shared.hit()
                 addRing(pose, index: hud.rings)
+            } else if let w = roomHit(o, d) {
+                endDist = w.distance
+                core.room.impact(w, color: beamColor)
             }
             core.beam(from: muzzle, to: o + d * endDist, color: beamColor, width: width)
             return
@@ -1010,6 +1053,9 @@ final class SoloGame: ObservableObject {
             if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist) { hitBuf.append((t, dr)) }
         }
         if hitBuf.count > 1 { hitBuf.sort { $0.0 < $1.0 } }
+        // the real room blocks the shot: anything behind the wall it hit is out of reach
+        let wall = roomHit(o, d)
+        if let w = wall { hitBuf.removeAll { $0.0 > w.distance } }
         let hits = hitBuf
         var orbHit: (Int, Float)? = nil
         for (i, ob) in orbs.enumerated() {
@@ -1027,7 +1073,11 @@ final class SoloGame: ObservableObject {
         }
         if splash > 0 {
             // launcher: light charge bursts at the first thing it touches (or 6 m out)
-            let t = hits.first?.0 ?? 6
+            var t = hits.first?.0 ?? 6
+            if let w = wall, w.distance < t {
+                t = w.distance
+                core.room.impact(w, color: beamColor, heavy: true)
+            }
             let at = o + d * t
             core.beam(from: muzzle, to: at, color: beamColor, width: width)
             core.explosion(at: at, color: beamColor, big: true, wreck: false)
@@ -1060,7 +1110,17 @@ final class SoloGame: ObservableObject {
             dmg *= 0.6
             endDist = max(endDist, t)
         }
+        if hits.isEmpty, let w = wall {
+            endDist = w.distance
+            core.room.impact(w, color: beamColor)
+        }
         core.beam(from: muzzle, to: o + d * endDist, color: beamColor, width: width)
+    }
+
+    /// The real surface a shot reaches (Settings › Graphics › Room damage; AR only).
+    private func roomHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> RoomHit? {
+        guard GameConfig.roomDamage, core.isAR else { return nil }
+        return core.room.raycast(origin: o, dir: d, maxDist: 12)
     }
 
     private func damage(_ d: Drone, _ amount: Int, pose: ArenaCore.Pose, sound: Bool) {

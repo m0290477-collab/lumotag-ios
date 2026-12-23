@@ -292,12 +292,13 @@ enum ModelLibrary {
     /// Builds every mesh once (call when a match screen opens so the first shot never hitches).
     static func preload(_ names: [String]) { for n in names { _ = mesh(n) } }
 
-    static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0"]
+    static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0",
+                                  "dec_hole", "dec_crack", "dec_web", "dec_scorch", "dec_break", "portal_ring", "portal_vortex"]
 
     /// Picks the texture tier for this match: the primary weapon gets 2048 maps on A17 Pro / A18 / A19 iPhones.
     static func chooseTier(primaryModel: String) {
         let key = primaryModel.hasPrefix("w_") ? String(primaryModel.dropFirst(2)) : primaryModel
-        let want: String? = DeviceTier.high ? key : nil
+        let want: String? = DeviceTier.high && GameConfig.caps.hiRes ? key : nil
         if want != hiResWeapon {
             // drop cached weapon maps so the tier switch takes effect (they reload on the loading screen)
             texCache = texCache.filter { k, _ in !k.hasPrefix("wt_") }

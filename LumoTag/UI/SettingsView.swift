@@ -1,26 +1,52 @@
 import SwiftUI
 
-/// Settings with side tabs: Account · Safety · Game · Alerts · Privacy · Help.
-/// No sign-in: the profile is local to this iPhone; the username is editable here.
+/// Settings with side tabs: Account · Graphics · Controls · Audio · HUD · Gameplay · Safety · Privacy · Help.
+/// Everything is saved on this iPhone right away (ProfileStore). No sign-in: the profile is local.
 struct SettingsView: View {
     @EnvironmentObject var store: ProfileStore
+    @ObservedObject private var shop = PurchaseStore.shared
     @Environment(\.dismiss) var dismiss
     @State private var tab: Tab = .account
     @State private var confirmReset = false
     @State private var showBadge = false
+    @State private var showLayout = false
 
     enum Tab: String, CaseIterable {
-        case account, safety, game, alerts, privacy, help
+        case account, graphics, controls, audio, hud, gameplay, safety, privacy, help
         var symbol: String {
             switch self {
             case .account: return "person.crop.circle"
+            case .graphics: return "sparkles.tv"
+            case .controls: return "gamecontroller"
+            case .audio: return "speaker.wave.2"
+            case .hud: return "rectangle.on.rectangle"
+            case .gameplay: return "scope"
             case .safety: return "exclamationmark.shield"
-            case .game: return "gamecontroller"
-            case .alerts: return "bell"
             case .privacy: return "lock.shield"
             case .help: return "questionmark.circle"
             }
         }
+        var title: String {
+            let ar = L.lang == .ar
+            switch self {
+            case .account: return ar ? "الحساب" : "Account"
+            case .graphics: return ar ? "الرسوميات" : "Graphics"
+            case .controls: return ar ? "التحكم" : "Controls"
+            case .audio: return ar ? "الصوت" : "Audio"
+            case .hud: return ar ? "الواجهة" : "HUD"
+            case .gameplay: return ar ? "اللعب" : "Gameplay"
+            case .safety: return L.t("settings.tab.safety")
+            case .privacy: return L.t("settings.tab.privacy")
+            case .help: return L.t("settings.tab.help")
+            }
+        }
+    }
+
+    private var ar: Bool { L.lang == .ar }
+
+    /// Two-way binding into the saved settings.
+    private func bind<T>(_ kp: WritableKeyPath<Settings, T>) -> Binding<T> {
+        Binding(get: { store.profile.settings[keyPath: kp] }, set: { store.profile.settings[keyPath: kp] = $0 })
     }
 
     var body: some View {
@@ -35,42 +61,79 @@ struct SettingsView: View {
                         Text(L.t("home.settings").uppercased()).font(.system(size: 16, weight: .black, design: .rounded)).italic()
                     }
                     .padding(.bottom, 4)
-                    ForEach(Tab.allCases, id: \.self) { t in
-                        Button { tab = t; Haptics.shared.tap() } label: {
-                            Label(L.t("settings.tab.\(t.rawValue)").uppercased(), systemImage: t.symbol)
-                                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 10).padding(.vertical, 8)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Theme.teal.opacity(0.25) : .clear))
-                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tab == t ? Theme.teal : .clear))
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 4) {
+                            ForEach(Tab.allCases, id: \.self) { t in
+                                Button { tab = t; Haptics.shared.tap() } label: {
+                                    Label(t.title.uppercased(), systemImage: t.symbol)
+                                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 10).padding(.vertical, 7)
+                                        .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Theme.teal.opacity(0.25) : .clear))
+                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tab == t ? Theme.teal : .clear))
+                                }
+                                .foregroundStyle(.white)
+                                .accessibilityIdentifier("settingsTab_\(t.rawValue)")
+                            }
                         }
-                        .foregroundStyle(.white)
-                        .accessibilityIdentifier("settingsTab_\(t.rawValue)")
                     }
-                    Spacer()
                 }
                 .frame(width: 170)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) { content }
+                    VStack(alignment: .leading, spacing: 12) { content }
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .tint(Theme.teal)
                 }
                 .background(MenuPanel())
             }
             .padding(.horizontal, 22).padding(.vertical, 14)
         }
-        .confirmationDialog(L.t("settings.reset"), isPresented: $confirmReset) {
+        .confirmationDialog(L.t("settings.reset"), isPresented: $confirmReset, titleVisibility: .visible) {
             Button(L.t("settings.reset"), role: .destructive) { store.reset() }
+        } message: {
+            Text(ar ? "يرجّع المستوى والشرارات والأسلحة والإحصائيات للبداية. مشتريات المتجر (الأشكال المدفوعة) تبقى." :
+                    "Level, Sparks, weapons and stats go back to the start. Lumo Shop finishes you bought stay yours.")
         }
         .sheet(isPresented: $showBadge) {
             BadgeView().environmentObject(store).presentationBackground(Theme.navy)
         }
+        .fullScreenCover(isPresented: $showLayout) {
+            LayoutEditor().environmentObject(store)
+        }
+    }
+
+    // MARK: - Rows
+
+    private func header(_ s: String) -> some View {
+        Text(s.uppercased()).font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal).padding(.top, 4)
+    }
+
+    private func note(_ s: String) -> some View {
+        Text(s).font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func slider(_ title: String, _ kp: WritableKeyPath<Settings, Double>, _ range: ClosedRange<Double>, percent: Bool = true, id: String) -> some View {
+        let v = store.profile.settings[keyPath: kp]
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title).font(Theme.body(13, .heavy))
+                Spacer()
+                Text(percent ? "\(Int((v * 100).rounded()))%" : String(format: "%.2f×", v)).font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
+            }
+            Slider(value: bind(kp), in: range)
+                .accessibilityIdentifier(id)
+        }
+    }
+
+    private func toggle(_ title: String, _ kp: WritableKeyPath<Settings, Bool>, id: String) -> some View {
+        Toggle(title, isOn: bind(kp)).font(Theme.body(13, .heavy)).accessibilityIdentifier(id)
     }
 
     @ViewBuilder private var content: some View {
         switch tab {
         case .account:
-            Text(L.t("settings.name")).font(Theme.body(12, .heavy)).foregroundStyle(Theme.dim)
+            header(L.t("settings.name"))
             TextField(L.t("settings.name"), text: Binding(get: { store.profile.name }, set: { store.profile.name = String($0.prefix(16)) }))
                 .font(Theme.title(20))
                 .textInputAutocapitalization(.words)
@@ -78,46 +141,149 @@ struct SettingsView: View {
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
                 .accessibilityIdentifier("nameField")
-            Text(L.t("settings.account.local")).font(Theme.body(12)).foregroundStyle(Theme.dim)
-            Button { showBadge = true } label: { Label(L.t("home.badge"), systemImage: "qrcode.viewfinder") }
-                .font(Theme.body(14, .heavy)).foregroundStyle(Theme.teal)
-                .accessibilityIdentifier("tileBadge")
-            StatsGrid()
-            Button(L.t("settings.reset"), role: .destructive) { confirmReset = true }.font(Theme.body(14, .heavy))
-        case .safety:
-            ForEach(1...5, id: \.self) { i in
-                Label(L.t("safety.\(i)"), systemImage: "checkmark.shield").font(Theme.body(13, .medium))
-            }
-            Text(L.t("settings.safety.age")).font(Theme.body(12)).foregroundStyle(Theme.amber)
-        case .game:
+            note(L.t("settings.account.local"))
             Picker(L.t("settings.lang"), selection: Binding(get: { store.profile.settings.lang }, set: { store.setLang($0) })) {
                 ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("langPicker")
-            Toggle(L.t("settings.sound"), isOn: Binding(get: { store.profile.settings.sound }, set: { store.profile.settings.sound = $0 }))
-            Toggle(L.t("settings.music"), isOn: Binding(get: { store.profile.settings.music }, set: { store.profile.settings.music = $0 }))
-                .accessibilityIdentifier("musicToggle")
-            Toggle(L.t("settings.haptics"), isOn: Binding(get: { store.profile.settings.haptics }, set: { store.profile.settings.haptics = $0 }))
-            Toggle(L.t("settings.lefty"), isOn: Binding(get: { store.profile.settings.lefty }, set: { store.profile.settings.lefty = $0 }))
-            Toggle(L.lang == .ar ? "مؤثرات سينمائية (حواف داكنة خفيفة)" : "Cinematic effects (soft dark edges)",
-                   isOn: Binding(get: { store.profile.settings.cinematic }, set: { store.profile.settings.cinematic = $0 }))
-                .accessibilityIdentifier("cinematicToggle")
-            if ArenaCore.occlusionSupported {
-                Toggle(L.lang == .ar ? "تغطية الأشخاص (أثقل على الجهاز)" : "People occlusion (heavier on the phone)",
-                       isOn: Binding(get: { store.profile.settings.occlusion }, set: { store.profile.settings.occlusion = $0 }))
-                    .accessibilityIdentifier("occlusionToggle")
+            Button { showBadge = true } label: { Label(L.t("home.badge"), systemImage: "qrcode.viewfinder") }
+                .font(Theme.body(14, .heavy)).foregroundStyle(Theme.teal)
+                .accessibilityIdentifier("tileBadge")
+            StatsGrid()
+            header(ar ? "المشتريات" : "Purchases")
+            Button {
+                Task { await shop.restore() }
+            } label: {
+                Label(shop.phase == .restoring ? (ar ? "جاري الاسترجاع…" : "Restoring…") : (ar ? "استرجاع المشتريات" : "Restore Purchases"),
+                      systemImage: "arrow.clockwise.circle")
             }
-            Toggle(L.lang == .ar ? "عرض عدد الإطارات (FPS)" : "Show FPS",
-                   isOn: Binding(get: { store.profile.settings.showFPS }, set: { store.profile.settings.showFPS = $0 }))
-                .accessibilityIdentifier("fpsToggle")
-            Toggle(L.lang == .ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens",
-                   isOn: Binding(get: { store.profile.settings.intro }, set: { store.profile.settings.intro = $0 }))
-        case .alerts:
-            Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(13, .medium))
+            .font(Theme.body(14, .heavy)).foregroundStyle(Theme.teal)
+            .disabled(shop.phase == .restoring)
+            .accessibilityIdentifier("restorePurchases")
+            if let m = shop.message { note(m) }
+            note(ar ? "المشتريات تتم عن طريق Apple. ما نجمع أي بيانات ولا عندنا سيرفر." : "Purchases are handled by Apple. We collect no data and run no server.")
+            Button(L.t("settings.reset"), role: .destructive) { confirmReset = true }.font(Theme.body(14, .heavy))
+                .accessibilityIdentifier("resetProgress")
+
+        case .graphics:
+            header(ar ? "الجودة" : "Quality preset")
+            Picker("", selection: bind(\.quality)) {
+                ForEach(QualityPreset.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("qualityPicker")
+            note(qualityNote(store.profile.settings.quality))
+            toggle(ar ? "تكسترات عالية الدقة (2048 للأجهزة القوية لما يكون بارد)" : "High-res textures (2048 on strong iPhones while cool)", \.hiResTextures, id: "hiResToggle")
+            slider(ar ? "كثافة المؤثرات" : "Effects density", \.effectsDensity, 0.3...1, id: "fxDensity")
+            toggle(ar ? "تخريب الغرفة (ثقوب وتشققات وتكسير)" : "Room damage (holes, cracks, breaks)", \.roomDamage, id: "roomDamageToggle")
+            note(ArenaCore.sceneMeshSupported ?
+                 (ar ? "جهازك بيه LiDAR: الطلقات تصيب جدران وأثاث الغرفة الحقيقية. كل شي يبقى على الجهاز." : "Your iPhone has LiDAR: shots hit the real walls and furniture. Everything stays on this iPhone.") :
+                 (ar ? "بدون LiDAR: الطلقات تصيب الأرضية والجدران اللي يلگاها ARKit." : "No LiDAR: shots hit the floor and walls ARKit finds."))
+            if ArenaCore.occlusionSupported {
+                toggle(ar ? "تغطية الأشخاص (أثقل على الجهاز)" : "People occlusion (heavier on the phone)", \.occlusion, id: "occlusionToggle")
+            }
+            header(ar ? "معدل الإطارات" : "Frame rate")
+            Picker("", selection: bind(\.frameRate)) {
+                Text("30 FPS").tag(30)
+                Text("60 FPS").tag(60)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("frameRatePicker")
+            note(ar ? "٣٠ إطار يبرّد الجهاز ويوفّر بطارية." : "30 FPS keeps the iPhone cooler and saves battery.")
+            toggle(ar ? "مؤثرات سينمائية (حواف داكنة خفيفة)" : "Cinematic effects (soft dark edges)", \.cinematic, id: "cinematicToggle")
+
+        case .controls:
+            header(ar ? "التصويب" : "Aim")
+            toggle(ar ? "تثبيت التصويب (يخفف رجفة الإيد)" : "Steady aim (smooths hand shake)", \.steadyAim, id: "steadyAimToggle")
+            slider(ar ? "حساسية التصويب" : "Aim sensitivity", \.lookSensitivity, 0.3...2, percent: false, id: "lookSens")
+            slider(ar ? "حساسية التصويب بالمنظار" : "ADS sensitivity", \.adsSensitivity, 0.2...1.5, percent: false, id: "adsSens")
+            note(ar ? "بالواقع المعزز التصويب يكون بتحريك الجهاز. الحساسية تحدد سرعة تثبيت التصويب، وسرعة السحب بوضع المعاينة." :
+                    "In AR you aim by moving the phone. Sensitivity sets how fast Steady aim follows, and the drag speed in preview mode.")
+            toggle(ar ? "رمي تلقائي لما يكون الهدف بالنص" : "Auto-fire when the crosshair is on a target", \.autoFire, id: "autoFireToggle")
+            header(ar ? "الأزرار" : "Buttons")
+            toggle(L.t("settings.lefty"), \.lefty, id: "leftyToggle")
+            slider(ar ? "حجم زر الرمي" : "Fire button size", \.fireScale, 0.7...1.4, id: "fireScale")
+            Button { showLayout = true } label: {
+                Label(ar ? "ترتيب الأزرار (اسحب زر الرمي)" : "Edit layout (drag the fire button)", systemImage: "hand.draw")
+                    .font(Theme.body(14, .heavy))
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.teal))
+            }
+            .foregroundStyle(Theme.teal)
+            .accessibilityIdentifier("layoutEditor")
+
+        case .audio:
+            slider(ar ? "الصوت العام" : "Master volume", \.masterVolume, 0...1, id: "masterVol")
+            slider(ar ? "الموسيقى" : "Music", \.musicVolume, 0...1, id: "musicVol")
+            slider(ar ? "المؤثرات" : "Sound effects", \.sfxVolume, 0...1, id: "sfxVol")
+            slider(ar ? "التنبيهات الصوتية (العد، الموجات، الزعيم)" : "Voice & call-outs", \.voiceVolume, 0...1, id: "voiceVol")
+            toggle(L.t("settings.sound"), \.sound, id: "soundToggle")
+            toggle(L.t("settings.music"), \.music, id: "musicToggle")
+            header(ar ? "الاهتزاز" : "Haptics")
+            toggle(L.t("settings.haptics"), \.haptics, id: "hapticsToggle")
+            slider(ar ? "قوة الاهتزاز" : "Haptics intensity", \.hapticStrength, 0...1, id: "hapticStrength")
+
+        case .hud:
+            slider(ar ? "حجم الواجهة" : "HUD scale", \.hudScale, 0.75...1.25, id: "hudScale")
+            slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacity")
+            toggle(ar ? "عرض عدد الإطارات (FPS)" : "Show FPS", \.showFPS, id: "fpsToggle")
+            toggle(ar ? "الرادار (الخريطة الصغيرة)" : "Minimap radar", \.minimap, id: "minimapToggle")
+            toggle(ar ? "أرقام النقاط الطايرة" : "Damage / score numbers", \.damageNumbers, id: "damageNumbersToggle")
+            toggle(ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens", \.intro, id: "introToggle")
+
+        case .gameplay:
+            header(ar ? "شكل علامة التصويب" : "Crosshair")
+            Picker("", selection: bind(\.crosshair)) {
+                ForEach(CrosshairStyle.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("crosshairPicker")
+            HStack(spacing: 10) {
+                ForEach([0xFFFFFF, 0x3DF5FF, 0xB6FF3B, 0xFFE066, 0xFF4FD8, 0xFF7A6B] as [UInt32], id: \.self) { c in
+                    Button { store.profile.settings.crosshairColor = c; Haptics.shared.tap() } label: {
+                        Circle().fill(Color(hex: c)).frame(width: 28, height: 28)
+                            .overlay(Circle().strokeBorder(store.profile.settings.crosshairColor == c ? Color.white : .clear, lineWidth: 3).padding(-4))
+                    }
+                    .accessibilityIdentifier("crossColor_\(String(c, radix: 16))")
+                }
+                Spacer()
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.45)).frame(width: 70, height: 50)
+                    Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false)
+                }
+            }
+            header(ar ? "علامة الإصابة" : "Hit marker")
+            Picker("", selection: bind(\.hitMarker)) {
+                ForEach(HitMarkerStyle.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("hitMarkerPicker")
+            header(ar ? "وضع عمى الألوان" : "Colour-blind mode")
+            Picker("", selection: bind(\.colorBlind)) {
+                ForEach(ColorBlindMode.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("colorBlindPicker")
+            HStack(spacing: 8) {
+                let m = store.profile.settings.colorBlind
+                PillLabel(text: ar ? "هدف" : "Target", color: Color(hex: m.lock))
+                PillLabel(text: ar ? "خطر" : "Danger", color: Color(hex: m.danger))
+                PillLabel(text: ar ? "سليم" : "OK", color: Color(hex: m.good))
+            }
+
+        case .safety:
+            ForEach(1...5, id: \.self) { i in
+                Label(L.t("safety.\(i)"), systemImage: "checkmark.shield").font(Theme.body(13, .medium))
+            }
+            Label(L.t("check.drive"), systemImage: "car.fill").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
+            Text(L.t("settings.safety.age")).font(Theme.body(12)).foregroundStyle(Theme.amber)
         case .privacy:
             Text(L.t("settings.privacy.body")).font(Theme.body(13, .regular))
                 .accessibilityIdentifier("privacyText")
+            note(ar ? "تخريب الغرفة: شبكة الغرفة وأي قطعة صغيرة من صورة الكاميرا تُستعمل للتأثير تبقى بذاكرة الجهاز لثواني وتنمسح. ما يتسجل أو يتحفظ أو ينرفع شي." :
+                    "Room damage: the room mesh and any small camera tile used for a break stay in this iPhone's memory for seconds and are dropped. Nothing is recorded, saved or uploaded.")
+            Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
             Link(L.t("settings.support"), destination: URL(string: "https://irqus.com/lumotag/privacy/")!).font(Theme.body(14, .heavy))
         case .help:
             ForEach(1...4, id: \.self) { i in
@@ -131,6 +297,79 @@ struct SettingsView: View {
             Text(L.f("settings.version", (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1") + ")"))
                 .font(Theme.body(12)).foregroundStyle(Theme.dim)
         }
+    }
+
+    private func qualityNote(_ q: QualityPreset) -> String {
+        switch q {
+        case .auto: return ar ? "تلقائي: أعلى جودة، وتنزل وحدها إذا الجهاز سخن أو ثقل." : "Auto: full quality that steps down by itself when the phone warms up or slows."
+        case .low: return ar ? "منخفض: أقل مؤثرات، بدون شبكة الغرفة ولا تكسير بالصورة. الأبرد." : "Low: fewest effects, no room mesh or camera breaks. Coolest."
+        case .medium: return ar ? "متوسط: مؤثرات أقل، شبكة الغرفة شغالة، بدون تكسير بالصورة." : "Medium: fewer effects, room mesh on, no camera breaks."
+        case .high: return ar ? "عالي: كل المؤثرات والتكسير، بدون انعكاسات الغرفة." : "High: all effects and breaks, no room reflections."
+        case .ultra: return ar ? "فائق: كل شي شغال، ويه انعكاسات الغرفة على المعدن." : "Ultra: everything on, including room reflections on metal."
+        }
+    }
+}
+
+/// Drag the main fire button to where your thumb rests (saved as an offset from its default spot).
+struct LayoutEditor: View {
+    @EnvironmentObject var store: ProfileStore
+    @Environment(\.dismiss) var dismiss
+    @State private var drag: CGSize = .zero
+
+    var body: some View {
+        let s = store.profile.settings
+        let lefty = s.lefty
+        ZStack {
+            BlueBackdrop().ignoresSafeArea()
+            Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false)
+            VStack(spacing: 8) {
+                Text(L.lang == .ar ? "اسحب زر الرمي الأحمر لمكان إبهامك" : "Drag the red fire button to where your thumb rests")
+                    .font(Theme.body(15, .heavy))
+                HStack(spacing: 12) {
+                    Button(L.lang == .ar ? "رجّع الافتراضي" : "Reset") {
+                        store.profile.settings.fireOffsetX = 0; store.profile.settings.fireOffsetY = 0; store.profile.settings.fireScale = 1
+                    }
+                    .accessibilityIdentifier("layoutReset")
+                    Button(L.lang == .ar ? "تم" : "Done") { dismiss() }.buttonStyle(PlayButtonStyle(enabled: true))
+                        .accessibilityIdentifier("layoutDone")
+                }
+                .font(Theme.body(14, .heavy))
+                Spacer()
+            }
+            .padding(.top, 20)
+            VStack {
+                Spacer()
+                HStack(alignment: .bottom) {
+                    if lefty { fire(s, lefty: true); Spacer(); ghostLeft } else { ghostLeft; Spacer(); fire(s, lefty: false) }
+                }
+            }
+            .padding(.horizontal, 22).padding(.bottom, 14)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var ghostLeft: some View {
+        VStack(spacing: 14) {
+            HUDRound(size: 70, tint: Color(hex: 0xFF4A4A)) { Image(systemName: "scope").font(.system(size: 24, weight: .bold)) }.opacity(0.4)
+            HUDRound(size: 54, tint: Theme.cyan) { Image(systemName: "viewfinder").font(.system(size: 20, weight: .bold)) }.opacity(0.4)
+        }
+    }
+
+    private func fire(_ s: Settings, lefty: Bool) -> some View {
+        let dir: Double = lefty ? -1 : 1
+        let x = s.fireOffsetX * 110 * dir + drag.width
+        let y = s.fireOffsetY * 70 + drag.height
+        return HUDRound(size: 86 * s.fireScale, tint: Color(hex: 0xFF4A4A), active: drag != .zero) {
+            Image(systemName: "scope").font(.system(size: 30 * s.fireScale, weight: .bold))
+        }
+        .offset(x: x, y: y)
+        .gesture(DragGesture().onChanged { v in drag = v.translation }.onEnded { v in
+            store.profile.settings.fireOffsetX = max(-1, min(1, s.fireOffsetX + Double(v.translation.width) / 110 * dir))
+            store.profile.settings.fireOffsetY = max(-1, min(1, s.fireOffsetY + Double(v.translation.height) / 70))
+            drag = .zero
+            Haptics.shared.tap()
+        })
+        .accessibilityIdentifier("layoutFire")
     }
 }
 
@@ -165,6 +404,6 @@ enum Credits {
     Effects: "50 CC0 Sci-Fi SFX" and "100 CC0 SFX" by rubberduck; "Explosion" by TinyWorlds; "Chunky Explosion" by Joth — CC0.
     Music: "Chill Main Menu music" by HaelDB; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.
     Preview lighting for store images: Poly Haven HDRIs (polyhaven.com) — CC0.
-    Interface, light effects, beacons, badges, UI and game-feel sounds: original to Lumo Tag.
+    Interface, light effects, beacons, badges, weapon attachments, room-damage decals, portal and their sounds: original to Lumo Tag.
     """
 }

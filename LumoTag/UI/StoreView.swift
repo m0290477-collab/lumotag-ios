@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Store: everything costs Sparks earned by playing. No real money, no purchases.
+/// Store: Sparks items (earned by playing) plus the Lumo Shop (real money via Apple, direct items only:
+/// Spark packs, premium finishes, Founder Pack — no random rewards for money, no ads).
 struct StoreView: View {
     var spin: () -> Void
     @EnvironmentObject var store: ProfileStore
     @State private var section: Section = .finishes
     @State private var message: String?
 
-    enum Section: String, CaseIterable { case finishes, tracers, effects, rewards }
+    enum Section: String, CaseIterable { case finishes, tracers, effects, rewards, shop }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -37,6 +38,8 @@ struct StoreView: View {
                     case .finishes: finishes
                     case .tracers: tracers
                     case .effects: effects
+                    case .shop:
+                        LumoShop()
                     case .rewards:
                         Button { spin() } label: {
                             Label(store.canSpin() ? L.t("spin.ready") : L.t("spin.done"), systemImage: "gift.fill").font(Theme.body(15, .heavy))
@@ -67,6 +70,9 @@ struct StoreView: View {
                             store.applySkin(sk, to: store.blaster); Haptics.shared.tap()
                         }
                         .font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
+                    } else if sk.isPremium {
+                        Button(L.t("store.shop")) { section = .shop }
+                            .font(Theme.body(11, .heavy)).foregroundStyle(Theme.magenta)
                     } else if store.level < sk.unlockLevel {
                         Text(L.f("common.locked", sk.unlockLevel)).font(Theme.body(10)).foregroundStyle(Theme.dim)
                     } else {
@@ -381,5 +387,78 @@ struct StandingsView: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(me ? 0.09 : 0.04)))
+    }
+}
+
+
+/// Lumo Shop: real-money items through Apple (StoreKit 2). Every item is shown with exactly what it gives.
+struct LumoShop: View {
+    @EnvironmentObject var store: ProfileStore
+    @ObservedObject private var shop = PurchaseStore.shared
+    private var ar: Bool { L.lang == .ar }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(L.t("store.shop"), systemImage: "bag.fill").font(Theme.title(20)).foregroundStyle(Theme.gradient)
+                Spacer()
+                Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
+            }
+            if let m = shop.message {
+                Text(m).font(Theme.body(12, .heavy)).foregroundStyle(Theme.lime).accessibilityIdentifier("shopMessage")
+            }
+            Text(ar ? "حزم شرارات" : "Spark packs").font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
+            HStack(spacing: 10) {
+                ForEach([PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000], id: \.self) { id in
+                    card(id, symbol: "sparkles", tint: Theme.amber, detail: ar ? "+\(PurchaseIDs.sparks(for: id)) شرارة" : "+\(PurchaseIDs.sparks(for: id)) Sparks", owned: false)
+                }
+            }
+            Text(ar ? "أشكال مميزة (لكل الأسلحة)" : "Premium finishes (every weapon)").font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
+            HStack(spacing: 10) {
+                ForEach([PurchaseIDs.midnight, PurchaseIDs.inferno, PurchaseIDs.founder], id: \.self) { id in
+                    let skins = WeaponSkin.all.filter { $0.product == id }
+                    let names = skins.map(\.name).joined(separator: " · ")
+                    let extra = id == PurchaseIDs.founder ? (ar ? " + ٢٠٠٠ شرارة" : " + 2,000 Sparks") : ""
+                    card(id, symbol: id == PurchaseIDs.founder ? "crown.fill" : "paintpalette.fill", tint: id == PurchaseIDs.founder ? Theme.cyan : Theme.magenta,
+                         detail: names + extra, owned: Entitlements.shared.owns(id), swatches: skins.map { $0.tint ?? 0x3A3D45 })
+                }
+            }
+            Text(ar ? "المشتريات تتم عن طريق Apple ومتأكد منها على جهازك. ما اكو إعلانات، وما اكو صناديق عشوائية للبيع. كل شي باللعبة يتحصّل باللعب؛ المدفوع أشكال واختصارات بس. بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
+                    "Purchases are handled by Apple and verified on this iPhone. No ads, no random boxes for money. Everything in the game can be earned by playing; paid items are looks and shortcuts only. In TestFlight purchases are sandbox tests with no charge.")
+                .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            Button(ar ? "استرجاع المشتريات" : "Restore Purchases") { Task { await shop.restore() } }
+                .font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
+                .accessibilityIdentifier("shopRestore")
+        }
+    }
+
+    private func card(_ id: String, symbol: String, tint: Color, detail: String, owned: Bool, swatches: [UInt32] = []) -> some View {
+        let busy = shop.phase == .buying(id)
+        return VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 24, weight: .bold)).foregroundStyle(tint)
+            Text(PurchaseIDs.title(id)).font(Theme.body(13, .heavy)).multilineTextAlignment(.center).lineLimit(2)
+            if !swatches.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(Array(swatches.enumerated()), id: \.offset) { _, c in
+                        RoundedRectangle(cornerRadius: 3).fill(Color(hex: c)).frame(width: 18, height: 10)
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.4)))
+                    }
+                }
+            }
+            Text(detail).font(Theme.body(10)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).lineLimit(3)
+            Button {
+                Task { await shop.buy(id) }
+            } label: {
+                Text(owned ? (ar ? "مملوك" : "Owned") : (busy ? "…" : shop.price(id)))
+                    .font(Theme.body(13, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(owned ? Color.white.opacity(0.08) : tint.opacity(0.25)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(owned ? .clear : tint))
+            }
+            .foregroundStyle(owned ? Theme.dim : .white)
+            .disabled(owned || busy)
+            .accessibilityIdentifier("iap_\(id.split(separator: ".").last ?? "")")
+        }
+        .padding(10).frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
     }
 }

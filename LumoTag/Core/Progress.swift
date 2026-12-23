@@ -18,21 +18,79 @@ struct Settings: Codable, Equatable {
     /// Settings schema version (5 = build 5 performance defaults).
     var fxVersion = 5
 
+    // Build 8: advanced settings (all persisted; tolerant decoding keeps older saves working)
+    // Graphics
+    var quality: QualityPreset = .auto
+    var hiResTextures = true
+    var effectsDensity: Double = 1
+    var roomDamage = true
+    var frameRate = 60
+    // Controls
+    var lookSensitivity: Double = 1
+    var adsSensitivity: Double = 0.7
+    var fireScale: Double = 1
+    var fireOffsetX: Double = 0
+    var fireOffsetY: Double = 0
+    var autoFire = false
+    var steadyAim = false
+    // Audio
+    var masterVolume: Double = 1
+    var musicVolume: Double = 0.8
+    var sfxVolume: Double = 1
+    var voiceVolume: Double = 1
+    var hapticStrength: Double = 1
+    // HUD
+    var hudScale: Double = 1
+    var hudOpacity: Double = 1
+    var minimap = true
+    var damageNumbers = true
+    // Gameplay
+    var crosshair: CrosshairStyle = .cross
+    var crosshairColor: UInt32 = 0xFFFFFF
+    var hitMarker: HitMarkerStyle = .cross
+    var colorBlind: ColorBlindMode = .off
+
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        lang = (try? c.decodeIfPresent(Lang.self, forKey: .lang)) ?? .ar
-        sound = (try? c.decodeIfPresent(Bool.self, forKey: .sound)) ?? true
-        music = (try? c.decodeIfPresent(Bool.self, forKey: .music)) ?? true
-        haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
-        lefty = (try? c.decodeIfPresent(Bool.self, forKey: .lefty)) ?? false
-        safetyAccepted = (try? c.decodeIfPresent(Bool.self, forKey: .safetyAccepted)) ?? false
-        let v = (try? c.decodeIfPresent(Int.self, forKey: .fxVersion)) ?? 0
-        cinematic = v >= 5 ? ((try? c.decodeIfPresent(Bool.self, forKey: .cinematic)) ?? false) : false
-        intro = (try? c.decodeIfPresent(Bool.self, forKey: .intro)) ?? true
-        occlusion = (try? c.decodeIfPresent(Bool.self, forKey: .occlusion)) ?? false
-        showFPS = (try? c.decodeIfPresent(Bool.self, forKey: .showFPS)) ?? false
+        func v<T: Decodable>(_ k: CodingKeys, _ d: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? d }
+        lang = v(.lang, Lang.ar)
+        sound = v(.sound, true)
+        music = v(.music, true)
+        haptics = v(.haptics, true)
+        lefty = v(.lefty, false)
+        safetyAccepted = v(.safetyAccepted, false)
+        let ver = v(.fxVersion, 0)
+        cinematic = ver >= 5 ? v(.cinematic, false) : false
+        intro = v(.intro, true)
+        occlusion = v(.occlusion, false)
+        showFPS = v(.showFPS, false)
         fxVersion = 5
+        quality = v(.quality, QualityPreset.auto)
+        hiResTextures = v(.hiResTextures, true)
+        effectsDensity = min(1, max(0.3, v(.effectsDensity, 1.0)))
+        roomDamage = v(.roomDamage, true)
+        frameRate = v(.frameRate, 60) == 30 ? 30 : 60
+        lookSensitivity = min(2, max(0.3, v(.lookSensitivity, 1.0)))
+        adsSensitivity = min(1.5, max(0.2, v(.adsSensitivity, 0.7)))
+        fireScale = min(1.4, max(0.7, v(.fireScale, 1.0)))
+        fireOffsetX = min(1, max(-1, v(.fireOffsetX, 0.0)))
+        fireOffsetY = min(1, max(-1, v(.fireOffsetY, 0.0)))
+        autoFire = v(.autoFire, false)
+        steadyAim = v(.steadyAim, false)
+        masterVolume = min(1, max(0, v(.masterVolume, 1.0)))
+        musicVolume = min(1, max(0, v(.musicVolume, 0.8)))
+        sfxVolume = min(1, max(0, v(.sfxVolume, 1.0)))
+        voiceVolume = min(1, max(0, v(.voiceVolume, 1.0)))
+        hapticStrength = min(1, max(0, v(.hapticStrength, 1.0)))
+        hudScale = min(1.25, max(0.75, v(.hudScale, 1.0)))
+        hudOpacity = min(1, max(0.4, v(.hudOpacity, 1.0)))
+        minimap = v(.minimap, true)
+        damageNumbers = v(.damageNumbers, true)
+        crosshair = v(.crosshair, CrosshairStyle.cross)
+        crosshairColor = v(.crosshairColor, UInt32(0xFFFFFF))
+        hitMarker = v(.hitMarker, HitMarkerStyle.cross)
+        colorBlind = v(.colorBlind, ColorBlindMode.off)
     }
 }
 
@@ -87,6 +145,9 @@ struct Profile: Codable, Equatable {
     /// Best result per solo mode (`SoloModeKind.rawValue` -> rank value), plus defend wins / time-attack gold medals.
     var modeBest: [String: Int] = [:]
     var modeWins: [String: Int] = [:]
+    /// Build 8: fitted attachments per weapon id, and owned ones as "weaponID:attachment".
+    var attachments: [String: [String]] = [:]
+    var ownedAttachments: [String] = []
 
     init() {}
 
@@ -119,6 +180,8 @@ struct Profile: Codable, Equatable {
         board = v(.board, [])
         modeBest = v(.modeBest, [:])
         modeWins = v(.modeWins, [:])
+        attachments = v(.attachments, [:])
+        ownedAttachments = v(.ownedAttachments, [])
     }
 }
 
@@ -255,8 +318,8 @@ final class ProfileStore: ObservableObject {
     var blaster: Blaster { Blaster.by(profile.blasterID) }
     var secondary: Blaster { Blaster.by(profile.secondaryID) }
     func skin(for b: Blaster) -> WeaponSkin { WeaponSkin.by(profile.skins[b.id] ?? "factory") }
-    func ownsSkin(_ s: WeaponSkin) -> Bool { s.price == 0 || profile.ownedSkins.contains(s.id) }
-    func canBuy(_ s: WeaponSkin) -> Bool { !ownsSkin(s) && level >= s.unlockLevel && profile.sparks >= s.price }
+    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.isPremium && Entitlements.shared.owns(s.product!)) }
+    func canBuy(_ s: WeaponSkin) -> Bool { !s.isPremium && !ownsSkin(s) && level >= s.unlockLevel && profile.sparks >= s.price }
 
     @discardableResult
     func buySkin(_ s: WeaponSkin) -> Bool {
@@ -306,7 +369,7 @@ final class ProfileStore: ObservableObject {
     @discardableResult
     func tuneUp(_ b: Blaster) -> Bool {
         let cur = tune(b.id)
-        guard cur < 3, isUnlocked(b) else { return false }
+        guard cur < Blaster.maxTune, isUnlocked(b) else { return false }
         let cost = Blaster.tuneCost(next: cur + 1)
         guard profile.sparks >= cost else { return false }
         profile.sparks -= cost
