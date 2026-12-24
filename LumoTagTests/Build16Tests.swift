@@ -93,10 +93,14 @@ final class Build16Tests: XCTestCase {
         XCTAssertLessThan(0.22 * pistol, 0.95 * rifle)
     }
 
-    func testRoomProbeJobInPreviewIsImmediate() {
+    func testRoomProbeJobInPreviewIsImmediate() throws {
+        #if arch(x86_64)
+        throw XCTSkip("RealityKit needs an Apple-silicon Simulator or a real iPhone")
+        #else
         let core = ArenaCore(preferAR: false)
         let job = RoomProbeJob(pose: core.pose())
         XCTAssertNotNil(job.step(core))
         XCTAssertEqual(job.finish(core).probes.count, 12)
+        #endif
     }
 }
