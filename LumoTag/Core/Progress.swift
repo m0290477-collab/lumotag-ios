@@ -66,6 +66,8 @@ struct Settings: Codable, Equatable {
     var treasureHunt = false
     /// Drones hide behind real furniture and real objects block shots (LiDAR room scan; heavier).
     var roomCover = false
+    /// Build 15: how much of the camera picture the match shows (Wide by default; Fill was the old crop).
+    var cameraView: CameraView = .wide
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -120,6 +122,7 @@ struct Settings: Codable, Equatable {
         ghost = v(.ghost, false)
         treasureHunt = v(.treasureHunt, false)
         roomCover = v(.roomCover, false)
+        cameraView = v(.cameraView, CameraView.wide)
         // build 11: the heavy build 9/10 extras go back to off once for older saves (the owner wants a light match)
         if ver < 11 {
             ghost = false

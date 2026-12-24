@@ -139,5 +139,6 @@ enum GameConfig {
         Music.shared.level = Float(s.masterVolume * s.musicVolume)
         Haptics.shared.strength = Float(s.hapticStrength)
         ArenaCore.occlusionWanted = s.occlusion
+        ArenaCore.cameraView = s.cameraView
     }
 }

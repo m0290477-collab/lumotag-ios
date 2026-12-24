@@ -7,17 +7,17 @@ final class Build10Tests: XCTestCase {
 
     // MARK: spawn distance
 
-    func testPushOutKeepsTwoMetres() {
+    func testPushOutKeepsSpawnDistance() {
         let me = SIMD3<Float>(0, 1.4, 0)
         let close = SpawnRules.pushOut(SIMD3<Float>(0.5, 1.2, -0.5), from: me)
-        XCTAssertEqual(SpawnRules.flatDistance(close, me), 2.0, accuracy: 0.001)
+        XCTAssertEqual(SpawnRules.flatDistance(close, me), 3.5, accuracy: 0.001)   // build 15: 3.5 m
         XCTAssertEqual(close.y, 1.2, accuracy: 0.0001)            // height kept
         XCTAssertGreaterThan(close.x, 0); XCTAssertLessThan(close.z, 0)  // same direction
-        let far = SIMD3<Float>(0, 1, -3)
+        let far = SIMD3<Float>(0, 1, -4)
         XCTAssertEqual(SpawnRules.pushOut(far, from: me), far)
         // exactly on top of the player: pushed along the fallback (facing) direction
         let onTop = SpawnRules.pushOut(me, from: me, fallbackDir: SIMD3<Float>(1, 0, 0))
-        XCTAssertEqual(onTop.x, 2, accuracy: 0.001)
+        XCTAssertEqual(onTop.x, 3.5, accuracy: 0.001)
         XCTAssertTrue(SpawnRules.isSafe(onTop, player: me))
     }
 
@@ -48,24 +48,28 @@ final class Build10Tests: XCTestCase {
         // open direction toward angle 0
         let r = room.radius(atAngle: 0, wanted: 3.4)
         XCTAssertLessThanOrEqual(r, 3.0 - SpawnRules.wallMargin + 0.001)
-        XCTAssertGreaterThanOrEqual(r, SpawnRules.minDistance)
+        XCTAssertGreaterThanOrEqual(r, room.spawnMin)
+        XCTAssertTrue(room.isSmall)                            // only 3 m open: small-room spawn distance
+        XCTAssertEqual(room.spawnMin, SpawnRules.smallRoomDistance)
         // a blocked direction is never chosen as a spawn direction
         let blocked = RoomArena.angles(count: 12)[6]
         let open = room.openAngle(near: blocked)
         XCTAssertNotNil(open)
-        XCTAssertGreaterThanOrEqual(room.free(atAngle: open!), SpawnRules.minDistance + SpawnRules.wallMargin)
+        XCTAssertGreaterThanOrEqual(room.free(atAngle: open!), room.spawnMin + SpawnRules.wallMargin)
         // nowhere open at all
         XCTAssertNil(arena(Array(repeating: 1.2, count: 12)).openAngle(near: 0))
     }
 
-    func testRoomBuiltBossStaysTwoMetresAway() {
-        for f: Float in [2.6, 3.0, 3.6, 4.5] {
+    func testRoomBuiltBossKeepsItsDistance() {
+        for f: Float in [3.0, 3.6, 4.5, 6.0] {
             let a = arena([f, f - 0.2, 1.5, 1.2, 1.0, 1.0, 1.0, 1.0, 1.2, 1.5, f - 0.3, f])
             let l = a.bossLayout(facing: 0)
-            XCTAssertGreaterThanOrEqual(l.center, SpawnRules.minDistance)
+            XCTAssertGreaterThanOrEqual(l.center, a.bossMin)
+            XCTAssertGreaterThanOrEqual(l.center, SpawnRules.holdMin)
+            if !a.isSmall { XCTAssertGreaterThanOrEqual(l.center, SpawnRules.bossMin) }   // build 15: ≥ 4 m
             XCTAssertLessThanOrEqual(l.center + l.orbit, a.bestFree - SpawnRules.wallMargin + 0.41)
-            // it paces an arc on the far side: nearest point = centre + orbit·cos(span) ≥ centre ≥ 2 m
-            XCTAssertGreaterThanOrEqual(l.center + l.orbit * cos(0.6), SpawnRules.minDistance)
+            // it paces an arc on the far side: nearest point = centre + orbit·cos(span) ≥ centre ≥ boss distance
+            XCTAssertGreaterThanOrEqual(l.center + l.orbit * cos(0.6), a.bossMin)
             XCTAssertLessThan(angleGap(l.angle, 0), 0.6)
         }
     }
@@ -73,16 +77,17 @@ final class Build10Tests: XCTestCase {
     // MARK: portal
 
     func testPortalOnlyOnARealWallTwoMetresAway() {
-        XCTAssertTrue(PortalRules.allowed(distance: 2.4, kindIsWall: true, normalY: 0.05))
+        XCTAssertTrue(PortalRules.allowed(distance: 2.6, kindIsWall: true, normalY: 0.05))
+        XCTAssertFalse(PortalRules.allowed(distance: 2.4, kindIsWall: true, normalY: 0.05))   // build 15: 2.5 m floor
         XCTAssertFalse(PortalRules.allowed(distance: 0.8, kindIsWall: true, normalY: 0))     // windscreen / near surface
         XCTAssertFalse(PortalRules.allowed(distance: 3, kindIsWall: false, normalY: 0))      // glass / furniture
         XCTAssertFalse(PortalRules.allowed(distance: 3, kindIsWall: true, normalY: 0.9))     // a table top
         XCTAssertFalse(PortalRules.allowed(distance: nil, kindIsWall: true, normalY: 0))
         let a = arena([0.9, 3.0, nil, nil, nil, nil, nil, nil, nil, nil, nil, 2.2])
-        // facing angle 0: the 0.9 m surface is skipped, the nearest-in-angle real wall ≥ 2 m wins
+        // facing angle 0: the 0.9 m surface is skipped, the nearest-in-angle real wall ≥ 3 m wins
         let i = a.portalWall(facing: 0)
         XCTAssertNotNil(i)
-        XCTAssertGreaterThanOrEqual(a.probes[i!].distance!, 2.0)
+        XCTAssertGreaterThanOrEqual(a.probes[i!].distance!, 3.0)            // build 15: 3 m when the room has it
         // no wall at all -> no portal
         XCTAssertNil(arena(Array(repeating: nil, count: 12)).portalWall(facing: 0))
         XCTAssertNil(arena([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], walls: false).portalWall(facing: 0))
@@ -153,7 +158,7 @@ final class Build10Tests: XCTestCase {
         guard let p = plan else { return }
         XCTAssertFalse(g.clear(me, p.hide))                   // hidden from the player
         XCTAssertTrue(g.clear(me, p.peek))                    // the peek spot sees the player
-        XCTAssertTrue(SpawnRules.isSafe(p.hide, player: me))  // ≥ 2 m away
+        XCTAssertTrue(SpawnRules.isSafe(p.hide, player: me))  // ≥ 2.5 m away
         XCTAssertLessThan(p.hide.z, -2.4)                      // behind the furniture, not in front of it
         // nothing to hide behind -> no plan
         XCTAssertNil(CoverMath.plan(drone: SIMD3<Float>(0, 1, -3), player: me, grid: RoomGrid(cells: [:]), candidates: []))

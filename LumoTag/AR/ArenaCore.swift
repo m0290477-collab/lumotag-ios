@@ -1,4 +1,5 @@
 import ARKit
+import AVFoundation
 import Combine
 import RealityKit
 import UIKit
@@ -180,6 +181,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         c.isAutoFocusEnabled = true
         let slow = perf.isHot || GameConfig.frameRate == 30
         if let f = Self.bestVideoFormat(lowPower: slow) { c.videoFormat = f; lowPowerVideo = slow }
+        applyViewAspect(c.videoFormat)
         // room damage: LiDAR room mesh (collision only, no occlusion / physics pass) when the preset allows
         // build 11: only when an optional room feature asks for it (cover / treasure); marks use plane ray casts
         let mesh = GameConfig.wantsRoomMesh && GameConfig.caps.sceneMesh && Self.sceneMeshSupported && !perf.isHot && !collaboration
@@ -203,20 +205,49 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
     }
 
-    /// Sharpest camera format that still runs at 60 fps. 4K formats run at 30 fps (choppy), so they are skipped.
-    /// `lowPower` (phone hot): a 30 fps format instead. In AR the renderer follows the camera frame rate, so this
-    /// halves GPU/CPU work while the iPhone cools down.
+    /// Camera format with the widest field of view that still runs at 60 fps (build 15: CameraFit.pick — the
+    /// full-sensor 4:3 picture from the 1x wide camera, at most 1920 wide; 4K runs at 30 fps and heats the phone).
+    /// `lowPower` (phone hot): a 30 fps format of the same shape. In AR the renderer follows the camera frame
+    /// rate, so this halves GPU/CPU work while the iPhone cools down.
     static func bestVideoFormat(lowPower: Bool = false) -> ARConfiguration.VideoFormat? {
         let all = ARWorldTrackingConfiguration.supportedVideoFormats
-        if lowPower {
-            let slow = all.filter { $0.framesPerSecond <= 30 && max($0.imageResolution.width, $0.imageResolution.height) <= 1920 }
-            func px(_ f: ARConfiguration.VideoFormat) -> CGFloat { f.imageResolution.width * f.imageResolution.height }
-            if let f = slow.max(by: { px($0) < px($1) }) { return f }
+        let fs = all.map { f in
+            CameraFit.Format(width: f.imageResolution.width, height: f.imageResolution.height, fps: f.framesPerSecond,
+                             wideCamera: f.captureDeviceType == .builtInWideAngleCamera)
         }
-        let smooth = all.filter { $0.framesPerSecond >= 60 }
-        func px(_ f: ARConfiguration.VideoFormat) -> CGFloat { f.imageResolution.width * f.imageResolution.height }
-        let normal = smooth.filter { max($0.imageResolution.width, $0.imageResolution.height) <= 1920 }
-        return normal.max { px($0) < px($1) } ?? smooth.max { px($0) < px($1) }
+        guard let i = CameraFit.pick(fs, lowPower: lowPower) else { return nil }
+        return all[i]
+    }
+
+    /// Build 15: Settings › Graphics › Camera view (default Wide). Applied when the camera starts.
+    static var cameraView: CameraView = .wide
+    /// Width / height the AR view takes inside its screen, per AR view (nil = fill). Read by ARContainer.
+    private(set) static var viewAspects: [ObjectIdentifier: CGFloat] = [:]
+    static func viewAspect(for v: UIView) -> CGFloat? { viewAspects[ObjectIdentifier(v)] }
+
+    /// Sizes the AR view to the camera picture (no crop zoom). The camera image itself is never scaled.
+    private func applyViewAspect(_ f: ARConfiguration.VideoFormat?) {
+        let key = ObjectIdentifier(view)
+        if isAR, let f {
+            let w = max(f.imageResolution.width, f.imageResolution.height)
+            let h = min(f.imageResolution.width, f.imageResolution.height)
+            Self.viewAspects[key] = CameraFit.aspect(Self.cameraView, camera: w / max(1, h))
+        } else {
+            Self.viewAspects[key] = nil
+        }
+        view.superview?.setNeedsLayout()
+        cameraInfoPending = isAR
+    }
+    /// Measured once per camera start for the FPS meter: picture size + horizontal field of view.
+    private var cameraInfoPending = false
+    private func measureCamera() {
+        guard cameraInfoPending, let fr = view.session.currentFrame else { return }
+        cameraInfoPending = false
+        let res = fr.camera.imageResolution
+        let fov = CameraFit.horizontalFOV(imageWidth: Float(res.width), fx: fr.camera.intrinsics.columns.0.x)
+        let a = Self.viewAspect(for: view) ?? (view.bounds.height > 0 ? view.bounds.width / view.bounds.height : 0)
+        let shown = Int((CameraFit.shownHeight(viewAspect: a, camera: res.width / max(1, res.height)) * 100).rounded())
+        perf.cameraInfo = "\(Int(res.width))×\(Int(res.height)) · \(Int(fov.rounded()))° · \(shown)%"
     }
 
     private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 }
@@ -256,6 +287,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             c.videoFormat = f
             lowPowerVideo = true
             changed = true
+            applyViewAspect(f)
         }
         if changed { view.session.run(c) }   // no reset options: tracking carries on
     }
@@ -483,6 +515,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     private func tick(_ dt: Float) {
         perf.tick(Double(dt))
+        if cameraInfoPending { measureCamera() }
         let d = min(dt, 1.0 / 20)
         let sd = d * max(0.05, timeScale)
         time += Double(sd)

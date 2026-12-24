@@ -188,6 +188,16 @@ struct SettingsView: View {
                 .accessibilityIdentifier("resetProgress")
 
         case .graphics:
+            header(ar ? "عرض الكاميرا" : "Camera view")
+            Picker("", selection: bind(\.cameraView)) {
+                Text(ar ? "واسع" : "Wide").tag(CameraView.wide)
+                Text(ar ? "الصورة كاملة" : "Whole picture").tag(CameraView.full)
+                Text(ar ? "ملء الشاشة" : "Fill screen").tag(CameraView.fill)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("cameraViewPicker")
+            note(ar ? "واسع: تشوف الغرفة بحجمها الطبيعي مثل كاميرا الفيديو، بحواف داكنة خفيفة على الجانبين. الصورة كاملة: كل اللي تشوفه الكاميرا. ملء الشاشة: يقص فوق وجوّه فتبيّن الأشياء أقرب. ينطبق من المباراة الجاية." :
+                    "Wide: the room at its natural size, like the Camera app's video mode, with thin dark side bars. Whole picture: everything the camera sees. Fill screen: crops the top and bottom, so things look closer. Applies from the next match.")
             header(ar ? "الجودة" : "Quality preset")
             Picker("", selection: bind(\.quality)) {
                 ForEach(QualityPreset.allCases) { Text($0.name).tag($0) }

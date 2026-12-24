@@ -146,7 +146,7 @@ struct LumoMark: View {
 struct ARContainer: UIViewRepresentable {
     let view: ARView
     func makeUIView(context: Context) -> UIView {
-        let c = UIView()
+        let c = ARHostView()
         c.backgroundColor = .black
         attach(c)
         return c
@@ -155,9 +155,22 @@ struct ARContainer: UIViewRepresentable {
     private func attach(_ c: UIView) {
         guard view.superview !== c else { return }
         for sv in c.subviews where sv is ARView { sv.removeFromSuperview() }
-        view.frame = c.bounds
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.autoresizingMask = []
         c.addSubview(view)
+        view.frame = CameraFit.frame(in: c.bounds.size, aspect: ArenaCore.viewAspect(for: view))
+        c.setNeedsLayout()
+    }
+}
+
+/// Build 15: lays the AR view out at the camera picture's shape (Settings › Graphics › Camera view), centred and
+/// as tall as the screen, so the picture is not cropped into a zoom. Dark bars fill the sides.
+final class ARHostView: UIView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for v in subviews where v is ARView {
+            let f = CameraFit.frame(in: bounds.size, aspect: ArenaCore.viewAspect(for: v))
+            if v.frame != f { v.frame = f }
+        }
     }
 }
 

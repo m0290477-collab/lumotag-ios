@@ -11,6 +11,8 @@ final class PerfGuard: ObservableObject {
     /// Shown in the optional FPS meter (Settings › Game › Show FPS).
     @Published private(set) var fps: Int = 60
     @Published private(set) var level: Int = 2
+    /// Build 15: camera picture size · horizontal field of view · share of the picture's height on screen.
+    @Published var cameraInfo = ""
 
     /// Called when the level changes (ArenaCore pauses / resumes people occlusion).
     var onLevel: ((Int) -> Void)?
@@ -123,7 +125,7 @@ final class PerfGuard: ObservableObject {
 struct FPSMeter: View {
     @ObservedObject var perf: PerfGuard
     var body: some View {
-        Text("\(perf.fps) FPS · L\(perf.level)")
+        Text(perf.cameraInfo.isEmpty ? "\(perf.fps) FPS · L\(perf.level)" : "\(perf.fps) FPS · L\(perf.level) · \(perf.cameraInfo)")
             .font(.system(size: 11, weight: .bold, design: .monospaced))
             .foregroundStyle(perf.fps >= 55 ? Color.green : (perf.fps >= 40 ? Color.yellow : Color.red))
             .padding(.horizontal, 6).padding(.vertical, 3)

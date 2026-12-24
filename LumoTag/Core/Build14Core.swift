@@ -25,8 +25,8 @@ enum HowToPlay {
             ar: "اضغط أي زر رمي. علامة التصويب تصير حمرة لمن تكون على الهدف."),
         Tip(id: 3, symbol: "arrow.triangle.2.circlepath", en: "Reload with the arrows button. The aim button zooms in a little.",
             ar: "عبّي بزر الأسهم. زر التنشين يقرّب شوية."),
-        Tip(id: 4, symbol: "figure.walk", en: "Keep about 2 m clear around you. Stay away from stairs and glass, and never play while driving.",
-            ar: "خلّي حواليك تقريباً ٢ متر فاضية. ابتعد عن الدرج والزجاج، ولا تلعب وانت سايق."),
+        Tip(id: 4, symbol: "figure.walk", en: "Keep about 3 m clear in front of you. Stay away from stairs and glass, and never play while driving.",
+            ar: "خلّي قدامك تقريباً ٣ متر فاضية. ابتعد عن الدرج والزجاج، ولا تلعب وانت سايق."),
         Tip(id: 5, symbol: "pause.circle", en: "A call or leaving the app pauses the game. Tap Resume when you are ready.",
             ar: "إذا إجاك اتصال أو طلعت من التطبيق، اللعبة توكف. اضغط «كمّل» لمن تكون جاهز."),
     ]

@@ -116,7 +116,7 @@ final class SoloGame: ObservableObject {
         var coverT: Float = 0
         var coverCycles = 0
         var planAfter: Double = 0
-        /// Orbit centre override (room-built boss) and a limited arc so it never comes closer than 2 m.
+        /// Orbit centre override (room-built boss) and a limited arc so it never comes closer than 4 m (3 m in a small room).
         var center: SIMD3<Float>?
         var arcBase: Float?
         var arcSpan: Float = 0.6
@@ -422,7 +422,7 @@ final class SoloGame: ObservableObject {
         case .warmup(let t):
             let left = t - Double(dt)
             // build 10: measure the room first. Too small (a car, a corridor) -> warning card, countdown on hold.
-            // Then the gate opens only on a real wall at least 2 m away.
+            // Then the gate opens only on a real wall (3 m away when the room has one, 2.5 m in a small room).
             if !portalOpened && left <= 3.3 {
                 portalOpened = true
                 let a = core.probeRoom(pose)
@@ -458,7 +458,7 @@ final class SoloGame: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.hud.countdown = nil }
                 origin = pose.pos
                 if kind != .treasure {
-                    core.placeFloorMarker(near: pose.pos + simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001) * 2.2)
+                    core.placeFloorMarker(near: pose.pos + simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001) * 3.2)
                 }
                 beginGhost(pose)
                 switch kind {
@@ -619,12 +619,14 @@ final class SoloGame: ObservableObject {
     private func spawn(_ spec: DroneSpec?, _ boss: BossKind?, hp: Int, pose: ArenaCore.Pose) {
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         var theta = facing + Float.random(in: -1.5...1.5)
-        // build 10: only into open directions of the real room, never closer than 2 m, never behind a near surface
+        // build 10: only into open directions of the real room, never behind a near surface
+        // build 15: at least 3.5 m away (2.5 m in a small room), drones hold 3-5 m
         if let a = arena, let open = a.openAngle(near: theta) { theta = open + Float.random(in: -0.18...0.18) }
+        let small = arena?.isSmall ?? false
         let d: Drone
         if let boss {
             let parts = DroneFactory.boss(boss)
-            d = Drone(parts: parts, kind: nil, boss: boss, uid: nextUID, hp: hp, theta: facing, radius: parts.grounded ? 3.2 : 3.0, height: 0.45, omega: 0.12, fire: 2.0)
+            d = Drone(parts: parts, kind: nil, boss: boss, uid: nextUID, hp: hp, theta: facing, radius: SpawnRules.bossMin + (parts.grounded ? 0.2 : 0), height: 0.45, omega: 0.12, fire: 2.0)
             // room-built boss: its arena is the most open part of the room; it breaks in through the far wall
             if let a = arena ?? (core.isAR ? core.probeRoom(pose) : nil) {
                 let l = a.bossLayout(facing: facing)
@@ -646,7 +648,7 @@ final class SoloGame: ObservableObject {
                           height: Float.random(in: 0.9...1.6), omega: Float.random(in: 0.25...0.5) * (Bool.random() ? 1 : -1),
                           fire: spec.kind == .stinger ? spec.kind.fireEvery * Double.random(in: 0.8...1.6) : 999)
             } else {
-                let wanted = Float.random(in: 2.0...3.4)
+                let wanted = SpawnRules.wantedRadius(small: small, unit: Float.random(in: 0...0.85))
                 let radius = arena?.radius(atAngle: theta, wanted: wanted) ?? wanted
                 let w = spec.kind.speed / radius * (Bool.random() ? 1 : -1)
                 d = Drone(parts: parts, kind: spec.kind, boss: nil, uid: nextUID, hp: spec.hp, theta: theta, radius: radius,
@@ -663,8 +665,9 @@ final class SoloGame: ObservableObject {
             core.portal.pulse()
         }
         if d.emerge == nil {
-            // no gate / wall: materialise in open space, at least 2 m from you
-            d.parts.root.position = SpawnRules.pushOut(d.parts.root.position, from: pose.pos, fallbackDir: pose.fwd)
+            // no gate / wall: materialise in open space, at least 3.5 m from you (2.5 m in a small room; bosses 4 m)
+            let minD = d.boss != nil ? (arena?.bossMin ?? SpawnRules.bossMin) : (arena?.spawnMin ?? SpawnRules.minDistance)
+            d.parts.root.position = SpawnRules.pushOut(d.parts.root.position, from: pose.pos, fallbackDir: pose.fwd, minimum: minD)
         }
         d.lastPos = d.parts.root.position
         d.waypoint = d.parts.root.position
@@ -736,18 +739,19 @@ final class SoloGame: ObservableObject {
                     if d.hopTimer <= 0 {
                         d.hopTimer = Float.random(in: 0.9...1.5)
                         d.theta += Float.random(in: -0.9...0.9)
-                        let wanted = Float.random(in: 2.0...3.2)
-                        d.radius = arena?.radius(atAngle: d.theta, wanted: wanted) ?? wanted
+                        let wanted = Float.random(in: SpawnRules.preferredMin...4.6)
+                        d.radius = arena?.radius(atAngle: d.theta, wanted: wanted, floor: SpawnRules.preferredMin) ?? wanted
                         d.height = Float.random(in: -0.4...0.7)
                         d.waypoint = orbitPos(d)
                     }
                     let p = d.parts.root.position
                     d.parts.root.position = p + (d.waypoint - p) * min(1, dt * 3.2 * speedScale)
                 } else if d.kind == .seeker {
-                    d.radius -= dt * (d.kind?.speed ?? 0.5) * 0.55 * speedScale
+                    // build 15: seekers close in only to 2.5 m, then burst there (never in your face)
+                    d.radius = max(SpawnRules.holdMin, d.radius - dt * (d.kind?.speed ?? 0.5) * 0.4 * speedScale)
                     d.theta += dt * 0.25
                     d.parts.root.position = orbitPos(d)
-                    if d.radius < 0.6 {
+                    if d.spawnT >= 1 && (d.radius <= SpawnRules.holdMin + 0.001 || SpawnRules.flatDistance(d.parts.root.position, pose.pos) <= SpawnRules.holdMin + 0.15) {
                         engineHurt(12, from: d.position, pose: pose)
                         core.explosion(at: d.position, color: d.color)
                         SFX.shared.play(.explosion)
@@ -758,7 +762,7 @@ final class SoloGame: ObservableObject {
                 } else if d.hide != nil {
                     coverMove(d, dt: dt * speedScale)
                 } else if let base = d.arcBase {
-                    // room-built boss: paces an arc on the far side of its arena (stays ≥ 2 m away)
+                    // room-built boss: paces an arc on the far side of its arena (stays ≥ 4 m away, 3 m in a small room)
                     d.arcPhase += d.omega * 4 * dt * speedScale
                     d.theta = base + d.arcSpan * sin(d.arcPhase)
                     d.parts.root.position = orbitPos(d)
@@ -782,6 +786,15 @@ final class SoloGame: ObservableObject {
             if d.spawnT < 1, let e = d.emerge {
                 let k = d.spawnT * d.spawnT * (3 - 2 * d.spawnT)
                 d.parts.root.position = e + (d.parts.root.position - e) * k
+            }
+            // build 15: hold range from where you are now (you may have walked): never under 2.5 m (bosses 4 m,
+            // 3 m in a small room); a drone that would come closer slides back out and keeps strafing
+            if kind != .defend || d.boss != nil {
+                let hold = EngageRules.holdDistance(boss: d.boss != nil, arena: arena)
+                let p0 = d.parts.root.position
+                if SpawnRules.flatDistance(p0, pose.pos) < hold {
+                    d.parts.root.position = SpawnRules.pushOut(p0, from: pose.pos, fallbackDir: pose.fwd, minimum: hold)
+                }
             }
             // face the player and bank into turns
             let p = d.parts.root.position
@@ -1033,7 +1046,9 @@ final class SoloGame: ObservableObject {
     private func beginDefend(_ pose: ArenaCore.Pose) {
         let fwd = simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001)
         let fy = core.floorY ?? (pose.pos.y - 1.35)
-        corePos = SIMD3<Float>(pose.pos.x + fwd.x * 1.8, fy, pose.pos.z + fwd.z * 1.8)
+        // build 15: the core sits 3 m ahead (2.5 m in a tight room) so drones diving at it stay off your face
+        let coreD = EngageRules.coreDistance(arena: arena, facing: atan2(fwd.z, fwd.x))
+        corePos = SIMD3<Float>(pose.pos.x + fwd.x * coreD, fy, pose.pos.z + fwd.z * coreD)
         let e = DroneFactory.defenceCore()
         e.position = corePos
         core.root.addChild(e)
@@ -1145,7 +1160,7 @@ final class SoloGame: ObservableObject {
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         var th = facing + Float.random(in: -1.3...1.3)
         if let a = arena, let open = a.openAngle(near: th) { th = open + Float.random(in: -0.2...0.2) }
-        let wanted = Float.random(in: 2.0...3.6)
+        let wanted = SpawnRules.wantedRadius(small: arena?.isSmall ?? false, unit: Float.random(in: 0...0.7))
         let r = arena?.radius(atAngle: th, wanted: wanted) ?? wanted
         let colors = BeamColor.all
         let e = DroneFactory.ring(color: colors[(index + rings.count) % colors.count].ui)
@@ -1235,7 +1250,7 @@ final class SoloGame: ObservableObject {
         if kind == .practice {
             var best: (Int, Float)? = nil
             for (i, r) in rings.enumerated() where r.phase >= 1 {
-                if let t = ArenaCore.rayHit(origin: o, dir: d, center: r.entity.position, radius: 0.27 * assist), t < (best?.1 ?? .infinity) { best = (i, t) }
+                if let t = ArenaCore.rayHit(origin: o, dir: d, center: r.entity.position, radius: 0.27 * assist * EngageRules.aimScale(o, r.entity.position)), t < (best?.1 ?? .infinity) { best = (i, t) }
             }
             if let b = best {
                 let i = b.0
@@ -1278,7 +1293,7 @@ final class SoloGame: ObservableObject {
         // reused buffer: no per-shot array allocation
         hitBuf.removeAll(keepingCapacity: true)
         for dr in drones where dr.spawnT >= 0.6 {
-            if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist) { hitBuf.append((t, dr)) }
+            if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist * EngageRules.aimScale(o, dr.position)) { hitBuf.append((t, dr)) }
         }
         if hitBuf.count > 1 { hitBuf.sort { $0.0 < $1.0 } }
         // the real room blocks the shot: anything behind the wall it hit is out of reach
@@ -1327,7 +1342,7 @@ final class SoloGame: ObservableObject {
             var amount = dmg
             let eye = dr.parts.eye.position(relativeTo: core.root)
             var isCore = false
-            if ArenaCore.rayHit(origin: o, dir: d, center: eye, radius: (dr.boss != nil ? 0.15 : 0.07) * assist) != nil {
+            if ArenaCore.rayHit(origin: o, dir: d, center: eye, radius: (dr.boss != nil ? 0.15 : 0.07) * assist * EngageRules.aimScale(o, eye)) != nil {
                 amount *= engine.coreMultiplier
                 isCore = true
             }
@@ -1394,8 +1409,11 @@ final class SoloGame: ObservableObject {
 
     private func popup(_ text: String, at world: SIMD3<Float>?, color: UInt32, big: Bool) {
         var x: CGFloat = 0.5 + CGFloat.random(in: -0.04...0.04), y: CGFloat = 0.42
-        let b = core.view.bounds
-        if let w = world, b.width > 0, let pt = core.project(w) {
+        // build 15: the camera view can be narrower than the screen (Wide camera view): map into the host
+        let host = core.view.superview
+        let b = host?.bounds ?? core.view.bounds
+        if let w = world, b.width > 0, let p0 = core.project(w) {
+            let pt = host.map { core.view.convert(p0, to: $0) } ?? p0
             x = max(0.08, min(0.92, pt.x / b.width)); y = max(0.12, min(0.85, pt.y / b.height))
         }
         popupID += 1
@@ -1580,9 +1598,9 @@ final class SoloGame: ObservableObject {
     private func updateTargetLock(_ pose: ArenaCore.Pose) {
         var lock = false
         if kind == .practice {
-            lock = rings.contains { ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: $0.entity.position, radius: 0.27 * assist) != nil }
+            lock = rings.contains { ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: $0.entity.position, radius: 0.27 * assist * EngageRules.aimScale(pose.pos, $0.entity.position)) != nil }
         } else {
-            lock = drones.contains { ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: $0.position, radius: $0.hitRadius * assist) != nil }
+            lock = drones.contains { ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: $0.position, radius: $0.hitRadius * assist * EngageRules.aimScale(pose.pos, $0.position)) != nil }
         }
         if lock != hud.onTarget { hud.onTarget = lock }
     }
@@ -1617,7 +1635,7 @@ extension SoloGame {
         flushHUD(force: true)
     }
 
-    /// "Play anyway" on the warning card (your call; spawns still keep 2 m away).
+    /// "Play anyway" on the warning card (your call; spawns still keep 2.5 m away).
     func playAnyway() {
         guard state == .roomCheck else { return }
         smallRoomAccepted = true
@@ -1634,7 +1652,7 @@ extension SoloGame {
         if a.tooSmall && !smallRoomAccepted {
             let ar = L.lang == .ar
             toast(ar ? "المكان هنا ضيّق" : "THIS SPOT IS TIGHT",
-                  ar ? "ارجع لمكان أوسع (٢٫٥ متر فاضية على الأقل)" : "Move back to open space (at least 2.5 m clear)")
+                  ar ? "ارجع لمكان أوسع (٣ متر فاضية على الأقل)" : "Move back to open space (at least 3 m clear)")
         }
     }
 
@@ -1743,7 +1761,7 @@ extension SoloGame {
         let p = d.parts.root.position
         let c = d.center ?? origin
         d.theta = atan2(p.z - c.z, p.x - c.x)
-        d.radius = max(SpawnRules.minDistance, SpawnRules.flatDistance(p, c))
+        d.radius = max(SpawnRules.preferredMin, SpawnRules.flatDistance(p, c))
         d.height = p.y - origin.y
         d.hide = nil
         d.peek = nil

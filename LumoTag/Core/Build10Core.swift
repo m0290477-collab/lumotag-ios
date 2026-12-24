@@ -3,7 +3,7 @@ import simd
 
 // Build 10: pure rules for the room-aware features (all unit-tested, no ARKit / RealityKit here).
 // - spawn distance + small-space detection from horizontal room probes
-// - portal placement only on a real wall at least 2 m away
+// - portal placement only on a real wall (build 15: 3 m preferred, 2.5 m floor)
 // - line of sight through the LiDAR room grid (drone cover + player cover)
 // - treasure hunt placement / scanner
 // - ghost replay record + playback
@@ -13,30 +13,52 @@ import simd
 // MARK: - Spawn distance
 
 enum SpawnRules {
-    /// Nothing that attacks (portal, drones, bosses) appears closer than this to the player (metres, horizontal).
-    static let minDistance: Float = 2.0
-    /// Free space a room needs in its most open direction.
-    static let minFree: Float = 2.5
+    /// Build 15 (owner: "the ones you kill are very close"): nothing that attacks appears closer than 3.5 m
+    /// (horizontal). A small room (see `RoomArena.isSmall`) allows 2.5 m.
+    static let minDistance: Float = 3.5
+    /// Spawn distance in a small room.
+    static let smallRoomDistance: Float = 2.5
+    /// Hard floor: drones never close in under this; they strafe / back off instead (also the floor in small rooms).
+    static let holdMin: Float = 2.5
+    /// Preferred engagement band drones hold and pace in.
+    static let preferredMin: Float = 3.0
+    static let preferredMax: Float = 5.0
+    /// Bosses stay at least this far (3 m in a small room).
+    static let bossMin: Float = 4.0
+    static let bossMinSmall: Float = 3.0
+    /// The portal opens on a wall at least this far when the room has one (2.5 m only in a small room).
+    static let portalPreferred: Float = 3.0
     /// Keep spawns this far in front of the nearest real surface.
     static let wallMargin: Float = 0.4
+    /// Free space a room needs in its most open direction to be playable (small-room spawn + margin, ~3 m).
+    static let minFree: Float = smallRoomDistance + wallMargin
 
     /// Horizontal distance between two points.
     static func flatDistance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
         simd_length(SIMD2<Float>(a.x - b.x, a.z - b.z))
     }
 
-    /// Pushes `p` out (horizontally, away from the player) until it is at least `minDistance` away. Height is kept.
-    static func pushOut(_ p: SIMD3<Float>, from player: SIMD3<Float>, fallbackDir: SIMD3<Float> = SIMD3<Float>(0, 0, -1)) -> SIMD3<Float> {
+    /// Pushes `p` out (horizontally, away from the player) until it is at least `minimum` away. Height is kept.
+    static func pushOut(_ p: SIMD3<Float>, from player: SIMD3<Float>, fallbackDir: SIMD3<Float> = SIMD3<Float>(0, 0, -1),
+                        minimum: Float = minDistance) -> SIMD3<Float> {
         let d = flatDistance(p, player)
-        if d >= minDistance { return p }
+        if d >= minimum { return p }
         var dir = SIMD2<Float>(p.x - player.x, p.z - player.z)
         if simd_length(dir) < 0.01 { dir = SIMD2<Float>(fallbackDir.x, fallbackDir.z) }
         if simd_length(dir) < 0.01 { dir = SIMD2<Float>(0, -1) }
-        dir = simd_normalize(dir) * minDistance
+        dir = simd_normalize(dir) * minimum
         return SIMD3<Float>(player.x + dir.x, p.y, player.z + dir.y)
     }
 
-    static func isSafe(_ p: SIMD3<Float>, player: SIMD3<Float>) -> Bool { flatDistance(p, player) >= minDistance - 0.001 }
+    /// Never closer than the hard floor (2.5 m).
+    static func isSafe(_ p: SIMD3<Float>, player: SIMD3<Float>) -> Bool { flatDistance(p, player) >= holdMin - 0.001 }
+
+    /// Wanted distance for a new drone: inside the preferred band, starting at the room's spawn minimum.
+    static func wantedRadius(small: Bool, unit: Float) -> Float {
+        let lo = small ? smallRoomDistance : minDistance
+        let u = max(0, min(1, unit))
+        return lo + (preferredMax - lo) * u
+    }
 }
 
 // MARK: - Room probes -> open space
@@ -51,7 +73,7 @@ struct RoomProbe: Equatable {
 
 /// The room around the player, from N horizontal probes.
 struct RoomArena: Equatable {
-    static let range: Float = 4.5
+    static let range: Float = 6.0   // build 15: 6 m so drones can hold 3-5 m away
     var probes: [RoomProbe]
 
     /// Free distance per probe (nothing hit = full range).
@@ -77,7 +99,21 @@ struct RoomArena: Equatable {
         return Float(probes.indices.filter { free($0) < 1.2 }.count) / Float(probes.count)
     }
 
-    /// Too small to play safely: nowhere with ~2.5 m free, or boxed in on most sides.
+    /// Build 15: a small room (nothing scanned = not small): the most open direction has less than the 3.5 m
+    /// spawn distance + margin, so spawns drop to 2.5 m and bosses to 3 m.
+    var isSmall: Bool {
+        guard probes.contains(where: { $0.distance != nil }) else { return false }
+        return bestFree < SpawnRules.minDistance + SpawnRules.wallMargin
+    }
+    /// Spawn distance for this room: 3.5 m, or 2.5 m in a small room.
+    var spawnMin: Float { isSmall ? SpawnRules.smallRoomDistance : SpawnRules.minDistance }
+    /// Boss distance for this room: 4 m, or 3 m (never under 2.5 m) in a small room.
+    var bossMin: Float {
+        guard isSmall else { return SpawnRules.bossMin }
+        return max(SpawnRules.holdMin, min(SpawnRules.bossMinSmall, bestFree - SpawnRules.wallMargin))
+    }
+
+    /// Too small to play safely: nowhere with ~3 m free (2.5 m spawn + margin), or boxed in on most sides.
     var tooSmall: Bool {
         guard probes.contains(where: { $0.distance != nil }) else { return false }   // nothing scanned yet: unknown
         return bestFree < SpawnRules.minFree || crowded >= 0.5
@@ -90,19 +126,21 @@ struct RoomArena: Equatable {
         return min(free(i), openness(i) + 0.5)
     }
 
-    /// The open direction nearest to `preferred` (angles where at least minDistance + margin is free).
+    /// The open direction nearest to `preferred` (angles where at least the spawn distance + margin is free;
+    /// failing that, the small-room 2.5 m + margin).
     func openAngle(near preferred: Float) -> Float? {
-        let need = SpawnRules.minDistance + SpawnRules.wallMargin
-        let ok = probes.indices.filter { free($0) >= need }
+        var ok = probes.indices.filter { free($0) >= spawnMin + SpawnRules.wallMargin }
+        if ok.isEmpty { ok = probes.indices.filter { free($0) >= SpawnRules.smallRoomDistance + SpawnRules.wallMargin } }
         guard !ok.isEmpty else { return nil }
         let i = ok.min { angleGap(probes[$0].angle, preferred) < angleGap(probes[$1].angle, preferred) }!
         return probes[i].angle
     }
 
-    /// Spawn / orbit radius for a direction: wanted radius clamped to stay in front of real surfaces, never under 2 m.
-    func radius(atAngle a: Float, wanted: Float) -> Float {
+    /// Spawn / orbit radius for a direction: wanted radius clamped to stay in front of real surfaces, never under
+    /// `floor` (default: this room's spawn distance, 3.5 m or 2.5 m in a small room).
+    func radius(atAngle a: Float, wanted: Float, floor: Float? = nil) -> Float {
         let room = free(atAngle: a) - SpawnRules.wallMargin
-        return max(SpawnRules.minDistance, min(wanted, room))
+        return max(floor ?? spawnMin, min(wanted, room))
     }
 
     /// Room-built boss: the most open part of the room (of the near-best directions, the one closest to where you
@@ -114,17 +152,21 @@ struct RoomArena: Equatable {
             let near = probes.indices.filter { openness($0) >= f - 0.3 }
             if let i = near.min(by: { angleGap(probes[$0].angle, facing) < angleGap(probes[$1].angle, facing) }) { angle = probes[i].angle }
         }
-        let center = max(SpawnRules.minDistance, min(3.2, f - 1.0))
+        // build 15: at least 4 m away (3 m in a small room)
+        let lo = bossMin
+        let center = max(lo, min(lo + 1.0, f - 1.0))
         let orbit = max(0.4, min(1.2, (f - SpawnRules.wallMargin) - center))
         return (angle, center, orbit)
     }
 
-    /// The wall the portal opens on: a real upright wall 2-4.5 m away, as close to `facing` as possible (±70°).
+    /// The wall the portal opens on: a real upright wall 3-6 m away (2.5 m only in a small room), as close to
+    /// `facing` as possible (±70°).
     func portalWall(facing: Float) -> Int? {
+        let minD = isSmall ? SpawnRules.smallRoomDistance : SpawnRules.portalPreferred
         let c = probes.indices.filter { i in
             let p = probes[i]
             guard let d = p.distance, p.isWall, abs(p.normalY) < 0.4 else { return false }
-            return d >= SpawnRules.minDistance && d <= Self.range && angleGap(p.angle, facing) <= 70 * .pi / 180
+            return d >= minD && d <= Self.range && angleGap(p.angle, facing) <= 70 * .pi / 180
         }
         return c.min { angleGap(probes[$0].angle, facing) < angleGap(probes[$1].angle, facing) }
     }
@@ -142,10 +184,11 @@ func angleGap(_ a: Float, _ b: Float) -> Float {
 // MARK: - Portal rule
 
 enum PortalRules {
-    /// Only a real wall (not glass, not furniture), upright, at least 2 m away.
+    /// Only a real wall (not glass, not furniture), upright, at least 2.5 m away (the hard floor; the probes
+    /// already prefer 3 m).
     static func allowed(distance: Float?, kindIsWall: Bool, normalY: Float) -> Bool {
         guard let d = distance else { return false }
-        return kindIsWall && d >= SpawnRules.minDistance && abs(normalY) < 0.4
+        return kindIsWall && d >= SpawnRules.holdMin && abs(normalY) < 0.4
     }
 }
 
@@ -227,7 +270,7 @@ enum CoverMath {
             let h = q.y - fy
             guard h > 0.3, h < 1.4 else { continue }
             let d = SpawnRules.flatDistance(q, p)
-            guard d > 1.6, d < 4.2 else { continue }
+            guard d > 2.2, d < 5.5 else { continue }   // build 15: cover ≥ 2.5 m away
             out.append(q)
             if out.count >= limit { break }
         }
@@ -235,7 +278,7 @@ enum CoverMath {
     }
 
     /// Best hiding plan for a drone at `drone`: an obstacle near it whose hide spot is out of the player's sight,
-    /// at least 2 m from the player, plus a peek spot that does see the player. nil = no usable cover.
+    /// at least 2.5 m from the player, plus a peek spot that does see the player. nil = no usable cover.
     static func plan(drone: SIMD3<Float>, player: SIMD3<Float>, grid g: RoomGrid, candidates: [SIMD3<Float>]) -> (hide: SIMD3<Float>, peek: SIMD3<Float>)? {
         var best: (Float, SIMD3<Float>, SIMD3<Float>)? = nil
         for o in candidates {
