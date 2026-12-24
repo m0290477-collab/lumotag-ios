@@ -27,7 +27,14 @@ struct SoloView: View {
             }
         }
         .onAppear {
-            if AVCaptureDevice.authorizationStatus(for: .video) == .denied && ArenaCore.arAvailable { cameraDenied = true }
+            let st = AVCaptureDevice.authorizationStatus(for: .video)
+            let blocked = st == .denied || st == .restricted
+            if blocked && ArenaCore.arAvailable {
+                // build 14: nothing starts behind the card (before, the match ran and drones shot at a black screen)
+                cameraDenied = true
+                loading = false
+                return
+            }
             // onAppear can fire again (e.g. after a sheet); a running match is never rebuilt, so the camera never resets
             if let g = game.game { g.resume(); return }
             guard loading else { return }
@@ -59,6 +66,7 @@ private struct SoloStage: View {
     var onAgain: () -> Void
     @EnvironmentObject var store: ProfileStore
     @State private var lastDrag: CGSize = .zero
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         let hud = game.hud
@@ -214,12 +222,16 @@ private struct SoloStage: View {
             if !hud.perkOffer.isEmpty { perkPicker(hud.perkOffer) }
             if hud.paused { pauseMenu }
             if hud.over { overCard(hud) }
+            if hud.howTo && !hud.over { HowToPlayCard { game.finishHowTo() } }
+            if hud.cameraBlocked { CameraProblemCard(denied: true, leave: onExit) }
         }
         .modifier(ShakeEffect(amount: 6, animatableData: CGFloat(hud.shake)))
         .animation(.linear(duration: 0.32), value: hud.shake)
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hud.banner)
         .onDisappear { game.trigger = false }
+        // build 14: a call, Control Centre or a home swipe pauses the run (drones no longer shoot while you are away)
+        .onChange(of: phase) { _, p in if p != .active { game.autoPause() } }
     }
 
     /// Minimal FPS layout: fire on both sides, aim under the left fire, reload / switch / ammo on the right.
@@ -326,6 +338,10 @@ private struct SoloStage: View {
     private var pauseMenu: some View {
         VStack(spacing: 14) {
             Text(L.t("solo.pause")).font(Theme.title(28))
+            if game.hud.cameraFailed {
+                Text(L.lang == .ar ? "الكاميرا وكفت. إذا ما رجعت بعد «كمّل»، اطلع وارجع للعبة." : "The camera stopped. If it does not come back after Resume, leave and start again.")
+                    .font(Theme.body(13, .semibold)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
+            }
             Button(L.t("solo.resume")) { game.setPaused(false) }.buttonStyle(NeonButtonStyle(color: Theme.lime))
                 .accessibilityIdentifier("resumeButton")
             Button(L.t("common.leave")) { onExit() }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var nameDraft = ""
     @State private var showLicenses = false
     @State private var nameRejected = false
+    @State private var showHowTo = false
 
     private func commitName() {
         if let n = NameFilter.sanitised(nameDraft) { store.profile.name = n; nameRejected = false } else { nameRejected = true; nameDraft = store.profile.name }
@@ -60,6 +61,10 @@ struct SettingsView: View {
     var body: some View {
         ZStack {
             Theme.navy.ignoresSafeArea()
+                .fullScreenCover(isPresented: $showHowTo) {
+                    HowToPlayCard { showHowTo = false }
+                        .background(Theme.navy.ignoresSafeArea())
+                }
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -319,13 +324,19 @@ struct SettingsView: View {
         case .privacy:
             Text(L.t("settings.privacy.body")).font(Theme.body(13, .regular))
                 .accessibilityIdentifier("privacyText")
-            note(ar ? "تخريب الغرفة: شبكة الغرفة وأي قطعة صغيرة من صورة الكاميرا تُستعمل للتأثير تبقى بذاكرة الجهاز لثواني وتنمسح. ما يتسجل أو يتحفظ أو ينرفع شي." :
-                    "Room damage: the room mesh and any small camera tile used for a break stay in this iPhone's memory for seconds and are dropped. Nothing is recorded, saved or uploaded.")
+            note(ar ? "آثار الطلقات: الجهاز يعرف الجدران والأرضية بس حتى يحط علامة حرق صغيرة تختفي بعد ثواني. هالمعلومات تبقى بذاكرة الجهاز وتنمسح. ما يتسجل أو يتحفظ أو ينرفع شي." :
+                    "Shot marks: the iPhone only finds walls and floors to place a small scorch mark that fades in seconds. That stays in this iPhone's memory and is dropped. Nothing is recorded, saved or uploaded.")
             Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
             if let u = Brand.privacyURL { Link(ar ? "سياسة الخصوصية" : "Privacy Policy", destination: u).font(Theme.body(14, .heavy)) }
             note(ar ? "Game Center تديره Apple: اسمك المستعار ونقاطك عند Apple، مو عندنا. المشتريات كلها عن طريق Apple." :
                     "Game Center is run by Apple: your alias and scores are held by Apple, not by us. All purchases go through Apple.")
         case .help:
+            // build 14: the first-match tips, any time
+            Button { showHowTo = true } label: {
+                Label(ar ? "شلون تلعب" : "How to play", systemImage: "questionmark.circle.fill").font(Theme.body(14, .heavy))
+            }
+            .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+            .accessibilityIdentifier("howToButton")
             ForEach(1...4, id: \.self) { i in
                 Text(L.t("help.\(i)")).font(Theme.body(13, .medium)).fixedSize(horizontal: false, vertical: true)
             }

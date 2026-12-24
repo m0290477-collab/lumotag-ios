@@ -68,6 +68,10 @@ final class SoloGame: ObservableObject {
         var voiceHeard: String? = nil
         var found = 0
         var scanWait: Double = 0
+        // build 14
+        var howTo = false            // first match: short how-to-play card, countdown waits for "Got it"
+        var cameraBlocked = false    // camera permission is off: explain instead of a frozen screen
+        var cameraFailed = false     // the camera kept failing (pause card says so)
     }
 
     /// Which solo mode this run plays (Practice has none).
@@ -169,6 +173,8 @@ final class SoloGame: ObservableObject {
     private var modeBosses = 0
     private let seed: UInt64
     private var paused = false
+    /// Build 14: the first-match tips card holds the warm-up (no pause menu).
+    private var holding = false
     private var nextUID = 1
     private var feedID = 0
     private var lastRadar: Double = 0
@@ -258,6 +264,7 @@ final class SoloGame: ObservableObject {
         core.weapon.beamColor = beamColor
         core.prewarmFX(colors: [beamColor])
         for w in loadout.weapons { core.weapon.prebuild(w) }
+        prewarmOrbs()
         core.weapon.set(loadout.current, skin: store.skin(for: loadout.current), animated: false)
         core.virtualZoomEnabled = true
         if core.isAR { state = .warmup(5.0) }
@@ -265,6 +272,16 @@ final class SoloGame: ObservableObject {
         core.camRig.addChild(sh)
         shieldEntity = sh
         core.onFrame = { [weak self] dt in self?.frame(dt) }
+        core.onInterrupted = { [weak self] in self?.autoPause() }
+        core.onSessionProblem = { [weak self] denied in
+            guard let self else { return }
+            if denied { self.hud.cameraBlocked = true; self.trigger = false; self.flushHUD(force: true) }
+            else { self.hud.cameraFailed = true; self.autoPause() }
+        }
+        if HowToPlay.shouldShow(uiTest: AppEnv.uiTest, online: OnlineSession.current != nil) {
+            holding = true
+            hud.howTo = true
+        }
         core.onTracking = { [weak self] s in
             guard let self else { return }
             switch s {
@@ -312,7 +329,25 @@ final class SoloGame: ObservableObject {
         guard state != .over else { return }
         paused = p
         hud.paused = p
-        if p { trigger = false }
+        if p { trigger = false } else { hud.cameraFailed = false }
+        flushHUD(force: true)
+    }
+
+    /// Build 14: the app left the screen (call, Control Centre, home swipe) or the camera was interrupted: pause the
+    /// run so drones do not keep shooting while you are away. Not in the online race (its clock is shared).
+    func autoPause() {
+        trigger = false
+        burstLeft = 0
+        guard AutoPauseRule.shouldPause(over: state == .over, alreadyPaused: paused, pickingPerk: state == .perk,
+                                        roomCheck: state == .roomCheck, online: OnlineSession.current != nil) else { return }
+        setPaused(true)
+    }
+
+    /// First-match tips closed: remember it and start the warm-up.
+    func finishHowTo() {
+        HowToPlay.markSeen()
+        holding = false
+        hud.howTo = false
         flushHUD(force: true)
     }
 
@@ -374,7 +409,7 @@ final class SoloGame: ObservableObject {
     private var now: Double { core.time }
 
     private func frame(_ dt: Float) {
-        if paused { flushHUD(); return }
+        if paused || holding { flushHUD(); return }
         let pose = core.pose()
         // build 9 Online Arena: send the real score, end the run when the 5 minutes are up
         if kind == .solo, let o = OnlineSession.current, state != .over {
@@ -788,8 +823,11 @@ final class SoloGame: ObservableObject {
         }
 
         // orbs
-        var keep: [Orb] = []
+        var keep = orbKeep
+        orbKeep = []                     // `keep` owns the spare buffer alone (no copy on write)
+        keep.removeAll(keepingCapacity: true)
         for var o in orbs {
+            if state == .over { break }   // the run just ended: every orb is already back in the pool
             o.life -= dt
             let p = o.entity.position
             let to = pose.pos - p
@@ -797,21 +835,21 @@ final class SoloGame: ObservableObject {
             if let stop = o.stopAt, o.traveled >= stop {
                 // build 10: a real object was between the drone and you: the shot splashes on it
                 coverBlocked(at: p)
-                o.entity.removeFromParent()
+                releaseOrb(o.entity)
                 continue
             }
             if dist < 0.22 {
                 engineHurt(o.damage, from: p - o.vel * 0.3, pose: pose)
-                o.entity.removeFromParent()
+                releaseOrb(o.entity)
                 continue
             }
             if now < shieldEnd && dist < 0.75 {
                 core.impact(at: p, color: UIColor(hex: 0x3D6BFF))
                 SFX.shared.play(.impact, volume: 0.5)
-                o.entity.removeFromParent()
+                releaseOrb(o.entity)
                 continue
             }
-            if o.life <= 0 { o.entity.removeFromParent(); continue }
+            if o.life <= 0 { releaseOrb(o.entity); continue }
             let speed = simd_length(o.vel)
             if o.stopAt == nil {
                 let steer = simd_normalize(simd_normalize(o.vel) + simd_normalize(to) * (0.5 * dt))
@@ -821,6 +859,9 @@ final class SoloGame: ObservableObject {
             o.entity.position = p + o.vel * dt * worldSlow
             keep.append(o)
         }
+        // a hit above can end the run (endRun / endMode already returned every orb to the pool)
+        if state == .over { keep.removeAll(keepingCapacity: true) }
+        orbKeep = orbs
         orbs = keep
 
         // buddy
@@ -857,7 +898,7 @@ final class SoloGame: ObservableObject {
 
         if state == .fighting && spawnQueue.isEmpty && drones.isEmpty {
             engine.waveClearedBonus()
-            orbs.forEach { $0.entity.removeFromParent() }
+            orbs.forEach { releaseOrb($0.entity) }
             orbs.removeAll()
             if kind == .defend {
                 missionEvent(.survive)
@@ -904,9 +945,8 @@ final class SoloGame: ObservableObject {
             var target = pose.pos + pose.right * spread
             target.y += Float.random(in: -0.08...0.08)
             let dir = simd_normalize(target - start)
-            let e = DroneFactory.orb(color: d.color)
+            let e = acquireOrb(color: d.color)
             e.position = start
-            core.root.addChild(e)
             orbs.append(Orb(entity: e, vel: dir * speed, life: 7, damage: d.boss != nil ? 12 : 8, stopAt: blockAt))
         }
         core.sprite("fx_flash", at: start, size: d.boss != nil ? 0.3 : 0.14, color: d.color, alpha: 1, life: 0.1, grow: 1.4)
@@ -953,7 +993,7 @@ final class SoloGame: ObservableObject {
         hud.banner = nil
         hud.aiming = false
         applyZoom()
-        orbs.forEach { $0.entity.removeFromParent() }
+        orbs.forEach { releaseOrb($0.entity) }
         orbs.removeAll()
         pickups.forEach { $0.entity.removeFromParent() }
         pickups.removeAll()
@@ -1070,7 +1110,7 @@ final class SoloGame: ObservableObject {
         hud.banner = nil
         hud.aiming = false
         applyZoom()
-        orbs.forEach { $0.entity.removeFromParent() }
+        orbs.forEach { releaseOrb($0.entity) }
         orbs.removeAll()
         pickups.forEach { $0.entity.removeFromParent() }
         pickups.removeAll()
@@ -1253,7 +1293,7 @@ final class SoloGame: ObservableObject {
             let i = oh.0, t = oh.1
             let ob = orbs.remove(at: i)
             core.impact(at: ob.entity.position, color: .white)
-            ob.entity.removeFromParent()
+            releaseOrb(ob.entity)
             engine.orbPopped()
             core.beam(from: muzzle, to: o + d * t, color: beamColor, width: width)
             SFX.shared.play(.impact, volume: 0.5)
@@ -1493,6 +1533,43 @@ final class SoloGame: ObservableObject {
             musicLevel = level
             Music.shared.intensity(level)
         }
+    }
+
+    // MARK: - Build 14: drone shots come from a fixed pool (no entities created or added to the scene during play)
+
+    private var orbPool: [Entity] = []
+    private var orbKeep: [Orb] = []
+    /// Test / diagnostics: how many drone-shot entities were ever built (stays flat during long waves).
+    private(set) var orbsBuilt = 0
+
+    private func buildOrb() -> Entity {
+        let e = DroneFactory.orb(color: .white)
+        e.isEnabled = false
+        core.root.addChild(e)
+        orbsBuilt += 1
+        return e
+    }
+
+    func prewarmOrbs(_ n: Int = 24) {
+        while orbPool.count < n { orbPool.append(buildOrb()) }
+        orbKeep.reserveCapacity(n)
+        orbs.reserveCapacity(n)
+    }
+
+    private func acquireOrb(color: UIColor) -> Entity {
+        let e = orbPool.popLast() ?? buildOrb()
+        if e.children.count > 1, let glow = e.children[1] as? ModelEntity {
+            glow.model?.materials = [FX.glow(color, alpha: 0.5)]   // cached material: no new material per shot
+        }
+        e.isEnabled = true
+        return e
+    }
+
+    private func releaseOrb(_ e: Entity) {
+        guard e.isEnabled else { return }   // already back in the pool (safe to call twice)
+        e.isEnabled = false
+        if e.parent == nil { core.root.addChild(e) }
+        orbPool.append(e)
     }
 
     private func remove(_ d: Drone) {

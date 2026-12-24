@@ -267,7 +267,7 @@ enum L {
         "help.4": ("No beacon yet? Print your badge (Account › My Badge) and hold it — hits register on it right away.", "ما طلعت الإشارة؟ اطبع شارتك (الحساب › شارتي) وامسكها، الإصابة تنحسب عليها فوراً."),
         "credits.title": ("Credits & licences", "الحقوق والتراخيص"),
         "ar.unsupported": ("This device can't run AR world tracking.", "هذا الجهاز ما يدعم الواقع المعزز."),
-        "ar.camera.denied": ("Camera access is off. Turn it on in Settings › Babylon AR to play in AR.", "صلاحية الكاميرا مطفية. شغّلها من الإعدادات › Babylon ARg حتى تلعب بالواقع المعزز."),
+        "ar.camera.denied": ("Camera access is off. Turn it on in Settings › Babylon AR to play in AR.", "صلاحية الكاميرا مطفية. شغّلها من الإعدادات › بابل حتى تلعب بالواقع المعزز."),
         "ar.limited": ("Move slowly — tracking is warming up", "تحرك على مهل — التتبع دا يجهز"),
     ]
 }

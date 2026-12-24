@@ -66,6 +66,27 @@ final class SFX {
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             self?.queue.async { self?.restartEngine() }
         }
+        // build 14: after a phone call, Siri or an alarm the sound came back late (first shot after it) and the music
+        // stayed silent. Now the audio session, the shot voices and the music come back as soon as it ends.
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .ended { self?.recover() }
+        }
+        nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in self?.recover() }
+        nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.recover() }
+    }
+
+    /// Brings audio back after an interruption (cheap when nothing was interrupted).
+    func recover() {
+        queue.async {
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            try? AVAudioSession.sharedInstance().setActive(true)
+            self.lastRestart = 0
+            if !self.engine.isRunning { self.engineOK = false }
+            self.restartEngine()
+        }
+        Music.shared.resumeIfNeeded()
     }
 
     private func setup() {
@@ -218,6 +239,12 @@ final class Music {
         p.setVolume(volume * level, fadeDuration: 0.8)
         player = p
         current = t
+    }
+
+    /// Build 14: the track was stopped by an interruption (call, Siri): carry on playing it.
+    func resumeIfNeeded() {
+        guard enabled, !AppEnv.uiTest, let p = player, !p.isPlaying else { return }
+        p.play()
     }
 
     /// Duck the music for a moment (slow-motion final tag, cinematics).

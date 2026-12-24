@@ -80,6 +80,10 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     var onAnchorsUpdated: (([ARAnchor]) -> Void)?
     var onAnchorsRemoved: (([ARAnchor]) -> Void)?
     var onTracking: ((ARCamera.TrackingState) -> Void)?
+    /// Build 14: the camera was interrupted (a call, Control Centre, another app took the camera). Solo pauses.
+    var onInterrupted: (() -> Void)?
+    /// Build 14: the camera cannot run. `true` = camera permission is off; `false` = it kept failing after retries.
+    var onSessionProblem: ((Bool) -> Void)?
 
     /// LiDAR room mesh with classes (iPhone Pro models).
     static var sceneMeshSupported: Bool {
@@ -307,8 +311,12 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
     /// The camera session failed (e.g. a sensor hiccup): restart it a few times instead of leaving a black screen.
     func session(_ session: ARSession, didFailWithError error: Error) {
+        let denied = (error as? ARError)?.code == .cameraUnauthorized
         DispatchQueue.main.async { [weak self] in
-            guard let self, Self.owner === self, self.running, let c = self.config, self.failRetries < 3 else { return }
+            guard let self, Self.owner === self, self.running, let c = self.config else { return }
+            // build 14: permission off = retrying can never work; tell the screen instead of a frozen camera
+            if denied { self.onSessionProblem?(true); return }
+            guard self.failRetries < 3 else { self.onSessionProblem?(false); return }
             self.failRetries += 1
             self.onTracking?(.notAvailable)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -320,7 +328,11 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Interruptions (a call, Control Centre, another app using the camera): ARKit resumes the same session by
     /// itself; we only show the "tracking limited" hint until tracking is back.
     func sessionWasInterrupted(_ session: ARSession) {
-        DispatchQueue.main.async { self.onTracking?(.notAvailable) }
+        DispatchQueue.main.async { self.onTracking?(.notAvailable); self.onInterrupted?() }
+    }
+    func sessionInterruptionEnded(_ session: ARSession) {
+        // the same session carries on by itself; the player resumes from the pause card when ready
+        DispatchQueue.main.async { self.failRetries = 0 }
     }
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         let s = camera.trackingState

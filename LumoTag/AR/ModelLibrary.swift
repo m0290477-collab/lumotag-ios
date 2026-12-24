@@ -273,6 +273,17 @@ enum ModelLibrary {
         let root = Entity()
         root.name = name
         var groups: [String: Entity] = [:]
+        // build 14: drones and bosses share one set of materials per model (built on the first spawn, usually the
+        // loading screen), so a new wave never builds fresh PBR materials mid-fight. Weapons keep their own (skins,
+        // texture tiers).
+        let shareMats = skin == nil && name.hasPrefix("d_")
+        var mats: [RealityKit.Material]
+        if shareMats, let cached = sharedMats[name], cached.count == m.parts.count {
+            mats = cached
+        } else {
+            mats = m.parts.map { material($0.material, skin: skin, shader: shader) }
+            if shareMats { sharedMats[name] = mats }
+        }
         for (i, p) in m.parts.enumerated() {
             let role = p.role
             let holder: Entity
@@ -286,12 +297,15 @@ enum ModelLibrary {
                 groups[role] = g
                 holder = g
             }
-            let e = ModelEntity(mesh: res[i], materials: [material(p.material, skin: skin, shader: shader)])
+            let e = ModelEntity(mesh: res[i], materials: [mats[i]])
             e.name = p.isAmmo ? "ammo" : p.name
             holder.addChild(e)
         }
         return (root, m)
     }
+
+    /// Shared drone / boss materials by model name (see `entity`).
+    private static var sharedMats: [String: [RealityKit.Material]] = [:]
 
     /// Builds every mesh once (call when a match screen opens so the first shot never hitches).
     static func preload(_ names: [String]) { for n in names { _ = mesh(n) } }
