@@ -137,7 +137,7 @@ final class Build15Tests: XCTestCase {
         XCTAssertEqual(EngageRules.aimScale(distance: 5.0), 1.30, accuracy: 0.0001)
         XCTAssertEqual(EngageRules.aimScale(distance: 9.0), 1.36, accuracy: 0.0001)
         // the angle a drone covers on screen at 4 m with the help stays close to what it was at 2.7 m without it
-        let before = atan(0.2 / 2.7), after = atan(0.2 * EngageRules.aimScale(distance: 4) / 4)
+        let before: Float = atan(0.2 / 2.7), after: Float = atan(0.2 * EngageRules.aimScale(distance: 4) / 4)
         XCTAssertGreaterThan(after / before, 0.75)
     }
 }
