@@ -224,21 +224,34 @@ final class Music {
     private var current: Track?
     private var wanted: Track?
 
+    /// Build 16: the track file is opened and decoded on a background queue (it took tens of ms on the main thread,
+    /// right at match start and at every boss wave); only the swap happens on the main thread.
+    private let loadQueue = DispatchQueue(label: "babylon.music.load", qos: .userInitiated)
+    private var loading: Track?
+
     func play(_ t: Track, volume: Float = 0.45) {
         wanted = t
-        guard enabled, !AppEnv.uiTest, current != t,
-              let url = Bundle.main.url(forResource: t.rawValue, withExtension: "m4a"),
-              let p = try? AVAudioPlayer(contentsOf: url) else { return }
-        let old = player
-        old?.setVolume(0, fadeDuration: 0.6)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { old?.stop() }
-        p.numberOfLoops = -1
-        p.volume = 0
-        p.prepareToPlay()
-        p.play()
-        p.setVolume(volume * level, fadeDuration: 0.8)
-        player = p
-        current = t
+        guard enabled, !AppEnv.uiTest, current != t, loading != t,
+              let url = Bundle.main.url(forResource: t.rawValue, withExtension: "m4a") else { return }
+        loading = t
+        loadQueue.async { [weak self] in
+            let p = try? AVAudioPlayer(contentsOf: url)
+            p?.numberOfLoops = -1
+            p?.volume = 0
+            p?.prepareToPlay()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.loading == t { self.loading = nil }
+                guard let p, self.enabled, self.wanted == t, self.current != t else { return }
+                let old = self.player
+                old?.setVolume(0, fadeDuration: 0.6)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { old?.stop() }
+                p.play()
+                p.setVolume(volume * self.level, fadeDuration: 0.8)
+                self.player = p
+                self.current = t
+            }
+        }
     }
 
     /// Build 14: the track was stopped by an interruption (call, Siri): carry on playing it.

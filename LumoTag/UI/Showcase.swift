@@ -86,11 +86,19 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private var ringEntity: ModelEntity?
         var inspect = false
         private var zoomK: Float = 0
+        /// Build 16: fit each weapon to the view (it used to be scaled by length only and hung off its grip pivot,
+        /// so long guns ran off the left and the pistol came out huge and clipped).
+        private weak var view: ARView?
+        private var fitted: (entity: Entity, size: SIMD3<Float>, center: SIMD3<Float>)?
+        private var fitAspect: Float = 0
+        private static let fovY: Float = 28
+        private static let camDistance: Float = 1.25
 
         func setup(_ v: ARView) {
+            view = v
             let cam = PerspectiveCamera()
-            cam.camera.fieldOfViewInDegrees = 28
-            cam.position = [0, 0.1, 1.25]
+            cam.camera.fieldOfViewInDegrees = Self.fovY
+            cam.position = [0, 0.1, Self.camDistance]
             cam.look(at: [0, 0, 0], from: cam.position, relativeTo: nil)
             anchor.addChild(cam)
             self.cam = cam
@@ -164,8 +172,20 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             }
         }
 
+        private func refit(force: Bool = false) {
+            guard let f = fitted, let v = view, v.bounds.height > 1 else { return }
+            let a = Float(v.bounds.width / v.bounds.height)
+            guard force || abs(a - fitAspect) > 0.02 else { return }
+            fitAspect = a
+            // farthest the drifting camera gets (+5 cm) minus a little for the swing toward it
+            let k = ShowcaseFit.scale(size: f.size, fovY: Self.fovY, distance: Self.camDistance - 0.05, aspect: a)
+            f.entity.scale = SIMD3<Float>(repeating: k)
+            f.entity.position = -f.center * k
+        }
+
         private func tick(_ dt: Float) {
             time += dt
+            refit()
             zoomK += ((inspect ? 1 : 0) - zoomK) * min(1, dt * 4)
             spinVel += ((inspect ? 0.25 : 0.55) - spinVel) * min(1, dt * 1.5)
             angle += dt * spinVel
@@ -200,8 +220,15 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             for c in Array(turn.children) { c.removeFromParent() }
             guard let built = ModelLibrary.entity(b.model, skin: skin) else { return }
             let m = built.1
-            let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
-            built.0.scale = SIMD3<Float>(repeating: 0.78 / len)
+            // centred on its own bounding box and sized to fit the view (refit when the view's shape changes)
+            fitted = (built.0, m.bboxMax - m.bboxMin, (m.bboxMax + m.bboxMin) / 2)
+            fitAspect = 0
+            refit(force: true)
+            if fitAspect == 0 {
+                let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
+                built.0.scale = SIMD3<Float>(repeating: 0.78 / len)
+                built.0.position = -(m.bboxMax + m.bboxMin) / 2 * (0.78 / len)
+            }
             if !b.attachments.isEmpty { built.0.addChild(AttachmentFactory.build(b.attachments, mesh: m)) }
             if b.attachments.contains(.extMag), let mag = built.0.children.first(where: { $0.name == "magazine" }) {
                 mag.scale = SIMD3<Float>(mag.scale.x * 1.08, mag.scale.y * 1.45, mag.scale.z * 1.05)

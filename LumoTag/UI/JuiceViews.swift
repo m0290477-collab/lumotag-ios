@@ -572,10 +572,12 @@ struct Sparkles: View {
 
 /// Fine animated film grain + edge vignette for the menus (same look as the in-game post-processing).
 struct CinematicOverlay: View {
+    /// Build 16: the menu film grain stops while a match is on screen (it kept ticking behind the game).
+    @ObservedObject private var activity = AppActivity.shared
     var body: some View {
         ZStack {
             RadialGradient(colors: [.clear, Color.black.opacity(0.55)], center: .center, startRadius: 220, endRadius: 720)
-            if !AppEnv.uiTest {
+            if !AppEnv.uiTest && !activity.inMatch {
                 TimelineView(.animation(minimumInterval: 1.0 / 12)) { ctx in
                     let k = Int(ctx.date.timeIntervalSinceReferenceDate * 12) % 4
                     GrainTile.shared.image(k).resizable(resizingMode: .tile).opacity(0.05).blendMode(.overlay)

@@ -241,6 +241,8 @@ struct ScopeOverlay: View {
 struct HealthBar: View {
     var value: Int
     var max: Int
+    /// Build 16: the slimmer top-centre version (under the wave panel).
+    var compact = false
     var body: some View {
         let f = CGFloat(Swift.max(0, Swift.min(1, Double(value) / Double(Swift.max(1, max)))))
         let c: Color = f > 0.5 ? .white : (f > 0.25 ? Theme.amber : Color(hex: GameConfig.settings.colorBlind == .off ? 0xFF3B3B : GameConfig.settings.colorBlind.danger))
@@ -251,13 +253,26 @@ struct HealthBar: View {
                     RoundedRectangle(cornerRadius: 3).fill(c).frame(width: g.size.width * f)
                 }
             }
-            .frame(width: 230, height: 9)
+            .frame(width: compact ? 170 : 230, height: compact ? 7 : 9)
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-            HStack(spacing: 4) {
-                Image(systemName: "shield.lefthalf.filled").font(.system(size: 10, weight: .bold))
-                Text("\(value)").font(.system(size: 12, weight: .heavy, design: .monospaced))
+            if !compact {
+                HStack(spacing: 4) {
+                    Image(systemName: "shield.lefthalf.filled").font(.system(size: 10, weight: .bold))
+                    Text("\(value)").font(.system(size: 12, weight: .heavy, design: .monospaced))
+                }
+                .foregroundStyle(.white.opacity(0.9))
             }
-            .foregroundStyle(.white.opacity(0.9))
+        }
+        .overlay(alignment: .leading) {
+            if compact {
+                HStack(spacing: 3) {
+                    Image(systemName: "shield.lefthalf.filled").font(.system(size: 9, weight: .bold))
+                    Text("\(value)").font(.system(size: 10, weight: .heavy, design: .monospaced))
+                }
+                .foregroundStyle(.white.opacity(0.9))
+                .fixedSize()
+                .offset(x: -44)
+            }
         }
         .environment(\.layoutDirection, .leftToRight)
         .animation(.easeOut(duration: 0.2), value: value)
@@ -292,6 +307,35 @@ struct AmmoView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("ammo")
+    }
+}
+
+/// Build 16: narrow ammo counter for the camera side bar.
+struct BarAmmo: View {
+    var rounds: Int
+    var mag: Int
+    var reload: Double?
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("\(rounds)").font(.system(size: 22, weight: .heavy, design: .rounded))
+                .foregroundStyle(rounds == 0 ? Color(hex: 0xFF3B3B) : .white)
+                .minimumScaleFactor(0.6).lineLimit(1)
+            if let r = reload {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.2))
+                    Capsule().fill(Theme.amber).frame(width: 44 * CGFloat(Swift.max(0, Swift.min(1, r))))
+                }
+                .frame(width: 44, height: 3)
+            } else {
+                Text("/\(mag)").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .combine)

@@ -647,7 +647,7 @@ final class JuiceTests: XCTestCase {
         let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
         XCTAssertTrue(again.cinematic)
         XCTAssertTrue(again.occlusion)
-        XCTAssertEqual(again.fxVersion, 11)
+        XCTAssertEqual(again.fxVersion, 16)
     }
 
     func testPerfGuardStepsDownWhenSlowAndBackUpWhenSmooth() {
@@ -995,7 +995,7 @@ final class Build8Tests: XCTestCase {
         let o = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
         XCTAssertEqual(o.quality, .auto)
         XCTAssertTrue(o.roomDamage)
-        XCTAssertEqual(o.frameRate, 60)
+        XCTAssertEqual(o.frameRate, 30)   // build 16: older saves go to 30 fps once
         XCTAssertEqual(o.crosshair, .cross)
         XCTAssertTrue(o.lefty)
         XCTAssertTrue(o.showFPS)
@@ -1006,7 +1006,7 @@ final class Build8Tests: XCTestCase {
         let b = try JSONDecoder().decode(Settings.self, from: Data(bad.utf8))
         XCTAssertEqual(b.hudScale, 1.25)
         XCTAssertEqual(b.effectsDensity, 0.3)
-        XCTAssertEqual(b.frameRate, 60)
+        XCTAssertEqual(b.frameRate, 30)
         XCTAssertEqual(b.fireOffsetY, -1)
     }
 

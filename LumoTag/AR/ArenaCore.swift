@@ -44,6 +44,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     let post = PostFX()
     /// Frame-time / thermal guard: lowers effects automatically when the phone is busy or warm.
     let perf = PerfGuard()
+    /// Build 16: the AR view's shape for the HUD (side bars).
+    let stageLayout = StageLayout()
     private var config: ARWorldTrackingConfiguration?
     /// Build 8: shots mark the real room (decals, debris, camera-textured breaks).
     private(set) lazy var room = RoomDamage(core: self)
@@ -123,6 +125,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         // drones have cheap blob shadows; RealityKit's automatic grounding shadows would add a shadow pass
         view.renderOptions.insert(.disableGroundingShadows)
         view.renderOptions.remove(.disableHDR)
+        // build 16: Battery saver renders without HDR
+        if GameConfig.settings.batterySaver { view.renderOptions.insert(.disableHDR) }
         stage.addChild(zoomA)
         zoomA.addChild(zoomB)
         zoomB.addChild(root)
@@ -176,12 +180,19 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
         // environment reflections for the metal weapons only while the phone is cool and at full effects; dropped
         // (and kept off for the match) once PerfGuard steps down
-        c.environmentTexturing = perf.level >= 2 && !perf.isHot && GameConfig.caps.reflections ? .automatic : .none
+        c.environmentTexturing = perf.level >= 2 && !perf.isHot && GameConfig.caps.reflections && !GameConfig.settings.batterySaver ? .automatic : .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
-        let slow = perf.isHot || GameConfig.frameRate == 30
-        if let f = Self.bestVideoFormat(lowPower: slow) { c.videoFormat = f; lowPowerVideo = slow }
+        // build 16: 30 fps by default (60 = Performance), always 30 when the phone is warm or Battery saver is on
+        let saver = GameConfig.settings.batterySaver
+        let slow = perf.wantsLowPowerCamera || GameConfig.frameRate == 30 || saver
+        if let f = Self.bestVideoFormat(lowPower: slow, saver: saver) { c.videoFormat = f; lowPowerVideo = slow }
+        perf.expect30 = c.videoFormat.framesPerSecond <= 30
         applyViewAspect(c.videoFormat)
+        applyRenderScale()
+        // the first seconds of a camera start are slow by nature: no level changes (they reconfigure the session)
+        perf.settle(3.5)
+        StartupLog.mark("camera run \(Int(c.videoFormat.imageResolution.width))x\(Int(c.videoFormat.imageResolution.height))@\(c.videoFormat.framesPerSecond)")
         // room damage: LiDAR room mesh (collision only, no occlusion / physics pass) when the preset allows
         // build 11: only when an optional room feature asks for it (cover / treasure); marks use plane ray casts
         let mesh = GameConfig.wantsRoomMesh && GameConfig.caps.sceneMesh && Self.sceneMeshSupported && !perf.isHot && !collaboration
@@ -209,13 +220,13 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// full-sensor 4:3 picture from the 1x wide camera, at most 1920 wide; 4K runs at 30 fps and heats the phone).
     /// `lowPower` (phone hot): a 30 fps format of the same shape. In AR the renderer follows the camera frame
     /// rate, so this halves GPU/CPU work while the iPhone cools down.
-    static func bestVideoFormat(lowPower: Bool = false) -> ARConfiguration.VideoFormat? {
+    static func bestVideoFormat(lowPower: Bool = false, saver: Bool = false) -> ARConfiguration.VideoFormat? {
         let all = ARWorldTrackingConfiguration.supportedVideoFormats
         let fs = all.map { f in
             CameraFit.Format(width: f.imageResolution.width, height: f.imageResolution.height, fps: f.framesPerSecond,
                              wideCamera: f.captureDeviceType == .builtInWideAngleCamera)
         }
-        guard let i = CameraFit.pick(fs, lowPower: lowPower) else { return nil }
+        guard let i = CameraFit.pick(fs, lowPower: lowPower, saver: saver) else { return nil }
         return all[i]
     }
 
@@ -235,6 +246,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         } else {
             Self.viewAspects[key] = nil
         }
+        let a = Self.viewAspects[key]
+        if stageLayout.aspect != a { stageLayout.aspect = a }
         view.superview?.setNeedsLayout()
         cameraInfoPending = isAR
     }
@@ -250,7 +263,17 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         perf.cameraInfo = "\(Int(res.width))×\(Int(res.height)) · \(Int(fov.rounded()))° · \(shown)%"
     }
 
-    private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 }
+    private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 && !GameConfig.settings.batterySaver }
+
+    /// Build 16: render resolution. Battery saver 0.8; warm phone 0.9, hot 0.8 (PerfGuard.thermalRenderScale).
+    /// Only AR (the preview stage stays native). Never below 0.75 so the camera picture stays clear.
+    private func applyRenderScale() {
+        guard isAR else { return }
+        let native = view.traitCollection.displayScale > 0 ? view.traitCollection.displayScale : 3
+        let k = RenderScaleRule.factor(batterySaver: GameConfig.settings.batterySaver, thermal: perf.thermalRenderScale)
+        let want = native * CGFloat(k)
+        if abs(view.contentScaleFactor - want) > 0.01 { view.contentScaleFactor = want }
+    }
 
     private var lowPowerVideo = false
 
@@ -265,7 +288,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private func levelChanged(_ level: Int) {
         DroneFactory.dynamicLights = level >= 2
         setDecorLights(level >= 2, in: root)
-        if level == 0 { view.renderOptions.insert(.disableHDR) } else if !perf.isHot { view.renderOptions.remove(.disableHDR) }
+        if level == 0 || GameConfig.settings.batterySaver { view.renderOptions.insert(.disableHDR) } else if !perf.isHot { view.renderOptions.remove(.disableHDR) }
+        applyRenderScale()
         guard isAR, running, Self.owner === self, let c = config else { return }
         var changed = false
         if Self.occlusionWanted && Self.occlusionSupported {
@@ -283,9 +307,12 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             room.setMeshActive(false)
             changed = true
         }
-        if perf.isHot && !lowPowerVideo, let f = Self.bestVideoFormat(lowPower: true), f.framesPerSecond < c.videoFormat.framesPerSecond {
+        // build 16: warm (fair) already drops a 60 fps Performance camera to 30 fps (same picture shape)
+        if perf.wantsLowPowerCamera && !lowPowerVideo,
+           let f = Self.bestVideoFormat(lowPower: true, saver: GameConfig.settings.batterySaver), f.framesPerSecond < c.videoFormat.framesPerSecond {
             c.videoFormat = f
             lowPowerVideo = true
+            perf.expect30 = true
             changed = true
             applyViewAspect(f)
         }
@@ -515,6 +542,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     private func tick(_ dt: Float) {
         perf.tick(Double(dt))
+        if liveWait != nil { checkLive() }
+        if warmRack != nil { stepWarm() }
         if cameraInfoPending { measureCamera() }
         let d = min(dt, 1.0 / 20)
         let sd = d * max(0.05, timeScale)
@@ -545,12 +574,15 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         guard let hit = room.raycast(origin: p.pos, dir: dir, maxDist: RoomArena.range),
               PortalRules.allowed(distance: hit.distance, kindIsWall: hit.kind == .wall, normalY: hit.normal.y) else { return nil }
         var center = hit.position + hit.normal * 0.03
-        if let fy = floorY { center.y = max(fy + 0.75, min(center.y, fy + 1.6)) }
+        let r: Float = hit.distance > 3 ? 0.72 : 0.6
+        // build 16: the Ishtar gate stands on the real floor (its centre is half its height up)
+        let half = PortalFX.gateSize.y / 2 * r / 0.62
+        if let fy = floorY { center.y = fy + half + 0.01 } else { center.y = max(p.pos.y - 1.35 + half, min(center.y, p.pos.y)) }
         let c = root.convert(position: center, from: nil)
         let n = simd_normalize(root.convert(direction: hit.normal, from: nil))
-        portal.open(at: c, normal: n, radius: hit.distance > 3 ? 0.72 : 0.6)
-        lightFlash(at: c + n * 0.3, color: UIColor(hex: 0x8A7CFF), intensity: 60000, radius: 3, life: 0.6)
-        sprite("fx_ring", at: c + n * 0.02, size: 0.6, color: UIColor(hex: 0x3DF5FF), alpha: 1, life: 0.5, grow: 3)
+        portal.open(at: c, normal: n, radius: r)
+        lightFlash(at: c + n * 0.3, color: UIColor(hex: 0xE2B04A), intensity: 60000, radius: 3, life: 0.6)
+        sprite("fx_glow", at: portal.center + n * 0.05, size: 0.7, color: UIColor(hex: 0xE2B04A), alpha: 1, life: 0.5, grow: 2)
         return c
     }
 
@@ -615,7 +647,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     /// A soft dark disc that follows `target` on the floor (fades out when it flies high).
     func addBlobShadow(under target: Entity, size: Float) {
-        guard let t = ModelLibrary.texture("fx_glow") else { return }
+        guard !GameConfig.settings.batterySaver, let t = ModelLibrary.texture("fx_glow") else { return }
         let b = ModelEntity(mesh: FX.planeXZ(), materials: [FX.sprite(t, color: .black, alpha: 0.5)])
         b.scale = SIMD3<Float>(size, 1, size)
         b.isEnabled = false
@@ -676,7 +708,21 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private func parked<E: Entity>(_ e: E) -> E { root.addChild(e); return e }
 
     /// Creates every pooled effect entity ahead of play (loading screen / match start).
-    func prewarmFX(colors: [UIColor] = []) {
+    func prewarmFX(colors: [UIColor] = []) { for step in prewarmSteps(colors: colors) { step() } }
+
+    /// Build 16: the same warm-up as small steps, so the loading screen can run one per frame (no long stall).
+    func prewarmSteps(colors: [UIColor] = []) -> [() -> Void] {
+        [
+            { [weak self] in self?.prewarmMaterials(colors) },
+            { [weak self] in guard let self, !self.roomReady else { return }; self.room.prewarm(); self.root.addChild(self.portal.root); self.roomReady = true },
+            { [weak self] in self?.spritePool.prewarm(45) },
+            { [weak self] in self?.spritePool.prewarm(90) },
+            { [weak self] in self?.sparkPool.prewarm(70) },
+            { [weak self] in self?.boxPool.prewarm(30); self?.beamPool.prewarm(12); self?.lightPool.prewarm(2) },
+        ]
+    }
+
+    private func prewarmMaterials(_ colors: [UIColor]) {
         FX.warm()
         // fade materials for the effects every shot uses (impact flash/glow, muzzle smoke, tracer glow)
         let tint = colors + [.white, UIColor(white: 0.85, alpha: 1), UIColor(hex: 0xFFB547)]
@@ -687,12 +733,97 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 for i in 0...12 { _ = FX.sprite(t, color: c, alpha: Float(i) / 12) }
             }
         }
-        if !roomReady { room.prewarm(); root.addChild(portal.root); roomReady = true }
-        spritePool.prewarm(90)
-        sparkPool.prewarm(70)
-        boxPool.prewarm(30)
-        beamPool.prewarm(12)
-        lightPool.prewarm(2)
+    }
+
+    // MARK: - Build 16 start-up: wait for the camera, then draw every effect material once behind the curtain
+
+    private var liveFrames = 0
+    private var liveWait: (need: Int, done: () -> Void)?
+    private var warmRack: Entity?
+    private var warmFramesLeft = 0
+    private var warmDone: (() -> Void)?
+
+    /// Calls `done` once the camera has delivered `frames` frames (or after `timeout` seconds, whatever comes first).
+    func whenCameraLive(frames: Int = 8, timeout: Double = 3, _ done: @escaping () -> Void) {
+        liveFrames = 0
+        var fired = false
+        let once: () -> Void = { if !fired { fired = true; done() } }
+        liveWait = (frames, once)
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            guard let self, self.liveWait != nil else { return }
+            self.liveWait = nil
+            StartupLog.mark("camera wait timed out")
+            once()
+        }
+    }
+
+    private func checkLive() {
+        guard let w = liveWait else { return }
+        if !isAR || view.session.currentFrame != nil { liveFrames += 1 }
+        if liveFrames >= w.need { liveWait = nil; StartupLog.mark("camera live"); w.done() }
+    }
+
+    /// RealityKit builds a material's GPU pipeline the first time it draws it. Pooled effects are disabled until the
+    /// first shot / explosion / spawn, so that build used to land mid-match (a hitch). This draws one small copy of
+    /// every effect material, the portal, the given models (drones, orbs) and a point light for a few frames, 1.4 m in
+    /// front of the camera while the loading curtain still covers the screen, then removes them.
+    func warmRender(models: [Entity], _ done: @escaping () -> Void) {
+        let rack = Entity()
+        rack.position = [0, 0, -1.4]
+        var items: [Entity] = []
+        let unit = FX.unitPlane
+        for name in ModelLibrary.fxTextures {
+            guard let t = ModelLibrary.texture(name) else { continue }
+            items.append(ModelEntity(mesh: unit, materials: [FX.sprite(t, color: .white, alpha: 0.5)]))
+            items.append(ModelEntity(mesh: unit, materials: [FX.sprite(t, color: .white, alpha: 1)]))
+        }
+        items.append(ModelEntity(mesh: FX.unitSphere, materials: [FX.glow(.white, alpha: 0.95)]))
+        items.append(ModelEntity(mesh: FX.unitSphere, materials: [FX.glow(.white, alpha: 1)]))
+        items.append(ModelEntity(mesh: FX.unitBox, materials: [Self.hullMat]))
+        items.append(ModelEntity(mesh: FX.unitBox, materials: [hotMat(UIColor(hex: 0xFFB547))]))
+        let gate = portal.root.clone(recursive: true)
+        gate.isEnabled = true
+        gate.transform = .identity
+        items.append(gate)
+        for m in models { items.append(m) }
+        let cols = 8
+        for (i, e) in items.enumerated() {
+            let holder = Entity()
+            holder.position = [Float(i % cols) * 0.05 - 0.175, Float(i / cols) * 0.05 - 0.1, 0]
+            let b = e.visualBounds(relativeTo: nil)
+            let ext = max(0.001, max(b.extents.x, max(b.extents.y, b.extents.z)))
+            e.scale = e.scale * (0.04 / ext)
+            holder.addChild(e)
+            rack.addChild(holder)
+        }
+        let l = PointLight()
+        l.light.intensity = 200
+        l.light.attenuationRadius = 0.5
+        l.position = [0, 0, 0.2]
+        rack.addChild(l)
+        camRig.addChild(rack)
+        warmRack = rack
+        warmFramesLeft = 4
+        warmDone = done
+        StartupLog.mark("warm render \(items.count) items")
+        // never keep the curtain up if frames stop (e.g. the view left the screen)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.warmRack === rack else { return }
+            self.warmFramesLeft = 0
+            self.stepWarm()
+        }
+    }
+
+    private func stepWarm() {
+        guard let rack = warmRack else { return }
+        warmFramesLeft -= 1
+        guard warmFramesLeft <= 0 else { return }
+        rack.removeFromParent()
+        warmRack = nil
+        let d = warmDone
+        warmDone = nil
+        StartupLog.mark("warm render done")
+        d?()
     }
 
     /// Test / diagnostics: how many effect objects were ever created (must stay flat during sustained fire).
@@ -1040,7 +1171,9 @@ enum FX {
 
     // Material caches: effect materials are built once per colour / alpha step and reused (no per-shot materials).
     private static var glowCache: [UInt64: UnlitMaterial] = [:]
-    private static var spriteCache: [String: UnlitMaterial] = [:]
+    /// Build 16: a value key (was a String built on every fade step of every sprite: allocations per frame).
+    private struct SpriteKey: Hashable { let tex: ObjectIdentifier; let rgb: UInt32; let step: Int }
+    private static var spriteCache: [SpriteKey: UnlitMaterial] = [:]
     static var materialsBuilt: Int { glowCache.count + spriteCache.count }
 
     /// Rounds an alpha to a fixed step so fades reuse a small set of cached materials.
@@ -1059,7 +1192,7 @@ enum FX {
     /// Soft glowing sprite: white-on-transparent texture tinted with `color`.
     static func sprite(_ t: TextureResource, color: UIColor, alpha: Float) -> UnlitMaterial {
         let a = alphaStep(alpha)
-        let key = "\(ObjectIdentifier(t).hashValue)_\(color.rgbKey)_\(Int(a * 24))"
+        let key = SpriteKey(tex: ObjectIdentifier(t), rgb: color.rgbKey, step: Int(a * 24))
         if let m = spriteCache[key] { return m }
         var m = UnlitMaterial()
         m.color = PhysicallyBasedMaterial.BaseColor(tint: color.withAlphaComponent(1), texture: MaterialParameters.Texture(t))

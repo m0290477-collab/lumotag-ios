@@ -122,6 +122,15 @@ enum GameConfig {
         var c = settings.quality.caps
         if !settings.hiResTextures { c.hiRes = false }
         c.effects *= Float(settings.effectsDensity)
+        // build 16: Battery saver turns the heavy parts off (room mesh, reflections, 2048 maps), halves the particles
+        // and caps effects at the reduced level
+        if settings.batterySaver {
+            c.maxLevel = min(c.maxLevel, 1)
+            c.effects *= 0.5
+            c.sceneMesh = false
+            c.reflections = false
+            c.hiRes = false
+        }
         return c
     }
     /// Room damage on (the Settings toggle).

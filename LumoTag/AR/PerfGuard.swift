@@ -13,6 +13,14 @@ final class PerfGuard: ObservableObject {
     @Published private(set) var level: Int = 2
     /// Build 15: camera picture size · horizontal field of view · share of the picture's height on screen.
     @Published var cameraInfo = ""
+    /// Build 16: the longest single frame (ms) in the first 10 s after the match screen appears (start hitch check,
+    /// shown in the FPS meter). 0 = not measured yet.
+    @Published private(set) var startHitchMS = 0
+    private var hitchWatch: Double = -1
+    private var hitchWorst: Double = 0
+    /// Build 16: no level stepping while the camera and the match start up (slow first frames are expected and a
+    /// level change would reconfigure the camera session right then, which made the start stutter worse).
+    private var settleLeft: Double = 0
 
     /// Called when the level changes (ArenaCore pauses / resumes people occlusion).
     var onLevel: ((Int) -> Void)?
@@ -58,6 +66,22 @@ final class PerfGuard: ObservableObject {
     static let coolDownAfter: Double = 45
     private var fairFor: Double = 0
 
+    /// Build 16: the phone is warm (fair) or hot: the camera runs at 30 fps even when 60 fps Performance is chosen.
+    var wantsLowPowerCamera: Bool { isHot || thermal == .fair }
+    /// Build 16: lower render resolution when warm (fair 0.9, serious/critical 0.8); 1 = native.
+    var thermalRenderScale: Double {
+        switch thermal {
+        case .serious, .critical: return 0.8
+        case .fair: return 0.9
+        default: return coolDown ? 0.9 : 1
+        }
+    }
+
+    /// Build 16: ignore slow frames for `seconds` (camera start-up).
+    func settle(_ seconds: Double) { settleLeft = max(settleLeft, seconds); slowFor = 0; fastFor = 0 }
+    /// Build 16: start measuring the worst frame of the next 10 s.
+    func beginHitchWatch() { hitchWatch = 10; hitchWorst = 0; startHitchMS = 0 }
+
     /// The highest level a thermal state allows: nominal 2, fair 1 (react early), serious / critical 0.
     static func cap(for t: ProcessInfo.ThermalState) -> Int {
         switch t {
@@ -70,8 +94,10 @@ final class PerfGuard: ObservableObject {
 
     private func thermalChanged() {
         let was = isHot
+        let wasThermal = thermal
         thermal = ProcessInfo.processInfo.thermalState
-        if level > thermalCap { set(thermalCap) } else if isHot != was { onLevel?(level) }
+        // build 16: any thermal change is passed on (fair now drops the camera to 30 fps and the render scale)
+        if level > thermalCap { set(thermalCap) } else if isHot != was || thermal != wasThermal { onLevel?(level) }
     }
 
     /// Tests: drive the guard with a given thermal state.
@@ -90,7 +116,19 @@ final class PerfGuard: ObservableObject {
         } else if thermal == .nominal {
             fairFor = 0
         }
+        if hitchWatch > 0 {
+            hitchWatch -= dt
+            if dt > hitchWorst { hitchWorst = dt }
+            if hitchWatch <= 0 { startHitchMS = Int((hitchWorst * 1000).rounded()) }
+        }
         avgDT += (dt - avgDT) * 0.08
+        if settleLeft > 0 {
+            settleLeft -= dt
+            frames += 1
+            sinceFPS += dt
+            if sinceFPS >= 0.5 { fps = Int((Double(frames) / sinceFPS).rounded()); frames = 0; sinceFPS = 0 }
+            return
+        }
         frames += 1
         sinceFPS += dt
         if sinceFPS >= 0.5 {
@@ -125,7 +163,8 @@ final class PerfGuard: ObservableObject {
 struct FPSMeter: View {
     @ObservedObject var perf: PerfGuard
     var body: some View {
-        Text(perf.cameraInfo.isEmpty ? "\(perf.fps) FPS · L\(perf.level)" : "\(perf.fps) FPS · L\(perf.level) · \(perf.cameraInfo)")
+        let hitch = perf.startHitchMS > 0 ? " · start max \(perf.startHitchMS)ms" : ""
+        Text((perf.cameraInfo.isEmpty ? "\(perf.fps) FPS · L\(perf.level)" : "\(perf.fps) FPS · L\(perf.level) · \(perf.cameraInfo)") + hitch)
             .font(.system(size: 11, weight: .bold, design: .monospaced))
             .foregroundStyle(perf.fps >= 55 ? Color.green : (perf.fps >= 40 ? Color.yellow : Color.red))
             .padding(.horizontal, 6).padding(.vertical, 3)
@@ -161,4 +200,10 @@ struct LoadingCurtain: View {
         .onAppear { spin = true }
         .accessibilityIdentifier("loading")
     }
+}
+
+/// Build 16: the AR view's width / height inside the screen (nil = fills the screen). The match HUD reads it to
+/// move the side controls into the dark camera side bars (Wide / Whole picture).
+final class StageLayout: ObservableObject {
+    @Published var aspect: CGFloat?
 }

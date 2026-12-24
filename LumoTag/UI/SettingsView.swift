@@ -214,12 +214,16 @@ struct SettingsView: View {
             }
             header(ar ? "معدل الإطارات" : "Frame rate")
             Picker("", selection: bind(\.frameRate)) {
-                Text("30 FPS").tag(30)
-                Text("60 FPS").tag(60)
+                Text(ar ? "٣٠ (أبرد، الافتراضي)" : "30 FPS (cooler, default)").tag(30)
+                Text(ar ? "٦٠ أداء" : "60 FPS Performance").tag(60)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("frameRatePicker")
-            note(ar ? "٣٠ إطار يبرّد الجهاز ويوفّر بطارية." : "30 FPS keeps the iPhone cooler and saves battery.")
+            note(ar ? "٣٠ إطار يبرّد الجهاز ويوفّر بطارية. ٦٠ أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ ٣٠." :
+                    "30 FPS keeps the iPhone cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
+            toggle(ar ? "توفير البطارية" : "Battery saver", \.batterySaver, id: "batterySaverToggle")
+            note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم أقل شوية (٨٠٪). ينطبق من المباراة الجاية." :
+                    "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles and a slightly lower render resolution (80%). Applies from the next match.")
             toggle(ar ? "مؤثرات سينمائية (حواف داكنة خفيفة)" : "Cinematic effects (soft dark edges)", \.cinematic, id: "cinematicToggle")
 
         case .controls:
@@ -233,6 +237,8 @@ struct SettingsView: View {
             toggle(ar ? "رمي تلقائي لما يكون الهدف بالنص" : "Auto-fire when the crosshair is on a target", \.autoFire, id: "autoFireToggle")
             header(ar ? "الأزرار" : "Buttons")
             toggle(L.t("settings.lefty"), \.lefty, id: "leftyToggle")
+            toggle(ar ? "زر رمي ثاني على الجهة الثانية" : "Second fire button on the other side", \.leftFire, id: "leftFireToggle")
+            note(ar ? "افتراضياً الجهة الثانية بيها زر التنشين بس. شغّلها إذا تحب ترمي بالإبهامين." : "By default the other side has the aim button only. Turn this on to fire with either thumb.")
             slider(ar ? "حجم زر الرمي" : "Fire button size", \.fireScale, 0.7...1.4, id: "fireScale")
             Button { showLayout = true } label: {
                 Label(ar ? "ترتيب الأزرار (اسحب زر الرمي)" : "Edit layout (drag the fire button)", systemImage: "hand.draw")

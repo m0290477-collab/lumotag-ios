@@ -69,27 +69,36 @@ enum CameraFit {
         var pixels: CGFloat { width * height }
     }
 
-    /// Index of the format to use. 60 fps (30 when `lowPower`), at most 1920 wide (4K runs at 30 fps and heats
-    /// the phone). Among those the one that keeps the most of the sensor: the 4:3 formats are the full sensor
-    /// picture (widest field of view; 16:9 is cut from it), then the sharpest. The same rules give the hot fallback
-    /// the same picture shape, so the view never jumps mid-match.
-    static func pick(_ formats: [Format], lowPower: Bool) -> Int? {
+    /// Index of the format to use. The picture shape is fixed first: the widest field of view the 1x camera gives
+    /// at 60 fps and at most 1920 wide (4K runs at 30 fps and heats the phone): the 4:3 full-sensor picture, then the
+    /// sharpest. `lowPower` (30 fps setting, battery saver, warm phone) takes a 30 fps format of the SAME shape and
+    /// keeps the 60 fps one when the phone has no such format, so the view never narrows or jumps mid-match.
+    /// Build 16 `saver` (Battery saver): the smallest picture of that shape that is still at least 1280 wide.
+    static func pick(_ formats: [Format], lowPower: Bool, saver: Bool = false) -> Int? {
         guard !formats.isEmpty else { return nil }
         let wideOnes = formats.indices.filter { formats[$0].wideCamera }
         let pool = wideOnes.isEmpty ? Array(formats.indices) : wideOnes
-        func best(_ ids: [Int]) -> Int? {
+        func best(_ ids: [Int], smallest: Bool = false) -> Int? {
             ids.max { a, b in
                 let fa = formats[a], fb = formats[b]
-                // smaller aspect (closer to 4:3) = more of the sensor; then more pixels
+                // smaller aspect (closer to 4:3) = more of the sensor; then more (or, for the saver, fewer) pixels
                 if abs(fa.aspect - fb.aspect) > 0.05 { return fa.aspect > fb.aspect }
-                return fa.pixels < fb.pixels
+                return smallest ? fa.pixels > fb.pixels : fa.pixels < fb.pixels
             }
         }
         let small = pool.filter { max(formats[$0].width, formats[$0].height) <= 1920 }
-        if lowPower, let i = best(small.filter { formats[$0].fps <= 30 }) { return i }
-        if let i = best(small.filter { formats[$0].fps >= 60 }) { return i }
-        if let i = best(pool.filter { formats[$0].fps >= 60 }) { return i }
-        return best(pool)
+        guard let shapeIndex = best(small.filter { formats[$0].fps >= 60 }) ?? best(pool.filter { formats[$0].fps >= 60 }) ?? best(pool) else {
+            return nil
+        }
+        let shape = formats[shapeIndex].aspect
+        let same = small.filter { abs(formats[$0].aspect - shape) <= 0.05 }
+        if saver {
+            let ok = same.filter { max(formats[$0].width, formats[$0].height) >= 1280 }
+            if let i = best(ok.filter { formats[$0].fps <= 30 }, smallest: true) { return i }
+            if let i = best(ok, smallest: true) { return i }
+        }
+        if lowPower || saver, let i = best(same.filter { formats[$0].fps <= 30 }) { return i }
+        return shapeIndex
     }
 }
 

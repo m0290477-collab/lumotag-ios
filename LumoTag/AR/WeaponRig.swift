@@ -414,8 +414,11 @@ final class WeaponRig {
         // build 10: smaller, lower and further by default; Settings › HUD sets size and reach (weapon FOV)
         let vmSize = Float(GameConfig.settings.weaponSize)
         let vmReach = Float(GameConfig.settings.weaponReach)
-        if abs(holder.scale.x - vmSize) > 0.0005 { holder.scale = SIMD3<Float>(repeating: vmSize) }
-        let hip = ViewmodelFit.hip(h.position, reach: vmReach)
+        // build 16: smaller and a little lower at hip; full size when aimed so the sights stay on the crosshair
+        let shown = ViewmodelFit.scale(size: vmSize, adsBlend: smooth(adsBlend))
+        if abs(holder.scale.x - shown) > 0.0005 { holder.scale = SIMD3<Float>(repeating: shown) }
+        var hip = ViewmodelFit.hip(h.position, reach: vmReach)
+        hip.y -= ViewmodelFit.hipExtraDrop
         var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
         if let mesh {
             // line of sight over the front sight, eye behind the rear sight area (stock runs past the camera,

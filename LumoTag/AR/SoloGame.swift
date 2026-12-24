@@ -175,6 +175,11 @@ final class SoloGame: ObservableObject {
     private var paused = false
     /// Build 14: the first-match tips card holds the warm-up (no pause menu).
     private var holding = false
+    /// Build 16: true while the loading curtain warms everything up (the match clock does not run).
+    private var warming = false
+    /// Build 16: room measurements spread over frames (one direction per frame).
+    private var probeJob: RoomProbeJob?
+    private var reprobeJob: RoomProbeJob?
     private var nextUID = 1
     private var feedID = 0
     private var lastRadar: Double = 0
@@ -262,9 +267,8 @@ final class SoloGame: ObservableObject {
         self.beamColor = BeamColor.by(store.profile.colorID).ui
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.weapon.beamColor = beamColor
-        core.prewarmFX(colors: [beamColor])
+        // build 16: the effect pools and drone shots are warmed in `prepare` (a step per frame, behind the curtain)
         for w in loadout.weapons { core.weapon.prebuild(w) }
-        prewarmOrbs()
         core.weapon.set(loadout.current, skin: store.skin(for: loadout.current), animated: false)
         core.virtualZoomEnabled = true
         if core.isAR { state = .warmup(5.0) }
@@ -290,6 +294,46 @@ final class SoloGame: ObservableObject {
             }
         }
         syncWeaponHUD()
+    }
+
+    /// Build 16 start-up (owner: "it stutters heavily as soon as a match opens"). Everything heavy now happens behind
+    /// the loading curtain, a little per frame: effect pools and materials, drone shots, then the camera session and
+    /// the music, then a wait for the first camera frames, then one hidden draw of every effect / drone material so
+    /// no GPU pipeline is built mid-match. `done` lifts the curtain; the countdown starts after it.
+    func prepare(_ done: @escaping () -> Void) {
+        StartupLog.mark("match prepare")
+        warming = true
+        var steps: [() -> Void] = core.prewarmSteps(colors: [beamColor])
+        steps.append { [weak self] in self?.prewarmOrbs() }
+        steps.append { [weak self] in self?.start(); StartupLog.mark("session + music started") }
+        let list = steps
+        func run(_ i: Int) {
+            guard i < list.count else {
+                self.core.whenCameraLive { [weak self] in
+                    guard let self else { return }
+                    self.core.warmRender(models: self.warmModels()) { [weak self] in
+                        guard let self else { return }
+                        self.warming = false
+                        self.core.perf.settle(1.5)
+                        self.core.perf.beginHitchWatch()
+                        StartupLog.mark("curtain up")
+                        done()
+                    }
+                }
+                return
+            }
+            list[i]()
+            DispatchQueue.main.async { run(i + 1) }
+        }
+        run(0)
+    }
+
+    /// One of each enemy model this mode can show, plus a drone shot, for the hidden warm-up draw.
+    private func warmModels() -> [Entity] {
+        var list: [Entity] = DroneKind.allCases.map { DroneFactory.drone($0).root }
+        if kind != .practice && kind != .treasure { list.append(DroneFactory.boss(BossKind.allCases[0]).root) }
+        list.append(buildOrb())
+        return list
     }
 
     func start() {
@@ -409,7 +453,7 @@ final class SoloGame: ObservableObject {
     private var now: Double { core.time }
 
     private func frame(_ dt: Float) {
-        if paused || holding { flushHUD(); return }
+        if paused || holding || warming { flushHUD(); return }
         let pose = core.pose()
         // build 9 Online Arena: send the real score, end the run when the 5 minutes are up
         if kind == .solo, let o = OnlineSession.current, state != .over {
@@ -418,14 +462,21 @@ final class SoloGame: ObservableObject {
         }
 
         updateFeel(dt, pose)
+        stepReprobe()
         switch state {
         case .warmup(let t):
             let left = t - Double(dt)
+            // build 16: the room is measured one direction per frame from the start of the warm-up
+            if !portalOpened {
+                if probeJob == nil { probeJob = RoomProbeJob(pose: pose) }
+                probeJob?.step(core)
+            }
             // build 10: measure the room first. Too small (a car, a corridor) -> warning card, countdown on hold.
             // Then the gate opens only on a real wall (3 m away when the room has one, 2.5 m in a small room).
             if !portalOpened && left <= 3.3 {
                 portalOpened = true
-                let a = core.probeRoom(pose)
+                let a = probeJob?.finish(core) ?? core.probeRoom(pose)
+                probeJob = nil
                 arena = a
                 if core.isAR && a.tooSmall && !smallRoomAccepted {
                     state = .roomCheck
@@ -601,6 +652,7 @@ final class SoloGame: ObservableObject {
         spawnQueue = plan.drones.map { spec -> (DroneSpec?, BossKind?, Int) in (spec, nil, spec.hp) }
         if let b = plan.boss { spawnQueue.insert((nil, b, plan.bossHP), at: 0) }
         spawnTimer = 0.6
+        core.portal.wave(boss: plan.boss != nil)
         if let b = plan.boss {
             hud.banner = L.f("solo.boss", b.name)
             SFX.shared.play(.boss)
@@ -1645,9 +1697,19 @@ extension SoloGame {
         flushHUD(force: true)
     }
 
+    /// Build 16: the wave-start room check runs over the next frames instead of 24 ray casts at once.
     private func reprobe() {
         guard core.isAR else { return }
-        let a = core.probeRoom(core.pose())
+        reprobeJob = RoomProbeJob(pose: core.pose())
+    }
+
+    private func stepReprobe() {
+        guard let job = reprobeJob, let a = job.step(core) else { return }
+        reprobeJob = nil
+        applyReprobe(a)
+    }
+
+    private func applyReprobe(_ a: RoomArena) {
         if a.probes.contains(where: { $0.distance != nil }) { arena = a }
         if a.tooSmall && !smallRoomAccepted {
             let ar = L.lang == .ar

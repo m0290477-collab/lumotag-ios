@@ -15,8 +15,8 @@ struct Settings: Codable, Equatable {
     var occlusion = false
     /// Small FPS meter in matches.
     var showFPS = false
-    /// Settings schema version (5 = build 5 performance defaults, 11 = build 11 light defaults).
-    var fxVersion = 11
+    /// Settings schema version (5 = build 5 performance defaults, 11 = build 11 light defaults, 16 = 30 fps default).
+    var fxVersion = 16
 
     // Build 8: advanced settings (all persisted; tolerant decoding keeps older saves working)
     // Graphics
@@ -24,7 +24,11 @@ struct Settings: Codable, Equatable {
     var hiResTextures = true
     var effectsDensity: Double = 1
     var roomDamage = true
-    var frameRate = 60
+    /// Build 16: 30 fps by default (cooler, less battery); 60 = "Performance".
+    var frameRate = 30
+    /// Build 16: Battery saver (off by default): no room mesh / people occlusion / blob shadows / HDR / cinematic
+    /// edges, half the particles, lower render scale (0.8), effects capped at the reduced level.
+    var batterySaver = false
     // Controls
     var lookSensitivity: Double = 1
     var adsSensitivity: Double = 0.7
@@ -68,6 +72,8 @@ struct Settings: Codable, Equatable {
     var roomCover = false
     /// Build 15: how much of the camera picture the match shows (Wide by default; Fill was the old crop).
     var cameraView: CameraView = .wide
+    /// Build 16: a second fire button on the left (off by default; the left side has the aim button only).
+    var leftFire = false
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -84,12 +90,16 @@ struct Settings: Codable, Equatable {
         intro = v(.intro, true)
         occlusion = v(.occlusion, false)
         showFPS = v(.showFPS, false)
-        fxVersion = 11
+        fxVersion = 16
         quality = v(.quality, QualityPreset.auto)
         hiResTextures = v(.hiResTextures, true)
         effectsDensity = min(1, max(0.3, v(.effectsDensity, 1.0)))
         roomDamage = v(.roomDamage, true)
-        frameRate = v(.frameRate, 60) == 30 ? 30 : 60
+        frameRate = v(.frameRate, 30) == 60 ? 60 : 30
+        // build 16: the owner's phone got hot at 60 fps: older saves go to 30 fps once (60 stays one tap away)
+        if ver < 16 { frameRate = 30 }
+        batterySaver = v(.batterySaver, false)
+        leftFire = v(.leftFire, false)
         lookSensitivity = min(2, max(0.3, v(.lookSensitivity, 1.0)))
         adsSensitivity = min(1.5, max(0.2, v(.adsSensitivity, 0.7)))
         fireScale = min(1.4, max(0.7, v(.fireScale, 1.0)))

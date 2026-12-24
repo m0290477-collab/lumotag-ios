@@ -12,7 +12,7 @@ struct SoloView: View {
     var body: some View {
         ZStack {
             if let g = game.game {
-                SoloStage(game: g, lefty: store.profile.settings.lefty, onExit: { g.stop(); OnlineSession.current?.leave(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
+                SoloStage(game: g, layout: g.core.stageLayout, lefty: store.profile.settings.lefty, onExit: { g.stop(); OnlineSession.current?.leave(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
             } else {
                 Color.black.ignoresSafeArea()
             }
@@ -41,8 +41,10 @@ struct SoloView: View {
             let weapons = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
             // strong iPhones: 2048 maps for the equipped (primary) weapon only, picked before anything loads
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
+            StartupLog.begin("solo screen")
             ModelLibrary.preloadAsync(DroneFactory.soloModels, weapons: weapons) {
-                loading = false
+                StartupLog.mark("models + textures loaded")
+                // build 16: the curtain stays up until the match is warmed up and the camera is live
                 if game.game == nil { restart() }
             }
         }
@@ -51,9 +53,14 @@ struct SoloView: View {
 
     private func restart() {
         game.game?.stop()
+        loading = true
         let g = SoloGame(kind: kind, store: store)
         game.game = g
-        g.start()
+        g.prepare { [weak g] in
+            // a newer match (Play again) owns the curtain now
+            guard let g, game.game === g else { return }
+            loading = false
+        }
     }
 }
 
@@ -61,15 +68,23 @@ final class SoloGameBox: ObservableObject { @Published var game: SoloGame? }
 
 private struct SoloStage: View {
     @ObservedObject var game: SoloGame
+    /// Build 16: the AR view's shape (Wide / Whole picture leave dark side bars; the side HUD moves into them).
+    @ObservedObject var layout: StageLayout
     var lefty: Bool
     var onExit: () -> Void
     var onAgain: () -> Void
     @EnvironmentObject var store: ProfileStore
     @State private var lastDrag: CGSize = .zero
     @Environment(\.scenePhase) private var phase
+    /// Full screen size (safe area included), for the side-bar width.
+    @State private var screen: CGSize = .zero
+
+    private var barWidth: CGFloat { HUDBars.barWidth(screen: screen, aspect: layout.aspect) }
+    private var bars: Bool { barWidth >= HUDBars.minBar }
 
     var body: some View {
         let hud = game.hud
+        let bars = self.bars
         ZStack {
             ARContainer(view: game.core.view)
                 .ignoresSafeArea()
@@ -90,8 +105,8 @@ private struct SoloStage: View {
             RedFlash(pulse: hud.hurtPulse)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: game.core.perf)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .padding(.leading, 8).padding(.bottom, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: bars ? .bottom : .bottomLeading)
+                    .padding(.leading, bars ? 0 : 8).padding(.bottom, 4)
             }
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
             DamageIndicatorLayer(marks: hud.damage)
@@ -101,8 +116,9 @@ private struct SoloStage: View {
             // top bar
             VStack(spacing: 6) {
                 HStack(alignment: .top) {
-                    if store.profile.settings.minimap { RadarView(blips: hud.blips) } else { Color.clear.frame(width: 10, height: 10) }
+                    if store.profile.settings.minimap && !bars { RadarView(blips: hud.blips) } else { Color.clear.frame(width: 10, height: 10) }
                     Spacer()
+                    VStack(spacing: 5) {
                     VStack(spacing: 4) {
                         switch game.kind {
                         case .solo:
@@ -172,10 +188,20 @@ private struct SoloStage: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))   // build 11: build-8 plain look
+                    // build 16: the shield bar sits up here, under the wave panel (at the bottom it covered the gun)
+                    if showsShield {
+                        HealthBar(value: hud.shield, max: hud.maxShield, compact: true)
+                        if hud.covered { CoveredBadge(pulse: hud.coverPulse) }
+                    }
+                    }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 6) {
-                        CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
-                            .accessibilityIdentifier("pauseButton")
+                        if !bars {
+                            CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
+                                .accessibilityIdentifier("pauseButton")
+                        } else {
+                            Color.clear.frame(width: 44, height: 44)
+                        }
                         // build 10: no per-drone kill feed in solo (kills show as compact "+100 كشّاف" popups)
                         if hud.voiceOn || hud.voiceHeard != nil { VoiceChip(on: hud.voiceOn, heard: hud.voiceHeard) }
                     }
@@ -214,9 +240,14 @@ private struct SoloStage: View {
                     .accessibilityIdentifier("banner")
             }
 
-            controls(hud)
-                .scaleEffect(store.profile.settings.hudScale, anchor: .bottom)
-                .opacity(max(0.55, store.profile.settings.hudOpacity))
+            if bars {
+                barControls(hud, width: barWidth)
+                    .opacity(max(0.55, store.profile.settings.hudOpacity))
+            } else {
+                controls(hud)
+                    .scaleEffect(store.profile.settings.hudScale, anchor: .bottom)
+                    .opacity(max(0.55, store.profile.settings.hudOpacity))
+            }
 
             if hud.smallRoom { SmallRoomCard(recheck: { game.recheckRoom() }, anyway: { game.playAnyway() }, leave: onExit) }
             if !hud.perkOffer.isEmpty { perkPicker(hud.perkOffer) }
@@ -225,6 +256,11 @@ private struct SoloStage: View {
             if hud.howTo && !hud.over { HowToPlayCard { game.finishHowTo() } }
             if hud.cameraBlocked { CameraProblemCard(denied: true, leave: onExit) }
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { screen = g.size }
+                .onChange(of: g.size) { _, v in screen = v }
+        }.ignoresSafeArea())
         .modifier(ShakeEffect(amount: 6, animatableData: CGFloat(hud.shake)))
         .animation(.linear(duration: 0.32), value: hud.shake)
         .environment(\.layoutDirection, .leftToRight)
@@ -237,15 +273,13 @@ private struct SoloStage: View {
     /// Minimal FPS layout: fire on both sides, aim under the left fire, reload / switch / ammo on the right.
     private func controls(_ hud: SoloGame.HUD) -> some View {
         let empty = hud.rounds == 0
+        // build 16: one clear button on the left (aim). The second fire button is a Settings › Controls option.
         let left = VStack(spacing: 14) {
-            FireButton(size: 70, empty: empty) { game.trigger = $0 }
-                .accessibilityIdentifier("fireLeft")
-            Button { game.toggleAim() } label: {
-                HUDRound(size: 54, tint: Theme.cyan, active: hud.aiming) {
-                    Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: 20, weight: .bold))
-                }
+            if store.profile.settings.leftFire {
+                FireButton(size: 70, empty: empty) { game.trigger = $0 }
+                    .accessibilityIdentifier("fireLeft")
             }
-            .accessibilityIdentifier("aimButton")
+            aimButton(hud, size: 60)
             if game.kind == .treasure {
                 Button { game.scanPulse() } label: {
                     HUDRound(size: 54, tint: Theme.goldHi, active: hud.scanWait == 0) {
@@ -296,18 +330,92 @@ private struct SoloStage: View {
             HStack(alignment: .bottom) {
                 if lefty { right } else { left }
                 Spacer()
-                VStack(spacing: 6) {
-                    if hud.covered { CoveredBadge(pulse: hud.coverPulse) }
-                    HealthBar(value: hud.shield, max: hud.maxShield)
-                        .opacity(game.kind == .practice || game.kind == .timeAttack || game.kind == .treasure ? 0 : 1)
-                }
-                .padding(.bottom, 4)
-                .animation(.easeOut(duration: 0.2), value: hud.covered)
-                Spacer()
                 if lefty { left } else { right }
             }
         }
         .padding(.horizontal, 22).padding(.bottom, 14)
+    }
+
+    private var showsShield: Bool { !(game.kind == .practice || game.kind == .timeAttack || game.kind == .treasure) }
+
+    /// Aim-down-sights toggle: cyan, with a word under the icon so it never reads as a second fire button.
+    private func aimButton(_ hud: SoloGame.HUD, size: CGFloat) -> some View {
+        Button { game.toggleAim() } label: {
+            HUDRound(size: size, tint: Theme.cyan, active: hud.aiming) {
+                VStack(spacing: 1) {
+                    Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: size * 0.33, weight: .bold))
+                    Text(L.lang == .ar ? "تنشين" : "AIM").font(.system(size: max(8, size * 0.15), weight: .heavy, design: .rounded))
+                }
+            }
+        }
+        .accessibilityIdentifier("aimButton")
+    }
+
+    /// Build 16 (Wide / Whole picture): the side controls live in the dark bars left and right of the camera
+    /// picture, so the picture stays clean. Top and bottom of each bar only (the middle of one side has the
+    /// Dynamic Island). Right-handed: radar + aim on the left; pause, weapon switch, ammo, reload and fire on
+    /// the right (mirrored for left-handed).
+    private func barControls(_ hud: SoloGame.HUD, width w: CGFloat) -> some View {
+        let empty = hud.rounds == 0
+        let fireSize = HUDBars.fit(86 * store.profile.settings.fireScale, bar: w)
+        let small = HUDBars.fit(46, bar: w)
+        let aimBar = VStack(spacing: 10) {
+            if store.profile.settings.minimap {
+                RadarView(blips: hud.blips)
+                    .scaleEffect(min(1, (w - 8) / 92))
+                    .frame(width: min(92, w - 8), height: min(92, w - 8))
+            }
+            if game.kind == .treasure {
+                Button { game.scanPulse() } label: {
+                    HUDRound(size: small, tint: Theme.goldHi, active: hud.scanWait == 0) {
+                        Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 16, weight: .bold))
+                    }
+                    .overlay(CooldownRing(frac: hud.scanWait))
+                }
+                .accessibilityIdentifier("scanButton")
+            }
+            Spacer(minLength: 0)
+            if store.profile.settings.leftFire {
+                FireButton(size: HUDBars.fit(66, bar: w), empty: empty) { game.trigger = $0 }
+                    .accessibilityIdentifier("fireLeft")
+            }
+            aimButton(hud, size: HUDBars.fit(60, bar: w))
+        }
+        let fireBar = VStack(alignment: .center, spacing: 8) {
+            CircleIconButton(symbol: "pause.fill") { game.setPaused(true) }
+                .accessibilityIdentifier("pauseButton")
+            Button { game.switchWeapon() } label: {
+                VStack(spacing: 2) {
+                    WeaponThumb(model: hud.otherModel, height: 18)
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 10, weight: .bold))
+                }
+                .frame(width: w - 12, height: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+            }
+            .foregroundStyle(.white)
+            .accessibilityIdentifier("switchButton")
+            BarAmmo(rounds: hud.rounds, mag: hud.mag, reload: hud.reload)
+                .frame(width: w - 8)
+                .onTapGesture { game.inspect() }
+            Spacer(minLength: 0)
+            Button { game.reload() } label: {
+                HUDRound(size: small, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16, weight: .bold)) }
+            }
+            .accessibilityIdentifier("reloadButton")
+            FireButton(size: fireSize, empty: empty) { game.trigger = $0 }
+                .accessibilityIdentifier("fireButton")
+        }
+        return HStack(spacing: 0) {
+            Group { if lefty { fireBar } else { aimBar } }
+                .frame(width: w)
+            Spacer(minLength: 0)
+            Group { if lefty { aimBar } else { fireBar } }
+                .frame(width: w)
+        }
+        .padding(.top, 10).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
     }
 
     private func perkPicker(_ offer: [SoloPerk]) -> some View {

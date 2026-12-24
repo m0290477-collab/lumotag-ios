@@ -11,22 +11,51 @@ extension ArenaCore {
     /// LiDAR mesh when it is on, estimated planes otherwise. Preview stage (Simulator): no probes = open room.
     func probeRoom(_ p: Pose, count: Int = 12) -> RoomArena {
         guard isAR else { return RoomArena(probes: RoomArena.angles(count: count).map { RoomProbe(angle: $0, distance: nil) }) }
-        var probes: [RoomProbe] = []
-        for a in RoomArena.angles(count: count) {
-            let dir = SIMD3<Float>(cos(a), 0, sin(a))
-            var best: RoomHit?
-            for dy: Float in [0, -0.45] {
-                if let h = room.raycast(origin: p.pos + SIMD3<Float>(0, dy, 0), dir: dir, maxDist: RoomArena.range),
-                   h.distance < (best?.distance ?? .infinity) { best = h }
-            }
-            if let h = best {
-                probes.append(RoomProbe(angle: a, distance: h.distance, isWall: h.kind == .wall, normalY: h.normal.y))
-            } else {
-                probes.append(RoomProbe(angle: a, distance: nil))
-            }
-        }
-        return RoomArena(probes: probes)
+        return RoomArena(probes: RoomArena.angles(count: count).map { probe(at: $0, from: p) })
     }
+
+    /// One horizontal probe (two ARKit ray casts, at eye height and 45 cm lower).
+    func probe(at a: Float, from p: Pose) -> RoomProbe {
+        let dir = SIMD3<Float>(cos(a), 0, sin(a))
+        var best: RoomHit?
+        for dy: Float in [0, -0.45] {
+            if let h = room.raycast(origin: p.pos + SIMD3<Float>(0, dy, 0), dir: dir, maxDist: RoomArena.range),
+               h.distance < (best?.distance ?? .infinity) { best = h }
+        }
+        if let h = best { return RoomProbe(angle: a, distance: h.distance, isWall: h.kind == .wall, normalY: h.normal.y) }
+        return RoomProbe(angle: a, distance: nil)
+    }
+}
+
+/// Build 16: the room measurement spread over frames. `probeRoom` ran 24 ARKit ray casts in one frame (at the
+/// countdown and at every wave start), a visible hitch; this does one direction per frame (~12 frames).
+final class RoomProbeJob {
+    let pose: ArenaCore.Pose
+    private let angles: [Float]
+    private var probes: [RoomProbe] = []
+    init(pose: ArenaCore.Pose, count: Int = 12) {
+        self.pose = pose
+        angles = RoomArena.angles(count: count)
+    }
+    var isDone: Bool { probes.count >= angles.count }
+
+    /// Measures up to `n` more directions; returns the arena once every direction is done.
+    @discardableResult
+    func step(_ core: ArenaCore, _ n: Int = 1) -> RoomArena? {
+        if !core.isAR { return RoomArena(probes: angles.map { RoomProbe(angle: $0, distance: nil) }) }
+        var k = 0
+        while k < n && probes.count < angles.count {
+            probes.append(core.probe(at: angles[probes.count], from: pose))
+            k += 1
+        }
+        return isDone ? RoomArena(probes: probes) : nil
+    }
+
+    /// Whatever is left, right now (used when the result is needed this frame).
+    func finish(_ core: ArenaCore) -> RoomArena { step(core, angles.count) ?? RoomArena(probes: probes) }
+}
+
+extension ArenaCore {
 
     /// Distance from `a` to the first real surface between `a` and `b`, or nil when the line is clear.
     /// LiDAR: the class grid (cheap, any thread via `grid`). Otherwise one plane ray cast.
