@@ -229,6 +229,7 @@ private struct SoloStage: View {
                 StreakBannerView(call: s).id(s.id).offset(y: -96)
             }
             CountdownCinematic(value: hud.countdown)
+            CaptionsLayer()   // build 17: optional sound captions
 
             if let b = hud.banner {
                 Text(b).font(Theme.title(34)).foregroundStyle(.white)
@@ -261,7 +262,7 @@ private struct SoloStage: View {
                 .onAppear { screen = g.size }
                 .onChange(of: g.size) { _, v in screen = v }
         }.ignoresSafeArea())
-        .modifier(ShakeEffect(amount: 6, animatableData: CGFloat(hud.shake)))
+        .modifier(ShakeEffect(amount: MotionRule.shake(6, reduced: MotionRule.current), animatableData: CGFloat(hud.shake)))
         .animation(.linear(duration: 0.32), value: hud.shake)
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hud.banner)

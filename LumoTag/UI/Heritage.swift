@@ -83,10 +83,10 @@ struct IgniteButtonStyle: ButtonStyle {
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 18 : 22, weight: .black, design: .rounded)).italic()
+            .font(.system(size: compact ? 16 : 20, weight: .black, design: .rounded)).italic()
             .foregroundStyle(enabled ? Color.black.opacity(0.85) : Color.white.opacity(0.5))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, compact ? 11 : 14)
+            .padding(.vertical, compact ? 9 : 12)
             .background(
                 Parallelogram().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Theme.play, Color(hex: 0x1FB24C)], startPoint: .top, endPoint: .bottom))
                                      : AnyShapeStyle(Color.white.opacity(0.15)))

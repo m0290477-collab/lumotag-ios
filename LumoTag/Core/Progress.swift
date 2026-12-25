@@ -74,6 +74,13 @@ struct Settings: Codable, Equatable {
     var cameraView: CameraView = .wide
     /// Build 16: a second fire button on the left (off by default; the left side has the aim button only).
     var leftFire = false
+    // Build 17 (Settings redesign): new options, all saved, older saves get the defaults
+    /// Aim help (hit-test generosity): Standard = exactly as before. Online/party always use Standard.
+    var aimAssist: AimAssistLevel = .standard
+    /// Reduce motion: no screen shake, calmer menu backdrop, less gun kick from explosions. iOS Reduce Motion also counts.
+    var reduceMotion = false
+    /// Text captions for the sounds that matter (hit, boss, incoming fire...). Off by default.
+    var captions = false
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -133,6 +140,9 @@ struct Settings: Codable, Equatable {
         treasureHunt = v(.treasureHunt, false)
         roomCover = v(.roomCover, false)
         cameraView = v(.cameraView, CameraView.wide)
+        aimAssist = v(.aimAssist, AimAssistLevel.standard)
+        reduceMotion = v(.reduceMotion, false)
+        captions = v(.captions, false)
         // build 11: the heavy build 9/10 extras go back to off once for older saves (the owner wants a light match)
         if ver < 11 {
             ghost = false

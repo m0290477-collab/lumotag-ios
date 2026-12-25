@@ -81,7 +81,7 @@ private struct PartyStart: View {
                 // create
                 VStack(alignment: .leading, spacing: 10) {
                     Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.lime)
-                    Text(L.t("lobby.host")).font(Theme.title(22))
+                    Text(L.t("lobby.host")).font(Theme.title(17))
                     Text(mode.subtitle).font(Theme.body(13, .medium)).foregroundStyle(Theme.dim)
                     Text(L.t("lobby.offline")).font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
                     Spacer()
@@ -94,7 +94,7 @@ private struct PartyStart: View {
                 .background(MenuPanel())
                 // join
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(L.t("lobby.code")).font(Theme.title(20))
+                    Text(L.t("lobby.code")).font(Theme.title(16))
                     HStack {
                         TextField(L.t("lobby.code.enter"), text: $code)
                             .font(.system(size: 26, weight: .black, design: .monospaced))
@@ -155,7 +155,7 @@ private struct PartyStart: View {
             }
             Text(L.t("safety.3")).font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).lineLimit(2)
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
+        .padding(.horizontal, 8).padding(.vertical, 8)
     }
 }
 
@@ -270,7 +270,7 @@ private struct LobbyScreen: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
+        .padding(.horizontal, 8).padding(.vertical, 8)
         .sheet(isPresented: $showLoadout, onDismiss: { party.refreshMyCard() }) {
             ArmoryView(isSheet: true)
                 .environmentObject(store)
@@ -420,13 +420,14 @@ private struct MatchStage: View {
             if party.phase == .playing { controls(hud: hud, me: me) }
             if party.phase == .sync { syncCard(hud: hud) }
             CountdownCinematic(value: countdownValue)
+            CaptionsLayer()   // build 17: optional sound captions
             if party.phase == .results { results() }
             if glare {
                 Color.white.opacity(0.92).ignoresSafeArea().allowsHitTesting(false)
                     .overlay(Text(L.t("match.glare")).font(Theme.title(30)).foregroundStyle(.black.opacity(0.5)))
             }
         }
-        .modifier(ShakeEffect(amount: 6, animatableData: CGFloat(hud.shake)))
+        .modifier(ShakeEffect(amount: MotionRule.shake(6, reduced: MotionRule.current), animatableData: CGFloat(hud.shake)))
         .animation(.linear(duration: 0.32), value: hud.shake)
         .environment(\.layoutDirection, .leftToRight)
         .onChange(of: party.glareUntil) { _, _ in

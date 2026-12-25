@@ -1295,7 +1295,10 @@ final class SoloGame: ObservableObject {
 
     private var hitBuf: [(Float, Drone)] = []
 
-    private var assist: Float { loadout.current.assist * (hud.aiming ? 0.85 : 1) }
+    /// Build 17: the Aim help setting scales the hit test (Standard = ×1; the online race always uses Standard).
+    private var assist: Float {
+        loadout.current.assist * (hud.aiming ? 0.85 : 1) * AimAssistLevel.effective(GameConfig.settings.aimAssist, competitive: OnlineSession.current != nil)
+    }
 
     private func castBeam(origin o: SIMD3<Float>, dir d: SIMD3<Float>, muzzle: SIMD3<Float>, power: Double, pose: ArenaCore.Pose, width: Float, splash: Float) {
         var endDist: Float = 10

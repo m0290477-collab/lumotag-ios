@@ -33,8 +33,7 @@ struct WeaponShowcase: View {
                 .frame(width: 320, height: 70)
                 .offset(y: 70)
             if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) {
-                WeaponThumb(model: blaster.model, height: 120)
-                    .colorMultiply(skin?.tint.map { Color(hex: $0) } ?? .white)
+                if let sk = skin { FinishThumb(model: blaster.model, skin: sk, height: 110) } else { WeaponThumb(model: blaster.model, height: 110) }
             } else {
                 ShowcaseRepresentable(blaster: blaster, skin: skin, inspect: inspect)
             }

@@ -163,6 +163,7 @@ final class SFX {
 
     /// Never blocks the caller: the work is queued on the audio queue.
     func play(_ s: Sound, volume: Float = 1) {
+        Captions.note(s)   // build 17: optional text captions (shown even when the sound is muted)
         guard enabled else { return }
         let lv = volume * (Self.voice.contains(s) ? voiceLevel : sfxLevel)
         guard lv > 0.001 else { return }

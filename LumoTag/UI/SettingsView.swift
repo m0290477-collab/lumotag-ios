@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// Settings with side tabs: Account · Graphics · Controls · Audio · HUD · Gameplay · Safety · Privacy · Help.
-/// Everything is saved on this iPhone right away (ProfileStore). No sign-in: the profile is local.
+/// Build 17 Settings: one compact landscape screen with a side rail of seven tabs (Graphics · Controls · Audio ·
+/// Gameplay & HUD · Account & Game Center · Accessibility · Privacy & Help). Every option is a row of the same
+/// size, grouped in small cards, and saved on this iPhone right away (ProfileStore). Build-8 colours.
 struct SettingsView: View {
     @EnvironmentObject var store: ProfileStore
     @ObservedObject private var shop = PurchaseStore.shared
     @Environment(\.dismiss) var dismiss
-    @State private var tab: Tab = .account
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var tab: SettingsTab = .graphics
     @State private var voiceNote: String?
     @State private var confirmReset = false
+    @State private var confirmSettingsReset = false
     @State private var showBadge = false
     @State private var showLayout = false
     @State private var nameDraft = ""
@@ -20,38 +23,8 @@ struct SettingsView: View {
         if let n = NameFilter.sanitised(nameDraft) { store.profile.name = n; nameRejected = false } else { nameRejected = true; nameDraft = store.profile.name }
     }
 
-    enum Tab: String, CaseIterable {
-        case account, graphics, controls, audio, hud, gameplay, safety, privacy, help
-        var symbol: String {
-            switch self {
-            case .account: return "person.crop.circle"
-            case .graphics: return "sparkles.tv"
-            case .controls: return "gamecontroller"
-            case .audio: return "speaker.wave.2"
-            case .hud: return "rectangle.on.rectangle"
-            case .gameplay: return "scope"
-            case .safety: return "exclamationmark.shield"
-            case .privacy: return "lock.shield"
-            case .help: return "questionmark.circle"
-            }
-        }
-        var title: String {
-            let ar = L.lang == .ar
-            switch self {
-            case .account: return ar ? "الحساب" : "Account"
-            case .graphics: return ar ? "الرسوميات" : "Graphics"
-            case .controls: return ar ? "التحكم" : "Controls"
-            case .audio: return ar ? "الصوت" : "Audio"
-            case .hud: return ar ? "الواجهة" : "HUD"
-            case .gameplay: return ar ? "اللعب" : "Gameplay"
-            case .safety: return L.t("settings.tab.safety")
-            case .privacy: return L.t("settings.tab.privacy")
-            case .help: return L.t("settings.tab.help")
-            }
-        }
-    }
-
     private var ar: Bool { L.lang == .ar }
+    private var s: Settings { store.profile.settings }
 
     /// Two-way binding into the saved settings.
     private func bind<T>(_ kp: WritableKeyPath<Settings, T>) -> Binding<T> {
@@ -65,49 +38,49 @@ struct SettingsView: View {
                     HowToPlayCard { showHowTo = false }
                         .background(Theme.navy.ignoresSafeArea())
                 }
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 32, height: 32).background(Circle().fill(Color.white.opacity(0.12))) }
-                            .foregroundStyle(.white)
-                            .accessibilityIdentifier("closeSheet")
-                        Text(L.t("home.settings").uppercased()).font(Theme.display(16))
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30)
+                            .background(Circle().fill(Color.white.opacity(0.12)))
                     }
-                    .padding(.bottom, 4)
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 4) {
-                            ForEach(Tab.allCases, id: \.self) { t in
-                                Button { tab = t; Haptics.shared.tap() } label: {
-                                    Label(t.title.uppercased(), systemImage: t.symbol)
-                                        .font(Theme.display(12))
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 10).padding(.vertical, 7)
-                                        .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Theme.teal.opacity(0.25) : .clear))
-                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tab == t ? Theme.teal : .clear))
-                                }
-                                .foregroundStyle(.white)
-                                .accessibilityIdentifier("settingsTab_\(t.rawValue)")
-                            }
-                        }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("closeSheet")
+                    Text(L.t("home.settings").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
+                    Text("·  " + tab.title).font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.teal).lineLimit(1)
+                    Spacer()
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    rail
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) { content }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .tint(Theme.teal)
                     }
+                    .scrollIndicators(.hidden)
+                    .background(MenuPanel())
+                    .id(tab)
                 }
-                .frame(width: 170)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) { content }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .tint(Theme.teal)
-                }
-                .background(MenuPanel())
             }
-            .padding(.horizontal, 22).padding(.vertical, 14)
+            .padding(.horizontal, 8).padding(.vertical, 8)
         }
         .alert(L.t("settings.reset"), isPresented: $confirmReset) {
             Button(L.t("settings.reset"), role: .destructive) { store.reset() }
             Button(L.t("common.back"), role: .cancel) {}
         } message: {
-            Text(ar ? "يرجّع المستوى والشرارات والأسلحة والإحصائيات للبداية. مشتريات المتجر (الأشكال المدفوعة) تبقى." :
-                    "Level, Sparks, weapons and stats go back to the start. Babylon Shop finishes you bought stay yours.")
+            Text(ar ? "يرجّع المستوى والشرارات والأسلحة والإحصائيات للبداية. ما ينرجع. مشتريات المتجر (الأشكال المدفوعة) تبقى." :
+                    "Level, Sparks, weapons and stats go back to the start. This can't be undone. Babylon Shop finishes you bought stay yours.")
+        }
+        .alert(ar ? "رجّع الإعدادات الافتراضية؟" : "Restore default settings?", isPresented: $confirmSettingsReset) {
+            Button(ar ? "رجّع" : "Restore", role: .destructive) {
+                store.profile.settings = SettingsReset.defaults(keeping: store.profile.settings)
+                Haptics.shared.success()
+            }
+            Button(L.t("common.back"), role: .cancel) {}
+        } message: {
+            Text(ar ? "كل الخيارات ترجع مثل أول مرة (اللغة تبقى). تقدّمك وأسلحتك ومشترياتك ما تتأثر." :
+                    "Every option goes back to how it started (your language stays). Progress, weapons and purchases are not touched.")
         }
         .sheet(isPresented: $showBadge) {
             BadgeView().environmentObject(store).presentationBackground(Theme.navy)
@@ -117,170 +90,226 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Rows
+    // MARK: - Side rail
 
-    private func header(_ s: String) -> some View {
-        Text(s.uppercased()).font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal).padding(.top, 4)
+    private var rail: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 3) {
+                ForEach(SettingsTab.allCases) { t in
+                    Button { tab = t; Haptics.shared.tap() } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: t.symbol).font(.system(size: 13, weight: .bold)).frame(width: 18)
+                            Text(t.title).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(2).minimumScaleFactor(0.8)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(tab == t ? .white : .white.opacity(0.72))
+                        .padding(.horizontal, 9).padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(tab == t ? Theme.teal.opacity(0.24) : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(tab == t ? Theme.teal : .clear))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settingsTab_\(t.rawValue)")
+                }
+            }
+        }
+        .frame(width: 172)
     }
 
-    private func note(_ s: String) -> some View {
-        Text(s).font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+    // MARK: - Row building blocks (one size everywhere)
+
+    private func group<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
+            c()
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+    }
+
+    private func note(_ t: String) -> some View {
+        Text(t).font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
     }
 
     private func slider(_ title: String, _ kp: WritableKeyPath<Settings, Double>, _ range: ClosedRange<Double>, percent: Bool = true, id: String) -> some View {
         let v = store.profile.settings[keyPath: kp]
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title).font(Theme.body(13, .heavy))
-                Spacer()
-                Text(percent ? "\(Int((v * 100).rounded()))%" : String(format: "%.2f×", v)).font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
-            }
-            Slider(value: bind(kp), in: range)
-                .accessibilityIdentifier(id)
+        return HStack(spacing: 10) {
+            Text(title).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(2).frame(width: 150, alignment: .leading)
+            Slider(value: bind(kp), in: range).accessibilityIdentifier(id)
+            Text(percent ? "\(Int((v * 100).rounded()))%" : String(format: "%.2f×", v))
+                .font(Theme.num(MenuMetrics.body)).foregroundStyle(Theme.dim).frame(width: 44, alignment: .trailing)
+                .environment(\.layoutDirection, .leftToRight)
         }
     }
 
     private func toggle(_ title: String, _ kp: WritableKeyPath<Settings, Bool>, id: String) -> some View {
-        Toggle(title, isOn: bind(kp)).font(Theme.body(13, .heavy)).accessibilityIdentifier(id)
+        Toggle(title, isOn: bind(kp)).font(Theme.body(MenuMetrics.body, .heavy)).accessibilityIdentifier(id)
     }
+
+    private func segmented<T: Hashable, V: View>(_ title: String, _ kp: WritableKeyPath<Settings, T>, id: String, @ViewBuilder _ options: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(Theme.body(MenuMetrics.body, .heavy))
+            Picker(title, selection: bind(kp)) { options() }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier(id)
+        }
+    }
+
+    private func actionRow(_ title: String, symbol: String, tint: Color = Theme.teal, id: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.shared.tap(); action() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 18)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: ar ? "chevron.left" : "chevron.right").font(.system(size: 11, weight: .bold)).opacity(0.6)
+            }
+            .font(Theme.body(MenuMetrics.body, .heavy))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 9).strokeBorder(tint.opacity(0.7)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    // MARK: - Tabs
 
     @ViewBuilder private var content: some View {
         switch tab {
-        case .account:
-            header(L.t("settings.name"))
-            TextField(L.t("settings.name"), text: $nameDraft, onCommit: commitName)
-                .font(Theme.title(20))
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
-                .accessibilityIdentifier("nameField")
-                .onAppear { nameDraft = store.profile.name }
-                .onChange(of: nameDraft) { _, v in if v.count > 16 { nameDraft = String(v.prefix(16)) } }
-            if nameRejected { note(ar ? "هالاسم ما ينفع. جرّب اسم ثاني." : "That name isn't allowed. Try another.") }
-            note(ar ? "اسمك المحلي يبين بالحفلات بنفس الغرفة. أونلاين يبين اسمك بـ Game Center." :
-                    "Your local name shows in same-room parties. Online, your Game Center name is shown.")
-            GameCenterRow()
-            header(ar ? "اللقب" : "Title")
-            TitlePicker()
-            Picker(L.t("settings.lang"), selection: Binding(get: { store.profile.settings.lang }, set: { store.setLang($0) })) {
-                ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("langPicker")
-            Button { showBadge = true } label: { Label(L.t("home.badge"), systemImage: "qrcode.viewfinder") }
-                .font(Theme.body(14, .heavy)).foregroundStyle(Theme.teal)
-                .accessibilityIdentifier("tileBadge")
-            StatsGrid()
-            header(ar ? "المشتريات" : "Purchases")
-            Button {
-                Task { await shop.restore() }
-            } label: {
-                Label(shop.phase == .restoring ? (ar ? "جاري الاسترجاع…" : "Restoring…") : (ar ? "استرجاع المشتريات" : "Restore Purchases"),
-                      systemImage: "arrow.clockwise.circle")
-            }
-            .font(Theme.body(14, .heavy)).foregroundStyle(Theme.teal)
-            .disabled(shop.phase == .restoring)
-            .accessibilityIdentifier("restorePurchases")
-            if let m = shop.message { note(m) }
-            note(ar ? "المشتريات تتم عن طريق Apple. ما نجمع أي بيانات ولا عندنا سيرفر." : "Purchases are handled by Apple. We collect no data and run no server.")
-            Button(L.t("settings.reset"), role: .destructive) { confirmReset = true }.font(Theme.body(14, .heavy))
-                .accessibilityIdentifier("resetProgress")
+        case .graphics: graphics
+        case .controls: controls
+        case .audio: audio
+        case .gameplay: gameplay
+        case .account: account
+        case .accessibility: accessibility
+        case .help: help
+        }
+    }
 
-        case .graphics:
-            header(ar ? "عرض الكاميرا" : "Camera view")
-            Picker("", selection: bind(\.cameraView)) {
+    @ViewBuilder private var graphics: some View {
+        group(ar ? "الكاميرا" : "Camera") {
+            segmented(ar ? "عرض الكاميرا" : "Camera view", \.cameraView, id: "cameraViewPicker") {
                 Text(ar ? "واسع" : "Wide").tag(CameraView.wide)
                 Text(ar ? "الصورة كاملة" : "Whole picture").tag(CameraView.full)
                 Text(ar ? "ملء الشاشة" : "Fill screen").tag(CameraView.fill)
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("cameraViewPicker")
-            note(ar ? "واسع: تشوف الغرفة بحجمها الطبيعي مثل كاميرا الفيديو، بحواف داكنة خفيفة على الجانبين. الصورة كاملة: كل اللي تشوفه الكاميرا. ملء الشاشة: يقص فوق وجوّه فتبيّن الأشياء أقرب. ينطبق من المباراة الجاية." :
-                    "Wide: the room at its natural size, like the Camera app's video mode, with thin dark side bars. Whole picture: everything the camera sees. Fill screen: crops the top and bottom, so things look closer. Applies from the next match.")
-            header(ar ? "الجودة" : "Quality preset")
-            Picker("", selection: bind(\.quality)) {
-                ForEach(QualityPreset.allCases) { Text($0.name).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("qualityPicker")
-            note(qualityNote(store.profile.settings.quality))
-            toggle(ar ? "تكسترات عالية الدقة (2048 للأجهزة القوية لما يكون بارد)" : "High-res textures (2048 on strong iPhones while cool)", \.hiResTextures, id: "hiResToggle")
-            slider(ar ? "كثافة المؤثرات" : "Effects density", \.effectsDensity, 0.3...1, id: "fxDensity")
-            toggle(ar ? "أثر الطلقة على الجدار (علامة خفيفة صغيرة)" : "Shot marks on walls (small, light)", \.roomDamage, id: "roomDamageToggle")
-            note(ar ? "علامة احتراق صغيرة تختفي بعد ثواني. ماكو تكسير ولا زجاج. كل شي يبقى على الجهاز." : "A small scorch mark that fades after a few seconds. No breaking, no glass. Everything stays on this iPhone.")
-            if ArenaCore.occlusionSupported {
-                toggle(ar ? "تغطية الأشخاص (أثقل على الجهاز)" : "People occlusion (heavier on the phone)", \.occlusion, id: "occlusionToggle")
-            }
-            header(ar ? "معدل الإطارات" : "Frame rate")
-            Picker("", selection: bind(\.frameRate)) {
+            note(ar ? "واسع: الغرفة بحجمها الطبيعي بحواف داكنة خفيفة (الأزرار تنحط بالحواف). الصورة كاملة: كل اللي تشوفه الكاميرا. ملء الشاشة: يقص فوق وجوّه فتبيّن الأشياء أقرب. ينطبق من الجولة الجاية." :
+                    "Wide: the room at its natural size with thin dark side bars (the buttons sit in them). Whole picture: everything the camera sees. Fill screen: crops top and bottom, so things look closer. Applies from the next match.")
+        }
+        group(ar ? "الأداء والحرارة" : "Performance & heat") {
+            segmented(ar ? "معدل الإطارات" : "Frame rate", \.frameRate, id: "frameRatePicker") {
                 Text(ar ? "٣٠ (أبرد، الافتراضي)" : "30 FPS (cooler, default)").tag(30)
                 Text(ar ? "٦٠ أداء" : "60 FPS Performance").tag(60)
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("frameRatePicker")
-            note(ar ? "٣٠ إطار يبرّد الجهاز ويوفّر بطارية. ٦٠ أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ ٣٠." :
-                    "30 FPS keeps the iPhone cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
+            note(ar ? "٣٠ يبرّد الجهاز ويوفّر بطارية. ٦٠ أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ ٣٠." :
+                    "30 keeps the iPhone cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
             toggle(ar ? "توفير البطارية" : "Battery saver", \.batterySaver, id: "batterySaverToggle")
-            note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم أقل شوية (٨٠٪). ينطبق من المباراة الجاية." :
-                    "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles and a slightly lower render resolution (80%). Applies from the next match.")
+            note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم ٨٠٪." :
+                    "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles, 80% render resolution.")
+        }
+        group(ar ? "الجودة" : "Quality") {
+            segmented(ar ? "مستوى الجودة" : "Quality preset", \.quality, id: "qualityPicker") {
+                ForEach(QualityPreset.allCases) { Text($0.name).tag($0) }
+            }
+            note(qualityNote(s.quality))
+            slider(ar ? "كثافة المؤثرات" : "Effects density", \.effectsDensity, 0.3...1, id: "fxDensity")
+            toggle(ar ? "تكسترات عالية الدقة (للأجهزة القوية لما يكون بارد)" : "High-res textures (strong iPhones, while cool)", \.hiResTextures, id: "hiResToggle")
+            toggle(ar ? "أثر الطلقة على الجدار (علامة خفيفة تختفي)" : "Shot marks on walls (small, fade out)", \.roomDamage, id: "roomDamageToggle")
+            if ArenaCore.occlusionSupported {
+                toggle(ar ? "تغطية الأشخاص (أثقل)" : "People occlusion (heavier)", \.occlusion, id: "occlusionToggle")
+            }
             toggle(ar ? "مؤثرات سينمائية (حواف داكنة خفيفة)" : "Cinematic effects (soft dark edges)", \.cinematic, id: "cinematicToggle")
+        }
+        group(ar ? "تشخيص" : "Diagnostics") {
+            toggle(ar ? "عدّاد الإطارات (FPS)" : "Show FPS meter", \.showFPS, id: "fpsToggle")
+            toggle(ar ? "مراقب التعليق (للتجربة)" : "Hang watchdog (testing only)", \.hangWatchdog, id: "watchdogToggle")
+        }
+    }
 
-        case .controls:
-            header(ar ? "التصويب" : "Aim")
+    @ViewBuilder private var controls: some View {
+        group(ar ? "التصويب" : "Aim") {
+            segmented(ar ? "مساعدة التصويب" : "Aim help", \.aimAssist, id: "aimAssistPicker") {
+                ForEach(AimAssistLevel.allCases) { Text($0.name).tag($0) }
+            }
+            note(ar ? "شكد اللعبة تسامحك لما تكون قريب من الهدف. «عادي» نفس اللعبة قبل. باللعب الجماعي وأونلاين دائماً «عادي» حتى يكون عادل." :
+                    "How forgiving shots are near a target. Standard is the game as before. Party and online always use Standard so it stays fair.")
             toggle(ar ? "تثبيت التصويب (يخفف رجفة الإيد)" : "Steady aim (smooths hand shake)", \.steadyAim, id: "steadyAimToggle")
-            if store.profile.settings.steadyAim {
+            if s.steadyAim {
                 slider(ar ? "قوة التثبيت" : "Steadiness", \.steadyStrength, 0...1, id: "steadyStrength")
             }
-            note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون نفسه، فماكو حساسية مثل ألعاب الشاشة. التثبيت يخفف الرجفة بس، وكل ما قوّيته يصير التصويب أنعم وأبطأ شوية." :
-                    "In AR you aim by moving the iPhone itself, so there is no look sensitivity like a screen game. Steady aim only smooths shake: stronger is smoother and slightly slower.")
+            note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون، فالحساسية هي قوة التثبيت: أقوى = أنعم وأبطأ شوية." :
+                    "In AR you aim by moving the iPhone, so sensitivity here is the steadiness: stronger is smoother and slightly slower.")
             toggle(ar ? "رمي تلقائي لما يكون الهدف بالنص" : "Auto-fire when the crosshair is on a target", \.autoFire, id: "autoFireToggle")
-            header(ar ? "الأزرار" : "Buttons")
-            toggle(L.t("settings.lefty"), \.lefty, id: "leftyToggle")
+        }
+        group(ar ? "الأزرار" : "Buttons") {
+            toggle(ar ? "وضع اليد اليسرى (اعكس الأزرار)" : "Left-handed (swap the controls)", \.lefty, id: "leftyToggle")
             toggle(ar ? "زر رمي ثاني على الجهة الثانية" : "Second fire button on the other side", \.leftFire, id: "leftFireToggle")
-            note(ar ? "افتراضياً الجهة الثانية بيها زر التنشين بس. شغّلها إذا تحب ترمي بالإبهامين." : "By default the other side has the aim button only. Turn this on to fire with either thumb.")
             slider(ar ? "حجم زر الرمي" : "Fire button size", \.fireScale, 0.7...1.4, id: "fireScale")
-            Button { showLayout = true } label: {
-                Label(ar ? "ترتيب الأزرار (اسحب زر الرمي)" : "Edit layout (drag the fire button)", systemImage: "hand.draw")
-                    .font(Theme.body(14, .heavy))
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.teal))
-            }
-            .foregroundStyle(Theme.teal)
-            .accessibilityIdentifier("layoutEditor")
-
-        case .audio:
-            slider(ar ? "الصوت العام" : "Master volume", \.masterVolume, 0...1, id: "masterVol")
-            slider(ar ? "الموسيقى" : "Music", \.musicVolume, 0...1, id: "musicVol")
-            slider(ar ? "المؤثرات" : "Sound effects", \.sfxVolume, 0...1, id: "sfxVol")
-            slider(ar ? "التنبيهات الصوتية (العد، الموجات، الزعيم)" : "Voice & call-outs", \.voiceVolume, 0...1, id: "voiceVol")
-            slider(ar ? "قوة الاهتزاز" : "Haptics intensity", \.hapticStrength, 0...1, id: "hapticStrength")
-            note(ar ? "صفر يعني مطفي (للصوت والموسيقى والاهتزاز)." : "0 means off (sound, music and haptics).")
-
-        case .hud:
-            slider(ar ? "حجم الواجهة" : "HUD scale", \.hudScale, 0.75...1.25, id: "hudScale")
-            slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacity")
-            header(ar ? "السلاح بالإيد" : "Weapon in hand")
+            actionRow(ar ? "ترتيب الأزرار (اسحب زر الرمي)" : "Edit layout (drag the fire button)", symbol: "hand.draw", id: "layoutEditor") { showLayout = true }
+        }
+        group(ar ? "السلاح بالإيد" : "Weapon in hand") {
             slider(ar ? "حجم السلاح" : "Weapon size", \.weaponSize, 0.6...1.2, id: "weaponSize")
             slider(ar ? "بُعد السلاح (مجال الرؤية)" : "Weapon distance (FOV)", \.weaponReach, 0.9...1.4, percent: false, id: "weaponReach")
             note(ar ? "صغّر الحجم أو زيد البُعد إذا السلاح يغطي الشاشة." : "Lower the size or raise the distance if the gun covers too much of the screen.")
-            toggle(ar ? "عرض عدد الإطارات (FPS)" : "Show FPS", \.showFPS, id: "fpsToggle")
+        }
+    }
+
+    @ViewBuilder private var audio: some View {
+        group(ar ? "مستوى الصوت" : "Volume") {
+            slider(ar ? "الصوت العام" : "Master volume", \.masterVolume, 0...1, id: "masterVol")
+            slider(ar ? "الموسيقى" : "Music", \.musicVolume, 0...1, id: "musicVol")
+            slider(ar ? "المؤثرات والطلقات" : "Sound effects", \.sfxVolume, 0...1, id: "sfxVol")
+            slider(ar ? "الصوت والتنبيهات" : "Voice & call-outs", \.voiceVolume, 0...1, id: "voiceVol")
+            note(ar ? "التنبيهات: العد التنازلي، الموجات، الزعيم. صفر = مطفي." : "Call-outs: countdown, waves, boss. 0 = off.")
+        }
+        group(ar ? "الاهتزاز" : "Haptics") {
+            slider(ar ? "قوة الاهتزاز" : "Haptics strength", \.hapticStrength, 0...1, id: "hapticStrength")
+            note(ar ? "صفر يطفي الاهتزاز كله." : "0 turns all vibration off.")
+        }
+    }
+
+    @ViewBuilder private var gameplay: some View {
+        group(ar ? "علامة التصويب" : "Crosshair") {
+            HStack(alignment: .center, spacing: 10) {
+                Picker("", selection: bind(\.crosshair)) {
+                    ForEach(CrosshairStyle.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("crosshairPicker")
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.45)).frame(width: 60, height: 40)
+                    Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false)
+                }
+            }
+            HStack(spacing: 9) {
+                ForEach([0xFFFFFF, 0x3DF5FF, 0xB6FF3B, 0xFFE066, 0xFF4FD8, 0xFF7A6B] as [UInt32], id: \.self) { c in
+                    Button { store.profile.settings.crosshairColor = c; Haptics.shared.tap() } label: {
+                        Circle().fill(Color(hex: c)).frame(width: 22, height: 22)
+                            .overlay(Circle().strokeBorder(s.crosshairColor == c ? Color.white : .clear, lineWidth: 2.5).padding(-3))
+                    }
+                    .accessibilityIdentifier("crossColor_\(String(c, radix: 16))")
+                }
+                Spacer()
+            }
+            segmented(ar ? "علامة الإصابة" : "Hit marker", \.hitMarker, id: "hitMarkerPicker") {
+                ForEach(HitMarkerStyle.allCases) { Text($0.name).tag($0) }
+            }
+        }
+        group(ar ? "الواجهة أثناء اللعب" : "HUD") {
+            slider(ar ? "حجم الواجهة" : "HUD size", \.hudScale, 0.75...1.25, id: "hudScale")
+            slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacity")
             toggle(ar ? "الرادار (الخريطة الصغيرة)" : "Minimap radar", \.minimap, id: "minimapToggle")
             toggle(ar ? "أرقام النقاط الطايرة" : "Damage / score numbers", \.damageNumbers, id: "damageNumbersToggle")
             toggle(ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens", \.intro, id: "introToggle")
-            header(ar ? "تشخيص" : "Diagnostics")
-            toggle(ar ? "مراقب التعليق (يسجّل أي توقف أكثر من ٢٥٠ ملي ثانية)" : "Hang watchdog (logs stalls over 250 ms)", \.hangWatchdog, id: "watchdogToggle")
-            note(ar ? "للتجربة بس: يطلع سجل صغير أثناء اللعب. مطفي افتراضياً." : "For testing only: shows a small log during play. Off by default.")
-
-        case .gameplay:
-            header(ar ? "إضافات اختيارية (مطفية افتراضياً، أثقل على الجهاز)" : "Optional extras (off by default, heavier on the phone)")
+        }
+        group(ar ? "إضافات اختيارية (مطفية، أثقل على الجهاز)" : "Optional extras (off by default, heavier)") {
             toggle(ar ? "الدرونات تتخبى ورا الأثاث الحقيقي (LiDAR)" : "Drones hide behind real furniture (LiDAR)", \.roomCover, id: "roomCoverToggle")
-            note(ar ? "هاي تشغّل مسح الغرفة أثناء اللعب، فتسخّن الجهاز أكثر. اللعبة الأساسية خفيفة بدونها. نمط «كنوز بابل» موجود دائماً بقائمة اللعب الفردي." : "These scan the room during play, so the iPhone works harder. The core game stays light without them. Babylon Treasure is always in the solo menu.")
-            header(ar ? "الشبح" : "Ghost")
             toggle(ar ? "شبح أفضل جولة (يلعب وياك)" : "Ghost of your best run", \.ghost, id: "ghostToggle")
-            note(ar ? "نحفظ مسار أفضل جولة لكل نمط على جهازك بس، وتطلع كخيال شفاف بالجولة الجاية." : "Your best run's path per mode is kept on this iPhone only and replays as a see-through ghost next time.")
-            header(ar ? "أوامر صوتية (لهجة عراقية)" : "Voice commands (Iraqi Arabic)")
-            Toggle(ar ? "أوامر صوتية: ريلود · بدّل · درع · وكف" : "Voice commands: reload · swap · shield · stop", isOn: Binding(
+            Toggle(ar ? "أوامر صوتية عراقية: ريلود · بدّل · درع · وكف" : "Iraqi voice commands: reload · swap · shield · stop", isOn: Binding(
                 get: { store.profile.settings.voiceCommands },
                 set: { on in
                     if !on { store.profile.settings.voiceCommands = false; return }
@@ -289,100 +318,183 @@ struct SettingsView: View {
                         voiceNote = why
                     }
                 }))
-                .font(Theme.body(13, .heavy)).accessibilityIdentifier("voiceToggle")
-            note(voiceNote ?? (ar ? "مطفية افتراضياً. التعرّف يصير على الآيفون نفسه بس (بدون إنترنت)، وما نسجّل أو نحفظ صوتك. الأزرار تبقى شغالة دائماً." :
-                                "Off by default. Recognition runs on this iPhone only (no internet); your voice is never recorded or saved. Buttons always work too."))
-            header(ar ? "شكل علامة التصويب" : "Crosshair")
-            Picker("", selection: bind(\.crosshair)) {
-                ForEach(CrosshairStyle.allCases) { Text($0.name).tag($0) }
+                .font(Theme.body(MenuMetrics.body, .heavy)).accessibilityIdentifier("voiceToggle")
+            note(voiceNote ?? (ar ? "مسح الغرفة يشتغل بس إذا شغّلت الدرونات ورا الأثاث. الشبح ينحفظ على جهازك بس. الأوامر الصوتية على الآيفون نفسه بدون إنترنت وما نسجّل صوتك." :
+                                "The room scan only runs for the furniture option. The ghost stays on this iPhone. Voice commands run on this iPhone, offline; your voice is never recorded."))
+        }
+    }
+
+    @ViewBuilder private var account: some View {
+        group(ar ? "اللاعب" : "Player") {
+            HStack(spacing: 8) {
+                TextField(L.t("settings.name"), text: $nameDraft, onCommit: commitName)
+                    .font(Theme.body(15, .heavy))
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.3)))
+                    .accessibilityIdentifier("nameField")
+                    .onAppear { nameDraft = store.profile.name }
+                    .onChange(of: nameDraft) { _, v in if v.count > 16 { nameDraft = String(v.prefix(16)) } }
+                Button(ar ? "حفظ" : "Save") { commitName(); Haptics.shared.tap() }
+                    .font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.teal)
+            }
+            if nameRejected { note(ar ? "هالاسم ما ينفع. جرّب اسم ثاني." : "That name isn't allowed. Try another.") }
+            note(ar ? "اسمك المحلي يبين بالحفلات بنفس الغرفة. أونلاين يبين اسمك بـ Game Center." :
+                    "Your local name shows in same-room parties. Online, your Game Center name is shown.")
+            Text(ar ? "اللقب" : "Title").font(Theme.body(MenuMetrics.body, .heavy))
+            TitlePicker()
+        }
+        group("Game Center") {
+            GameCenterRow()
+            note(ar ? "Game Center للوحات الصدارة والإنجازات والساحة أونلاين. تقدر تلعب كضيف." :
+                    "Game Center is for leaderboards, achievements and the online arena. You can also play as a guest.")
+        }
+        group(ar ? "اللغة" : "Language") {
+            Picker(L.t("settings.lang"), selection: Binding(get: { store.profile.settings.lang }, set: { store.setLang($0) })) {
+                ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
-            .accessibilityIdentifier("crosshairPicker")
-            HStack(spacing: 10) {
-                ForEach([0xFFFFFF, 0x3DF5FF, 0xB6FF3B, 0xFFE066, 0xFF4FD8, 0xFF7A6B] as [UInt32], id: \.self) { c in
-                    Button { store.profile.settings.crosshairColor = c; Haptics.shared.tap() } label: {
-                        Circle().fill(Color(hex: c)).frame(width: 28, height: 28)
-                            .overlay(Circle().strokeBorder(store.profile.settings.crosshairColor == c ? Color.white : .clear, lineWidth: 3).padding(-4))
-                    }
-                    .accessibilityIdentifier("crossColor_\(String(c, radix: 16))")
-                }
-                Spacer()
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.45)).frame(width: 70, height: 50)
-                    Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false)
-                }
-            }
-            header(ar ? "علامة الإصابة" : "Hit marker")
-            Picker("", selection: bind(\.hitMarker)) {
-                ForEach(HitMarkerStyle.allCases) { Text($0.name).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("hitMarkerPicker")
-            header(ar ? "وضع عمى الألوان" : "Colour-blind mode")
-            Picker("", selection: bind(\.colorBlind)) {
+            .accessibilityIdentifier("langPicker")
+        }
+        group(ar ? "إحصائياتك" : "Your stats") { CompactStats() }
+        group(ar ? "الشارة والمشتريات" : "Badge & purchases") {
+            actionRow(L.t("home.badge"), symbol: "qrcode.viewfinder", id: "tileBadge") { showBadge = true }
+            actionRow(shop.phase == .restoring ? (ar ? "جاري الاسترجاع…" : "Restoring…") : (ar ? "استرجاع المشتريات" : "Restore Purchases"),
+                      symbol: "arrow.clockwise.circle", id: "restorePurchases") { Task { await shop.restore() } }
+                .disabled(shop.phase == .restoring)
+            if let m = shop.message { note(m) }
+            note(ar ? "المشتريات تتم عن طريق Apple. ما نجمع أي بيانات ولا عندنا سيرفر." : "Purchases are handled by Apple. We collect no data and run no server.")
+        }
+        group(ar ? "إعادة الضبط" : "Reset") {
+            actionRow(ar ? "رجّع الإعدادات الافتراضية" : "Restore default settings", symbol: "arrow.uturn.backward", tint: Theme.amber, id: "resetSettings") { confirmSettingsReset = true }
+            actionRow(L.t("settings.reset"), symbol: "trash", tint: Color(hex: 0xFF5A5A), id: "resetProgress") { confirmReset = true }
+            note(ar ? "كل وحدة تسألك قبل ما تصير." : "Each one asks you first.")
+        }
+    }
+
+    @ViewBuilder private var accessibility: some View {
+        group(ar ? "الألوان" : "Colour") {
+            segmented(ar ? "وضع عمى الألوان" : "Colour-blind mode", \.colorBlind, id: "colorBlindPicker") {
                 ForEach(ColorBlindMode.allCases) { Text($0.name).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("colorBlindPicker")
             HStack(spacing: 8) {
-                let m = store.profile.settings.colorBlind
-                PillLabel(text: ar ? "هدف" : "Target", color: Color(hex: m.lock))
-                PillLabel(text: ar ? "خطر" : "Danger", color: Color(hex: m.danger))
-                PillLabel(text: ar ? "سليم" : "OK", color: Color(hex: m.good))
+                PillLabel(text: ar ? "هدف" : "Target", color: Color(hex: s.colorBlind.lock))
+                PillLabel(text: ar ? "خطر" : "Danger", color: Color(hex: s.colorBlind.danger))
+                PillLabel(text: ar ? "سليم" : "OK", color: Color(hex: s.colorBlind.good))
             }
+            note(ar ? "يغيّر ألوان القفل على الهدف، الضرر، والدرع حتى تبقى واضحة." : "Changes the target-lock, damage and shield colours so they stay distinct.")
+        }
+        group(ar ? "الحركة" : "Motion") {
+            toggle(ar ? "تقليل الحركة" : "Reduce motion", \.reduceMotion, id: "reduceMotionToggle")
+            note(systemReduceMotion
+                 ? (ar ? "«تقليل الحركة» مشغّل بإعدادات الآيفون، فهو شغّال باللعبة هم." : "Reduce Motion is on in iPhone Settings, so it's on in the game too.")
+                 : (ar ? "بدون اهتزاز الشاشة، خلفية القائمة ثابتة، وهزّة السلاح من الانفجارات أخف." : "No screen shake, a still menu background and less gun kick from explosions."))
+        }
+        group(ar ? "الصوت كنص" : "Captions") {
+            toggle(ar ? "ترجمة الأصوات المهمة" : "Sound captions", \.captions, id: "captionsToggle")
+            HStack(spacing: 6) {
+                ForEach([SFX.Sound.hurt, .boss, .droneShot], id: \.self) { snd in
+                    if let t = CaptionRule.text(for: snd, ar: ar) { CaptionChip(text: t) }
+                }
+            }
+            .opacity(s.captions ? 1 : 0.45)
+            note(ar ? "تطلع كتابة صغيرة تحت النص لما تنضرب، الزعيم يجي، أو طلقة جاية عليك. تفيد إذا الصوت مطفي." :
+                    "Small text under the centre when you're hit, a boss comes or fire is incoming. Useful with the sound off.")
+        }
+        group(ar ? "الحجم والوضوح" : "Size & clarity") {
+            slider(ar ? "حجم الواجهة" : "HUD size", \.hudScale, 0.75...1.25, id: "hudScaleA11y")
+            slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacityA11y")
+            slider(ar ? "حجم زر الرمي" : "Fire button size", \.fireScale, 0.7...1.4, id: "fireScaleA11y")
+            toggle(ar ? "وضع اليد اليسرى" : "Left-handed", \.lefty, id: "leftyToggleA11y")
+        }
+    }
 
-        case .safety:
-            ForEach(1...5, id: \.self) { i in
-                Label(L.t("safety.\(i)"), systemImage: "checkmark.shield").font(Theme.body(13, .medium))
+    @ViewBuilder private var help: some View {
+        group(ar ? "المساعدة" : "Help") {
+            actionRow(ar ? "شلون تلعب" : "How to play", symbol: "questionmark.circle.fill", tint: Theme.cyan, id: "howToButton") { showHowTo = true }
+            ForEach(1...4, id: \.self) { i in
+                Text(L.t("help.\(i)")).font(Theme.body(MenuMetrics.body, .medium)).fixedSize(horizontal: false, vertical: true)
             }
-            Label(L.t("check.drive"), systemImage: "car.fill").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
-            Text(L.t("settings.safety.age")).font(Theme.body(12)).foregroundStyle(Theme.amber)
-        case .privacy:
-            Text(L.t("settings.privacy.body")).font(Theme.body(13, .regular))
+            if let u = Brand.supportURL { Link(L.t("settings.support"), destination: u).font(Theme.body(MenuMetrics.body, .heavy)) }
+        }
+        group(ar ? "السلامة" : "Safety") {
+            ForEach(1...5, id: \.self) { i in
+                Label(L.t("safety.\(i)"), systemImage: "checkmark.shield").font(Theme.body(MenuMetrics.body, .medium))
+            }
+            Label(L.t("check.drive"), systemImage: "car.fill").font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.amber)
+            Text(L.t("settings.safety.age")).font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.amber)
+        }
+        group(ar ? "الخصوصية" : "Privacy") {
+            Text(L.t("settings.privacy.body")).font(Theme.body(MenuMetrics.body)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("privacyText")
-            note(ar ? "آثار الطلقات: الجهاز يعرف الجدران والأرضية بس حتى يحط علامة حرق صغيرة تختفي بعد ثواني. هالمعلومات تبقى بذاكرة الجهاز وتنمسح. ما يتسجل أو يتحفظ أو ينرفع شي." :
-                    "Shot marks: the iPhone only finds walls and floors to place a small scorch mark that fades in seconds. That stays in this iPhone's memory and is dropped. Nothing is recorded, saved or uploaded.")
-            Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
-            if let u = Brand.privacyURL { Link(ar ? "سياسة الخصوصية" : "Privacy Policy", destination: u).font(Theme.body(14, .heavy)) }
+            note(ar ? "آثار الطلقات: الجهاز يعرف الجدران والأرضية بس حتى يحط علامة صغيرة تختفي بعد ثواني. ما يتسجل أو يتحفظ أو ينرفع شي." :
+                    "Shot marks: the iPhone only finds walls and floors to place a small mark that fades in seconds. Nothing is recorded, saved or uploaded.")
+            Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(MenuMetrics.caption, .medium)).foregroundStyle(Theme.dim)
             note(ar ? "Game Center تديره Apple: اسمك المستعار ونقاطك عند Apple، مو عندنا. المشتريات كلها عن طريق Apple." :
                     "Game Center is run by Apple: your alias and scores are held by Apple, not by us. All purchases go through Apple.")
-        case .help:
-            // build 14: the first-match tips, any time
-            Button { showHowTo = true } label: {
-                Label(ar ? "شلون تلعب" : "How to play", systemImage: "questionmark.circle.fill").font(Theme.body(14, .heavy))
+            HStack(spacing: 16) {
+                if let u = Brand.privacyURL { Link(ar ? "سياسة الخصوصية" : "Privacy Policy", destination: u) }
+                if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : "Terms of Use", destination: u) }
             }
-            .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-            .accessibilityIdentifier("howToButton")
-            ForEach(1...4, id: \.self) { i in
-                Text(L.t("help.\(i)")).font(Theme.body(13, .medium)).fixedSize(horizontal: false, vertical: true)
-            }
-            if let u = Brand.supportURL { Link(L.t("settings.support"), destination: u).font(Theme.body(14, .heavy)) }
-            if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : "Terms of Use", destination: u).font(Theme.body(14, .heavy)) }
-            Divider().overlay(Color.white.opacity(0.2))
+            .font(Theme.body(MenuMetrics.body, .heavy))
+        }
+        group(ar ? "الشكر والتراخيص" : "Credits") {
             DisclosureGroup(isExpanded: $showLicenses) {
                 Text(Credits.text)
-                    .font(.system(size: 11))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(Theme.dim)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .leftToRight)
                     .accessibilityIdentifier("credits")
             } label: {
-                Text(ar ? "التراخيص (Licenses)" : "Licenses").font(Theme.body(14, .heavy)).foregroundStyle(.white)
+                Text(ar ? "التراخيص (Licenses)" : "Licenses").font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(.white)
             }
             .tint(Theme.gold)
             Text(L.f("settings.version", (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1") + ")"))
-                .font(Theme.body(12)).foregroundStyle(Theme.dim)
+                .font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim)
         }
     }
 
     private func qualityNote(_ q: QualityPreset) -> String {
         switch q {
         case .auto: return ar ? "تلقائي: أعلى جودة، وتنزل وحدها إذا الجهاز سخن أو ثقل." : "Auto: full quality that steps down by itself when the phone warms up or slows."
-        case .low: return ar ? "منخفض: أقل مؤثرات، بدون شبكة الغرفة ولا تكسير بالصورة. الأبرد." : "Low: fewest effects, no room mesh or camera breaks. Coolest."
-        case .medium: return ar ? "متوسط: مؤثرات أقل، شبكة الغرفة شغالة، بدون تكسير بالصورة." : "Medium: fewer effects, room mesh on, no camera breaks."
-        case .high: return ar ? "عالي: كل المؤثرات والتكسير، بدون انعكاسات الغرفة." : "High: all effects and breaks, no room reflections."
+        case .low: return ar ? "منخفض: أقل مؤثرات، بدون شبكة الغرفة. الأبرد." : "Low: fewest effects, no room mesh. Coolest."
+        case .medium: return ar ? "متوسط: مؤثرات أقل، شبكة الغرفة شغالة." : "Medium: fewer effects, room mesh on."
+        case .high: return ar ? "عالي: كل المؤثرات، بدون انعكاسات الغرفة." : "High: all effects, no room reflections."
         case .ultra: return ar ? "فائق: كل شي شغال، ويه انعكاسات الغرفة على المعدن." : "Ultra: everything on, including room reflections on metal."
+        }
+    }
+}
+
+/// Small stat grid for Settings › Account (the old big tiles took half the screen).
+private struct CompactStats: View {
+    @EnvironmentObject var store: ProfileStore
+    var body: some View {
+        let s = store.profile.stats
+        let ar = L.lang == .ar
+        let items: [(String, String, Color)] = [
+            (ar ? "الطلقات" : "Shots", "\(s.beamsFired)", Theme.gold),
+            (ar ? "الإصابات" : "Hits", "\(s.hitsCounted)", Theme.teal),
+            (L.t("stats.accuracy"), "\(s.accuracyPercent)%", Theme.cyan),
+            (L.t("stats.matches"), "\(s.matches)", Theme.magenta),
+            (L.t("stats.wins"), "\(s.wins)", Theme.amber),
+            (L.t("stats.tags"), "\(s.tags)", Theme.cyan),
+            (L.t("stats.drones"), "\(s.drones)", Theme.lime),
+            (L.t("stats.bestWave"), "\(s.bestWave)", Theme.violet),
+            (L.t("stats.bosses"), "\(s.bosses)", Theme.magenta),
+            (L.t("home.practice"), "\(s.practiceBest)", Theme.lime),
+        ]
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
+            ForEach(items.indices, id: \.self) { i in
+                VStack(spacing: 2) {
+                    Text(items[i].1).font(Theme.num(15)).foregroundStyle(items[i].2).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(items[i].0).font(Theme.body(9.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+            }
         }
     }
 }
@@ -447,26 +559,6 @@ struct LayoutEditor: View {
             Haptics.shared.tap()
         })
         .accessibilityIdentifier("layoutFire")
-    }
-}
-
-private struct StatsGrid: View {
-    @EnvironmentObject var store: ProfileStore
-    var body: some View {
-        let s = store.profile.stats
-        let acc = s.accuracyPercent
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
-            StatTile(title: L.lang == .ar ? "الطلقات" : "Shots", value: "\(s.beamsFired)", color: Theme.gold)
-            StatTile(title: L.lang == .ar ? "الإصابات" : "Hits", value: "\(s.hitsCounted)", color: Theme.teal)
-            StatTile(title: L.t("stats.matches"), value: "\(s.matches)", color: Theme.magenta)
-            StatTile(title: L.t("stats.wins"), value: "\(s.wins)", color: Theme.amber)
-            StatTile(title: L.t("stats.tags"), value: "\(s.tags)", color: Theme.cyan)
-            StatTile(title: L.t("stats.drones"), value: "\(s.drones)", color: Theme.lime)
-            StatTile(title: L.t("stats.bestWave"), value: "\(s.bestWave)", color: Theme.violet)
-            StatTile(title: L.t("stats.bosses"), value: "\(s.bosses)", color: Theme.magenta)
-            StatTile(title: L.t("stats.accuracy"), value: "\(acc)%", color: Theme.cyan)
-            StatTile(title: L.t("home.practice"), value: "\(s.practiceBest)", color: Theme.lime)
-        }
     }
 }
 

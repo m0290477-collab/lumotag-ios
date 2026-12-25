@@ -23,7 +23,7 @@ struct ArmoryView: View {
         VStack(spacing: 8) {
             if isSheet {
                 HStack {
-                    Text(L.t("home.armory").uppercased()).font(Theme.display(22))
+                    Text(L.t("home.armory").uppercased()).font(Theme.display(MenuMetrics.title))
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 34, height: 34).background(Circle().fill(Color.white.opacity(0.12))) }
                         .foregroundStyle(.white)
@@ -38,7 +38,7 @@ struct ArmoryView: View {
             slotTabs
             if slot != .kit { strip }
         }
-        .padding(.horizontal, 22).padding(.vertical, 10)
+        .padding(.horizontal, 8).padding(.vertical, 8)
         .background(isSheet ? AnyView(ArenaBackdrop()) : AnyView(Color.clear))
     }
 
@@ -54,7 +54,7 @@ struct ArmoryView: View {
         let tune = store.tune(b.id)
         return HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(b.name.uppercased()).font(Theme.display(24)).foregroundStyle(.white)
+                Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white)
                 Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
                 ZStack(alignment: .topTrailing) {
                     WeaponShowcase(blaster: b, skin: store.skin(for: b), inspect: inspect)

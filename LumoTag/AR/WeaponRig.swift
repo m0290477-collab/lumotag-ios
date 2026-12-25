@@ -235,7 +235,7 @@ final class WeaponRig {
     }
 
     /// Extra jolt (explosions near you, getting tagged).
-    func shake(_ k: Float) { shakeAmt = min(1.5, shakeAmt + k) }
+    func shake(_ k: Float) { shakeAmt = min(1.5, shakeAmt + MotionRule.weaponShake(k, reduced: MotionRule.current)) }
 
     // MARK: actions
 

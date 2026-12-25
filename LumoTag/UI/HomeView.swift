@@ -69,13 +69,13 @@ struct MenuHeader: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { Haptics.shared.tap(); back() } label: {
-                Image(systemName: L.lang.isRTL ? "chevron.right" : "chevron.left").font(.system(size: 16, weight: .heavy))
-                    .frame(width: 38, height: 38)
+                Image(systemName: L.lang.isRTL ? "chevron.right" : "chevron.left").font(.system(size: 14, weight: .heavy))
+                    .frame(width: 32, height: 32)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("menuBack")
-            Text(title.uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+            Text(title.uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
             Spacer()
         }
     }
@@ -202,7 +202,7 @@ struct SurroundingsCheck: View {
 // MARK: - Main shell: top tab bar (Home · Armory · Standings · Store) + settings / spin
 
 enum ShellTab: String, CaseIterable, Identifiable {
-    case home, armory, standings, store
+    case home, armory, store, standings
     var id: String { rawValue }
     var title: String { L.t("tab.\(rawValue)") }
 }
@@ -224,7 +224,7 @@ struct HomeView: View {
                 Group {
                     switch tab {
                     case .home: HomeTab(play: { SFX.shared.play(.tap); chooseMode = true }, spin: { sheet = .spin },
-                                        progress: { sheet = .progress }, menuCovered: sheet != nil || chooseMode)
+                                        progress: { sheet = .progress }, armory: { tab = .armory }, menuCovered: sheet != nil || chooseMode)
                     case .armory: ArmoryView(isSheet: false)
                     case .standings: RankingsView()
                     case .store: StoreView(spin: { sheet = .spin })
@@ -259,87 +259,121 @@ struct HomeView: View {
         }
     }
 
+    /// Build 17: one compact 40 pt bar. Tabs in the order of the game's flow (Home with PLAY, Armory, Store,
+    /// Standings); on the other side the daily gift, Sparks, level and Settings. The background runs edge to edge,
+    /// the buttons stay inside the safe area (clear of the Dynamic Island and the rounded corners).
     private var topBar: some View {
         let lv = Progression.level(for: store.profile.xp)
-        return HStack(spacing: 14) {
-            LumoMark(size: 30)
-            HStack(spacing: 4) {
+        return HStack(spacing: 8) {
+            LumoMark(size: 24)
+            HStack(spacing: 2) {
                 ForEach(ShellTab.allCases) { t in
                     Button { Haptics.shared.tap(); tab = t } label: {
-                        VStack(spacing: 3) {
-                            Text(t.title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
-                                .foregroundStyle(tab == t ? .white : .white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
-                            Capsule().fill(tab == t ? Theme.teal : .clear).frame(height: 3)
-                        }
-                        .padding(.horizontal, 8)
+                        Text(t.title.uppercased()).font(.system(size: MenuMetrics.tab, weight: .black, design: .rounded))
+                            .foregroundStyle(tab == t ? .white : .white.opacity(0.62)).lineLimit(1).minimumScaleFactor(0.75)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Capsule().fill(tab == t ? Theme.teal.opacity(0.28) : .clear))
+                            .overlay(Capsule().strokeBorder(tab == t ? Theme.teal.opacity(0.9) : .clear, lineWidth: 1))
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("tab_\(t.rawValue)")
                 }
             }
-            Spacer()
+            Spacer(minLength: 6)
             Button { sheet = .spin } label: {
-                Image(systemName: "gift.fill").font(.system(size: 16, weight: .bold))
+                Image(systemName: "gift.fill").font(.system(size: 14, weight: .bold))
                     .foregroundStyle(store.canSpin() ? Theme.amber : .white.opacity(0.7))
-                    .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Color.red).frame(width: 8, height: 8).offset(x: 4, y: -3) } }
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color.black.opacity(0.28)))
+                    .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Color.red).frame(width: 7, height: 7) } }
             }
             .accessibilityIdentifier("spinButton")
-            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
+            TopChip(symbol: "sparkles", text: "\(store.profile.sparks)", tint: Theme.amber)
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("sparksLabel")
-            Text(L.f("home.level", lv.level)).font(Theme.body(13, .heavy)).foregroundStyle(.white)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Capsule().fill(Theme.violet.opacity(0.4)))
-            Button { sheet = .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .bold)) }
-                .foregroundStyle(.white)
-                .accessibilityIdentifier("settingsButton")
+            TopChip(symbol: "chevron.up.2", text: "\(lv.level)", tint: .white)
+                .accessibilityLabel(L.f("home.level", lv.level))
+            Button { sheet = .settings } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 15, weight: .bold))
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color.black.opacity(0.28)))
+            }
+            .foregroundStyle(.white)
+            .accessibilityIdentifier("settingsButton")
         }
-        .padding(.horizontal, 22).padding(.vertical, 8)
-        .background(Theme.navy.opacity(0.55))
+        .frame(height: MenuMetrics.topBar)
+        .padding(.horizontal, 8)
+        .background(Theme.navy.opacity(0.6).ignoresSafeArea())
     }
 }
 
+/// Build 17 home: three calm columns. Left: who you are (rank, XP, challenges). Centre: your weapon on its
+/// pedestal (ShowcaseFit keeps it whole) with one Customise link. Right: the one big PLAY, with your sidearm above.
 private struct HomeTab: View {
     var play: () -> Void
     var spin: () -> Void
     var progress: () -> Void
+    var armory: () -> Void
     var menuCovered: Bool
     @EnvironmentObject var store: ProfileStore
     @ObservedObject private var thermal = ThermalWatch.shared
 
     var body: some View {
         let b = store.blaster
-        HStack(alignment: .center, spacing: 10) {
+        let ar = L.lang == .ar
+        HStack(alignment: .center, spacing: MenuMetrics.gap) {
             ProfileCard(spin: spin, progress: progress)
 
             // weapon showcase (3D pauses while a sheet covers it or the phone is warm)
-            VStack(spacing: 2) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(b.name.uppercased()).font(.system(size: 26, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
-                        Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
+            VStack(spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white).lineLimit(1)
+                        Text("\(b.cls.name) · \(b.rarity.name) · \(store.skin(for: b).name)").font(Theme.body(MenuMetrics.caption, .heavy))
+                            .foregroundStyle(b.rarity.color).lineLimit(1)
                     }
                     Spacer()
                 }
                 WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true, paused: menuCovered || thermal.warm)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                Button { Haptics.shared.tap(); armory() } label: {
+                    Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3")
+                        .font(Theme.body(MenuMetrics.body, .heavy))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(Color.black.opacity(0.3)))
+                        .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.6)))
+                }
+                .foregroundStyle(.white)
+                .accessibilityIdentifier("homeCustomise")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // play column
-            VStack(alignment: .trailing, spacing: 10) {
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(L.t("home.secondary")).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
-                    WeaponThumb(model: store.secondary.model, height: 34)
-                    Text(store.secondary.name).font(Theme.body(11, .heavy)).foregroundStyle(.white)
+            VStack(alignment: .trailing, spacing: 8) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(L.t("home.secondary")).font(Theme.body(MenuMetrics.caption - 0.5, .bold)).foregroundStyle(Theme.dim)
+                        Text(store.secondary.name).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(.white).lineLimit(1)
+                    }
+                    WeaponThumb(model: store.secondary.model, height: 26)
                 }
-                Button(L.t("home.play")) { play() }
-                    .buttonStyle(PlayButtonStyle())
-                    .frame(width: 200)
-                    .accessibilityIdentifier("playButton")
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .background(MenuPanel())
+                Spacer()
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(ar ? "فردي · نفس الغرفة · أونلاين" : "Solo · Same room · Online").font(Theme.body(MenuMetrics.caption, .heavy))
+                        .foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.8)
+                    Button(L.t("home.play")) { play() }
+                        .buttonStyle(PlayButtonStyle())
+                        .accessibilityIdentifier("playButton")
+                }
             }
-            .frame(width: 210)
+            .frame(width: 176)
         }
-        .padding(.horizontal, 22).padding(.vertical, 12)
+        .padding(.horizontal, 8).padding(.vertical, 8)
     }
 }
 
@@ -373,29 +407,29 @@ struct ChooseModeView: View {
     var body: some View {
         ZStack {
             ArenaBackdrop()
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 MenuHeader(title: L.t("mode.choose"), back: close)
-                HStack(spacing: 14) {
+                HStack(spacing: 10) {
                     card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0xFF8A3D), Color(hex: 0xD7263D)], id: "modeSolo",
-                         art: AnyView(WeaponThumb(model: "d_quad", height: 96))) { withAnimation(.spring(response: 0.35)) { soloMenu = true } }
+                         art: AnyView(WeaponThumb(model: "d_quad", height: 70))) { withAnimation(.spring(response: 0.35)) { soloMenu = true } }
                     card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0xFF4F7B), Color(hex: 0x8E1E5A)], id: "modeFFA",
                          art: AnyView(ZStack {
-                             WeaponThumb(model: "w_ar", height: 50).rotationEffect(.degrees(-28))
-                             WeaponThumb(model: "w_ak", height: 50).scaleEffect(x: -1, y: 1).rotationEffect(.degrees(28))
+                             WeaponThumb(model: "w_ar", height: 38).rotationEffect(.degrees(-28))
+                             WeaponThumb(model: "w_ak", height: 38).scaleEffect(x: -1, y: 1).rotationEffect(.degrees(28))
                          })) { pending = .party(.ffa) }
                     card(title: L.t("lobby.teams"), sub: L.t("lobby.teams.sub"), colors: [Color(hex: 0x7B5CFF), Color(hex: 0x2B2A8C)], id: "modeTeams",
                          art: AnyView(HStack(spacing: -8) {
-                             Image(systemName: "shield.lefthalf.filled").font(.system(size: 56)).foregroundStyle(Color(hex: 0x3DA9FF))
-                             Image(systemName: "shield.righthalf.filled").font(.system(size: 56)).foregroundStyle(Theme.amber)
+                             Image(systemName: "shield.lefthalf.filled").font(.system(size: 42)).foregroundStyle(Color(hex: 0x3DA9FF))
+                             Image(systemName: "shield.righthalf.filled").font(.system(size: 42)).foregroundStyle(Theme.amber)
                          })) { pending = .party(.teams) }
                     card(title: L.lang == .ar ? "ساحة أونلاين" : "Online Arena", sub: L.lang == .ar ? "٢-٦ لاعبين حقيقيين بـ Game Center، نفس الموجات" : "2–6 real players via Game Center, same waves",
                          colors: [Color(hex: 0x1FB2E6), Color(hex: 0x0B4C8C)], id: "modeOnline",
-                         art: AnyView(Image(systemName: "globe.asia.australia.fill").font(.system(size: 56)).foregroundStyle(.white))) { onlinePending = true; pending = .solo }
+                         art: AnyView(Image(systemName: "globe.asia.australia.fill").font(.system(size: 42)).foregroundStyle(.white))) { onlinePending = true; pending = .solo }
                 }
                 HStack {
                     Button { pending = .practice } label: {
-                        Label(L.t("home.practice"), systemImage: "target").font(Theme.body(14, .heavy))
-                            .padding(.horizontal, 16).padding(.vertical, 9)
+                        Label(L.t("home.practice"), systemImage: "target").font(Theme.body(MenuMetrics.body, .heavy))
+                            .padding(.horizontal, 14).padding(.vertical, 7)
                             .background(Capsule().fill(Color.white.opacity(0.14)))
                     }
                     .foregroundStyle(.white)
@@ -404,7 +438,7 @@ struct ChooseModeView: View {
                     Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.7))
                 }
             }
-            .padding(.horizontal, 22).padding(.vertical, 12)
+            .padding(.horizontal, 8).padding(.vertical, 8)
             if soloMenu && pending == nil {
                 SoloModeMenu(store: store, pick: { m in
                     switch m {
@@ -434,17 +468,19 @@ struct ChooseModeView: View {
     private func card(title: String, sub: String, colors: [Color], id: String, art: AnyView, action: @escaping () -> Void) -> some View {
         Button { Haptics.shared.tap(); SFX.shared.play(.tap); action() } label: {
             ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: 18).fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-                Circle().fill(Color.white.opacity(0.18)).frame(width: 120).offset(x: 60, y: -110)
-                art.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 40)
+                RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+                Circle().fill(Color.white.opacity(0.16)).frame(width: 96).offset(x: 50, y: -90)
+                art.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title.uppercased()).font(.system(size: 18, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
-                    Text(sub).font(Theme.body(11, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                    Text(title.uppercased()).font(Theme.display(MenuMetrics.heading)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(sub).font(Theme.body(MenuMetrics.caption, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(12)
+                .padding(10)
             }
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.35), lineWidth: 1.2))
-            .shadow(color: colors[0].opacity(0.4), radius: 10)
+            .frame(maxHeight: 250)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            .shadow(color: colors[0].opacity(0.35), radius: 8)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
@@ -466,7 +502,7 @@ struct SoloModeMenu: View {
             Color.black.opacity(0.72).ignoresSafeArea().onTapGesture { close() }
             VStack(spacing: 12) {
                 HStack {
-                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : "CHOOSE A SOLO MODE").font(.system(size: 20, weight: .black, design: .rounded)).italic()
+                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : "CHOOSE A SOLO MODE").font(Theme.display(MenuMetrics.title))
                         .foregroundStyle(.white)
                     Spacer()
                     CircleIconButton(symbol: "xmark") { close() }
@@ -478,7 +514,7 @@ struct SoloModeMenu: View {
                 }
                 Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.65))
             }
-            .padding(18)
+            .padding(14)
             .frame(maxWidth: 900)
             .background(RoundedRectangle(cornerRadius: 24).fill(Theme.bg.opacity(0.96)))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.white.opacity(0.15)))
@@ -519,8 +555,8 @@ struct SoloModeMenu: View {
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
-                .frame(height: 72)
-                Text(ar ? "كنوز بابل" : "BABYLON TREASURE").font(.system(size: 14, weight: .black, design: .rounded)).italic().foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(height: 58)
+                Text(ar ? "كنوز بابل" : "BABYLON TREASURE").font(Theme.display(13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 Text(ar ? "٦ آثار مخفية ورا وجوّه أثاث غرفتك. السكان يكشفها. ٣ دقايق" : "6 artifacts hidden behind and under your real furniture. Scan to find them. 3 min")
                     .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -530,7 +566,7 @@ struct SoloModeMenu: View {
                     .font(Theme.body(10, .heavy)).foregroundStyle(Color(hex: c)).lineLimit(1)
             }
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 244, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 214, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: c).opacity(0.6), lineWidth: 1.2))
         }
@@ -546,8 +582,8 @@ struct SoloModeMenu: View {
                     Image(systemName: m.symbol).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
-                .frame(height: 72)
-                Text(m.title.uppercased()).font(.system(size: 14, weight: .black, design: .rounded)).italic().foregroundStyle(.white).lineLimit(1)
+                .frame(height: 58)
+                Text(m.title.uppercased()).font(Theme.display(13)).foregroundStyle(.white).lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(m.subtitle).font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -556,7 +592,7 @@ struct SoloModeMenu: View {
                 Text(best(m)).font(Theme.body(10, .heavy)).foregroundStyle(Color(hex: m.hex)).lineLimit(1)
             }
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 244, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 214, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: m.hex).opacity(0.6), lineWidth: 1.2))
         }

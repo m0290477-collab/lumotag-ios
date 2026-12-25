@@ -5,7 +5,7 @@ struct SheetHeader: View {
     @Environment(\.dismiss) var dismiss
     var body: some View {
         HStack {
-            Text(title).font(Theme.title(26)).foregroundStyle(.white)
+            Text(title).font(Theme.title(18)).foregroundStyle(.white)
             Spacer()
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)

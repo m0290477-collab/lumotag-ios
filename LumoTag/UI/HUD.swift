@@ -380,7 +380,7 @@ struct BlueBackdrop: View {
     @ObservedObject private var activity = AppActivity.shared
     var body: some View {
         // build 12: build 8's backdrop at 20 fps, frozen while a match is on screen
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: AppEnv.uiTest || activity.inMatch)) { ctx in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: AppEnv.uiTest || activity.inMatch || MotionRule.current)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             Canvas { g, size in
                 g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(

@@ -63,11 +63,11 @@ struct ProfileCard: View {
         let rank = RankStep.current(level: lv.level)
         let ar = L.lang == .ar
         let ready = store.dailyChallenges.filter { store.dailyProgress($0) >= $0.goal && !store.profile.dailyClaimed.contains($0.id) }.count
-        VStack(alignment: .leading, spacing: 7) {
-            Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.title(18)).foregroundStyle(.white).lineLimit(1)
-            Text(rank.name).font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal).lineLimit(1)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.title(15)).foregroundStyle(.white).lineLimit(1)
+            Text(rank.name).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal).lineLimit(1)
             ProgressView(value: Double(lv.into), total: Double(max(1, lv.needed))).tint(Theme.teal)
-            Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(11)).foregroundStyle(Theme.dim)
+            Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(10)).foregroundStyle(Theme.dim)
             Divider().overlay(Color.white.opacity(0.15))
             statRow("trophy.fill", L.t("stats.wins"), "\(store.profile.stats.wins)")
             statRow("water.waves", L.t("stats.bestWave"), "\(store.profile.stats.bestWave)")
@@ -80,32 +80,32 @@ struct ProfileCard: View {
                     Spacer(minLength: 0)
                     if ready > 0 { Text("\(ready)").font(Theme.body(11, .black)).foregroundStyle(.black).frame(width: 18, height: 18).background(Circle().fill(Theme.amber)) }
                 }
-                .font(Theme.body(12, .heavy)).foregroundStyle(.white)
-                .padding(.horizontal, 10).padding(.vertical, 8)
+                .font(Theme.body(11, .heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 8).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
             }
             .accessibilityIdentifier("progressButton")
             if store.canSpin() {
                 Button { spin() } label: {
-                    Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(13, .heavy))
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11.5, .heavy))
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
                         .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                         .foregroundStyle(.black)
                 }
                 .accessibilityIdentifier("dailyBanner")
             }
         }
-        .padding(14)
-        .frame(width: 196)
+        .padding(10)
+        .frame(width: 172)
         .frame(maxHeight: .infinity)
         .background(MenuPanel())
     }
     private func statRow(_ sym: String, _ name: String, _ value: String) -> some View {
         HStack {
             Image(systemName: sym).foregroundStyle(Theme.teal).frame(width: 18)
-            Text(name).font(Theme.body(11, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
+            Text(name).font(Theme.body(10.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
             Spacer()
-            Text(value).font(Theme.body(13, .heavy)).foregroundStyle(.white)
+            Text(value).font(Theme.num(12)).foregroundStyle(.white)
         }
     }
 }
@@ -121,7 +121,7 @@ struct ProgressSheet: View {
             Theme.navy.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text((ar ? "التحديات والرتب" : "Challenges & ranks").uppercased()).font(.system(size: 20, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                    Text((ar ? "التحديات والرتب" : "Challenges & ranks").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
                     Spacer()
                     CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet")
                 }
@@ -152,7 +152,7 @@ struct ProgressSheet: View {
                     .background(MenuPanel())
                 }
             }
-            .padding(.horizontal, 22).padding(.vertical, 14)
+            .padding(.horizontal, 8).padding(.vertical, 8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progressSheet")
@@ -504,7 +504,7 @@ struct RankingsView: View {
             .padding(10)
             .background(HeritagePanel())
         }
-        .padding(.horizontal, 22).padding(.vertical, 10)
+        .padding(.horizontal, 8).padding(.vertical, 8)
         .task(id: "\(board.rawValue)|\(scope.rawValue)|\(gc.isSignedIn)") { await reload() }
         .accessibilityIdentifier("standings")
     }

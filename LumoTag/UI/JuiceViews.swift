@@ -383,7 +383,7 @@ struct ResultCinematic: View {
                 .opacity(phase >= 3 ? 1 : 0)
                 .offset(x: phase >= 3 ? 0 : 80)
             }
-            .modifier(ShakeEffect(amount: 9, animatableData: shake))
+            .modifier(ShakeEffect(amount: MotionRule.shake(9, reduced: MotionRule.current), animatableData: shake))
             if let lv = levelFlash { LevelUpBurst(level: lv).id(lv) }
             if let b = reveal {
                 UnlockReveal(blaster: b) { withAnimation(.easeOut(duration: 0.3)) { reveal = nil } }
@@ -577,7 +577,7 @@ struct CinematicOverlay: View {
     var body: some View {
         ZStack {
             RadialGradient(colors: [.clear, Color.black.opacity(0.55)], center: .center, startRadius: 220, endRadius: 720)
-            if !AppEnv.uiTest && !activity.inMatch {
+            if !AppEnv.uiTest && !activity.inMatch && !MotionRule.current {
                 TimelineView(.animation(minimumInterval: 1.0 / 12)) { ctx in
                     let k = Int(ctx.date.timeIntervalSinceReferenceDate * 12) % 4
                     GrainTile.shared.image(k).resizable(resizingMode: .tile).opacity(0.05).blendMode(.overlay)

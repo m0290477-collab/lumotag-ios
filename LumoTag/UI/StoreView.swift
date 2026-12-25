@@ -15,9 +15,9 @@ struct StoreView: View {
             VStack(spacing: 6) {
                 ForEach(Section.allCases, id: \.self) { s in
                     Button { section = s; Haptics.shared.tap() } label: {
-                        Text(L.t("store.\(s.rawValue)")).font(Theme.body(13, .heavy))
+                        Text(L.t("store.\(s.rawValue)")).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(1).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 9)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 8).fill(section == s ? Theme.teal.opacity(0.3) : Color.white.opacity(0.06)))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(section == s ? Theme.teal : .clear))
                     }
@@ -27,7 +27,20 @@ struct StoreView: View {
                 Spacer()
                 Text(L.t("store.free")).font(Theme.body(10)).foregroundStyle(Theme.dim)
             }
-            .frame(width: 150)
+            .frame(width: 128)
+            if section == .finishes {
+                // build 17: finishes get their own non-scrolling panel with a 3D preview of the selected finish
+                VStack(alignment: .leading, spacing: 6) {
+                    if let message {
+                        Text(message).font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.lime)
+                            .accessibilityIdentifier("rewardMessage")
+                    }
+                    FinishesPanel(openShop: { section = .shop }, message: { message = $0 })
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(MenuPanel())
+            } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let message {
@@ -35,7 +48,7 @@ struct StoreView: View {
                             .accessibilityIdentifier("rewardMessage")
                     }
                     switch section {
-                    case .finishes: finishes
+                    case .finishes: EmptyView()
                     case .tracers: tracers
                     case .effects: effects
                     case .shop:
@@ -50,44 +63,13 @@ struct StoreView: View {
                         RewardsPanel()
                     }
                 }
-                .padding(12)
+                .padding(10)
             }
+            .scrollIndicators(.hidden)
             .background(MenuPanel())
-        }
-        .padding(.horizontal, 22).padding(.vertical, 12)
-    }
-
-    private var finishes: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-            ForEach(WeaponSkin.all) { sk in
-                let owned = store.ownsSkin(sk)
-                VStack(spacing: 6) {
-                    WeaponThumb(model: store.blaster.model, height: 42)
-                        .colorMultiply(sk.tint.map { Color(hex: $0) } ?? .white)
-                    Text(sk.name).font(Theme.body(12, .heavy))
-                    if owned {
-                        Button(store.skin(for: store.blaster).id == sk.id ? L.t("common.equipped") : L.t("common.equip")) {
-                            store.applySkin(sk, to: store.blaster); Haptics.shared.tap()
-                        }
-                        .font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
-                    } else if sk.isPremium {
-                        Button(L.t("store.shop")) { section = .shop }
-                            .font(Theme.body(11, .heavy)).foregroundStyle(Theme.magenta)
-                    } else if store.level < sk.unlockLevel {
-                        Text(L.f("common.locked", sk.unlockLevel)).font(Theme.body(10)).foregroundStyle(Theme.dim)
-                    } else {
-                        Button("✦ \(sk.price)") {
-                            if store.buySkin(sk) { SFX.shared.play(.cache); Haptics.shared.success(); message = L.f("store.got", sk.name) }
-                            else { Haptics.shared.warning() }
-                        }
-                        .font(Theme.body(12, .heavy)).foregroundStyle(store.profile.sparks >= sk.price ? Theme.amber : Theme.dim)
-                        .accessibilityIdentifier("buy_\(sk.id)")
-                    }
-                }
-                .frame(maxWidth: .infinity).padding(8)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
             }
         }
+        .padding(.horizontal, 8).padding(.vertical, 8)
     }
 
     private var tracers: some View {
@@ -370,7 +352,7 @@ struct StandingsView: View {
             .padding(10)
             .background(MenuPanel())
         }
-        .padding(.horizontal, 22).padding(.vertical, 12)
+        .padding(.horizontal, 8).padding(.vertical, 8)
         .accessibilityIdentifier("standings")
     }
 
@@ -458,7 +440,7 @@ struct LumoShop: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(L.t("store.shop"), systemImage: "bag.fill").font(Theme.title(20)).foregroundStyle(Theme.gradient)
+                Label(L.t("store.shop"), systemImage: "bag.fill").font(Theme.display(MenuMetrics.title)).foregroundStyle(Theme.gold)
                 Spacer()
                 Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
             }
@@ -478,7 +460,7 @@ struct LumoShop: View {
                     let names = skins.map(\.name).joined(separator: " · ")
                     let extra = id == PurchaseIDs.founder ? (ar ? " + ٢٠٠٠ شرارة" : " + 2,000 Sparks") : ""
                     card(id, symbol: id == PurchaseIDs.founder ? "crown.fill" : "paintpalette.fill", tint: id == PurchaseIDs.founder ? Theme.cyan : Theme.magenta,
-                         detail: names + extra, owned: Entitlements.shared.owns(id), swatches: skins.map { $0.tint ?? 0x3A3D45 })
+                         detail: names + extra, owned: Entitlements.shared.owns(id), skins: skins)
                 }
             }
             Text(ar ? "المشتريات تتم عن طريق Apple ومتأكد منها على جهازك. ما اكو إعلانات، وما اكو صناديق عشوائية للبيع. كل شي باللعبة يتحصّل باللعب؛ المدفوع أشكال واختصارات بس. بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
@@ -490,25 +472,25 @@ struct LumoShop: View {
         }
     }
 
-    private func card(_ id: String, symbol: String, tint: Color, detail: String, owned: Bool, swatches: [UInt32] = []) -> some View {
+    private func card(_ id: String, symbol: String, tint: Color, detail: String, owned: Bool, skins: [WeaponSkin] = []) -> some View {
         let busy = shop.phase == .buying(id)
         return VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 24, weight: .bold)).foregroundStyle(tint)
-            Text(PurchaseIDs.title(id)).font(Theme.body(13, .heavy)).multilineTextAlignment(.center).lineLimit(2)
-            if !swatches.isEmpty {
-                HStack(spacing: 4) {
-                    ForEach(Array(swatches.enumerated()), id: \.offset) { _, c in
-                        RoundedRectangle(cornerRadius: 3).fill(Color(hex: c)).frame(width: 18, height: 10)
-                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.4)))
-                    }
+            if skins.isEmpty {
+                Image(systemName: symbol).font(.system(size: 20, weight: .bold)).foregroundStyle(tint)
+            } else {
+                // build 17: the real finishes on your weapon, not plain colour chips
+                HStack(spacing: 2) {
+                    ForEach(skins) { sk in FinishThumb(model: store.blaster.model, skin: sk, height: 20) }
                 }
+                .frame(height: 24)
             }
+            Text(PurchaseIDs.title(id)).font(Theme.body(MenuMetrics.body, .heavy)).multilineTextAlignment(.center).lineLimit(2)
             Text(detail).font(Theme.body(10)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).lineLimit(3)
             Button {
                 Task { await shop.buy(id) }
             } label: {
                 Text(owned ? (ar ? "مملوك" : "Owned") : (busy ? "…" : shop.price(id)))
-                    .font(Theme.body(13, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
+                    .font(Theme.body(MenuMetrics.body, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
                     .background(RoundedRectangle(cornerRadius: 8).fill(owned ? Color.white.opacity(0.08) : tint.opacity(0.25)))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(owned ? .clear : tint))
             }

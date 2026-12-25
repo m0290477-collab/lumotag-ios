@@ -149,5 +149,6 @@ enum GameConfig {
         Haptics.shared.strength = Float(s.hapticStrength)
         ArenaCore.occlusionWanted = s.occlusion
         ArenaCore.cameraView = s.cameraView
+        Captions.enabled = s.captions
     }
 }
