@@ -117,16 +117,22 @@ jobs:
           RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('platform')=='iOS' and x.get('isAvailable')];print(r[-1])")
           mkdir -p out
           IFS=',' read -ra DEVS <<< "${UIDEVICES:-iPhone 17 Pro Max,iPhone 16e}"
+          xcrun simctl shutdown "$SIM" || true
           i=0
           for NAME in "${DEVS[@]}"; do
             i=$((i+1))
             DT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;rt,n=sys.argv[1],sys.argv[2];r=[x for x in json.load(sys.stdin)['runtimes'] if x['identifier']==rt][0];m=[d['identifier'] for d in r['supportedDeviceTypes'] if d['name']==n];print(m[0] if m else '')" "$RT" "$NAME")
-            if [ -z "$DT" ]; then echo "device type '$NAME' not in $RT, using the gate simulator"; U=$SIM; else U=$(xcrun simctl create "ui$i" "$DT" "$RT"); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null; fi
+            if [ -z "$DT" ]; then echo "device type '$NAME' not in $RT, using the gate simulator"; U=$SIM; xcrun simctl boot "$U" || true; else U=$(xcrun simctl create "ui$i" "$DT" "$RT"); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null; fi
             xcrun simctl status_bar "$U" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
             echo "==== UI tests on $NAME ($U) ===="
             xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$U" -derivedDataPath build/dd \
               -only-testing:LumoTagUITests -resultBundlePath "out/ui$i.xcresult" \
-              -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 test-without-building > /tmp/ui$i.log 2>&1 || R=$?
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 test-without-building > /tmp/ui$i.log 2>&1 &
+            XP=$!
+            ( sleep 660; echo "watchdog: stopping UI tests on $NAME after 11 min"; kill -INT $XP 2>/dev/null; sleep 60; kill -9 $XP 2>/dev/null ) &
+            WD=$!
+            wait $XP || R=$?
+            kill $WD 2>/dev/null || true
             grep -E "Test Case .*(passed|failed|skipped)|error: |XCTAssert|failed -|crash" /tmp/ui$i.log | sed 's/^.*Test Case/Test Case/' | head -120
             grep -E "Executed [0-9]+ tests" /tmp/ui$i.log | tail -2
             if [ "$U" != "$SIM" ]; then xcrun simctl shutdown "$U" || true; fi
@@ -137,7 +143,8 @@ jobs:
         run: |
           mkdir -p out/shots
           for x in out/ui*.xcresult; do [ -d "$x" ] || continue; n=$(basename "$x" .xcresult); mkdir -p "out/shots/$n"; xcrun xcresulttool export attachments --path "$x" --output-path "out/shots/$n" > /dev/null 2>&1 || true; done
-          mkdir -p out/shots/crash
+          mkdir -p out/shots/crash out/shots/logs
+          cp /tmp/ui*.log out/shots/logs/ 2>/dev/null || true
           find ~/Library/Logs/DiagnosticReports -name 'LumoTag*' -newer project.yml -exec cp {} out/shots/crash/ \; 2>/dev/null || true
           ls out/shots/crash | sed 's/^/crash report: /'
           ls out/shots | wc -l

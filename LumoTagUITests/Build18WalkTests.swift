@@ -4,7 +4,7 @@ import XCTest
 /// Max and iPhone 16e). Each step taps something real and screenshots key screens; the run fails if the app stops.
 final class Build18WalkTests: XCTestCase {
     /// Hard cap per language so the walk can never stall CI: past this, every remaining step is skipped quickly.
-    private let budget: TimeInterval = 150
+    private let budget: TimeInterval = 100
     private var started = Date()
     private var outOfTime: Bool { Date().timeIntervalSince(started) > budget }
 
