@@ -12,7 +12,7 @@ struct SoloView: View {
     var body: some View {
         ZStack {
             if let g = game.game {
-                SoloStage(game: g, layout: g.core.stageLayout, lefty: store.profile.settings.lefty, onExit: { g.stop(); OnlineSession.current?.leave(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
+                SoloStage(game: g, layout: g.core.stageLayout, lefty: store.profile.settings.lefty, onExit: { g.bankBeforeLeaving(); g.stop(); OnlineSession.current?.leave(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
             } else {
                 Color.black.ignoresSafeArea()
             }

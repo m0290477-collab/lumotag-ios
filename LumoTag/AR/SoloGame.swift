@@ -392,6 +392,20 @@ final class SoloGame: ObservableObject {
         setPaused(true)
     }
 
+    /// Build 18: leaving from the pause menu keeps what the run earned (XP, Sparks, stats, best scores) instead of
+    /// throwing it away (a top complaint about other AR shooters: "coins not credited after leaving Solo").
+    func bankBeforeLeaving() {
+        guard state != .over else { return }
+        if case .warmup = state { return }
+        guard engine.score > 0 || engine.dronesCleared > 0 || hud.rings > 0 || hud.found > 0 else { return }
+        switch kind {
+        case .solo: endRun()
+        case .practice: endPractice()
+        case .defend, .timeAttack, .bossRush: endMode(won: false)
+        case .treasure: endTreasure()
+        }
+    }
+
     /// First-match tips closed: remember it and start the warm-up.
     func finishHowTo() {
         HowToPlay.markSeen()
