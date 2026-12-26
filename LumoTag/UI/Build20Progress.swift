@@ -691,14 +691,16 @@ struct SparkFlyView: View {
     var body: some View {
         ZStack {
             ForEach(0..<fly.count, id: \.self) { i in
-                let a = CGFloat(i) / CGFloat(max(1, fly.count)) * 2 * .pi
+                let a: CGFloat = CGFloat(i) / CGFloat(max(1, fly.count)) * 2 * .pi
                 let spread: CGFloat = 26 * sin(p * .pi)
-                let delay = CGFloat(i) * 0.03
-                let q = max(0, min(1, (p - delay) / (1 - delay)))
+                let delay: CGFloat = CGFloat(i) * 0.03
+                let q: CGFloat = max(0, min(1, (p - delay) / (1 - delay)))
+                let dx: CGFloat = (fly.to.x - fly.from.x) * q + cos(a) * spread
+                let lift: CGFloat = 30 * sin(q * .pi)
+                let dy: CGFloat = (fly.to.y - fly.from.y) * q + sin(a) * spread - lift
                 Image(systemName: "sparkle").font(.system(size: 11, weight: .black)).foregroundStyle(Theme.amber)
                     .shadow(color: Theme.amber, radius: 4)
-                    .position(x: fly.from.x + (fly.to.x - fly.from.x) * q + cos(a) * spread,
-                              y: fly.from.y + (fly.to.y - fly.from.y) * q + sin(a) * spread - 30 * sin(q * .pi))
+                    .position(x: fly.from.x + dx, y: fly.from.y + dy)
                     .opacity(q >= 1 ? 0 : 1)
             }
         }

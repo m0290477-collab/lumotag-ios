@@ -293,17 +293,20 @@ struct ShooterDemo: View {
             if hit {
                 // burst at the shoulder line even for a headshot (never covers the face)
                 ZStack {
-                    Circle().stroke(team.opacity(1 - k), lineWidth: 3).frame(width: 30 + 90 * k, height: 30 + 90 * k)
+                    Circle().stroke(team.opacity(1 - k), lineWidth: 3).frame(width: CGFloat(30 + 90 * k), height: CGFloat(30 + 90 * k))
                     StarShape(points: 8, inner: 0.4).fill(Color.white.opacity(1 - k)).frame(width: 34, height: 34)
                     ForEach(0..<10, id: \.self) { i in
-                        let a = Double(i) / 10 * 2 * .pi
+                        let a: CGFloat = CGFloat(i) / 10 * 2 * .pi
+                        let kk: CGFloat = CGFloat(k)
+                        let ox: CGFloat = cos(a) * 60 * kk
+                        let oy: CGFloat = sin(a) * 40 * kk + 40 * kk * kk
                         Circle().fill((i % 2 == 0 ? Color.white : team).opacity(1 - k)).frame(width: 4, height: 4)
-                            .offset(x: cos(a) * 60 * k, y: sin(a) * 40 * k + 40 * k * k)
+                            .offset(x: ox, y: oy)
                     }
                 }
                 .position(x: 478, y: 250)
                 Text(head ? "−37" : "−25").font(Theme.num(20)).foregroundStyle(head ? Color(hex: 0xFFE066) : .white)
-                    .position(x: 540, y: 200 - 30 * k).opacity(1 - k)
+                    .position(x: 540, y: CGFloat(200 - 30 * k)).opacity(1 - k)
                 if head { Text("HEADSHOT ×1.5").font(Theme.body(14, .black)).foregroundStyle(Color(hex: 0xFFE066)).position(x: 478, y: 120) }
             }
             Crosshair(locked: true, spread: 4, hitPulse: hit ? 1 : 0, hidden: false)

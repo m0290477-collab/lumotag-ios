@@ -399,6 +399,22 @@ struct StoreView: View {
 
     // MARK: card
 
+    private func cardFill(_ r: Rarity, pro: Bool) -> LinearGradient {
+        LinearGradient(colors: [r.color.opacity(pro ? 0.32 : 0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)
+    }
+    private func cardEdge(_ r: Rarity, pro: Bool, on: Bool) -> Color {
+        if on { return Theme.teal }
+        return pro ? Color(hex: 0xE2B04A) : r.color.opacity(0.5)
+    }
+
+    static func offPercent(_ it: StoreItem, deal: Int?) -> Int? {
+        guard let d = deal else { return nil }
+        let base = StoreCatalog.basePrice(it)
+        guard base > 0, d < base else { return nil }
+        let off: Double = 100.0 - Double(d) * 100.0 / Double(base)
+        return Int(off.rounded())
+    }
+
     private func card(_ it: StoreItem, deal: Int?, on: Bool) -> some View {
         let st = store.state(of: it, deal: deal)
         let r = it.rarity
@@ -408,14 +424,14 @@ struct StoreView: View {
                     preview(it, big: false).frame(height: 38).frame(maxWidth: .infinity)
                         .overlay { CardHint(item: it) }
                     if it.isPro { ProBadge() }
-                    else if let d = deal, StoreCatalog.basePrice(it) > 0 { Text("-\(Int((100 - Double(d) * 100 / Double(StoreCatalog.basePrice(it))).rounded()))%").font(.system(size: 8.5, weight: .black)).foregroundStyle(.black).padding(.horizontal, 4).background(Capsule().fill(Theme.lime)) }
+                    else if let off = Self.offPercent(it, deal: deal) { OffBadge(off: off) }
                 }
                 Text(it.name).font(Theme.body(10.5, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 82).padding(.horizontal, 5)
-            .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [r.color.opacity(it.isPro ? 0.32 : 0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.teal : (it.isPro ? Color(hex: 0xE2B04A) : r.color.opacity(0.5)), lineWidth: on || it.isPro ? 1.6 : 1))
+            .background(RoundedRectangle(cornerRadius: 10).fill(cardFill(r, pro: it.isPro)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(cardEdge(r, pro: it.isPro, on: on), lineWidth: on || it.isPro ? 1.6 : 1))
             .shimmer(it.isPro || r == .legendary)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
@@ -598,5 +614,16 @@ struct DotLabelStyle: LabelStyle {
             configuration.icon.font(.system(size: pro ? 9 : 4)).foregroundStyle(pro ? Color(hex: 0xE2B04A) : Theme.dim)
             configuration.title.fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+
+/// "-25%" chip on discounted cards.
+struct OffBadge: View {
+    let off: Int
+    var body: some View {
+        Text("-\(off)%").font(.system(size: 8.5, weight: .black)).foregroundStyle(.black)
+            .padding(.horizontal, 4).background(Capsule().fill(Theme.lime))
+            .environment(\.layoutDirection, .leftToRight)
     }
 }

@@ -171,8 +171,10 @@ struct Preview2D: View {
         }
         // beam: thin hot core + faint halo, short life
         if t < 0.3 {
-            let k = t / 0.3
-            let end = CGPoint(x: muzzle.x + (target.x - muzzle.x) * min(1, k * 1.6), y: muzzle.y + (target.y - muzzle.y) * min(1, k * 1.6))
+            let k: CGFloat = min(1, CGFloat(t / 0.3) * 1.6)
+            let ex: CGFloat = muzzle.x + (target.x - muzzle.x) * k
+            let ey: CGFloat = muzzle.y + (target.y - muzzle.y) * k
+            let end = CGPoint(x: ex, y: ey)
             var b = Path(); b.move(to: muzzle); b.addLine(to: end)
             g.stroke(b, with: .color(tc.opacity(0.35)), lineWidth: small ? 4 : 7)
             g.stroke(b, with: .color(.white), lineWidth: small ? 1.2 : 1.8)
@@ -183,18 +185,20 @@ struct Preview2D: View {
         }
         // hit
         if t >= 0.28 {
-            let k = (t - 0.28) / 0.72
+            let k: CGFloat = CGFloat((t - 0.28) / 0.72)
             let c: Color = spec.proEffect.map { Color(hex: $0.b) } ?? tc
             let c2: Color = spec.proEffect.map { Color(hex: $0.c) } ?? .white
-            let r = (small ? 10 : 22) * (0.3 + k)
-            let fade = 1 - k
+            let r: CGFloat = (small ? 10 : 22) * (0.3 + k)
+            let fade: Double = Double(1 - k)
             g.fill(Path(ellipseIn: CGRect(x: target.x - r * 0.5, y: target.y - r * 0.5, width: r, height: r)), with: .color(c.opacity(0.5 * fade)))
             let style = spec.proEffect != nil ? 9 : (renderer == .hitEffect ? spec.effect.hashIndex : 0)
             switch style {
             case 1: // prism: four colours
                 for (i, col) in [Theme.magenta, Theme.cyan, Theme.lime, Theme.amber].enumerated() {
-                    let a = Double(i) * .pi / 2 + k
-                    g.fill(Path(ellipseIn: CGRect(x: target.x + cos(a) * r - 2, y: target.y + sin(a) * r - 2, width: 4, height: 4)), with: .color(col.opacity(fade)))
+                    let a: CGFloat = CGFloat(i) * .pi / 2 + k
+                    let px: CGFloat = target.x + cos(a) * r - 2
+                    let py: CGFloat = target.y + sin(a) * r - 2
+                    g.fill(Path(ellipseIn: CGRect(x: px, y: py, width: 4, height: 4)), with: .color(col.opacity(fade)))
                 }
             case 2: // nova ring
                 g.stroke(Path(ellipseIn: CGRect(x: target.x - r, y: target.y - r, width: r * 2, height: r * 2)), with: .color(c.opacity(fade)), lineWidth: 2)
@@ -209,9 +213,11 @@ struct Preview2D: View {
             }
             // hot sparks falling with gravity
             for i in 0..<(small ? 4 : 8) {
-                let a = Double(i) / 8 * 2 * .pi
-                let v = (small ? 14 : 30) * k
-                let p = CGPoint(x: target.x + cos(a) * v, y: target.y + sin(a) * v * 0.6 + 40 * k * k)
+                let a: CGFloat = CGFloat(i) / 8 * 2 * .pi
+                let v: CGFloat = (small ? 14 : 30) * k
+                let px: CGFloat = target.x + cos(a) * v
+                let py: CGFloat = target.y + sin(a) * v * 0.6 + 40 * k * k
+                let p = CGPoint(x: px, y: py)
                 g.fill(Path(ellipseIn: CGRect(x: p.x - 1.2, y: p.y - 1.2, width: 2.4, height: 2.4)), with: .color((i % 2 == 0 ? Color.white : Color(hex: 0xFFB45A)).opacity(fade)))
             }
         }
