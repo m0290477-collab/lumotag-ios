@@ -31,7 +31,7 @@ struct RankMedal: View {
             // tier backing: bronze rosette, silver 12-point star, gold winged disc, lapis ziggurat crest, royal rays
             switch step.tier {
             case 0:
-                Rosette(petals: 8).fill(fill).overlay(Rosette(petals: 8).stroke(edge, lineWidth: size * 0.03))
+                MedalRosette(petals: 8).fill(fill).overlay(MedalRosette(petals: 8).stroke(edge, lineWidth: size * 0.03))
             case 1:
                 StarShape(points: 12, inner: 0.78).fill(fill).overlay(StarShape(points: 12, inner: 0.78).stroke(edge, lineWidth: size * 0.03))
             case 2:
@@ -60,7 +60,7 @@ struct RankMedal: View {
     }
 }
 
-private struct Rosette: Shape {
+private struct MedalRosette: Shape {
     var petals: Int
     func path(in r: CGRect) -> Path {
         var p = Path()
