@@ -204,7 +204,7 @@ struct HomePlayPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(ar ? "العب" : "PLAY").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             mode("scope", ar ? "فردي ضد الدرونات" : "Solo vs drones", ar ? "موجات، زعماء، 5 أطوار" : "Waves, bosses, 5 modes", Color(hex: 0xFF8A3D))
-            mode("person.3.fill", ar ? "نفس الغرفة" : "Same room", ar ? "2-6 أصدقاء، بدون إنترنت" : "2-6 friends, no internet", Color(hex: 0xFF4F7B))
+            mode("person.3.fill", ar ? "نفس الغرفة" : "Same room", ar ? "من 2 لـ 6 أصدقاء، بدون إنترنت" : "2-6 friends, no internet", Color(hex: 0xFF4F7B))
             mode("globe.asia.australia.fill", ar ? "أونلاين" : "Online", ar ? "لاعبين حقيقيين بـ Game Center" : "Real players via Game Center", Color(hex: 0x1FB2E6))
             Spacer(minLength: 4)
             Button(L.t("home.play")) { play() }
@@ -432,6 +432,8 @@ struct DailySpinView: View {
                     Circle().fill(Theme.navy).frame(width: 40).overlay(Image(systemName: "sparkles").foregroundStyle(Theme.amber))
                 }
                 .frame(width: 240, height: 240)
+                // the wheel always turns clockwise, in Arabic too (RTL mirrored it, so the pointer could land wrong)
+                .environment(\.layoutDirection, .leftToRight)
                 .rotationEffect(.degrees(angle))
                 .overlay(alignment: .top) { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 24)).foregroundStyle(.white).offset(y: -12) }
                 .accessibilityIdentifier("spinWheel")

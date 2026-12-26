@@ -319,7 +319,6 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.vertical, 2)
-                    .environment(\.layoutDirection, .leftToRight)
                     Text(ar ? "علامة الإصابة" : "Hit marker").font(Theme.body(MenuMetrics.body, .heavy))
                     chips(HitMarkerStyle.allCases.map { ($0.name, $0 == s.hitMarker, "hitMarker_\($0.rawValue)") }) { i in
                         store.profile.settings.hitMarker = HitMarkerStyle.allCases[i]
@@ -331,6 +330,7 @@ struct SettingsView: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
                         Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false, style: s.crosshair, color: s.crosshairColor)
+                            .scaleEffect(1.7)
                     }
                     .frame(width: 92, height: 92)
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.15)))

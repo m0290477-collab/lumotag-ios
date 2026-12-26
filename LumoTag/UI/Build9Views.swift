@@ -194,7 +194,9 @@ struct TitlePicker: View {
                     .disabled(!have)
                 }
             }
+            .padding(.horizontal, 8)
         }
+        .mask(EdgeFade())
     }
 }
 

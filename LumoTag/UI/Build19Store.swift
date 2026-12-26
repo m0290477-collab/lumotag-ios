@@ -291,8 +291,6 @@ struct StoreView: View {
                 .accessibilityIdentifier("store_\(s.rawValue)")
             }
             Spacer(minLength: 0)
-            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.num(13)).foregroundStyle(Theme.amber)
-                .environment(\.layoutDirection, .leftToRight)
         }
         .frame(width: 132)
     }

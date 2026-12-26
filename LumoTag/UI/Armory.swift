@@ -81,7 +81,7 @@ struct ArmoryView: View {
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("inspectWeapon")
                 }
-                .frame(minHeight: 150)
+                .frame(minHeight: 96)
                 .layoutPriority(1)
                 if let p = preview { previewBar(p, base) }
                 if let ps = previewSkin { skinBar(ps, b) }
@@ -168,7 +168,7 @@ struct ArmoryView: View {
                 }
             }
         }
-        .frame(height: 54)
+        .frame(height: 50)
         .mask(EdgeFade())
     }
 
@@ -253,7 +253,7 @@ struct ArmoryView: View {
             }
             .padding(.horizontal, 10)
         }
-        .frame(height: 50)
+        .frame(height: 46)
         .mask(EdgeFade())
     }
 
@@ -306,7 +306,7 @@ struct ArmoryView: View {
                     Haptics.shared.tap()
                 } label: {
                     Text(L.t("armory.\(s.rawValue)").uppercased()).font(Theme.display(12))
-                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .padding(.horizontal, 14).padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 8).fill(slot == s ? Theme.teal : Color.white.opacity(0.1)))
                         .foregroundStyle(slot == s ? .black : .white)
                 }
@@ -336,8 +336,8 @@ struct ArmoryView: View {
                             }
                             .foregroundStyle(.white)
                         }
-                        .padding(6)
-                        .frame(width: 104, height: 58)
+                        .padding(5)
+                        .frame(width: 100, height: 52)
                         .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
                     }
@@ -347,7 +347,7 @@ struct ArmoryView: View {
             }
             .padding(.horizontal, 10)
         }
-        .frame(height: 62)
+        .frame(height: 56)
         .mask(EdgeFade())
     }
 
