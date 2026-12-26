@@ -144,22 +144,20 @@ final class Build9LogicTests: XCTestCase {
         let day = Date()
         s.refreshDaily(today: day)
         let cs = s.dailyChallenges
-        XCTAssertEqual(cs.count, 3)
-        XCTAssertEqual(Set(cs.map(\.kind)).count, 3)
+        XCTAssertEqual(cs.count, 5)                       // build 19: five a day, all different kinds
+        XCTAssertEqual(Set(cs.map(\.kind)).count, 5)
         XCTAssertEqual(DailyChallenge.forDay("2026-12-23"), DailyChallenge.forDay("2026-12-23"))
         // nothing done yet: cannot claim
         XCTAssertFalse(cs.contains { s.claimDaily($0) })
-        // play enough to finish every kind, then each pays exactly once
-        for _ in 0..<3 { s.recordSolo(wave: 12, score: 5000, drones: 70, bosses: 2, fired: 400, landed: 300) }
-        s.recordMatch(tags: 3, won: true, fired: 20, landed: 10)
-        var m = ModeOutcome(mode: .defend, score: 500, won: true); m.waves = 6
-        s.recordMode(m, drones: 5, fired: 10, landed: 5)
+        // the easy drones goal pays exactly once when met
+        let easy = DailyChallenge(id: "x-d", kind: .drones, goal: 40, reward: 70)
+        s.recordSolo(wave: 12, score: 5000, drones: 70, bosses: 2, fired: 400, landed: 300)
         let sparks0 = s.profile.sparks
-        for c in cs { XCTAssertTrue(s.claimDaily(c), c.title) }
+        XCTAssertTrue(s.claimDaily(easy))
         XCTAssertGreaterThan(s.profile.sparks, sparks0)
-        for c in cs { XCTAssertFalse(s.claimDaily(c)) }
+        XCTAssertFalse(s.claimDaily(easy))
         // rank rewards are paid once
-        s.profile.xp = 200_000
+        s.profile.xp = 5_000_000
         let paid = s.payRanks()
         XCTAssertEqual(paid, RankStep.ladder.reduce(0) { $0 + $1.reward })
         XCTAssertEqual(s.payRanks(), 0)

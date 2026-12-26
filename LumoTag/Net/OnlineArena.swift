@@ -187,8 +187,8 @@ struct OnlineArenaView: View {
                 MenuHeader(title: ar ? "ساحة بابل أونلاين" : "Babylon Online Arena", back: { session?.leave(); close() })
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        rule("globe.asia.australia.fill", ar ? "٢ إلى ٦ لاعبين حقيقيين عن طريق Game Center. كل واحد يلعب بغرفته." : "2–6 real players through Game Center. Everyone plays in their own room.")
-                        rule("dice.fill", ar ? "نفس الموجات بالضبط للكل (نفس البذرة)، سباق نقاط ٥ دقايق." : "Exactly the same waves for everyone (shared seed), a 5-minute score race.")
+                        rule("globe.asia.australia.fill", ar ? "2 إلى 6 لاعبين حقيقيين عن طريق Game Center. كل واحد يلعب بغرفته." : "2–6 real players through Game Center. Everyone plays in their own room.")
+                        rule("dice.fill", ar ? "نفس الموجات بالضبط للكل (نفس البذرة)، سباق نقاط 5 دقايق." : "Exactly the same waves for everyone (shared seed), a 5-minute score race.")
                         rule("list.number", ar ? "لوحة نقاط حية بنقاط الخصوم الحقيقية. ماكو بوتات." : "Live board with the others' real scores. No bots.")
                         rule("face.smiling", ar ? "تواصل بالإيموجي الجاهزة بس، ماكو دردشة كتابة." : "Preset emotes only, no text chat.")
                         if bracket == .teen || gc.underage {

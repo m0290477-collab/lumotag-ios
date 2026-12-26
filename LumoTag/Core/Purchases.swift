@@ -17,6 +17,8 @@ enum PurchaseIDs {
 
     static let all = [sparks500, sparks1200, sparks3000, midnight, inferno, founder]
     static let consumables: Set<String> = [sparks500, sparks1200, sparks3000]
+    /// Build 19: everything StoreKit loads (the Babylon Shop items + the 30 Pro looks).
+    static var loadable: [String] { all + ProCatalog.products }
 
     /// Sparks a product adds (consumables every purchase; the Founder Pack once).
     static func sparks(for id: String) -> Int {
@@ -34,13 +36,13 @@ enum PurchaseIDs {
     static func title(_ id: String) -> String {
         let ar = L.lang == .ar
         switch id {
-        case sparks500: return ar ? "٥٠٠ شرارة" : "500 Sparks"
-        case sparks1200: return ar ? "١٢٠٠ شرارة" : "1,200 Sparks"
-        case sparks3000: return ar ? "٣٠٠٠ شرارة" : "3,000 Sparks"
+        case sparks500: return ar ? "500 شرارة" : "500 Sparks"
+        case sparks1200: return ar ? "1200 شرارة" : "1,200 Sparks"
+        case sparks3000: return ar ? "3000 شرارة" : "3,000 Sparks"
         case midnight: return ar ? "أشكال العمليات الليلية" : "Midnight Ops Skins"
         case inferno: return ar ? "أشكال الجحيم" : "Inferno Skins"
         case founder: return ar ? "حزمة المؤسس" : "Founder Pack"
-        default: return id
+        default: return ProCatalog.pack(product: id)?.name ?? id
         }
     }
     /// Shown while the App Store price has not loaded yet (US prices).
@@ -49,7 +51,7 @@ enum PurchaseIDs {
         case sparks500: return "$0.99"
         case sparks1200, midnight: return "$1.99"
         case inferno: return "$2.99"
-        default: return "$4.99"
+        default: return ProCatalog.pack(product: id)?.fallbackPrice ?? "$4.99"
         }
     }
 }
@@ -161,7 +163,7 @@ final class PurchaseStore: ObservableObject {
     func load() async {
         phase = .loading
         do {
-            let list = try await Product.products(for: PurchaseIDs.all)
+            let list = try await Product.products(for: PurchaseIDs.loadable)
             var m: [String: Product] = [:]
             for p in list { m[p.id] = p }
             products = m

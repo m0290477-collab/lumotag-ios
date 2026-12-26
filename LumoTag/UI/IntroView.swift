@@ -12,7 +12,7 @@ struct IntroView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color(hex: 0x0A1240).ignoresSafeArea()
             // light pools
             RadialGradient(colors: [Color(hex: 0x1648F0).opacity(phase >= 1 ? 0.55 : 0), .clear], center: .center, startRadius: 0, endRadius: 520)
                 .ignoresSafeArea()
@@ -24,15 +24,15 @@ struct IntroView: View {
                     .opacity(phase >= 1 ? 1 : 0)
                     .shadow(color: Theme.cyan.opacity(0.8), radius: 30)
                 ZStack {
-                    Text("LUMO TAG")
+                    Text(title)
                         .font(Theme.display(52)).minimumScaleFactor(0.5).lineLimit(1)
-                        .tracking(phase >= 2 ? 6 : 40)
+                        .tracking(ArabicText.tracking(phase >= 2 ? 4 : 30, for: title))
                         .foregroundStyle(LinearGradient(colors: [.white, Theme.cyan], startPoint: .top, endPoint: .bottom))
                         .shadow(color: Theme.cyan.opacity(0.9), radius: 18)
                     // specular light sweep across the title
-                    Text("LUMO TAG")
+                    Text(title)
                         .font(Theme.display(52)).minimumScaleFactor(0.5).lineLimit(1)
-                        .tracking(phase >= 2 ? 6 : 40)
+                        .tracking(ArabicText.tracking(phase >= 2 ? 4 : 30, for: title))
                         .foregroundStyle(.white)
                         .mask(
                             GeometryReader { g in
@@ -45,22 +45,29 @@ struct IntroView: View {
                 }
                 .opacity(phase >= 2 ? 1 : 0)
                 .scaleEffect(phase >= 2 ? 1 : 1.25)
-                Text(L.lang == .ar ? "حفلة الضوء بالواقع المعزز" : "AR LIGHT PARTY")
-                    .font(Theme.body(16, .heavy)).tracking(5)
-                    .foregroundStyle(Theme.amber)
+                // build 19: no letter spacing on Arabic (it breaks the joined letters), brighter
+                Text(subtitle)
+                    .font(Theme.body(17, .heavy)).tracking(ArabicText.tracking(4, for: subtitle))
+                    .foregroundStyle(Color(hex: 0xFFD27A))
+                    .shadow(color: .black.opacity(0.6), radius: 4)
                     .opacity(phase >= 3 ? 1 : 0)
                     .offset(y: phase >= 3 ? 0 : 12)
             }
             Color.white.opacity(flash ? 0.85 : 0).ignoresSafeArea().allowsHitTesting(false)
             CinematicOverlay()
-            Letterbox(on: phase < 4)
+            // build 19: full-bleed (the cinematic black bars made the splash look letterboxed)
         }
         .contentShape(Rectangle())
         .onTapGesture { finish() }
+        .ignoresSafeArea()
         .environment(\.layoutDirection, .leftToRight)
         .task { await run() }
         .accessibilityIdentifier("intro")
     }
+
+    /// Build 19: the current brand (was the old "LUMO TAG").
+    private var title: String { L.lang == .ar ? Brand.nameAR : Brand.shortEN.uppercased() }
+    private var subtitle: String { L.lang == .ar ? "لعبة ضوء بالواقع المعزز" : "LIGHT STRIKE · AR" }
 
     private func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 

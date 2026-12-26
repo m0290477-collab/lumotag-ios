@@ -18,10 +18,10 @@ enum SoloModeKind: String, Codable, CaseIterable, Identifiable {
     var subtitle: String {
         let ar = L.lang == .ar
         switch self {
-        case .waves: return ar ? "موجات بلا نهاية وزعيم كل ٥ موجات" : "Endless waves, a boss every 5"
-        case .defend: return ar ? "الدرونات تهجم على نواة بالأرض. احميها ٦ موجات" : "Drones dive at a core on your floor. Hold 6 waves"
-        case .timeAttack: return ar ? "اطفي أكثر عدد بـ ٩٠ ثانية" : "Tag as many as you can in 90 s"
-        case .bossRush: return ar ? "٥ زعماء ورا بعض، أسرع وقت" : "5 bosses back to back, best time wins"
+        case .waves: return ar ? "موجات بلا نهاية وزعيم كل 5 موجات" : "Endless waves, a boss every 5"
+        case .defend: return ar ? "الدرونات تهجم على نواة بالأرض. احميها 6 موجات" : "Drones dive at a core on your floor. Hold 6 waves"
+        case .timeAttack: return ar ? "اطفي أكثر عدد بـ 90 ثانية" : "Tag as many as you can in 90 s"
+        case .bossRush: return ar ? "5 زعماء ورا بعض، أسرع وقت" : "5 bosses back to back, best time wins"
         }
     }
 
@@ -48,9 +48,9 @@ enum SoloModeKind: String, Codable, CaseIterable, Identifiable {
         let ar = L.lang == .ar
         switch self {
         case .waves: return ar ? "خبرة + شرارات + صندوق لكل زعيم" : "XP + Sparks + a cache per boss"
-        case .defend: return ar ? "فوز = ١٥٠ خبرة + ٦٠ شرارة + صندوق" : "Win: +150 XP, +60 Sparks, a cache"
-        case .timeAttack: return ar ? "ميدالية ذهبية = ١٠٠ شرارة + صندوق" : "Gold medal: +100 Sparks, a cache"
-        case .bossRush: return ar ? "كل زعيم ٧٠ خبرة، الفوز صندوقين" : "70 XP per boss, 2 caches for a clear"
+        case .defend: return ar ? "فوز = 150 خبرة + 60 شرارة + صندوق" : "Win: +150 XP, +60 Sparks, a cache"
+        case .timeAttack: return ar ? "ميدالية ذهبية = 100 شرارة + صندوق" : "Gold medal: +100 Sparks, a cache"
+        case .bossRush: return ar ? "كل زعيم 70 خبرة، الفوز صندوقين" : "70 XP per boss, 2 caches for a clear"
         }
     }
 }

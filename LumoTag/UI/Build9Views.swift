@@ -9,32 +9,63 @@ struct RankStep: Identifiable {
     let en: String
     let ar: String
     let reward: Int
+    let symbol: String
     var name: String { L.lang == .ar ? ar : en }
+    /// Bronze, silver, gold, lapis, then legendary.
+    var tierColor: Color {
+        switch id {
+        case 0...2: return Color(hex: 0xC98B5A)
+        case 3...5: return Color(hex: 0xC9D3E0)
+        case 6...8: return Color(hex: 0xFFC13D)
+        case 9...10: return Color(hex: 0x5B8BFF)
+        default: return Color(hex: 0xFF4FD8)
+        }
+    }
+    /// Build 19: twelve Mesopotamian ranks up to level 60 (steeper XP from level 10).
     static let ladder: [RankStep] = [
-        RankStep(id: 0, level: 1, en: "Sumerian Soldier", ar: "جندي سومري", reward: 0),
-        RankStep(id: 1, level: 5, en: "Guardian of Ur", ar: "حارس أور", reward: 200),
-        RankStep(id: 2, level: 10, en: "Knight of Babylon", ar: "فارس بابل", reward: 400),
-        RankStep(id: 3, level: 18, en: "Lion of Ishtar", ar: "أسد عشتار", reward: 800),
-        RankStep(id: 4, level: 30, en: "King of the Two Rivers", ar: "ملك الرافدين", reward: 1500),
+        RankStep(id: 0, level: 1, en: "Sumerian Soldier", ar: "جندي سومري", reward: 0, symbol: "shield.fill"),
+        RankStep(id: 1, level: 3, en: "Uruk Scout", ar: "كشّاف الوركاء", reward: 80, symbol: "binoculars.fill"),
+        RankStep(id: 2, level: 5, en: "Guardian of Ur", ar: "حارس أور", reward: 150, symbol: "shield.lefthalf.filled"),
+        RankStep(id: 3, level: 8, en: "Akkadian Archer", ar: "رامي أكد", reward: 250, symbol: "arrow.up.right"),
+        RankStep(id: 4, level: 12, en: "Knight of Babylon", ar: "فارس بابل", reward: 350, symbol: "figure.equestrian.sports"),
+        RankStep(id: 5, level: 16, en: "Assyrian Charioteer", ar: "فارس العربة الآشوري", reward: 450, symbol: "circle.circle.fill"),
+        RankStep(id: 6, level: 20, en: "Lion of Ishtar", ar: "أسد عشتار", reward: 600, symbol: "pawprint.fill"),
+        RankStep(id: 7, level: 25, en: "Lamassu Warden", ar: "حارس اللاماسو", reward: 750, symbol: "shield.checkered"),
+        RankStep(id: 8, level: 32, en: "Captain of the Gardens", ar: "قائد الجنائن المعلقة", reward: 900, symbol: "leaf.fill"),
+        RankStep(id: 9, level: 40, en: "Hammurabi's Champion", ar: "بطل حمورابي", reward: 1200, symbol: "scroll.fill"),
+        RankStep(id: 10, level: 50, en: "Heir of Gilgamesh", ar: "وريث كلكامش", reward: 1600, symbol: "star.circle.fill"),
+        RankStep(id: 11, level: 60, en: "King of the Two Rivers", ar: "ملك الرافدين", reward: 2200, symbol: "crown.fill"),
     ]
+    /// Levels of the build 9-18 ladder (used once to move old saves over without paying twice).
+    static let oldLevels = [1, 5, 10, 18, 30]
     static func current(level: Int) -> RankStep { ladder.last { level >= $0.level } ?? ladder[0] }
     static func next(level: Int) -> RankStep? { ladder.first { level < $0.level } }
 }
 
 extension ProfileStore {
+    /// Highest rank level already paid (migrates the old count-based counter once).
+    var rankPaidLevel: Int {
+        if let lv = profile.modeWins["_rankPaidLv"] { return lv }
+        let n = profile.modeWins["_rankPaid"] ?? 0
+        return n > 0 ? RankStep.oldLevels[min(n, RankStep.oldLevels.count) - 1] : 0
+    }
+
     /// Pays every reached rank's reward once (kept in a hidden counter so it survives restarts).
     @discardableResult
     func payRanks() -> Int {
         let lv = Progression.level(for: profile.xp).level
-        let paid = profile.modeWins["_rankPaid"] ?? 0
-        let reached = RankStep.ladder.filter { lv >= $0.level }.count
-        guard reached > paid else { return 0 }
-        let add = RankStep.ladder[paid..<reached].reduce(0) { $0 + $1.reward }
+        let paid = rankPaidLevel
+        let due = RankStep.ladder.filter { $0.level > paid && $0.level <= lv }
+        let reached = RankStep.current(level: lv).level
+        if due.isEmpty {
+            if profile.modeWins["_rankPaidLv"] == nil { profile.modeWins["_rankPaidLv"] = max(paid, 0) }
+            return 0
+        }
         var p = profile
-        p.modeWins["_rankPaid"] = reached
-        p.sparks += add
+        p.modeWins["_rankPaidLv"] = max(paid, reached)
+        p.sparks += due.reduce(0) { $0 + $1.reward }
         profile = p
-        return add
+        return due.reduce(0) { $0 + $1.reward }
     }
 }
 
@@ -106,80 +137,6 @@ struct ProfileCard: View {
             Text(name).font(Theme.body(10.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
             Spacer()
             Text(value).font(Theme.num(12)).foregroundStyle(.white)
-        }
-    }
-}
-
-/// Sheet: today's challenges (claim Sparks) and the rank ladder. Plain build 8 lists.
-struct ProgressSheet: View {
-    @EnvironmentObject var store: ProfileStore
-    @Environment(\.dismiss) var dismiss
-    var body: some View {
-        let ar = L.lang == .ar
-        let lv = Progression.level(for: store.profile.xp).level
-        ZStack {
-            Theme.navy.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text((ar ? "التحديات والرتب" : "Challenges & ranks").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
-                    Spacer()
-                    CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet")
-                }
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ar ? "تحديات اليوم" : "TODAY'S CHALLENGES").font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
-                        ForEach(store.dailyChallenges) { c in DailyRow(c: c) }
-                        Text(ar ? "تتجدد كل يوم." : "New ones every day.").font(Theme.body(10)).foregroundStyle(Theme.dim)
-                    }
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MenuPanel())
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(ar ? "الرتب" : "RANKS").font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
-                            ForEach(RankStep.ladder) { r in
-                                HStack(spacing: 8) {
-                                    Image(systemName: lv >= r.level ? "checkmark.circle.fill" : "lock.fill")
-                                        .foregroundStyle(lv >= r.level ? Theme.teal : Theme.dim).frame(width: 20)
-                                    Text(r.name).font(Theme.body(12, .heavy)).foregroundStyle(lv >= r.level ? .white : Theme.dim).lineLimit(1)
-                                    Spacer()
-                                    Text(L.f("home.level", r.level)).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
-                                    if r.reward > 0 { Text("✦\(r.reward)").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber) }
-                                }
-                            }
-                        }
-                    }
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MenuPanel())
-                }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 8)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("progressSheet")
-    }
-}
-
-private struct DailyRow: View {
-    let c: DailyChallenge
-    @EnvironmentObject var store: ProfileStore
-    var body: some View {
-        let p = store.dailyProgress(c)
-        let done = p >= c.goal
-        let claimed = store.profile.dailyClaimed.contains(c.id)
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(c.title).font(Theme.body(10, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
-                ProgressView(value: Double(p), total: Double(c.goal)).tint(done ? Theme.teal : Theme.gold)
-            }
-            Button {
-                if store.claimDaily(c) { SFX.shared.play(.cache); Haptics.shared.success() }
-            } label: {
-                Text(claimed ? "✓" : "✦\(c.reward)").font(Theme.num(11)).frame(minWidth: 44).padding(.vertical, 3)
-                    .background(Capsule().fill(done && !claimed ? Theme.gold : Color.white.opacity(0.08)))
-                    .foregroundStyle(done && !claimed ? Color.black : Theme.dim)
-            }
-            .disabled(!done || claimed)
-            .accessibilityIdentifier("daily_\(c.kind.rawValue)")
         }
     }
 }
@@ -362,7 +319,7 @@ struct EntryGate: View {
 
     private var lockedView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(ar ? "هاللعبة لعمر ١٢ سنة وفوق" : "This game is for ages 12 and up", systemImage: "figure.and.child.holdinghands")
+            Label(ar ? "هاللعبة لعمر 12 سنة وفوق" : "This game is for ages 12 and up", systemImage: "figure.and.child.holdinghands")
                 .font(Theme.title(20)).foregroundStyle(Theme.amber)
             Text(ar ? "اسأل أبوك أو أمك عن ألعاب تناسب عمرك. نشوفك من تكبر!" : "Ask a parent about games that suit your age. See you when you're older!")
                 .font(Theme.body(14, .medium)).foregroundStyle(.white)
@@ -403,7 +360,7 @@ struct EntryGate: View {
         Button { agreed.toggle(); Haptics.shared.tap() } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(agreed ? Theme.teal : Theme.dim)
-                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر ١٢+)" : "I read the safety tips and accept the Terms of Use (ages 12+)")
+                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر 12+)" : "I read the safety tips and accept the Terms of Use (ages 12+)")
                     .font(Theme.body(13, .heavy)).foregroundStyle(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -446,125 +403,6 @@ struct EntryGate: View {
 }
 
 // MARK: - Rankings: Game Center (global / friends / around me) with the local list as the offline fallback
-
-struct RankingsView: View {
-    @EnvironmentObject var store: ProfileStore
-    @ObservedObject var gc = GameCenter.shared
-    @State private var board: GCBoard = .waves
-    @State private var scope: GameCenter.Scope = .global
-    @State private var rows: [GameCenter.Row]?
-    @State private var loading = false
-    private var ar: Bool { L.lang == .ar }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ForEach([GCBoard.waves, .wavesWeekly, .defend, .timeAttack, .bossRush, .online], id: \.self) { b in
-                    Button { board = b; Haptics.shared.tap() } label: {
-                        Text(name(b)).font(Theme.body(11, .heavy)).lineLimit(1)
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Capsule().fill(board == b ? Theme.gold : Color.white.opacity(0.08)))
-                            .foregroundStyle(board == b ? .black : .white)
-                    }
-                    .accessibilityIdentifier("rank_" + b.rawValue)
-                }
-            }
-            if gc.isSignedIn {
-                Picker("", selection: $scope) {
-                    Text(ar ? "العالم" : "Global").tag(GameCenter.Scope.global)
-                    Text(ar ? "الأصدقاء" : "Friends").tag(GameCenter.Scope.friends)
-                    Text(ar ? "حولي" : "Around me").tag(GameCenter.Scope.aroundMe)
-                }
-                .pickerStyle(.segmented).frame(maxWidth: 360)
-            }
-            HStack(spacing: 10) {
-                PlayerAvatar(size: 26)
-                Text(gc.isSignedIn ? gc.alias : (ar ? "Game Center اختياري" : "Game Center is optional"))
-                    .font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1)
-                Spacer()
-                if gc.isSignedIn {
-                    Button(ar ? "الإنجازات" : "Achievements") { gc.showDashboard(nil) }
-                        .font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
-                        .accessibilityIdentifier("gcDashboard")
-                } else {
-                    Button(ar ? "سجّل بـ Game Center" : "Sign in to Game Center") { gc.signIn() }
-                        .font(Theme.body(12, .heavy)).foregroundStyle(.black)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Capsule().fill(Theme.teal))
-                        .accessibilityIdentifier("gcSignInRankings")
-                }
-            }
-            if let h = gc.hint, !gc.isSignedIn {
-                Text(h).font(Theme.body(10.5)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
-            }
-            ScrollView {
-                VStack(spacing: 4) {
-                    if loading { ProgressView().tint(Theme.gold).padding() }
-                    if let rows, gc.isSignedIn {
-                        if rows.isEmpty { Text(ar ? "ماكو نقاط بعد. كون الأول!" : "No scores yet. Be the first!").font(Theme.body(13)).foregroundStyle(Theme.dim).padding() }
-                        ForEach(rows) { r in line(r.rank, r.name, r.score, r.me) }
-                    } else {
-                        Text(gc.isSignedIn ? (ar ? "ما قدرنا نوصل لـ Game Center. هاي نتايجك على هالجهاز:" : "Couldn't reach Game Center. Your results on this iPhone:")
-                                           : (ar ? "سجّل دخول Game Center حتى تشوف الترتيب العالمي. هاي نتايجك على هالجهاز:" : "Sign in to Game Center for world rankings. Your results on this iPhone:"))
-                            .font(Theme.body(11)).foregroundStyle(Theme.dim)
-                        ForEach(Array(localRows.enumerated()), id: \.offset) { i, r in line(i + 1, store.profile.name, r, true) }
-                    }
-                }
-            }
-            .padding(10)
-            .background(HeritagePanel())
-        }
-        .padding(.horizontal, 8).padding(.vertical, 8)
-        .task(id: "\(board.rawValue)|\(scope.rawValue)|\(gc.isSignedIn)") { await reload() }
-        .accessibilityIdentifier("standings")
-    }
-
-    private func reload() async {
-        guard gc.isSignedIn else { rows = nil; return }
-        loading = true
-        let r = await gc.load(board, scope: scope)
-        await MainActor.run { rows = r; loading = false }
-    }
-
-    private var localRows: [String] {
-        let mode: SoloModeKind
-        switch board {
-        case .defend: mode = .defend
-        case .timeAttack: mode = .timeAttack
-        case .bossRush: mode = .bossRush
-        case .online: return store.profile.modeWins["_online"].map { [ar ? "\($0) ساحة أونلاين" : "\($0) online arenas"] } ?? []
-        default: mode = .waves
-        }
-        let runs = store.profile.runs.filter { $0.modeKind == mode }
-        if mode == .bossRush {
-            return runs.sorted { ProfileStore.rushRank($0) > ProfileStore.rushRank($1) }.prefix(20).map { r in
-                (r.won == true ? r.seconds.map { SoloModeMenu.clock($0) } : nil) ?? "\(r.wave)/5" }
-        }
-        return runs.sorted { $0.score > $1.score }.prefix(20).map { "\($0.score)" }
-    }
-
-    private func name(_ b: GCBoard) -> String {
-        switch b {
-        case .waves: return ar ? "الأمواج" : "Waves"
-        case .wavesWeekly: return ar ? "الأمواج · الأسبوع" : "Waves · weekly"
-        case .defend: return ar ? "احمِ الزقورة" : "Defend"
-        case .timeAttack: return ar ? "سباق الوقت" : "Time Attack"
-        case .bossRush: return ar ? "تحدي الزعماء" : "Boss Rush"
-        case .online: return ar ? "أونلاين" : "Online"
-        }
-    }
-
-    private func line(_ rank: Int, _ name: String, _ score: String, _ me: Bool) -> some View {
-        HStack(spacing: 10) {
-            Text("\(rank)").font(Theme.num(15)).foregroundStyle(rank <= 3 ? Theme.goldHi : Theme.dim).frame(width: 34)
-            Text(name).font(Theme.body(13, .heavy)).foregroundStyle(me ? Theme.teal : .white).lineLimit(1)
-            Spacer()
-            Text(score).font(Theme.num(15)).foregroundStyle(.white)
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8).fill(me ? Theme.lapis.opacity(0.35) : Color.white.opacity(0.04)))
-    }
-}
 
 // MARK: - Skin swatch (2D preview of each pattern for the armory / store)
 
@@ -613,6 +451,22 @@ struct SkinSwatch: View {
             case .carbon:
                 for i in 0..<12 { let x = Double(i % 6) * size.width / 6, y = Double(i / 6) * size.height / 2
                     g.fill(Path(CGRect(x: x, y: y, width: size.width / 6 - 1, height: size.height / 2 - 1)), with: .color(i % 2 == (i / 6) % 2 ? b : c)) }
+            case .zigzag:
+                for k in 0..<4 { var p = Path(); let y = Double(k) * size.height / 4 + 2
+                    for i in 0...10 { let pt = CGPoint(x: Double(i) * size.width / 10, y: y + (i % 2 == 0 ? 0 : size.height / 8)); if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) } }
+                    g.stroke(p, with: .color(k % 2 == 0 ? b : c), lineWidth: 2) }
+            case .tigerStripe:
+                for k in 0..<7 { var p = Path(); let x = Double(k) * size.width / 6
+                    p.move(to: CGPoint(x: x, y: 0)); p.addQuadCurve(to: CGPoint(x: x + 4, y: size.height), control: CGPoint(x: x + 8, y: size.height / 2))
+                    g.stroke(p, with: .color(b), lineWidth: 2.5) }
+            case .honeycomb, .proHive:
+                for i in 0..<18 { let x = Double(i % 6) * size.width / 6 + (i / 6 % 2 == 0 ? 0 : size.width / 12), y = Double(i / 6) * size.height / 3
+                    g.stroke(Path(ellipseIn: CGRect(x: x + 1, y: y + 1, width: size.width / 6 - 2, height: size.height / 3 - 2)), with: .color(b), lineWidth: 1.2) }
+            default:
+                // Pro animated finishes: a glowing sweep of the set colours (the 3D preview shows the animation)
+                g.fill(Path(r), with: .linearGradient(Gradient(colors: [a, b.opacity(0.9), c, a]), startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+                for k in 0..<3 { var p = Path(); let x = Double(k) * size.width / 3 + 6; p.move(to: CGPoint(x: x, y: size.height)); p.addLine(to: CGPoint(x: x + 10, y: 0))
+                    g.stroke(p, with: .color(.white.opacity(0.55)), lineWidth: 1.2) }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))

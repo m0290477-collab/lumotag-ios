@@ -11,6 +11,10 @@ struct ArmoryView: View {
     @State private var inspect = false
     /// Build 9: an attachment being previewed on the 3D model before buying.
     @State private var preview: Attachment?
+    /// Build 19: a finish being previewed (Pro or not yet bought) and the Spark spend waiting for a yes.
+    @State private var previewSkin: WeaponSkin?
+    @State private var spend: SpendRequest?
+    @ObservedObject private var shop = PurchaseStore.shared
 
     enum Slot: String, CaseIterable { case primary, secondary, kit }
 
@@ -40,6 +44,7 @@ struct ArmoryView: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
         .background(isSheet ? AnyView(ArenaBackdrop()) : AnyView(Color.clear))
+        .spendConfirm($spend, balance: store.profile.sparks)
     }
 
     // MARK: top: showcase + stats
@@ -52,13 +57,21 @@ struct ArmoryView: View {
         let unlocked = store.isUnlocked(b)
         let equippedHere = (slot == .primary ? store.profile.blasterID : store.profile.secondaryID) == b.id
         let tune = store.tune(b.id)
-        return HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white)
-                Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(12, .heavy)).foregroundStyle(b.rarity.color)
+        let shownSkin = previewSkin ?? store.skin(for: b)
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 ZStack(alignment: .topTrailing) {
-                    WeaponShowcase(blaster: b, skin: store.skin(for: b), inspect: inspect)
+                    WeaponShowcase(blaster: b, skin: shownSkin, inspect: inspect)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .topLeading) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 5) {
+                                    Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white)
+                                    if shownSkin.isPro { ProBadge() }
+                                }
+                                Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(11, .heavy)).foregroundStyle(b.rarity.color)
+                            }
+                        }
                     Button { inspect.toggle(); Haptics.shared.tap(); SFX.shared.play(.whoosh, volume: 0.4) } label: {
                         Label(inspect ? (L.lang == .ar ? "رجوع" : "Back") : (L.lang == .ar ? "تفحّص" : "Inspect"), systemImage: inspect ? "arrow.uturn.backward" : "eye.fill")
                             .font(Theme.body(11, .heavy)).padding(.horizontal, 10).padding(.vertical, 6)
@@ -68,7 +81,10 @@ struct ArmoryView: View {
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("inspectWeapon")
                 }
+                .frame(minHeight: 150)
+                .layoutPriority(1)
                 if let p = preview { previewBar(p, base) }
+                if let ps = previewSkin { skinBar(ps, b) }
                 attachmentsRow(base)
                 skins(for: b)
             }
@@ -91,7 +107,10 @@ struct ArmoryView: View {
                 if unlocked {
                     let cost = Blaster.tuneCost(next: tune + 1)
                     Button {
-                        if store.tuneUp(base) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
+                        // build 19: spending Sparks always asks first (one tap used to spend it straight away)
+                        spend = SpendRequest(what: L.lang == .ar ? "تطوير \(b.name) للمستوى \(Blaster.level(tune: tune) + 1)" : "Upgrade \(b.name) to Lv \(Blaster.level(tune: tune) + 1)", cost: cost) {
+                            if store.tuneUp(base) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
+                        }
                     } label: {
                         Text(tune >= Blaster.maxTune ? L.t("loadout.tune.max") : (L.lang == .ar ? "طوّر للمستوى \(Blaster.level(tune: tune) + 1) · ✦\(cost)" : "Upgrade to Lv \(Blaster.level(tune: tune) + 1) · ✦\(cost)"))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
@@ -149,7 +168,8 @@ struct ArmoryView: View {
                 }
             }
         }
-        .frame(height: 58)
+        .frame(height: 54)
+        .mask(EdgeFade())
     }
 
     /// Preview banner: the part is shown on the 3D weapon; buy it or put it back.
@@ -162,7 +182,9 @@ struct ArmoryView: View {
             Spacer()
             if !lvOK { Text(L.f("common.lv", a.needsLevel)).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim) }
             Button(L.lang == .ar ? "اشتري ✦\(a.price)" : "Buy ✦\(a.price)") {
-                if store.buyAttachment(a, for: b) { preview = nil; SFX.shared.play(.cache); Haptics.shared.success() } else { Haptics.shared.warning() }
+                spend = SpendRequest(what: "\(a.name) · \(b.name)", cost: a.price) {
+                    if store.buyAttachment(a, for: b) { preview = nil; SFX.shared.play(.cache); Haptics.shared.success() } else { Haptics.shared.warning() }
+                }
             }
             .font(Theme.body(12, .heavy)).foregroundStyle(can ? Color.black : Theme.dim)
             .padding(.horizontal, 10).padding(.vertical, 5)
@@ -189,24 +211,38 @@ struct ArmoryView: View {
         }
     }
 
+    /// Finishes row: free ones first, then the animated Pro set finishes (PRO badge, shimmer). Tapping one you don't own
+    /// previews it on the 3D weapon with its price; nothing is bought without a confirmation.
     private func skins(for b: Blaster) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(WeaponSkin.all) { sk in
+                ForEach(WeaponSkin.catalogue) { sk in
                     let owned = store.ownsSkin(sk)
-                    let on = store.skin(for: b).id == sk.id
+                    let on = (previewSkin ?? store.skin(for: b)).id == sk.id
                     Button {
-                        if owned { store.applySkin(sk, to: b); Haptics.shared.tap() }
-                        else if store.buySkin(sk) { store.applySkin(sk, to: b); SFX.shared.play(.cache); Haptics.shared.success() }
-                        else { Haptics.shared.warning() }
+                        Haptics.shared.tap()
+                        if owned {
+                            previewSkin = nil
+                            store.applySkin(sk, to: b)
+                            SFX.shared.play(.perk)
+                        } else {
+                            previewSkin = previewSkin?.id == sk.id ? nil : sk
+                            SFX.shared.play(.whoosh, volume: 0.4)
+                        }
                     } label: {
                         VStack(spacing: 2) {
-                            SkinSwatch(skin: sk)
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.glow.map { Color(hex: $0) } ?? Color.white.opacity(0.15), lineWidth: sk.glow == nil ? 1 : 2))
-                                .frame(width: 44, height: 22)
-                                .overlay { if !owned { Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white) } }
-                            Text(owned ? sk.name : (sk.isPremium ? L.t("store.shop") : (store.level < sk.unlockLevel ? L.f("common.lv", sk.unlockLevel) : "✦\(sk.price)")))
-                                .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : Theme.dim).lineLimit(1)
+                            ZStack(alignment: .topTrailing) {
+                                SkinSwatch(skin: sk)
+                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.isPro ? Color(hex: 0xE2B04A) : (sk.glow.map { Color(hex: $0) } ?? Color.white.opacity(0.15)), lineWidth: sk.isPro || sk.glow != nil ? 2 : 1))
+                                    .frame(width: 46, height: 22)
+                                    .shimmer(sk.isPro)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .overlay { if !owned && !sk.isPro { Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white) } }
+                                if sk.isPro { ProBadge().scaleEffect(0.8).offset(x: 6, y: -6) }
+                            }
+                            Text(owned ? sk.name : (sk.isPro ? shop.price(sk.product ?? "") : (sk.isPremium ? L.t("store.shop") : (store.level < sk.unlockLevel ? L.f("common.lv", sk.unlockLevel) : "✦\(sk.price)"))))
+                                .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : (sk.isPro ? Color(hex: 0xFFE7A0) : Theme.dim)).lineLimit(1)
+                                .frame(maxWidth: 64)
                         }
                         .padding(4)
                         .background(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.teal : .clear, lineWidth: 1.5))
@@ -215,8 +251,48 @@ struct ArmoryView: View {
                     .accessibilityIdentifier("skin_\(sk.id)")
                 }
             }
+            .padding(.horizontal, 10)
         }
         .frame(height: 50)
+        .mask(EdgeFade())
+    }
+
+    /// Preview banner for a finish you don't own yet.
+    private func skinBar(_ sk: WeaponSkin, _ b: Blaster) -> some View {
+        let ar = L.lang == .ar
+        let st = FinishState.of(sk, owned: store.ownsSkin(sk), equipped: false, level: store.level)
+        return HStack(spacing: 8) {
+            Image(systemName: "eye.fill").foregroundStyle(Theme.gold)
+            Text(sk.isPro ? (ar ? "طقم برو: \(sk.name) (شكل + طلقة + إصابة + ميدالية)" : "Pro set: \(sk.name) (finish + tracer + hit + charm)") : (ar ? "معاينة: \(sk.name)" : "Preview: \(sk.name)"))
+                .font(Theme.body(11, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 4)
+            switch st {
+            case .buy(let p):
+                Button(ar ? "اشتري ✦\(p)" : "Buy ✦\(p)") {
+                    spend = SpendRequest(what: sk.name, cost: p) {
+                        if store.buySkin(sk) { store.applySkin(sk, to: b); previewSkin = nil; SFX.shared.play(.cache); Haptics.shared.success() } else { Haptics.shared.warning() }
+                    }
+                }
+                .font(Theme.body(11, .heavy)).foregroundStyle(store.profile.sparks >= p ? Color.black : Theme.dim)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Capsule().fill(store.profile.sparks >= p ? Theme.gold : Color.white.opacity(0.08)))
+                .disabled(store.profile.sparks < p)
+            case .locked(let l):
+                Text(L.f("common.locked", l)).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
+            case .shop:
+                if let pr = sk.product {
+                    Button(sk.isPro ? ((ar ? "اشتري " : "Buy ") + shop.price(pr)) : L.t("store.shop")) { Task { await shop.buy(pr) } }
+                        .font(Theme.body(11, .heavy)).foregroundStyle(.black)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(Color(hex: 0xE2B04A)))
+                        .accessibilityIdentifier("buyProSkin")
+                }
+            default: EmptyView()
+            }
+            Button { previewSkin = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.dim) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 4)
+        .background(Capsule().fill(Color.black.opacity(0.4)))
     }
 
     // MARK: slot tabs + weapon strip
@@ -248,7 +324,7 @@ struct ArmoryView: View {
                     let unlocked = store.isUnlocked(b)
                     let isSel = weapon.id == b.id
                     let eqP = store.profile.blasterID == b.id, eqS = store.profile.secondaryID == b.id
-                    Button { selected = b.id; preview = nil; Haptics.shared.tap() } label: {
+                    Button { selected = b.id; preview = nil; previewSkin = nil; Haptics.shared.tap() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             WeaponThumb(model: b.model, height: 34).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
                             HStack(spacing: 3) {
@@ -269,8 +345,10 @@ struct ArmoryView: View {
                     .accessibilityIdentifier("weapon_\(b.id)")
                 }
             }
+            .padding(.horizontal, 10)
         }
         .frame(height: 62)
+        .mask(EdgeFade())
     }
 
     // MARK: field kit (power cores) + tracer colour
@@ -310,8 +388,8 @@ struct ArmoryView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L.t("loadout.colors")).font(Theme.title(16))
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 10) {
-                    ForEach(BeamColor.all) { c in
-                        let owned = store.profile.ownedColors.contains(c.id)
+                    ForEach(BeamColor.all + ProCatalog.tracers.filter { store.ownsColor($0.id) }) { c in
+                        let owned = store.ownsColor(c.id)
                         Button { store.selectColor(c.id); Haptics.shared.tap() } label: {
                             ZStack {
                                 Circle().fill(c.color.opacity(owned ? 1 : 0.25)).frame(width: 32, height: 32)

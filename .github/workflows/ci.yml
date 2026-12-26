@@ -98,14 +98,18 @@ jobs:
             exit 1; }
           grep -E "warning:" /tmp/build.log | grep -v "Run script" | sort -u | head -40 || true
           echo "build ok"
-      - name: Unit tests
+      - name: Unit tests (+ build 19 menu snapshots)
         if: inputs.tests != 'none'
+        timeout-minutes: 45
         run: |
           R=0
-          xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$SIM" -derivedDataPath build/dd \
+          mkdir -p out/snaps
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/out/snaps" xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$SIM" -derivedDataPath build/dd \
             -only-testing:LumoTagTests -resultBundlePath out/unit.xcresult test-without-building > /tmp/unit.log 2>&1 || R=$?
-          grep -E "Test Case .*(passed|failed|skipped)|error: |XCTAssert|failed -" /tmp/unit.log | sed 's/^.*Test Case/Test Case/' | head -100
+          echo "==== FAILURES ===="; grep -E "error: |failed \(|XCTAssert" /tmp/unit.log | sed 's/^.*Test Case/Test Case/' | head -80
+          echo "passed: $(grep -cE "Test Case .*passed" /tmp/unit.log)  skipped: $(grep -cE "Test Case .*skipped" /tmp/unit.log)"
           grep -E "Executed [0-9]+ tests" /tmp/unit.log | tail -2
+          echo "snapshots: $(ls out/snaps | wc -l)"
           exit $R
       - name: UI tests + screenshots
         if: inputs.tests == 'all'
@@ -139,9 +143,11 @@ jobs:
           done
           exit $R
       - name: Encrypt screenshots
-        if: always() && inputs.tests == 'all'
+        if: always() && inputs.tests != 'none'
         run: |
           mkdir -p out/shots
+          if [ -d out/snaps ]; then mv out/snaps out/shots/snaps; fi
+          cp /tmp/unit.log out/shots/ 2>/dev/null || true
           for x in out/ui*.xcresult; do [ -d "$x" ] || continue; n=$(basename "$x" .xcresult); mkdir -p "out/shots/$n"; xcrun xcresulttool export attachments --path "$x" --output-path "out/shots/$n" > /dev/null 2>&1 || true; done
           mkdir -p out/shots/crash out/shots/logs
           cp /tmp/ui*.log out/shots/logs/ 2>/dev/null || true
@@ -155,7 +161,7 @@ jobs:
             rm -rf out/shots
           fi
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.tests == 'all'
+        if: always() && inputs.tests != 'none'
         with:
           name: shots-encrypted
           path: out/shots.enc

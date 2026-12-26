@@ -56,13 +56,13 @@ enum SoloPerk: String, Codable, CaseIterable, Identifiable {
     var detail: String {
         let ar = L.lang == .ar
         switch self {
-        case .mend: return ar ? "+٤٠ درع الآن و+١٠ أقصى" : "+40 shield now, +10 max"
-        case .rapid: return ar ? "الإطلاق أسرع ١٥٪" : "Beams 15% faster"
+        case .mend: return ar ? "+40 درع الآن و+10 أقصى" : "+40 shield now, +10 max"
+        case .rapid: return ar ? "الإطلاق أسرع 15٪" : "Beams 15% faster"
         case .pierce: return ar ? "الشعاع يعبر للدرون اللي وراه" : "Beams pass to the next drone"
         case .burst: return ar ? "الدرون المطفي يضرب اللي جنبه" : "Cleared drones splash nearby"
         case .buddy: return ar ? "درون صديق يساعدك" : "A friendly drone helps out"
-        case .stun: return ar ? "كل ٥ إصابات توقف الدرون" : "Every 5th hit freezes a drone"
-        case .focus: return ar ? "إصابة النواة ×٢" : "Core hits deal ×2"
+        case .stun: return ar ? "كل 5 إصابات توقف الدرون" : "Every 5th hit freezes a drone"
+        case .focus: return ar ? "إصابة النواة ×2" : "Core hits deal ×2"
         }
     }
 }

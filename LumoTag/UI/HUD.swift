@@ -115,14 +115,18 @@ struct Crosshair: View {
     var spread: CGFloat
     var hitPulse: Int
     var hidden: Bool
+    /// Build 19: Settings preview passes the style / colour being chosen; the HUD follows the saved settings live.
+    var style: CrosshairStyle? = nil
+    var color: UInt32? = nil
+    @ObservedObject private var live = LiveSettings.shared
     @State private var marker = false
     var body: some View {
-        let st = GameConfig.settings
+        let st = live.value
         let gap = 7 + spread
-        let c: Color = locked ? Color(hex: st.colorBlind.lock) : Color(hex: st.crosshairColor)
+        let c: Color = locked ? Color(hex: st.colorBlind.lock) : Color(hex: color ?? st.crosshairColor)
         ZStack {
             if !hidden {
-                switch st.crosshair {
+                switch style ?? st.crosshair {
                 case .cross:
                     ForEach(0..<4) { i in
                         Capsule().fill(c).frame(width: 2, height: 9)
@@ -160,7 +164,7 @@ struct Crosshair: View {
         }
         .animation(.easeOut(duration: 0.08), value: spread)
         .onChange(of: hitPulse) { _, _ in
-            guard GameConfig.settings.hitMarker != .off else { return }
+            guard live.value.hitMarker != .off else { return }
             marker = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { marker = false }
         }
@@ -377,10 +381,11 @@ struct FireButton: View {
 
 /// Build 8 menu backdrop: bright blue, light streaks and a moving horizon grid.
 struct BlueBackdrop: View {
+    var animated = true
     @ObservedObject private var activity = AppActivity.shared
     var body: some View {
-        // build 12: build 8's backdrop at 20 fps, frozen while a match is on screen
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: AppEnv.uiTest || activity.inMatch || MotionRule.current)) { ctx in
+        // build 12: build 8's backdrop at 20 fps, frozen while a match is on screen (build 19: and when covered)
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || AppEnv.uiTest || activity.inMatch || MotionRule.current)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             Canvas { g, size in
                 g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(

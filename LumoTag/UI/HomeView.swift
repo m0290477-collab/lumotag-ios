@@ -50,11 +50,17 @@ extension Blaster {
 }
 
 struct ArenaBackdrop: View {
+    /// Build 19: only the top-most backdrop animates, and none while an opaque sheet covers the menu.
+    @ObservedObject private var stack = BackdropStack.shared
+    @State private var token = 0
     var body: some View {
+        let live = stack.animates(token)
         ZStack {
-            BlueBackdrop()
-            CinematicOverlay()
+            BlueBackdrop(animated: live)
+            CinematicOverlay(animated: live)
         }
+        .onAppear { if token == 0 { token = stack.push() } }
+        .onDisappear { stack.pop(token); token = 0 }
     }
 }
 
@@ -210,7 +216,13 @@ enum ShellTab: String, CaseIterable, Identifiable {
 struct HomeView: View {
     var open: (Screen) -> Void
     @EnvironmentObject var store: ProfileStore
-    @State private var tab: ShellTab = .home
+    @State private var tab: ShellTab
+    private let storeSection: StoreView.Section
+    init(open: @escaping (Screen) -> Void, initialTab: ShellTab = .home, storeSection: StoreView.Section = .featured) {
+        self.open = open
+        self.storeSection = storeSection
+        _tab = State(initialValue: initialTab)
+    }
     @State private var sheet: HomeSheet?
     @State private var chooseMode = false
 
@@ -226,8 +238,8 @@ struct HomeView: View {
                     case .home: HomeTab(play: { SFX.shared.play(.tap); chooseMode = true }, spin: { sheet = .spin },
                                         progress: { sheet = .progress }, armory: { tab = .armory }, menuCovered: sheet != nil || chooseMode)
                     case .armory: ArmoryView(isSheet: false)
-                    case .standings: RankingsView()
-                    case .store: StoreView(spin: { sheet = .spin })
+                    case .standings: RankingsView(play: { tab = .home; chooseMode = true })
+                    case .store: StoreView(spin: { sheet = .spin }, initialSection: storeSection)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -256,6 +268,7 @@ struct HomeView: View {
             .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
             .presentationBackground(Theme.navy)
             .preferredColorScheme(.dark)
+            .modifier(CoverIfOpaque(opaque: s == .badge))
         }
     }
 
@@ -308,8 +321,9 @@ struct HomeView: View {
     }
 }
 
-/// Build 17 home: three calm columns. Left: who you are (rank, XP, challenges). Centre: your weapon on its
-/// pedestal (ShowcaseFit keeps it whole) with one Customise link. Right: the one big PLAY, with your sidearm above.
+/// Build 19 home: one grid with equal 10 pt gutters. Start side: your card (rank, XP, today's challenges, stats).
+/// Centre: the weapon name sits right on top of its pedestal, and under it the sidearm + Customise as one group.
+/// End side: one action panel (the three ways to play + the big PLAY).
 private struct HomeTab: View {
     var play: () -> Void
     var spin: () -> Void
@@ -322,56 +336,56 @@ private struct HomeTab: View {
     var body: some View {
         let b = store.blaster
         let ar = L.lang == .ar
-        HStack(alignment: .center, spacing: MenuMetrics.gap) {
-            ProfileCard(spin: spin, progress: progress)
+        HStack(alignment: .top, spacing: MenuMetrics.gap) {
+            HomeProfileCard(spin: spin, progress: progress)
+                .frame(width: 196)
+                .frame(maxHeight: .infinity)
 
-            // weapon showcase (3D pauses while a sheet covers it or the phone is warm)
-            VStack(spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white).lineLimit(1)
+            // centre: name on the pedestal, then sidearm + customise together
+            VStack(spacing: 6) {
+                ZStack(alignment: .top) {
+                    WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true, paused: menuCovered || thermal.warm)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.top, 34)
+                        .clipped()
+                    VStack(spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(b.name.uppercased()).font(Theme.display(20)).foregroundStyle(.white).lineLimit(1)
+                            if store.skin(for: b).isPro { ProBadge() }
+                        }
                         Text("\(b.cls.name) · \(b.rarity.name) · \(store.skin(for: b).name)").font(Theme.body(MenuMetrics.caption, .heavy))
-                            .foregroundStyle(b.rarity.color).lineLimit(1)
+                            .foregroundStyle(b.rarity.color).lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    Spacer()
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+                    .background(Capsule().fill(Color.black.opacity(0.28)))
                 }
-                WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true, paused: menuCovered || thermal.warm)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                Button { Haptics.shared.tap(); armory() } label: {
-                    Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3")
-                        .font(Theme.body(MenuMetrics.body, .heavy))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(Color.black.opacity(0.3)))
-                        .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.6)))
+                HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        WeaponThumb(model: store.secondary.model, height: 20)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(L.t("home.secondary")).font(Theme.body(9.5, .bold)).foregroundStyle(Theme.dim)
+                            Text(store.secondary.name).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(.white).lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 10).frame(height: 34)
+                    .background(Capsule().fill(Color.black.opacity(0.3)))
+                    .accessibilityIdentifier("homeSecondary")
+                    Button { Haptics.shared.tap(); armory() } label: {
+                        Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3")
+                            .font(Theme.body(MenuMetrics.body, .heavy))
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(Capsule().fill(Theme.teal.opacity(0.22)))
+                            .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.8)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("homeCustomise")
                 }
-                .foregroundStyle(.white)
-                .accessibilityIdentifier("homeCustomise")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // play column
-            VStack(alignment: .trailing, spacing: 8) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(L.t("home.secondary")).font(Theme.body(MenuMetrics.caption - 0.5, .bold)).foregroundStyle(Theme.dim)
-                        Text(store.secondary.name).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(.white).lineLimit(1)
-                    }
-                    WeaponThumb(model: store.secondary.model, height: 26)
-                }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .background(MenuPanel())
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(ar ? "فردي · نفس الغرفة · أونلاين" : "Solo · Same room · Online").font(Theme.body(MenuMetrics.caption, .heavy))
-                        .foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.8)
-                    Button(L.t("home.play")) { play() }
-                        .buttonStyle(PlayButtonStyle())
-                        .accessibilityIdentifier("playButton")
-                }
-            }
-            .frame(width: 176)
+            HomePlayPanel(play: play)
+                .frame(width: 196)
+                .frame(maxHeight: .infinity)
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
     }
@@ -422,7 +436,7 @@ struct ChooseModeView: View {
                              Image(systemName: "shield.lefthalf.filled").font(.system(size: 42)).foregroundStyle(Color(hex: 0x3DA9FF))
                              Image(systemName: "shield.righthalf.filled").font(.system(size: 42)).foregroundStyle(Theme.amber)
                          })) { pending = .party(.teams) }
-                    card(title: L.lang == .ar ? "ساحة أونلاين" : "Online Arena", sub: L.lang == .ar ? "٢-٦ لاعبين حقيقيين بـ Game Center، نفس الموجات" : "2–6 real players via Game Center, same waves",
+                    card(title: L.lang == .ar ? "ساحة أونلاين" : "Online Arena", sub: L.lang == .ar ? "2-6 لاعبين حقيقيين بـ Game Center، نفس الموجات" : "2–6 real players via Game Center, same waves",
                          colors: [Color(hex: 0x1FB2E6), Color(hex: 0x0B4C8C)], id: "modeOnline",
                          art: AnyView(Image(systemName: "globe.asia.australia.fill").font(.system(size: 42)).foregroundStyle(.white))) { onlinePending = true; pending = .solo }
                 }
@@ -557,7 +571,7 @@ struct SoloModeMenu: View {
                 }
                 .frame(height: 58)
                 Text(ar ? "كنوز بابل" : "BABYLON TREASURE").font(Theme.display(13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                Text(ar ? "٦ آثار مخفية ورا وجوّه أثاث غرفتك. السكان يكشفها. ٣ دقايق" : "6 artifacts hidden behind and under your real furniture. Scan to find them. 3 min")
+                Text(ar ? "6 آثار مخفية ورا وجوّه أثاث غرفتك. السكان يكشفها. 3 دقايق" : "6 artifacts hidden behind and under your real furniture. Scan to find them. 3 min")
                     .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

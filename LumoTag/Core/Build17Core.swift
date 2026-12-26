@@ -212,6 +212,19 @@ extension WeaponSkin {
         case .neonFlow: return ar ? "خطوط فيروزية تضوي على أسود" : "Glowing turquoise lines on black"
         case .carbon: return ar ? "ألياف كاربون غامقة" : "Dark carbon weave"
         case .damascus: return ar ? "ذهب بتموّج دمشقي" : "Gold with a Damascus ripple"
+        case .proComet: return ar ? "خطوط ضوء تركض على السلاح مثل المذنّب" : "Light streaks racing along the gun like comets"
+        case .proCryo: return ar ? "شقوق جليد تتنفس ضوء أزرق" : "Frost cracks breathing blue light"
+        case .proHive: return ar ? "خلايا عسل تضوي بموجة ذهبية" : "Honeycomb cells lighting up in a golden wave"
+        case .proLance: return ar ? "خطوط طاقة ونبضات تركض للفوهة" : "Energy lines with pulses running to the muzzle"
+        case .proNova: return ar ? "حلقات نوفا تنفجر من النص" : "Nova rings bursting from the centre"
+        case .proPrism: return ar ? "ألوان قوس قزح تتحرك على معدن لمّاع" : "Rainbow colours drifting over polished metal"
+        case .proBreaker: return ar ? "شقوق حمم تضوي وتجري" : "Glowing, flowing lava cracks"
+        case .proSingularity: return ar ? "دوّامة بنفسجية بطيئة" : "A slow violet swirl"
+        case .proWeaver: return ar ? "خيوط عاصفة منسوجة تتحرك" : "Woven storm threads sliding past each other"
+        case .proNeedle: return ar ? "خطوط دقيقة وشعاع يمسح السلاح" : "Pinstripes and a scanning light band"
+        case .zigzag: return ar ? "أشرطة زكزاك آشورية" : "Assyrian zigzag bands"
+        case .tigerStripe: return ar ? "خطوط نمر حمرين" : "Hamrin tiger stripes"
+        case .honeycomb: return ar ? "خلية عسل ذهبية ثابتة" : "Still golden honeycomb"
         }
     }
 }

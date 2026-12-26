@@ -28,6 +28,17 @@ static float fbm(float3 p) {
     return s;
 }
 
+static float2 mod2(float2 x, float2 y) { return x - y * floor(x / y); }
+
+/// Nearest hex-ish cell offset (two staggered square lattices) for the honeycomb patterns.
+static float2 hexCell(float2 q) {
+    float2 r = float2(1.0, 1.732);
+    float2 h = r * 0.5;
+    float2 a = mod2(q, r) - h;
+    float2 b = mod2(q - h, r) - h;
+    return dot(a, a) < dot(b, b) ? a : b;
+}
+
 static float3 unpackRGB(float v) {
     float r = floor(v / 65536.0);
     float g = floor((v - r * 65536.0) / 256.0);
@@ -148,6 +159,92 @@ void babylonSkin(realitykit::surface_parameters params)
         col = mix(B, C, band);
         col = mix(col, A, 0.35);
         rough = 0.2 + 0.1 * band; metal = 1.0;
+    } else if (pattern == 14) {    // PRO Comet: bright streaks racing along the gun
+        float lane = floor(p.y * 40.0 + p.x * 40.0);
+        float off = hash31(float3(lane, 1.0, 2.0));
+        float w = fract(p.z * 3.0 - t * (0.6 + off * 0.8) + off * 7.0);
+        float streak = smoothstep(0.0, 0.02, w) * (1.0 - smoothstep(0.02, 0.25, w));
+        col = mix(A, C, 0.08);
+        emit = mix(B, C, 1.0 - w) * streak * 2.4;
+        rough = 0.2; metal = 0.8; clear = 1.0;
+    } else if (pattern == 15) {    // PRO Cryo: frost cracks with a slow breathing glow
+        float n = fbm(p * 22.0);
+        float cracks = 1.0 - smoothstep(0.0, 0.04, abs(n - 0.5));
+        float breathe = 0.6 + 0.4 * sin(t * 1.6);
+        col = mix(A, C, n * 0.6);
+        emit = B * cracks * breathe * 1.8;
+        rough = 0.15; metal = 0.4; clear = 1.0;
+    } else if (pattern == 16) {    // PRO Hive: honeycomb cells lighting up in a wave
+        float2 q = float2(p.z * 26.0, p.y * 30.0);
+        float2 g = hexCell(q);
+        float2 cell = q - g;
+        float border = smoothstep(0.38, 0.46, length(g));
+        float wave = pow(0.5 + 0.5 * sin(cell.x * 0.35 + cell.y * 0.2 - t * 2.4 + hash31(float3(cell, 5.0)) * 6.28), 4.0);
+        col = mix(A, C, border);
+        emit = B * wave * (1.0 - border) * 1.6 + C * border * 0.3;
+        rough = 0.3; metal = mix(0.2, 1.0, border);
+    } else if (pattern == 17) {    // PRO Lance: energy lines with pulses running to the muzzle
+        float l = abs(sin(p.z * 60.0 + sin(p.y * 20.0 + t * 2.0) * 2.0));
+        float line = 1.0 - smoothstep(0.0, 0.08, l);
+        float pulse = smoothstep(0.85, 1.0, sin(p.z * 8.0 - t * 5.0));
+        col = A;
+        emit = B * line * (0.5 + 1.5 * pulse) + C * pulse * 0.3;
+        rough = 0.25; metal = 0.9; clear = 0.8;
+    } else if (pattern == 18) {    // PRO Nova: rings bursting out from the centre
+        float r = length(p.yz);
+        float rings = 0.5 + 0.5 * sin(r * 60.0 - t * 4.0);
+        col = A;
+        emit = mix(B, C, rings) * pow(rings, 6.0) * 1.8 + B * 0.12;
+        rough = 0.25; metal = 0.6; clear = 1.0;
+    } else if (pattern == 19) {    // PRO Prism: iridescent colours drifting over polished metal
+        float h = fract(p.z * 1.5 + p.y * 2.0 + t * 0.12);
+        float3 rainbow = 0.5 + 0.5 * cos(6.28318 * (h + float3(0.0, 0.33, 0.67)));
+        col = mix(A, rainbow, 0.65);
+        emit = rainbow * 0.25 * (0.6 + 0.4 * sin(t * 2.0 + p.z * 10.0));
+        rough = 0.12; metal = 1.0; clear = 1.0;
+    } else if (pattern == 20) {    // PRO Riftbreaker: glowing lava cracks
+        float n = fbm(p * 12.0 + float3(0.0, t * 0.05, 0.0));
+        float crack = 1.0 - smoothstep(0.0, 0.05, abs(n - 0.48));
+        float flow = 0.6 + 0.4 * sin(t * 2.0 + n * 12.0);
+        col = A * (0.6 + 0.4 * fbm(p * 40.0));
+        emit = mix(B, C, flow) * crack * 2.2;
+        rough = 0.6; metal = 0.2;
+    } else if (pattern == 21) {    // PRO Singularity: a slow violet swirl
+        float2 q = p.zy * 6.0;
+        float ang = atan2(q.y, q.x);
+        float rad = length(q);
+        float sw = 0.5 + 0.5 * sin(ang * 3.0 + rad * 8.0 - t * 1.5);
+        col = mix(A, C, sw * 0.5);
+        emit = B * pow(sw, 8.0) * 1.6;
+        rough = 0.2; metal = 0.6; clear = 1.0;
+    } else if (pattern == 22) {    // PRO Storm Weaver: woven threads sliding past each other
+        float a = 0.5 + 0.5 * sin((p.z + p.y) * 90.0 + t * 3.0);
+        float b = 0.5 + 0.5 * sin((p.z - p.y) * 90.0 - t * 3.0);
+        float weave = max(a, b);
+        col = mix(A, B * 0.5, weave * 0.5);
+        emit = mix(B, C, step(a, b)) * pow(weave, 10.0) * 1.4;
+        rough = 0.35; metal = 0.4;
+    } else if (pattern == 23) {    // PRO Void Needle: pinstripes and a scanning light band
+        float stripe = step(0.92, fract(p.y * 45.0));
+        float scan = smoothstep(0.9, 1.0, 1.0 - abs(fract(p.z - t * 0.4) - 0.5) * 2.0);
+        col = mix(A, C, stripe * 0.6);
+        emit = B * (stripe * 0.6 + scan * 1.8);
+        rough = 0.2; metal = 0.9; clear = 1.0;
+    } else if (pattern == 24) {    // Assyrian zigzag bands
+        float z = abs(fract(p.z * 12.0) - 0.5) * 2.0;
+        float band = fract(p.y * 14.0 + z * 0.6);
+        col = band < 0.33 ? A : (band < 0.66 ? B : C);
+        rough = 0.5; metal = 0.15;
+    } else if (pattern == 25) {    // Hamrin tiger stripes
+        float n = fbm(float3(p.z * 3.0, p.y * 18.0 + sin(p.z * 20.0) * 0.4, p.x * 3.0));
+        col = mix(C, A, smoothstep(0.35, 0.5, n));
+        col = mix(col, B, smoothstep(0.55, 0.62, n));
+        rough = 0.6; metal = 0.1;
+    } else if (pattern == 26) {    // honeycomb (still)
+        float2 g = hexCell(float2(p.z * 26.0, p.y * 30.0));
+        float border = smoothstep(0.38, 0.46, length(g));
+        col = mix(mix(A, C, 0.2), B, border);
+        rough = mix(0.4, 0.2, border); metal = mix(0.3, 1.0, border);
     }
 
     params.surface().set_base_color(half3(col * detail));

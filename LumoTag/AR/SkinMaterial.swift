@@ -32,7 +32,7 @@ enum SkinMaterial {
             m.roughness = CustomMaterial.Roughness(scale: s.roughness, texture: nil)
             m.metallic = CustomMaterial.Metallic(scale: s.metallic, texture: nil)
             m.emissiveColor = CustomMaterial.EmissiveColor(color: UIColor(hex: s.colorB))
-            m.custom = CustomMaterial.Custom(value: SIMD4<Float>(Float(s.pattern.rawValue), pack(s.colorC), invLength, s.glow == nil ? 0 : 1), texture: nil)
+            m.custom = CustomMaterial.Custom(value: SIMD4<Float>(Float(s.pattern.rawValue), pack(s.colorC), invLength, (s.glow == nil && !s.pattern.isPro) ? 0 : 1), texture: nil)
             m.faceCulling = .none
             return m
         } catch {

@@ -29,9 +29,13 @@ struct WeaponShowcase: View {
     var body: some View {
         ZStack {
             // pedestal glow
-            Ellipse().fill(RadialGradient(colors: [Theme.cyan.opacity(0.45), .clear], center: .center, startRadius: 0, endRadius: 160))
-                .frame(width: 320, height: 70)
-                .offset(y: 70)
+            // build 19: flexible (a fixed 320 pt glow pushed narrow panels wider than their frame, e.g. Store › Finishes)
+            GeometryReader { g in
+                Ellipse().fill(RadialGradient(colors: [(skin?.glow.map { Color(hex: $0) } ?? Theme.cyan).opacity(skin?.isPro == true ? 0.6 : 0.45), .clear],
+                                              center: .center, startRadius: 0, endRadius: min(160, g.size.width / 2)))
+                    .frame(width: min(320, g.size.width), height: min(70, g.size.height * 0.3))
+                    .position(x: g.size.width / 2, y: g.size.height * 0.78)
+            }
             if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) {
                 if let sk = skin { FinishThumb(model: blaster.model, skin: sk, height: 110) } else { WeaponThumb(model: blaster.model, height: 110) }
             } else {
@@ -83,6 +87,8 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private var dust: [ModelEntity] = []
         private var cam: PerspectiveCamera?
         private var ringEntity: ModelEntity?
+        private var kick: DirectionalLight?
+        private var rim: DirectionalLight?
         var inspect = false
         private var zoomK: Float = 0
         /// Build 16: fit each weapon to the view (it used to be scaled by length only and hung off its grip pivot,
@@ -115,8 +121,10 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             rim.light.color = UIColor(hex: 0x6FE3FF)
             rim.look(at: .zero, from: [-1, 0.5, -0.9], relativeTo: nil)
             let kick = DirectionalLight()
-            kick.light.intensity = 1200
-            kick.light.color = UIColor(hex: 0xFF6FE0)
+            kick.light.intensity = 900
+            kick.light.color = UIColor(hex: 0xFFF4E8)   // build 19: neutral (the magenta kicker made Factory look purple)
+            self.kick = kick
+            self.rim = rim
             kick.look(at: .zero, from: [1.1, 0.2, -0.7], relativeTo: nil)
             let fill = PointLight()
             fill.light.intensity = 9000
@@ -138,17 +146,17 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             floor.baseColor = .init(tint: UIColor(hex: 0x0D1430))
             floor.metallic = .init(floatLiteral: 0.9)
             floor.roughness = .init(floatLiteral: 0.28)
-            let disc = ModelEntity(mesh: .generatePlane(width: 0.9, depth: 0.9, cornerRadius: 0.45), materials: [floor])
+            let disc = ModelEntity(mesh: .generatePlane(width: 0.72, depth: 0.72, cornerRadius: 0.36), materials: [floor])
             disc.position = [0, -0.16, 0]
             stage.addChild(disc)
             if let t = ModelLibrary.texture("fx_ring") {
-                let ring = ModelEntity(mesh: .generatePlane(width: 0.95, depth: 0.95), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)])
+                let ring = ModelEntity(mesh: .generatePlane(width: 0.76, depth: 0.76), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)])
                 ring.position = [0, -0.158, 0]
                 stage.addChild(ring)
                 ringEntity = ring
             }
             if let g = ModelLibrary.texture("fx_glow") {
-                let pool = ModelEntity(mesh: .generatePlane(width: 1.4, depth: 1.4), materials: [FX.sprite(g, color: UIColor(hex: 0x2A6BFF), alpha: 0.45)])
+                let pool = ModelEntity(mesh: .generatePlane(width: 1.1, depth: 1.1), materials: [FX.sprite(g, color: UIColor(hex: 0x2A6BFF), alpha: 0.45)])
                 pool.position = [0, -0.161, 0]
                 stage.addChild(pool)
             }
@@ -217,6 +225,16 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             let first = current.isEmpty
             current = key
             for c in Array(turn.children) { c.removeFromParent() }
+            // build 19: Pro set finishes get their own studio colours (rim + ring), free ones neutral light
+            if let s = skin, s.isPro, let g = s.glow {
+                rim?.light.color = UIColor(hex: g); rim?.light.intensity = 4200
+                kick?.light.color = UIColor(hex: s.colorC); kick?.light.intensity = 1600
+                if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: g), alpha: 0.95)] }
+            } else {
+                rim?.light.color = UIColor(hex: 0x6FE3FF); rim?.light.intensity = 2600
+                kick?.light.color = UIColor(hex: 0xFFF4E8); kick?.light.intensity = 900
+                if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)] }
+            }
             guard let built = ModelLibrary.entity(b.model, skin: skin) else { return }
             let m = built.1
             // centred on its own bounding box and sized to fit the view (refit when the view's shape changes)

@@ -140,7 +140,9 @@ final class WeaponRig {
         slideT = -1; cycleT = -1; triggerT = -1
         parts = [:]; rest = [:]
         cylAngle = 0; cylTarget = 0
-        if let built = ModelLibrary.entity(b.model, skin: skin, shader: false) {   // build 11: simple material in matches
+        // build 19: a Pro set finish keeps its animated shader in matches and tints the muzzle light
+        flashLight.light.color = UIColor(hex: ProCatalog.muzzle(forFinish: skin?.id ?? "") ?? 0xFFC27A)
+        if let built = ModelLibrary.entity(b.model, skin: skin, shader: skin?.isPro == true) {   // build 11: simple material in matches
             let e = built.0, m = built.1
             e.scale = SIMD3<Float>(repeating: b.hold.scale)
             holder.addChild(e)

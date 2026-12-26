@@ -19,6 +19,8 @@ struct SettingsView: View {
     @State private var nameRejected = false
     @State private var showHowTo = false
 
+    init(initialTab: SettingsTab = .graphics) { _tab = State(initialValue: initialTab) }
+
     private func commitName() {
         if let n = NameFilter.sanitised(nameDraft) { store.profile.name = n; nameRejected = false } else { nameRejected = true; nameDraft = store.profile.name }
     }
@@ -85,6 +87,7 @@ struct SettingsView: View {
         .sheet(isPresented: $showBadge) {
             BadgeView().environmentObject(store).presentationBackground(Theme.navy)
         }
+        .coversBackdrop()
         .fullScreenCover(isPresented: $showLayout) {
             LayoutEditor().environmentObject(store)
         }
@@ -158,6 +161,25 @@ struct SettingsView: View {
         }
     }
 
+    /// Build 19: equal-width option chips (replaces the system segmented control here, which squeezed and overlapped
+    /// in Arabic on small iPhones).
+    private func chips(_ items: [(String, Bool, String)], _ pick: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 6) {
+            ForEach(items.indices, id: \.self) { i in
+                Button { pick(i); Haptics.shared.tap() } label: {
+                    Text(items[i].0).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(items[i].1 ? Color.black : .white)
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(items[i].1 ? Theme.teal : Color.white.opacity(0.08)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(items[i].2)
+                .accessibilityAddTraits(items[i].1 ? .isSelected : [])
+            }
+        }
+    }
+
     private func actionRow(_ title: String, symbol: String, tint: Color = Theme.teal, id: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.shared.tap(); action() } label: {
             HStack(spacing: 8) {
@@ -202,13 +224,13 @@ struct SettingsView: View {
         }
         group(ar ? "الأداء والحرارة" : "Performance & heat") {
             segmented(ar ? "معدل الإطارات" : "Frame rate", \.frameRate, id: "frameRatePicker") {
-                Text(ar ? "٣٠ (أبرد، الافتراضي)" : "30 FPS (cooler, default)").tag(30)
-                Text(ar ? "٦٠ أداء" : "60 FPS Performance").tag(60)
+                Text(ar ? "30 (أبرد، الافتراضي)" : "30 FPS (cooler, default)").tag(30)
+                Text(ar ? "60 أداء" : "60 FPS Performance").tag(60)
             }
-            note(ar ? "٣٠ يبرّد الجهاز ويوفّر بطارية. ٦٠ أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ ٣٠." :
+            note(ar ? "30 يبرّد الجهاز ويوفّر بطارية. 60 أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ 30." :
                     "30 keeps the iPhone cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
             toggle(ar ? "توفير البطارية" : "Battery saver", \.batterySaver, id: "batterySaverToggle")
-            note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم ٨٠٪." :
+            note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم 80٪." :
                     "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles, 80% render resolution.")
         }
         group(ar ? "الجودة" : "Quality") {
@@ -274,29 +296,47 @@ struct SettingsView: View {
 
     @ViewBuilder private var gameplay: some View {
         group(ar ? "علامة التصويب" : "Crosshair") {
-            HStack(alignment: .center, spacing: 10) {
-                Picker("", selection: bind(\.crosshair)) {
-                    ForEach(CrosshairStyle.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("crosshairPicker")
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.45)).frame(width: 60, height: 40)
-                    Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false)
-                }
-            }
-            HStack(spacing: 9) {
-                ForEach([0xFFFFFF, 0x3DF5FF, 0xB6FF3B, 0xFFE066, 0xFF4FD8, 0xFF7A6B] as [UInt32], id: \.self) { c in
-                    Button { store.profile.settings.crosshairColor = c; Haptics.shared.tap() } label: {
-                        Circle().fill(Color(hex: c)).frame(width: 22, height: 22)
-                            .overlay(Circle().strokeBorder(s.crosshairColor == c ? Color.white : .clear, lineWidth: 2.5).padding(-3))
+            // build 19: one clean column (style, colour, hit marker) beside a live preview of the real crosshair
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(ar ? "الشكل" : "Style").font(Theme.body(MenuMetrics.body, .heavy))
+                    chips(CrosshairStyle.allCases.map { ($0.name, $0 == s.crosshair, "crossStyle_\($0.rawValue)") }) { i in
+                        store.profile.settings.crosshair = CrosshairStyle.allCases[i]
                     }
-                    .accessibilityIdentifier("crossColor_\(String(c, radix: 16))")
+                    .accessibilityIdentifier("crosshairPicker")
+                    Text(ar ? "اللون" : "Colour").font(Theme.body(MenuMetrics.body, .heavy))
+                    HStack(spacing: 12) {
+                        ForEach(CrosshairColors.all, id: \.self) { c in
+                            Button { store.profile.settings.crosshairColor = c; Haptics.shared.tap() } label: {
+                                Circle().fill(Color(hex: c)).frame(width: 24, height: 24)
+                                    .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 1))
+                                    .padding(3)
+                                    .overlay(Circle().strokeBorder(s.crosshairColor == c ? Color.white : .clear, lineWidth: 2))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("crossColor_\(String(c, radix: 16))")
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .environment(\.layoutDirection, .leftToRight)
+                    Text(ar ? "علامة الإصابة" : "Hit marker").font(Theme.body(MenuMetrics.body, .heavy))
+                    chips(HitMarkerStyle.allCases.map { ($0.name, $0 == s.hitMarker, "hitMarker_\($0.rawValue)") }) { i in
+                        store.profile.settings.hitMarker = HitMarkerStyle.allCases[i]
+                    }
+                    .accessibilityIdentifier("hitMarkerPicker")
                 }
-                Spacer()
-            }
-            segmented(ar ? "علامة الإصابة" : "Hit marker", \.hitMarker, id: "hitMarkerPicker") {
-                ForEach(HitMarkerStyle.allCases) { Text($0.name).tag($0) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 4) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
+                        Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false, style: s.crosshair, color: s.crosshairColor)
+                    }
+                    .frame(width: 92, height: 92)
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.15)))
+                    .accessibilityIdentifier("crosshairPreview")
+                    Text(ar ? "معاينة" : "Preview").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                }
             }
         }
         group(ar ? "الواجهة أثناء اللعب" : "HUD") {

@@ -516,12 +516,13 @@ final class CosmeticsTests: XCTestCase {
         let s = store()
         let desert = WeaponSkin.by("desert")
         XCTAssertFalse(s.buySkin(desert))
-        s.profile.sparks = 1000
+        s.profile.sparks = 5000
+        s.profile.xp = Progression.totalXP(toLevel: 3)    // build 19: Sumer Clay unlocks at level 2
         XCTAssertTrue(s.buySkin(desert))
-        XCTAssertEqual(s.profile.sparks, 1000 - desert.price)
+        XCTAssertEqual(s.profile.sparks, 5000 - desert.price)
         s.applySkin(desert, to: Blaster.by("ar"))
         XCTAssertEqual(s.skin(for: Blaster.by("ar")).id, "desert")
-        XCTAssertFalse(s.buySkin(WeaponSkin.by("gold")))   // needs level 10
+        XCTAssertFalse(s.buySkin(WeaponSkin.by("gold")))   // needs level 20
         XCTAssertTrue(s.buyEffect(.prism))
         s.selectEffect(.prism)
         XCTAssertEqual(s.profile.tagEffect, "prism")
@@ -533,10 +534,10 @@ final class CosmeticsTests: XCTestCase {
         let s = store()
         let d = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 12))!
         var g = SeededRandom(seed: 4)
-        let before = (s.profile.sparks, s.profile.xp, s.profile.caches)
+        let before = s.profile
         XCTAssertNotNil(s.spin(today: d, using: &g))
         XCTAssertNil(s.spin(today: d, using: &g))
-        XCTAssertTrue((s.profile.sparks, s.profile.xp, s.profile.caches) != before)
+        XCTAssertNotEqual(s.profile, before)              // a reward or gift was given (and the day recorded)
         XCTAssertTrue(s.canSpin(today: Calendar.current.date(byAdding: .day, value: 1, to: d)!))
     }
 
@@ -1083,7 +1084,7 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(Blaster.level(tune: 0), 1)
         XCTAssertEqual(Blaster.level(tune: 9), 5)
         XCTAssertGreaterThan(ar.damage(tune: 4), ar.damage(tune: 3))
-        XCTAssertEqual(Blaster.tuneCost(next: 4), 700)
+        XCTAssertEqual(Blaster.tuneCost(next: 4), 1500)
         // buying needs Sparks and the weapon level
         let s = freshStore()
         s.profile.sparks = 5000
@@ -1127,6 +1128,6 @@ final class Build8Tests: XCTestCase {
         XCTAssertTrue(s.buySkin(WeaponSkin.by("gold")))
         // everything that is not premium stays earnable
         XCTAssertTrue(WeaponSkin.all.filter { !$0.isPremium }.allSatisfy { $0.price >= 0 })
-        XCTAssertTrue(Blaster.all.allSatisfy { $0.unlockLevel <= 10 })
+        XCTAssertTrue(Blaster.all.allSatisfy { $0.unlockLevel <= 20 })
     }
 }

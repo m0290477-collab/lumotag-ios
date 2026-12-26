@@ -272,6 +272,7 @@ final class SoloGame: ObservableObject {
                                tunes: [store.tune(store.blaster.id), store.tune(store.secondary.id)])
         self.beamColor = BeamColor.by(store.profile.colorID).ui
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
+        core.proEffect = ProCatalog.ownsContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
         core.weapon.beamColor = beamColor
         // build 16: the effect pools and drone shots are warmed in `prepare` (a step per frame, behind the curtain)
         for w in loadout.weapons { core.weapon.prebuild(w) }
@@ -1164,7 +1165,7 @@ final class SoloGame: ObservableObject {
     /// Time Attack: 90 s of non-stop drones.
     private func beginTimeAttack(_ pose: ArenaCore.Pose) {
         modeEnd = now + TimeAttackRules.duration
-        hud.banner = L.lang == .ar ? "٩٠ ثانية!" : "90 SECONDS!"
+        hud.banner = L.lang == .ar ? "90 ثانية!" : "90 SECONDS!"
         spawnTimer = 0.3
         state = .intro(1.0)
         SFX.shared.play(.go)
@@ -1757,7 +1758,7 @@ extension SoloGame {
         if a.tooSmall && !smallRoomAccepted {
             let ar = L.lang == .ar
             toast(ar ? "المكان هنا ضيّق" : "THIS SPOT IS TIGHT",
-                  ar ? "ارجع لمكان أوسع (٣ متر فاضية على الأقل)" : "Move back to open space (at least 3 m clear)")
+                  ar ? "ارجع لمكان أوسع (3 متر فاضية على الأقل)" : "Move back to open space (at least 3 m clear)")
         }
     }
 

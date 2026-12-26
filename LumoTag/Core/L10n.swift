@@ -31,7 +31,7 @@ enum L {
         "home.solo": ("Solo vs Drones", "فردي ضد الدرونات"),
         "home.solo.sub": ("Waves, bosses and power cores", "موجات وزعماء وطاقات"),
         "home.party": ("Party Match", "لعب جماعي"),
-        "home.party.sub": ("2–6 friends in the same room", "من ٢ إلى ٦ أصدقاء بنفس المكان"),
+        "home.party.sub": ("2–6 friends in the same room", "من 2 إلى 6 أصدقاء بنفس المكان"),
         "home.practice": ("Practice Range", "ساحة التدريب"),
         "home.practice.sub": ("Warm up on floating rings", "تمرّن على حلقات طايرة"),
         "home.loadout": ("Loadout", "العتاد"),
@@ -48,7 +48,7 @@ enum L {
         "safety.2": ("Stay in your spot. Turn to aim — no running or jumping.", "ابقى بمكانك ولف حتى تنشّن — لا ركض ولا قفز."),
         "safety.3": ("Only play with friends who joined the match. Never point your phone at strangers or people who aren't playing.", "العب بس ويا الأصدقاء اللي داخلين اللعبة. لا توجّه جهازك على ناس غرباء أو ناس مو لاعبين."),
         "safety.4": ("Beams are virtual light. Hits land on phones and badges only, never on people.", "الأشعة ضوء افتراضي. الإصابة تنحسب على الأجهزة والشارات بس، مو على الأشخاص."),
-        "safety.5": ("Kids play with an adult around. Take a break every 20 minutes.", "الأطفال يلعبون بوجود شخص كبير. خذ استراحة كل ٢٠ دقيقة."),
+        "safety.5": ("Kids play with an adult around. Take a break every 20 minutes.", "الأطفال يلعبون بوجود شخص كبير. خذ استراحة كل 20 دقيقة."),
         "safety.privacy": ("Rear camera only. Everything stays on this iPhone: no recording, no saving, no uploads, no accounts.", "الكاميرا الخلفية بس. كل شي يبقى على جهازك: لا تسجيل ولا حفظ ولا رفع ولا حسابات."),
         "safety.agree": ("I understand — let's play", "فهمت — يلا نلعب"),
 
@@ -71,15 +71,15 @@ enum L {
         "lobby.host": ("Host a match", "سوّي غرفة"),
         "lobby.join": ("Join nearby", "انضم لغرفة قريبة"),
         "lobby.code": ("Room code", "رمز الغرفة"),
-        "lobby.code.enter": ("Enter 4-letter code", "اكتب الرمز (٤ حروف)"),
+        "lobby.code.enter": ("Enter 4-letter code", "اكتب الرمز (4 حروف)"),
         "lobby.searching": ("Looking for rooms nearby…", "ندوّر على غرف قريبة…"),
         "lobby.none": ("No rooms yet. Ask the host to open one and stay close.", "ماكو غرف بعد. خلي المضيف يفتح غرفة وخلّك قريب."),
         "lobby.players": ("Players", "اللاعبين"),
         "lobby.mode": ("Mode", "النمط"),
         "lobby.ffa": ("Free-for-all", "كل واحد لنفسه"),
-        "lobby.ffa.sub": ("2–4 players · 500 HP · last one standing", "٢–٤ لاعبين · ٥٠٠ صحة · آخر واحد يبقى يفوز"),
-        "lobby.teams": ("Teams 3v3", "فرق ٣ ضد ٣"),
-        "lobby.teams.sub": ("Up to 6 (3v3) · team elimination", "لحد ٦ (٣ ضد ٣) · إقصاء الفريق"),
+        "lobby.ffa.sub": ("2–4 players · 500 HP · last one standing", "2–4 لاعبين · 500 صحة · آخر واحد يبقى يفوز"),
+        "lobby.teams": ("Teams 3v3", "فرق 3 ضد 3"),
+        "lobby.teams.sub": ("Up to 6 (3v3) · team elimination", "لحد 6 (3 ضد 3) · إقصاء الفريق"),
         "lobby.fair": ("Fair play (base gear, no power-ups)", "لعب عادل (عتاد أساسي بدون طاقات)"),
         "lobby.time": ("Time limit", "الوقت"),
         "lobby.target": ("Team target", "هدف الفريق"),
@@ -141,7 +141,7 @@ enum L {
 
         // loadout
         "loadout.blasters": ("Taggers", "الأسلحة"),
-        "loadout.cores": ("Power cores (pick 2)", "الطاقات (اختار ٢)"),
+        "loadout.cores": ("Power cores (pick 2)", "الطاقات (اختار 2)"),
         "loadout.colors": ("Tracer colour", "لون الطلقة"),
         "loadout.tune": ("Tune (+%d)", "تطوير (+%d)"),
         "loadout.tune.cost": ("Tune for %d Sparks", "طوّر بـ %d شرارة"),
@@ -158,7 +158,7 @@ enum L {
         "rewards.day": ("Day %d", "اليوم %d"),
         "rewards.caches": ("Prism Caches: %d", "صناديق الموشور: %d"),
         "rewards.open": ("Open a cache", "افتح صندوق"),
-        "rewards.odds": ("Odds: Sparks 60% · Color 25% · XP boost 15%. Earned by playing, never sold.", "الاحتمالات: شرارات ٦٠٪ · لون ٢٥٪ · خبرة ١٥٪. تنكسب باللعب، ما تنباع أبداً."),
+        "rewards.odds": ("Odds: Sparks 60% · Color 25% · XP boost 15%. Earned by playing, never sold.", "الاحتمالات: شرارات 60٪ · لون 25٪ · خبرة 15٪. تنكسب باللعب، ما تنباع أبداً."),
         "rewards.got.sparks": ("+%d Sparks", "+%d شرارة"),
         "rewards.got.color": ("New beam color: %@", "لون شعاع جديد: %@"),
         "rewards.got.xp": ("+%d XP", "+%d خبرة"),
@@ -167,7 +167,7 @@ enum L {
 
         // badge
         "badge.title": ("Your tag badge", "شارتك"),
-        "badge.body": ("Optional: print this badge about 15 cm wide (or show it on a tablet) and clip it to your shirt or hold it. Other phones can register hits on it even before the beacons link.", "اختياري: اطبع هالشارة بعرض ١٥ سم تقريباً (أو اعرضها على آيباد) وعلّقها على ملابسك أو امسكها. الأجهزة الثانية تكدر تسجل الإصابة عليها حتى قبل ما ترتبط الإشارات."),
+        "badge.body": ("Optional: print this badge about 15 cm wide (or show it on a tablet) and clip it to your shirt or hold it. Other phones can register hits on it even before the beacons link.", "اختياري: اطبع هالشارة بعرض 15 سم تقريباً (أو اعرضها على آيباد) وعلّقها على ملابسك أو امسكها. الأجهزة الثانية تكدر تسجل الإصابة عليها حتى قبل ما ترتبط الإشارات."),
         "badge.share": ("Share / print badge", "شارك أو اطبع الشارة"),
 
         // settings
@@ -261,7 +261,7 @@ enum L {
         "settings.account.local": ("Your profile lives on this iPhone. No sign-in, no account, nothing uploaded.", "ملفك محفوظ على جهازك. بدون تسجيل دخول ولا حساب ولا رفع أي شي."),
         "settings.alerts.body": ("Babylon AR sends no notifications and never runs in the background.", "بابل ما يرسل إشعارات وما يشتغل بالخلفية."),
         "settings.safety.age": ("Realistic-looking taggers: recommended for teens and up. Younger kids only with an adult.", "أسلحة شكلها واقعي: مناسبة للمراهقين وفوق. الصغار بس ويا شخص كبير."),
-        "help.1": ("Solo: aim at the drones and press either fire button. Hit the glowing core for bonus damage. Bosses every 5 waves.", "فردي: صوّب على الدرونات واضغط أي زر رمي. اضرب النواة المضوية لضرر أكبر. زعيم كل ٥ موجات."),
+        "help.1": ("Solo: aim at the drones and press either fire button. Hit the glowing core for bonus damage. Bosses every 5 waves.", "فردي: صوّب على الدرونات واضغط أي زر رمي. اضرب النواة المضوية لضرر أكبر. زعيم كل 5 موجات."),
         "help.2": ("Aim button zooms in; the sniper uses a scope. Reload with the circular-arrows button; switch weapons with the weapon card.", "زر التنشين يقرّب، والقنّاص بيه منظار. عبّي بزر الأسهم الدائرية، وبدّل السلاح من كرت السلاح."),
         "help.3": ("Party: one phone creates a room, others join nearby or with the 4-letter code. Scan the same floor to link, then aim at your friend's body and fire. The camera checks a real player is under the crosshair, so bystanders and mirrors never count.", "جماعي: جهاز يسوي غرفة والباقي ينضمون من القريبين أو بالرمز. امسحوا نفس الأرضية حتى ترتبطون، وبعدين صوّب على جسم صاحبك واضرب. الكاميرا تتأكد إن اللي بالنص لاعب حقيقي، فالمارّة والمراية ما تنحسب."),
         "help.4": ("Gear: one light grenade, flash and smoke each per match (buttons above the left controls). Not linking? Print your badge (Account › My Badge) and hold it.", "المعدات: قنبلة ضوء ووميض ودخان، وحدة من كل نوع بكل جولة (الأزرار فوق التحكم اليسار). ما ترتبطون؟ اطبع شارتك (الحساب › شارتي) وامسكها."),

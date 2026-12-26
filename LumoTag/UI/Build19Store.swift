@@ -1,0 +1,518 @@
+import SwiftUI
+
+// Build 19 Store: clear Free vs Pro split, one card size everywhere, rarity colours, and one detail panel with the
+// preview and a single action. Sparks are only spent after a confirmation; Pro items go through Apple's own sheet.
+
+struct StoreItem: Identifiable {
+    enum Kind {
+        case finish(WeaponSkin), tracer(BeamColor), effect(TagEffect), proEffect(ProPack), charm(Charm), proSet(ProPack)
+    }
+    let kind: Kind
+    var id: String {
+        switch kind {
+        case .finish(let s): return "finish_" + s.id
+        case .tracer(let c): return "tracer_" + c.id
+        case .effect(let e): return "effect_" + e.rawValue
+        case .proEffect(let p): return "proeffect_" + p.key
+        case .charm(let c): return "charm_" + c.id
+        case .proSet(let p): return "proset_" + p.key
+        }
+    }
+    var name: String {
+        switch kind {
+        case .finish(let s): return s.name
+        case .tracer(let c): return c.name
+        case .effect(let e): return e.name
+        case .proEffect(let p), .proSet(let p): return p.name
+        case .charm(let c): return c.name
+        }
+    }
+    var isPro: Bool {
+        switch kind {
+        case .finish(let s): return s.isPro
+        case .tracer(let c): return c.isPro
+        case .effect: return false
+        case .proEffect, .proSet: return true
+        case .charm(let c): return c.isPro
+        }
+    }
+    var product: String? {
+        switch kind {
+        case .finish(let s): return s.product
+        case .tracer(let c): return c.product
+        case .effect: return nil
+        case .proEffect(let p), .proSet(let p): return p.product
+        case .charm(let c): return c.product
+        }
+    }
+    /// Free items: by price / level. Pro: legendary.
+    var rarity: Rarity {
+        if isPro { return .legendary }
+        switch kind {
+        case .finish(let s): return s.unlockLevel >= 16 ? .legendary : (s.unlockLevel >= 10 ? .epic : (s.unlockLevel >= 4 ? .rare : .common))
+        case .tracer(let c): return BeamColor.starter.contains(c.id) ? .common : .rare
+        case .effect(let e): return e.price >= 900 ? .legendary : (e.price >= 650 ? .epic : (e.price > 0 ? .rare : .common))
+        case .charm(let c): return c.price >= 1100 ? .legendary : (c.price >= 600 ? .epic : .rare)
+        default: return .common
+        }
+    }
+}
+
+struct Offer: Identifiable {
+    let item: StoreItem
+    var deal: Int? = nil
+    var id: String { item.id }
+}
+
+enum ItemState: Equatable { case equipped, owned, buy(Int), locked(Int), pro(String), shop }
+
+extension ProfileStore {
+    /// Spends Sparks and grants in one save. Callers confirm with the player first.
+    @discardableResult
+    func spendSparks(_ cost: Int, grant: (inout Profile) -> Void) -> Bool {
+        guard cost >= 0, profile.sparks >= cost else { return false }
+        var p = profile
+        p.sparks -= cost
+        grant(&p)
+        profile = p
+        return true
+    }
+
+    func state(of it: StoreItem, deal: Int? = nil) -> ItemState {
+        switch it.kind {
+        case .finish(let sk):
+            if ownsSkin(sk) { return skin(for: blaster).id == sk.id ? .equipped : .owned }
+            if let pr = sk.product { return sk.isPro ? .pro(pr) : .shop }
+            if level < sk.unlockLevel { return .locked(sk.unlockLevel) }
+            return .buy(deal ?? sk.price)
+        case .tracer(let c):
+            if ownsColor(c.id) { return profile.colorID == c.id ? .equipped : .owned }
+            if let pr = c.product { return .pro(pr) }
+            return .buy(deal ?? Self.colorPrice(c))
+        case .effect(let e):
+            if profile.ownedEffects.contains(e.rawValue) { return profile.tagEffect == e.rawValue ? .equipped : .owned }
+            return .buy(deal ?? e.price)
+        case .proEffect(let p):
+            if ProCatalog.owns(p.product) { return profile.tagEffect == p.effectID ? .equipped : .owned }
+            return .pro(p.product)
+        case .charm(let c):
+            if ownsCharm(c) { return profile.charmID == c.id ? .equipped : .owned }
+            if let pr = c.product { return .pro(pr) }
+            if level < c.unlockLevel { return .locked(c.unlockLevel) }
+            return .buy(deal ?? c.price)
+        case .proSet(let p):
+            if ProCatalog.owns(p.product) { return skin(for: blaster).id == p.finishID ? .equipped : .owned }
+            return .pro(p.product)
+        }
+    }
+
+    /// Equip an owned item (a Pro set puts on its finish, tracer, hit effect and charm together).
+    func equip(_ it: StoreItem) {
+        switch it.kind {
+        case .finish(let sk): applySkin(sk, to: blaster)
+        case .tracer(let c): selectColor(c.id)
+        case .effect(let e): selectEffect(e)
+        case .proEffect(let p):
+            if let e = p.effectID { selectProEffect(e) }
+            if let t = p.tracerID { selectColor(t) }
+        case .charm(let c): equipCharm(c)
+        case .proSet(let p):
+            guard ProCatalog.owns(p.product) else { return }
+            if let f = p.finishID { applySkin(WeaponSkin.by(f), to: blaster) }
+            if let t = p.tracerID { selectColor(t) }
+            if let e = p.effectID { selectProEffect(e) }
+            equipCharm(ProCatalog.charm(p))
+        }
+    }
+
+    /// Buys a free item with Sparks (after the player confirmed). Level locks still apply.
+    @discardableResult
+    func buyWithSparks(_ it: StoreItem, price: Int) -> Bool {
+        guard case .buy = state(of: it, deal: price) else { return false }
+        switch it.kind {
+        case .finish(let sk): return spendSparks(price) { $0.ownedSkins.append(sk.id) }
+        case .tracer(let c): return spendSparks(price) { $0.ownedColors.append(c.id) }
+        case .effect(let e): return spendSparks(price) { $0.ownedEffects.append(e.rawValue) }
+        case .charm(let c): return spendSparks(price) { $0.ownedCharms.append(c.id) }
+        default: return false
+        }
+    }
+}
+
+enum StoreCatalog {
+    static var finishes: [StoreItem] { WeaponSkin.all.filter { $0.product == nil }.map { StoreItem(kind: .finish($0)) } }
+    static var tracers: [StoreItem] { BeamColor.all.map { StoreItem(kind: .tracer($0)) } }
+    static var effects: [StoreItem] { TagEffect.allCases.map { StoreItem(kind: .effect($0)) } }
+    static var charms: [StoreItem] { Charm.free.map { StoreItem(kind: .charm($0)) } }
+    static var proSets: [StoreItem] { ProCatalog.sets.map { StoreItem(kind: .proSet($0)) } }
+    static var proEffects: [StoreItem] { ProCatalog.fx.map { StoreItem(kind: .proEffect($0)) } }
+    static var proCharms: [StoreItem] { ProCatalog.charms.map { StoreItem(kind: .charm(ProCatalog.charm($0))) } }
+
+    /// Today's featured offers (same for everyone on a date): one Pro set and two free items at 25% off.
+    static func featured(day: String) -> [Offer] {
+        var h: UInt64 = 1469598103934665603
+        for b in ("featured-" + day).utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        var g = SeededRandom(seed: h)
+        let set = proSets.randomElement(using: &g)!
+        var pool: [StoreItem] = Array(finishes.dropFirst())
+        pool += tracers.filter { item in
+            if case .tracer(let c) = item.kind { return !BeamColor.starter.contains(c.id) }
+            return false
+        }
+        pool += Array(effects.dropFirst())
+        pool += charms
+        let free = Array(pool.shuffled(using: &g).prefix(2))
+        return [Offer(item: set)] + free.map { Offer(item: $0, deal: dealPrice(for: $0)) }
+    }
+    static func basePrice(_ it: StoreItem) -> Int {
+        switch it.kind {
+        case .finish(let s): return s.price
+        case .tracer(let c): return ProfileStore.colorPrice(c)
+        case .effect(let e): return e.price
+        case .charm(let c): return c.price
+        default: return 0
+        }
+    }
+    static func dealPrice(for it: StoreItem) -> Int { Int((Double(basePrice(it)) * 0.75).rounded()) }
+}
+
+struct StoreView: View {
+    var spin: () -> Void
+    @EnvironmentObject var store: ProfileStore
+    @ObservedObject private var shop = PurchaseStore.shared
+    @State private var section: Section
+    @State private var proTab = 0
+    @State private var selectedID: String?
+    @State private var message: String?
+    @State private var spend: SpendRequest?
+
+    enum Section: String, CaseIterable { case featured, pro, finishes, tracers, effects, charms, rewards, shop }
+
+    init(spin: @escaping () -> Void, initialSection: Section = .featured) {
+        self.spin = spin
+        _section = State(initialValue: initialSection)
+    }
+
+    private var ar: Bool { L.lang == .ar }
+
+    private func title(_ s: Section) -> String {
+        switch s {
+        case .featured: return ar ? "عروض اليوم" : "Featured"
+        case .pro: return ar ? "برو (مدفوع)" : "Pro (paid)"
+        case .finishes: return L.t("store.finishes")
+        case .tracers: return L.t("store.tracers")
+        case .effects: return L.t("store.effects")
+        case .charms: return ar ? "الميداليات" : "Charms"
+        case .rewards: return L.t("store.rewards")
+        case .shop: return L.t("store.shop")
+        }
+    }
+    private func symbol(_ s: Section) -> String {
+        switch s {
+        case .featured: return "flame.fill"
+        case .pro: return "crown.fill"
+        case .finishes: return "paintbrush.pointed.fill"
+        case .tracers: return "line.diagonal"
+        case .effects: return "burst.fill"
+        case .charms: return "rosette"
+        case .rewards: return "gift.fill"
+        case .shop: return "bag.fill"
+        }
+    }
+
+    private var items: [Offer] {
+        switch section {
+        case .featured: return StoreCatalog.featured(day: Progression.dayKey(Date()))
+        case .pro: return [StoreCatalog.proSets, StoreCatalog.proEffects, StoreCatalog.proCharms][proTab].map { Offer(item: $0) }
+        case .finishes: return StoreCatalog.finishes.map { Offer(item: $0) }
+        case .tracers: return StoreCatalog.tracers.map { Offer(item: $0) }
+        case .effects: return StoreCatalog.effects.map { Offer(item: $0) }
+        case .charms: return StoreCatalog.charms.map { Offer(item: $0) }
+        case .rewards, .shop: return []
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            rail
+            Group {
+                switch section {
+                case .rewards:
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button { spin() } label: {
+                                Label(store.canSpin() ? L.t("spin.ready") : L.t("spin.done"), systemImage: "gift.fill").font(Theme.body(14, .heavy))
+                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                                    .foregroundStyle(.black)
+                            }
+                            .buttonStyle(.plain)
+                            RewardsPanel()
+                        }
+                        .padding(10)
+                    }
+                    .background(MenuPanel())
+                case .shop:
+                    ScrollView(showsIndicators: false) { LumoShop().padding(10) }.background(MenuPanel())
+                default:
+                    gridAndDetail
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 8)
+        .spendConfirm($spend, balance: store.profile.sparks)
+        .onChange(of: section) { _, _ in message = nil; selectedID = nil }
+        .onChange(of: proTab) { _, _ in selectedID = nil }
+        .onChange(of: message) { _, m in
+            guard let m else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + MessageRule.showFor) { if message == m { message = nil } }
+        }
+        .accessibilityIdentifier("storeView")
+    }
+
+    private var rail: some View {
+        VStack(spacing: 4) {
+            ForEach(Section.allCases, id: \.self) { s in
+                Button { section = s; Haptics.shared.tap() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: symbol(s)).font(.system(size: 11, weight: .bold)).frame(width: 16)
+                            .foregroundStyle(s == .pro ? Theme.amber : .white)
+                        Text(title(s)).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(section == s ? Theme.teal.opacity(0.3) : Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(section == s ? Theme.teal : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .accessibilityIdentifier("store_\(s.rawValue)")
+            }
+            Spacer(minLength: 0)
+            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.num(13)).foregroundStyle(Theme.amber)
+                .environment(\.layoutDirection, .leftToRight)
+        }
+        .frame(width: 132)
+    }
+
+    private var gridAndDetail: some View {
+        let list = items
+        let sel = list.first { $0.id == selectedID } ?? list.first
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                header
+                ScrollView(showsIndicators: false) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 160), spacing: 8)], spacing: 8) {
+                        ForEach(list) { o in card(o.item, deal: o.deal, on: o.id == sel?.id) }
+                    }
+                    .padding(.bottom, 6)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(MenuPanel())
+            if let sel { detail(sel.item, deal: sel.deal).frame(width: 224) }
+        }
+    }
+
+    @ViewBuilder private var header: some View {
+        if let message {
+            Text(message).font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.lime).accessibilityIdentifier("rewardMessage")
+        }
+        switch section {
+        case .featured:
+            HStack {
+                Text(ar ? "عروض اليوم: طقم برو + غرضين بخصم 25٪" : "Today: a Pro set + two items 25% off").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Label(ResetClock.format(ResetClock.nextDaily(after: ctx.date).timeIntervalSince(ctx.date), ar: ar), systemImage: "clock")
+                        .font(Theme.num(10)).foregroundStyle(Theme.amber).environment(\.layoutDirection, .leftToRight)
+                }
+                .accessibilityIdentifier("featuredReset")
+            }
+        case .pro:
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { i in
+                    let names = ar ? ["أطقم ($5.99)", "تأثيرات ($2.99)", "ميداليات ($1.99)"] : ["Sets ($5.99)", "Effects ($2.99)", "Charms ($1.99)"]
+                    Button { proTab = i; Haptics.shared.tap() } label: {
+                        Text(names[i]).font(Theme.body(10.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(proTab == i ? .black : .white)
+                            .frame(maxWidth: .infinity).frame(height: 26)
+                            .background(Capsule().fill(proTab == i ? Theme.amber : Color.white.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("proTab_\(i)")
+                }
+            }
+            Text(ar ? "برو = أشكال بس، ما تعطي أي قوة. الأسعار من Apple." : "Pro is looks only, never power. Prices from Apple.")
+                .font(Theme.body(9.5)).foregroundStyle(Theme.dim)
+        case .finishes:
+            Text(ar ? "على سلاحك: \(store.blaster.name)" : "On your weapon: \(store.blaster.name)").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+        default:
+            Text(ar ? "مجاني: تحصّله بالشرارات من اللعب" : "Free: earned with Sparks from playing").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+        }
+    }
+
+    // MARK: card
+
+    private func card(_ it: StoreItem, deal: Int?, on: Bool) -> some View {
+        let st = store.state(of: it, deal: deal)
+        let r = it.rarity
+        return Button { selectedID = it.id; Haptics.shared.tap() } label: {
+            VStack(spacing: 3) {
+                ZStack(alignment: .topTrailing) {
+                    preview(it, big: false).frame(height: 38).frame(maxWidth: .infinity)
+                    if it.isPro { ProBadge() }
+                    else if deal != nil { Text("-25%").font(.system(size: 8.5, weight: .black)).foregroundStyle(.black).padding(.horizontal, 4).background(Capsule().fill(Theme.lime)) }
+                }
+                Text(it.name).font(Theme.body(10.5, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 82).padding(.horizontal, 5)
+            .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [r.color.opacity(it.isPro ? 0.32 : 0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.teal : (it.isPro ? Color(hex: 0xE2B04A) : r.color.opacity(0.5)), lineWidth: on || it.isPro ? 1.6 : 1))
+            .shimmer(it.isPro || r == .legendary)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("item_\(it.id)")
+    }
+
+    @ViewBuilder private func stateLabel(_ st: ItemState) -> some View {
+        switch st {
+        case .equipped: Label(L.t("common.equipped"), systemImage: "checkmark").foregroundStyle(Theme.teal)
+        case .owned: Text(ar ? "عندك" : "Owned").foregroundStyle(.white.opacity(0.8))
+        case .buy(let p): Text("✦ \(p)").foregroundStyle(store.profile.sparks >= p ? Theme.amber : Theme.dim)
+        case .locked(let l): Label(L.f("home.level", l), systemImage: "lock.fill").foregroundStyle(Theme.dim)
+        case .pro(let id): Text(shop.price(id)).foregroundStyle(Color(hex: 0xFFE7A0))
+        case .shop: Label(L.t("store.shop"), systemImage: "bag.fill").foregroundStyle(Theme.gold)
+        }
+    }
+
+    @ViewBuilder private func preview(_ it: StoreItem, big: Bool) -> some View {
+        switch it.kind {
+        case .finish(let sk):
+            FinishThumb(model: store.blaster.model, skin: sk, height: big ? 70 : 30)
+        case .proSet(let p):
+            FinishThumb(model: store.blaster.model, skin: WeaponSkin.by(p.finishID ?? ""), height: big ? 70 : 30)
+        case .tracer(let c):
+            Capsule().fill(LinearGradient(colors: [.white, c.color, c.color.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
+                .frame(width: big ? 150 : 70, height: big ? 10 : 6).shadow(color: c.color, radius: big ? 10 : 5)
+        case .effect(let e):
+            Image(systemName: e.symbol).font(.system(size: big ? 46 : 24, weight: .bold)).foregroundStyle(BeamColor.by(store.profile.colorID).color)
+        case .proEffect(let p):
+            ZStack {
+                Circle().strokeBorder(Color(hex: p.b), lineWidth: big ? 3 : 2).frame(width: big ? 70 : 34, height: big ? 70 : 34)
+                Image(systemName: p.symbol).font(.system(size: big ? 34 : 18, weight: .bold)).foregroundStyle(Color(hex: p.c))
+            }
+            .shadow(color: Color(hex: p.b), radius: big ? 12 : 5)
+        case .charm(let c):
+            CharmChip(charm: c, size: big ? 70 : 32)
+        }
+    }
+
+    // MARK: detail
+
+    private func detail(_ it: StoreItem, deal: Int?) -> some View {
+        let st = store.state(of: it, deal: deal)
+        let r = it.rarity
+        return VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(RadialGradient(colors: [r.color.opacity(it.isPro ? 0.45 : 0.25), .clear], center: .center, startRadius: 4, endRadius: 120))
+                switch it.kind {
+                case .finish(let sk):
+                    WeaponShowcase(blaster: store.blaster, skin: sk, pauseInMatch: true)
+                case .proSet(let p):
+                    WeaponShowcase(blaster: store.blaster, skin: WeaponSkin.by(p.finishID ?? ""), pauseInMatch: true)
+                default:
+                    preview(it, big: true)
+                }
+            }
+            .frame(height: 124).frame(maxWidth: .infinity).clipped()
+            .accessibilityIdentifier("storePreview")
+            HStack(spacing: 5) {
+                Text(it.name.uppercased()).font(Theme.display(MenuMetrics.heading)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                if it.isPro { ProBadge() }
+            }
+            Text(it.isPro ? (ar ? "برو · مدفوع" : "Pro · paid") : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(lines(it), id: \.self) { l in
+                        Label(l, systemImage: it.isPro ? "checkmark.seal.fill" : "circle.fill")
+                            .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.85))
+                            .labelStyle(DotLabelStyle(pro: it.isPro))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: .infinity)
+            action(it, st)
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.25)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(it.isPro ? Color(hex: 0xE2B04A).opacity(0.8) : Theme.teal.opacity(0.35)))
+    }
+
+    private func lines(_ it: StoreItem) -> [String] {
+        switch it.kind {
+        case .finish(let sk): return [sk.look, ar ? "يتركب على سلاحك المجهّز" : "Goes on your equipped weapon"]
+        case .tracer: return [ar ? "لون شعاع طلقاتك" : "The colour of your shots", ar ? "يبين لأصدقائك باللعب الجماعي" : "Your friends see it in party matches"]
+        case .effect: return [ar ? "شكل الضوء لما تصيب" : "The light burst when you land a hit"]
+        case .charm(let c): return c.isPro ? (ProCatalog.pack(product: c.product ?? "")?.contents ?? []) : [ar ? "ميدالية تتعلق على سلاحك وتبين على بطاقتك" : "A charm on your weapon, shown on your card"]
+        case .proEffect(let p), .proSet(let p): return p.contents
+        }
+    }
+
+    private func action(_ it: StoreItem, _ st: ItemState) -> some View {
+        let title: String
+        var enabled = true
+        var tint = Theme.teal
+        switch st {
+        case .equipped: title = L.t("common.equipped"); enabled = false
+        case .owned: title = L.t("common.equip")
+        case .buy(let p): title = (ar ? "اشتري " : "Buy ") + "✦ \(p)"; tint = Theme.amber; enabled = store.profile.sparks >= p
+        case .locked(let l): title = L.f("common.locked", l); enabled = false
+        case .pro(let id): title = (shop.phase == .buying(id) ? "…" : (ar ? "اشتري " : "Buy ") + shop.price(id)); tint = Color(hex: 0xE2B04A)
+        case .shop: title = ar ? "بسوق بابل" : "In the Babylon Shop"; tint = Theme.gold
+        }
+        return Button {
+            switch st {
+            case .owned:
+                store.equip(it); Haptics.shared.success(); SFX.shared.play(.perk)
+            case .buy(let p):
+                spend = SpendRequest(what: it.name, cost: p) {
+                    if store.buyWithSparks(it, price: p) {
+                        store.equip(it); SFX.shared.play(.cache); Haptics.shared.success(); message = L.f("store.got", it.name)
+                    } else { Haptics.shared.warning() }
+                }
+            case .pro(let id): Task { await shop.buy(id) }
+            case .shop: section = .shop
+            default: break
+            }
+        } label: {
+            Text(title).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity).frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 9).fill(enabled ? tint.opacity(0.3) : Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(enabled ? tint : .clear))
+                .foregroundStyle(enabled ? .white : Theme.dim)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityIdentifier("storeAction")
+    }
+}
+
+struct DotLabelStyle: LabelStyle {
+    var pro: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            configuration.icon.font(.system(size: pro ? 9 : 4)).foregroundStyle(pro ? Color(hex: 0xE2B04A) : Theme.dim)
+            configuration.title.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

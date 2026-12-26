@@ -78,7 +78,7 @@ struct SmallRoomCard: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 30)).foregroundStyle(Theme.amber)
                 Text(ar ? "المكان ضيّق" : "NOT ENOUGH SPACE").font(Theme.title(24)).foregroundStyle(.white)
-                Text(ar ? "روح لغرفة أوسع: تحتاج تقريباً ٣ متر فاضية قدامك. لا تلعب بالسيارة أو وانت سايق، وابتعد عن الدرج والزجاج." :
+                Text(ar ? "روح لغرفة أوسع: تحتاج تقريباً 3 متر فاضية قدامك. لا تلعب بالسيارة أو وانت سايق، وابتعد عن الدرج والزجاج." :
                         "Move to a bigger room: you need about 3 m of clear space in front of you. Never play in a car or while driving; keep away from stairs and glass.")
                     .font(Theme.body(14, .semibold)).foregroundStyle(.white.opacity(0.9))
                     .multilineTextAlignment(.center).frame(maxWidth: 440)

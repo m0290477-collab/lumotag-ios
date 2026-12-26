@@ -65,9 +65,9 @@ struct ComboTracker: Equatable {
     static func streakName(_ s: Int) -> String? {
         let ar = L.lang == .ar
         switch s {
-        case 5: return ar ? "ولعت! ٥ بدون إصابة" : "ON FIRE · 5 IN A ROW"
-        case 10: return ar ? "أسطورة! ١٠ بدون إصابة" : "LEGENDARY · 10 IN A ROW"
-        case 15: return ar ? "خارق! ١٥ بدون إصابة" : "GODLIKE · 15 IN A ROW"
+        case 5: return ar ? "ولعت! 5 بدون إصابة" : "ON FIRE · 5 IN A ROW"
+        case 10: return ar ? "أسطورة! 10 بدون إصابة" : "LEGENDARY · 10 IN A ROW"
+        case 15: return ar ? "خارق! 15 بدون إصابة" : "GODLIKE · 15 IN A ROW"
         default: return s > 15 && s % 5 == 0 ? (ar ? "سلسلة \(s)" : "STREAK \(s)") : nil
         }
     }
@@ -80,7 +80,7 @@ enum PowerUp: String, CaseIterable, Codable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .shield: return ar ? "درع +٣٠" : "SHIELD +30"
+        case .shield: return ar ? "درع +30" : "SHIELD +30"
         case .rapid: return ar ? "رمي سريع" : "RAPID FIRE"
         case .double: return ar ? "ضرر مضاعف" : "DOUBLE DAMAGE"
         case .slowmo: return ar ? "تبطيء الزمن" : "SLOW TIME"
@@ -151,7 +151,7 @@ struct SoloMission: Equatable, Identifiable {
         case .multi: return ar ? "سوي دبل تاغ" : "Land a double tag"
         case .boss: return target > 1 ? (ar ? "اهزم \(target) زعماء" : "Defeat \(target) bosses") : (ar ? "اطفي زعيم" : "Defeat a boss")
         case .survive: return ar ? "اصمد \(target) موجات" : "Hold \(target) waves"
-        case .coreSafe: return ar ? "خلّي النواة فوق ٥٠٪" : "Keep the core above 50%"
+        case .coreSafe: return ar ? "خلّي النواة فوق 50٪" : "Keep the core above 50%"
         }
     }
 }

@@ -212,6 +212,12 @@ struct Profile: Codable, Equatable {
     var dailyDay: String? = nil
     var dailyBase = Stats()
     var dailyClaimed: [String] = []
+    /// Build 19: weekly challenges (stats snapshot at the start of the ISO week, local time) and charms.
+    var weekKey: String? = nil
+    var weekBase = Stats()
+    var weekClaimed: [String] = []
+    var ownedCharms: [String] = []
+    var charmID: String? = nil
     /// Accepted terms version (the gate shows again when the terms change).
     var termsVersion = 0
 
@@ -252,6 +258,11 @@ struct Profile: Codable, Equatable {
         dailyDay = v(.dailyDay, nil as String?)
         dailyBase = v(.dailyBase, Stats())
         dailyClaimed = v(.dailyClaimed, [])
+        weekKey = v(.weekKey, nil as String?)
+        weekBase = v(.weekBase, Stats())
+        weekClaimed = v(.weekClaimed, [])
+        ownedCharms = v(.ownedCharms, [])
+        charmID = v(.charmID, nil as String?)
         termsVersion = v(.termsVersion, 0)
     }
 }
@@ -284,7 +295,7 @@ struct BoardEntry: Codable, Equatable, Identifiable {
 enum TagEffect: String, CaseIterable, Identifiable {
     case spark, prism, nova, star
     var id: String { rawValue }
-    var price: Int { switch self { case .spark: return 0; case .prism: return 250; case .nova: return 400; case .star: return 600 } }
+    var price: Int { switch self { case .spark: return 0; case .prism: return 400; case .nova: return 650; case .star: return 900 } }
     var symbol: String { switch self { case .spark: return "sparkle"; case .prism: return "rainbow"; case .nova: return "circle.dashed"; case .star: return "star.fill" } }
     var name: String {
         let ar = L.lang == .ar
@@ -297,22 +308,11 @@ enum TagEffect: String, CaseIterable, Identifiable {
     }
 }
 
-/// Daily spin wheel (one free spin a day). Segments are fixed and shown on the wheel.
-enum SpinReward: Equatable {
-    case sparks(Int), xp(Int), cache
-    static let wheel: [SpinReward] = [.sparks(50), .xp(80), .sparks(100), .cache, .sparks(60), .xp(150), .sparks(200), .sparks(80)]
-    var label: String {
-        switch self {
-        case .sparks(let n): return "\(n)"
-        case .xp(let n): return "\(n) XP"
-        case .cache: return "📦"
-        }
-    }
-}
 
 enum Progression {
     /// XP needed to go from `level` to `level+1`.
-    static func cost(for level: Int) -> Int { 200 + (level - 1) * 120 }
+    /// Build 19: same as before up to level 9, then steeper (+6·(level-9)² on top) so the high ranks take weeks.
+    static func cost(for level: Int) -> Int { 200 + (level - 1) * 120 + 6 * max(0, level - 9) * max(0, level - 9) }
 
     static func level(for xp: Int) -> (level: Int, into: Int, needed: Int) {
         var lvl = 1, left = max(0, xp)
@@ -338,29 +338,31 @@ struct Achievement: Identifiable {
     static let all: [Achievement] = [
         Achievement(id: "first_match", en: "First party match", ar: "أول مباراة جماعية", symbol: "person.3.fill") { $0.stats.matches >= 1 },
         Achievement(id: "first_win", en: "First win", ar: "أول فوز", symbol: "trophy.fill") { $0.stats.wins >= 1 },
-        Achievement(id: "tags_25", en: "25 tags", ar: "٢٥ لمسة", symbol: "scope") { $0.stats.tags >= 25 },
-        Achievement(id: "wave_5", en: "Reach wave 5", ar: "وصلت الموجة ٥", symbol: "water.waves") { $0.stats.bestWave >= 5 },
-        Achievement(id: "wave_15", en: "Reach wave 15", ar: "وصلت الموجة ١٥", symbol: "tornado") { $0.stats.bestWave >= 15 },
+        Achievement(id: "tags_25", en: "25 tags", ar: "25 لمسة", symbol: "scope") { $0.stats.tags >= 25 },
+        Achievement(id: "wave_5", en: "Reach wave 5", ar: "وصلت الموجة 5", symbol: "water.waves") { $0.stats.bestWave >= 5 },
+        Achievement(id: "wave_15", en: "Reach wave 15", ar: "وصلت الموجة 15", symbol: "tornado") { $0.stats.bestWave >= 15 },
         Achievement(id: "boss_1", en: "Beat a boss", ar: "هزمت زعيم", symbol: "crown.fill") { $0.stats.bosses >= 1 },
-        Achievement(id: "drones_100", en: "Clear 100 drones", ar: "طفّيت ١٠٠ درون", symbol: "circle.hexagongrid.fill") { $0.stats.drones >= 100 },
+        Achievement(id: "drones_100", en: "Clear 100 drones", ar: "طفّيت 100 درون", symbol: "circle.hexagongrid.fill") { $0.stats.drones >= 100 },
         Achievement(id: "streak_7", en: "7-day streak", ar: "سبع أيام ورا بعض", symbol: "flame.fill") { $0.streak >= 7 },
-        Achievement(id: "level_10", en: "Level 10", ar: "المستوى ١٠", symbol: "star.circle.fill") { Progression.level(for: $0.xp).level >= 10 },
-        Achievement(id: "core_keeper", en: "Defend the Core: hold all 6 waves", ar: "احمِ النواة: صمدت ٦ موجات", symbol: "shield.lefthalf.filled") {
+        Achievement(id: "level_10", en: "Level 10", ar: "المستوى 10", symbol: "star.circle.fill") { Progression.level(for: $0.xp).level >= 10 },
+        Achievement(id: "core_keeper", en: "Defend the Core: hold all 6 waves", ar: "احمِ النواة: صمدت 6 موجات", symbol: "shield.lefthalf.filled") {
             ($0.modeWins["defend"] ?? 0) >= 1
         },
         Achievement(id: "time_gold", en: "Time Attack gold medal", ar: "ميدالية ذهبية بسباق الوقت", symbol: "timer") { ($0.modeWins["timeAttack"] ?? 0) >= 1 },
         Achievement(id: "rush_clear", en: "Boss Rush cleared", ar: "خلّصت تحدي الزعماء", symbol: "flame.fill") { ($0.modeWins["bossRush"] ?? 0) >= 1 },
-        Achievement(id: "sharp", en: "70% accuracy (100+ beams)", ar: "دقة ٧٠٪ (١٠٠+ شعاع)", symbol: "target") {
+        Achievement(id: "sharp", en: "70% accuracy (100+ beams)", ar: "دقة 70٪ (100+ شعاع)", symbol: "target") {
             $0.stats.beamsFired >= 100 && $0.stats.accuracyPercent >= 70
         },
         Achievement(id: "online_first", en: "First online arena", ar: "أول ساحة أونلاين", symbol: "globe.asia.australia.fill") { ($0.modeWins["_online"] ?? 0) >= 1 },
-        Achievement(id: "collector", en: "Own 4 weapon finishes", ar: "عندك ٤ أشكال أسلحة", symbol: "paintpalette.fill") { $0.ownedSkins.count >= 4 },
+        Achievement(id: "collector", en: "Own 4 weapon finishes", ar: "عندك 4 أشكال أسلحة", symbol: "paintpalette.fill") { $0.ownedSkins.count >= 4 },
     ]
 }
 
 /// Persistent player profile (UserDefaults, on device only).
 final class ProfileStore: ObservableObject {
     @Published var profile: Profile { didSet { save() } }
+    /// Build 19: what the last wheel gift was (shown on the wheel), not saved.
+    var lastSpinNote: String?
     private let key: String
     private let defaults: UserDefaults
 
@@ -375,6 +377,7 @@ final class ProfileStore: ObservableObject {
             profile = p
         }
         L.lang = profile.settings.lang
+        LiveSettings.shared.update(profile.settings)
     }
 
     static func defaultName() -> String {
@@ -385,13 +388,14 @@ final class ProfileStore: ObservableObject {
     private func save() {
         if let d = try? JSONEncoder().encode(profile) { defaults.set(d, forKey: key) }
         L.lang = profile.settings.lang
+        LiveSettings.shared.update(profile.settings)
     }
 
     var level: Int { Progression.level(for: profile.xp).level }
     var blaster: Blaster { Blaster.by(profile.blasterID) }
     var secondary: Blaster { Blaster.by(profile.secondaryID) }
     func skin(for b: Blaster) -> WeaponSkin { WeaponSkin.by(profile.skins[b.id] ?? "factory") }
-    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.product.map { Entitlements.shared.owns($0) } ?? false) }
+    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.product.map { ProCatalog.owns($0) } ?? false) }
     func canBuy(_ s: WeaponSkin) -> Bool { !s.isPremium && !ownsSkin(s) && level >= s.unlockLevel && profile.sparks >= s.price }
 
     @discardableResult
@@ -450,7 +454,8 @@ final class ProfileStore: ObservableObject {
         return true
     }
 
-    func selectColor(_ id: String) { if profile.ownedColors.contains(id) { profile.colorID = id } }
+    func ownsColor(_ id: String) -> Bool { profile.ownedColors.contains(id) || ProCatalog.ownsContent(id) }
+    func selectColor(_ id: String) { if ownsColor(id) { profile.colorID = id } }
 
     // MARK: daily
     func canClaim(today: Date = Date()) -> Bool { profile.lastClaimDay != Progression.dayKey(today) }
@@ -483,29 +488,69 @@ final class ProfileStore: ObservableObject {
     // MARK: daily spin
     func canSpin(today: Date = Date()) -> Bool { profile.lastSpinDay != Progression.dayKey(today) }
 
-    /// Spins the wheel: returns the segment index (for the animation) and applies the reward.
+    /// Spins the wheel (weighted, odds shown on screen): returns the segment index and applies the reward. Gifts are
+    /// real earnable items you don't own yet (never Pro or Babylon Shop items); when you own them all, Sparks instead.
     func spin<G: RandomNumberGenerator>(today: Date = Date(), using g: inout G) -> Int? {
         guard canSpin(today: today) else { return nil }
-        let i = Int.random(in: 0..<SpinReward.wheel.count, using: &g)
+        let i = SpinReward.pick(using: &g)
         var p = profile
         p.lastSpinDay = Progression.dayKey(today)
+        lastSpinNote = nil
         switch SpinReward.wheel[i] {
         case .sparks(let n): p.sparks += n
         case .xp(let n): p.xp += n
         case .cache: p.caches += 1
+        case .gift(let kind):
+            let note = Self.grantGift(kind, to: &p, using: &g)
+            lastSpinNote = note
         }
         profile = p
+        checkAchievements()
         return i
     }
     func spin(today: Date = Date()) -> Int? { var g = SystemRandomNumberGenerator(); return spin(today: today, using: &g) }
 
+    /// Gives one earnable item the player doesn't own. Returns what was given (for the wheel's result line).
+    static func grantGift<G: RandomNumberGenerator>(_ kind: GiftKind, to p: inout Profile, using g: inout G) -> String {
+        let ar = L.lang == .ar
+        switch kind {
+        case .tracer:
+            if let c = BeamColor.all.filter({ !p.ownedColors.contains($0.id) }).randomElement(using: &g) {
+                p.ownedColors.append(c.id)
+                return ar ? "لون طلقة: \(c.name)" : "Tracer: \(c.name)"
+            }
+        case .look:
+            let skins = WeaponSkin.all.filter { !$0.isPremium && $0.price > 0 && !p.ownedSkins.contains($0.id) }
+            let effects = TagEffect.allCases.filter { $0.price > 0 && !p.ownedEffects.contains($0.rawValue) }
+            let charms = Charm.free.filter { !p.ownedCharms.contains($0.id) }
+            let roll = Int.random(in: 0..<3, using: &g)
+            if roll == 0, let sk = skins.randomElement(using: &g) {
+                p.ownedSkins.append(sk.id); return ar ? "شكل سلاح: \(sk.name)" : "Finish: \(sk.name)"
+            }
+            if roll <= 1, let e = effects.randomElement(using: &g) {
+                p.ownedEffects.append(e.rawValue); return ar ? "تأثير إصابة: \(e.name)" : "Hit effect: \(e.name)"
+            }
+            if let c = charms.randomElement(using: &g) {
+                p.ownedCharms.append(c.id); return ar ? "ميدالية: \(c.name)" : "Charm: \(c.name)"
+            }
+            if let sk = skins.randomElement(using: &g) {
+                p.ownedSkins.append(sk.id); return ar ? "شكل سلاح: \(sk.name)" : "Finish: \(sk.name)"
+            }
+            if let e = effects.randomElement(using: &g) {
+                p.ownedEffects.append(e.rawValue); return ar ? "تأثير إصابة: \(e.name)" : "Hit effect: \(e.name)"
+            }
+        }
+        p.sparks += 200
+        return ar ? "عندك كلشي! ✦200 بدالها" : "You own them all! ✦200 instead"
+    }
+
     // MARK: cosmetics bought with Sparks (earned only)
-    static func colorPrice(_ c: BeamColor) -> Int { BeamColor.starter.contains(c.id) ? 0 : 180 }
+    static func colorPrice(_ c: BeamColor) -> Int { BeamColor.starter.contains(c.id) ? 0 : Economy.tracerPrice }
 
     @discardableResult
     func buyColor(_ c: BeamColor) -> Bool {
         let price = Self.colorPrice(c)
-        guard !profile.ownedColors.contains(c.id), profile.sparks >= price else { return false }
+        guard !c.isPro, !profile.ownedColors.contains(c.id), profile.sparks >= price else { return false }
         var p = profile
         p.sparks -= price
         p.ownedColors.append(c.id)
@@ -524,6 +569,25 @@ final class ProfileStore: ObservableObject {
     }
 
     func selectEffect(_ e: TagEffect) { if profile.ownedEffects.contains(e.rawValue) { profile.tagEffect = e.rawValue } }
+    /// Build 19: Pro effects ("pro_<key>") equip when bought.
+    func selectProEffect(_ id: String) { if ProCatalog.ownsContent(id) { profile.tagEffect = id } }
+
+    // MARK: charms
+    func ownsCharm(_ c: Charm) -> Bool { c.isPro ? (c.product.map { ProCatalog.owns($0) } ?? false) : profile.ownedCharms.contains(c.id) }
+    func canBuyCharm(_ c: Charm) -> Bool { !c.isPro && !ownsCharm(c) && level >= c.unlockLevel && profile.sparks >= c.price }
+    @discardableResult
+    func buyCharm(_ c: Charm) -> Bool {
+        guard canBuyCharm(c) else { return false }
+        var p = profile
+        p.sparks -= c.price
+        p.ownedCharms.append(c.id)
+        profile = p
+        return true
+    }
+    func equipCharm(_ c: Charm?) {
+        guard let c else { profile.charmID = nil; return }
+        if ownsCharm(c) { profile.charmID = c.id }
+    }
 
     /// Remembers who you played with (local standings only).
     func recordBoard(_ players: [MatchPlayer], winners: [String]) {

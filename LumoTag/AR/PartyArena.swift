@@ -122,6 +122,7 @@ final class PartyArena: ObservableObject {
         party.onRemoteGear = { [weak self] who, kind, p in self?.gearLanded(kind, at: p, by: who) }
         party.$snapshot.sink { [weak self] s in self?.snapshotChanged(s) }.store(in: &cancellables)
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
+        core.proEffect = ProCatalog.ownsContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
         core.weapon.beamColor = myColor
         core.prewarmFX(colors: [myColor])
         core.weapon.set(loadout.current, skin: fairSkin(loadout.current), animated: false)
@@ -432,7 +433,7 @@ final class PartyArena: ObservableObject {
                     SFX.shared.play(.explosionBig)
                 }
                 self.hud.hitPulse += 1
-                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×١.٥" : "HEADSHOT ×1.5", color: 0xFFE066) }
+                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×1.5" : "HEADSHOT ×1.5", color: 0xFFE066) }
                 self.combo.hit(now: self.now)
                 SFX.shared.play(.impact, volume: 0.6)
                 SFX.shared.play(.hitmark, volume: 0.55)

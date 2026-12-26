@@ -231,7 +231,7 @@ private struct LobbyScreen: View {
                                 .pickerStyle(.segmented).frame(width: 170)
                                 if lobby.rules.mode == .teams {
                                     // build 18: team elimination by default; respawn is a host switch
-                                    Toggle(L.lang == .ar ? "رجوع بعد ٥ ثواني" : "Respawn (5 s)", isOn: Binding(get: { lobby.rules.respawn }, set: { party.setRespawn($0) }))
+                                    Toggle(L.lang == .ar ? "رجوع بعد 5 ثواني" : "Respawn (5 s)", isOn: Binding(get: { lobby.rules.respawn }, set: { party.setRespawn($0) }))
                                         .font(Theme.body(12, .bold)).tint(Theme.cyan).fixedSize()
                                         .accessibilityIdentifier("respawnToggle")
                                     if lobby.rules.respawn {
@@ -659,7 +659,7 @@ enum SquadCopy {
         case .ffa:
             return ar ? "\(hp) صحة لكل لاعب · آخر واحد يبقى يفوز · قنبلة ووميض ودخان وحدة من كل نوع" : "\(hp) HP each · last one standing wins · one grenade, flash and smoke each"
         case .teams:
-            if r.respawn { return ar ? "\(hp) صحة · ترجع بعد ٥ ثواني · أول فريق يوصل \(r.teamTarget) تاغ" : "\(hp) HP · respawn after 5 s · first team to \(r.teamTarget) tags" }
+            if r.respawn { return ar ? "\(hp) صحة · ترجع بعد 5 ثواني · أول فريق يوصل \(r.teamTarget) تاغ" : "\(hp) HP · respawn after 5 s · first team to \(r.teamTarget) tags" }
             return ar ? "\(hp) صحة · إقصاء الفريق: الفريق اللي يبقى منه أحد يفوز" : "\(hp) HP · team elimination: last team standing wins"
         }
     }

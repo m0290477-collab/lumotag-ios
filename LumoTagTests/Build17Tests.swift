@@ -121,12 +121,12 @@ final class Build17Tests: XCTestCase {
 
     func testFinishStates() {
         let factory = WeaponSkin.by("factory")
-        let gold = WeaponSkin.by("gold")          // Sparks, level 10
+        let gold = WeaponSkin.by("gold")          // Sparks, level 20 (build 19)
         let lapis = WeaponSkin.by("midnight")     // premium (Babylon Shop)
         XCTAssertEqual(FinishState.of(factory, owned: true, equipped: true, level: 1), .equipped)
         XCTAssertEqual(FinishState.of(factory, owned: true, equipped: false, level: 1), .owned)
-        XCTAssertEqual(FinishState.of(gold, owned: false, equipped: false, level: 3), .locked(10))
-        XCTAssertEqual(FinishState.of(gold, owned: false, equipped: false, level: 12), .buy(gold.price))
+        XCTAssertEqual(FinishState.of(gold, owned: false, equipped: false, level: 3), .locked(20))
+        XCTAssertEqual(FinishState.of(gold, owned: false, equipped: false, level: 25), .buy(gold.price))
         XCTAssertEqual(FinishState.of(lapis, owned: false, equipped: false, level: 30), .shop)
     }
 

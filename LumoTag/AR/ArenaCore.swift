@@ -973,10 +973,20 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     /// Small hit flash where a tracer lands.
     var tagEffect: TagEffect = .spark
+    /// Build 19: a Pro hit effect (paid look only) replaces the free style when set.
+    var proEffect: ProPack?
 
     func impact(at p: SIMD3<Float>, color: UIColor) {
         sprite("fx_flash", at: p, size: 0.16, color: .white, alpha: 1, life: 0.08, grow: 1.3)
         sprite("fx_glow", at: p, size: 0.22, color: color, alpha: 0.9, life: 0.18, grow: 1.6)
+        if let pe = proEffect {
+            let b = UIColor(hex: pe.b), c = UIColor(hex: pe.c)
+            sprite("fx_ring", at: p, size: 0.16, color: b, alpha: 1, life: 0.34, grow: 3.8)
+            sprite("fx_flash", at: p, size: 0.3, color: c, alpha: 0.9, life: 0.2, grow: 2.0, spin: 4)
+            burst(at: p, color: b, count: 6, speed: 1.1, size: 0.009)
+            burst(at: p, color: c, count: 4, speed: 0.7, size: 0.007)
+            return
+        }
         switch tagEffect {
         case .spark:
             burst(at: p, color: color, count: 6, speed: 0.9, size: 0.008)
