@@ -98,12 +98,19 @@ private struct DamageArc: View {
     var angle: Double
     @State private var fade = false
     var body: some View {
-        Path { p in
-            p.addArc(center: CGPoint(x: 130, y: 130), radius: 118, startAngle: .degrees(-90 - 22), endAngle: .degrees(-90 + 22), clockwise: false)
+        // build 20: energy colour (no red) + an arrow head pointing at the shooter
+        ZStack {
+            Path { p in
+                p.addArc(center: CGPoint(x: 130, y: 130), radius: 118, startAngle: .degrees(-90 - 22), endAngle: .degrees(-90 + 22), clockwise: false)
+            }
+            .stroke(LinearGradient(colors: [RedFlash.energy, .white], startPoint: .leading, endPoint: .trailing),
+                    style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            Path { p in
+                p.move(to: CGPoint(x: 130, y: 0)); p.addLine(to: CGPoint(x: 118, y: 16)); p.addLine(to: CGPoint(x: 142, y: 16)); p.closeSubpath()
+            }
+            .fill(Color.white)
         }
-        .stroke(LinearGradient(colors: [Color(hex: 0xFF2A2A), Color(hex: 0xFF7A3D)], startPoint: .leading, endPoint: .trailing),
-                style: StrokeStyle(lineWidth: 9, lineCap: .round))
-        .shadow(color: Color.red.opacity(0.9), radius: 8)
+        .shadow(color: RedFlash.energy.opacity(0.9), radius: 8)
         .frame(width: 260, height: 260)
         .rotationEffect(.radians(angle))
         .opacity(fade ? 0 : 1)
@@ -310,89 +317,131 @@ struct ResultCinematic: View {
     @State private var reveal: Blaster? = nil
     @State private var shake: CGFloat = 0
 
+    /// Snapshot tests jump straight to the end state.
+    static var instant = false
+
     var body: some View {
         let c: Color = model.win ? Theme.amber : Color(hex: 0x6F8BFF)
-        ZStack {
-            Color.black.opacity(phase >= 1 ? 0.62 : 0).ignoresSafeArea()
-            RadialGradient(colors: [c.opacity(phase >= 1 ? 0.35 : 0), .clear], center: .top, startRadius: 0, endRadius: 520).ignoresSafeArea()
-            Letterbox(on: phase >= 1)
-            HStack(alignment: .center, spacing: 26) {
-                VStack(spacing: 10) {
-                    Text(model.title)
-                        .font(.system(size: 54, weight: .black, design: .rounded)).italic()
-                        .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: c.opacity(0.9), radius: 22)
-                        .scaleEffect(phase >= 2 ? 1 : 2.4)
-                        .opacity(phase >= 2 ? 1 : 0)
-                        .accessibilityIdentifier("resultTitle")
-                    Text(model.subtitle).font(Theme.body(15, .heavy)).foregroundStyle(.white.opacity(0.85))
-                        .opacity(phase >= 2 ? 1 : 0)
-                    if let n = model.mvpName {
-                        HStack(spacing: 10) {
-                            Image(systemName: "crown.fill").font(.system(size: 22)).foregroundStyle(Theme.amber)
-                                .shadow(color: Theme.amber, radius: 8)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("MVP").font(Theme.body(10, .black)).foregroundStyle(Theme.amber)
-                                Text(n).font(Theme.title(20)).foregroundStyle(.white).lineLimit(1)
-                                if let l = model.mvpLine { Text(l).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim) }
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Theme.amber.opacity(0.28), Color.black.opacity(0.4)], startPoint: .leading, endPoint: .trailing)))
-                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.amber.opacity(0.7)))
-                        .scaleEffect(phase >= 3 ? 1 : 0.6)
-                        .opacity(phase >= 3 ? 1 : 0)
-                        .accessibilityIdentifier("mvpCard")
-                    }
+        let ar = L.lang == .ar
+        // build 20: a clean full-screen results layout. The backdrop is opaque enough that no HUD piece (radar,
+        // mission chip, ammo, buttons) can show through; hero on one side, stats + XP + rewards + buttons on the other.
+        GeometryReader { geo in
+            let compact = geo.size.height < 400
+            ZStack {
+                LinearGradient(colors: [Color(hex: 0x060B22).opacity(0.96), Theme.navy.opacity(0.94)], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                RadialGradient(colors: [c.opacity(phase >= 1 ? 0.28 : 0), .clear], center: ar ? .trailing : .leading, startRadius: 0, endRadius: geo.size.width * 0.55)
+                    .ignoresSafeArea()
+                HStack(alignment: .center, spacing: compact ? 16 : 26) {
+                    hero(c, compact: compact)
+                        .frame(maxWidth: .infinity)
+                    panel(c, compact: compact)
+                        .frame(width: min(400, geo.size.width * 0.5))
                 }
-                .frame(maxWidth: 340)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(model.stats.enumerated()), id: \.offset) { i, s in
-                        HStack {
-                            Text(s.0).font(Theme.body(13, .bold)).foregroundStyle(Theme.dim)
-                            Spacer()
-                            Text(s.1).font(Theme.body(16, .black)).foregroundStyle(.white)
-                        }
-                        .opacity(phase >= 4 + i ? 1 : 0)
-                        .offset(x: phase >= 4 + i ? 0 : 30)
-                    }
-                    xpBar.opacity(phase >= 4 ? 1 : 0)
-                    if let a = model.award {
-                        HStack(spacing: 8) {
-                            PillLabel(text: L.f("match.xp", a.xp), color: Theme.violet)
-                            PillLabel(text: L.f("match.sparks", a.sparks), color: Theme.amber)
-                            if a.caches > 0 { PillLabel(text: "📦 ×\(a.caches)", color: Theme.magenta) }
-                        }
-                        .opacity(phase >= 4 ? 1 : 0)
-                    }
-                    HStack(spacing: 10) {
-                        Button(primary.0) { Haptics.shared.tap(); primary.1() }.buttonStyle(NeonButtonStyle(color: Theme.lime))
-                            .accessibilityIdentifier("resultPrimary")
-                        if let s = secondary {
-                            Button(s.0) { Haptics.shared.tap(); s.1() }.buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-                                .accessibilityIdentifier("resultSecondary")
-                        }
-                    }
-                    .padding(.top, 4)
-                    .opacity(phase >= 4 ? 1 : 0)
+                .padding(.horizontal, 16)
+                .padding(.vertical, compact ? 10 : 16)
+                .modifier(ShakeEffect(amount: MotionRule.shake(6, reduced: MotionRule.current), animatableData: shake))
+                if let lv = levelFlash { LevelUpBurst(level: lv).id(lv) }
+                if let b = reveal {
+                    UnlockReveal(blaster: b) { withAnimation(.easeOut(duration: 0.3)) { reveal = nil } }
+                        .transition(.opacity)
                 }
-                .padding(18)
-                .frame(width: 330)
-                .background(RoundedRectangle(cornerRadius: 22).fill(Theme.navy.opacity(0.88)))
-                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(c.opacity(0.6)))
-                .opacity(phase >= 3 ? 1 : 0)
-                .offset(x: phase >= 3 ? 0 : 80)
-            }
-            .modifier(ShakeEffect(amount: MotionRule.shake(9, reduced: MotionRule.current), animatableData: shake))
-            if let lv = levelFlash { LevelUpBurst(level: lv).id(lv) }
-            if let b = reveal {
-                UnlockReveal(blaster: b) { withAnimation(.easeOut(duration: 0.3)) { reveal = nil } }
-                    .transition(.opacity)
             }
         }
-        .environment(\.layoutDirection, .leftToRight)
+        .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
         .task { await run() }
         .accessibilityIdentifier("overCard")
+    }
+
+    private func hero(_ c: Color, compact: Bool) -> some View {
+        VStack(spacing: compact ? 6 : 10) {
+            Image(systemName: model.win ? "trophy.fill" : "flag.checkered")
+                .font(.system(size: compact ? 26 : 34, weight: .bold))
+                .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
+                .shadow(color: c.opacity(0.8), radius: 12)
+                .opacity(phase >= 2 ? 1 : 0)
+            Text(model.title)
+                .font(.system(size: compact ? 40 : 50, weight: .black, design: .rounded))
+                .multilineTextAlignment(.center)
+                .lineLimit(2).minimumScaleFactor(0.5)
+                .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
+                .shadow(color: c.opacity(0.7), radius: 16)
+                .scaleEffect(phase >= 2 ? 1 : 1.3)
+                .opacity(phase >= 2 ? 1 : 0)
+                .accessibilityIdentifier("resultTitle")
+            Text(model.subtitle).font(Theme.body(compact ? 13 : 15, .heavy)).foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                .opacity(phase >= 2 ? 1 : 0)
+            if let a = model.award {
+                HStack(spacing: 8) {
+                    RewardChip(symbol: "bolt.fill", value: a.xp, unit: "XP", color: Theme.violet)
+                    RewardChip(symbol: "sparkles", value: a.sparks, unit: L.lang == .ar ? "شرارة" : "Sparks", color: Theme.amber)
+                    if a.caches > 0 { RewardChip(symbol: "shippingbox.fill", value: a.caches, unit: "", color: Theme.magenta) }
+                }
+                .opacity(phase >= 3 ? 1 : 0)
+                .accessibilityIdentifier("resultRewards")
+            }
+            if let n = model.mvpName {
+                HStack(spacing: 10) {
+                    Image(systemName: "crown.fill").font(.system(size: 20)).foregroundStyle(Theme.amber)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("MVP").font(Theme.body(10, .black)).foregroundStyle(Theme.amber)
+                        Text(n).font(Theme.title(18)).foregroundStyle(.white).lineLimit(1)
+                        if let l = model.mvpLine { Text(l).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim) }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.amber.opacity(0.16)))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.amber.opacity(0.6)))
+                .opacity(phase >= 3 ? 1 : 0)
+                .accessibilityIdentifier("mvpCard")
+            }
+        }
+    }
+
+    private func panel(_ c: Color, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 9) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: compact ? 6 : 8) {
+                ForEach(Array(model.stats.enumerated()), id: \.offset) { i, s in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.0).font(Theme.body(10.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                        CountUpText(text: s.1, progress: phase >= 4 + i ? 1 : 0)
+                            .font(Theme.num(compact ? 17 : 20)).foregroundStyle(.white)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 9).padding(.vertical, compact ? 4 : 6)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                    .opacity(phase >= 4 + i ? 1 : 0.25)
+                }
+            }
+            xpBar.opacity(phase >= 4 ? 1 : 0)
+            HStack(spacing: 10) {
+                Button { Haptics.shared.tap(); primary.1() } label: {
+                    Text(primary.0).font(Theme.body(compact ? 14 : 16, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity).frame(height: compact ? 40 : 46)
+                        .background(Capsule().fill(Theme.lime)).foregroundStyle(.black)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("resultPrimary")
+                if let s = secondary {
+                    Button { Haptics.shared.tap(); s.1() } label: {
+                        Text(s.0).font(Theme.body(compact ? 14 : 16, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity).frame(height: compact ? 40 : 46)
+                            .overlay(Capsule().strokeBorder(Theme.cyan, lineWidth: 2)).foregroundStyle(Theme.cyan)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("resultSecondary")
+                }
+            }
+            .padding(.top, 2)
+            .opacity(phase >= 4 ? 1 : 0)
+        }
+        .padding(compact ? 12 : 16)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Color.black.opacity(0.32)))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(c.opacity(0.5)))
+        .opacity(phase >= 3 ? 1 : 0)
     }
 
     private var xpBar: some View {
@@ -423,7 +472,7 @@ struct ResultCinematic: View {
 
     private func run() async {
         xpShown = model.xpBefore
-        if AppEnv.uiTest { phase = 10; xpShown = model.xpAfter; return }
+        if AppEnv.uiTest || Self.instant { phase = 20; xpShown = model.xpAfter; return }
         await step(1, 0.05)
         await step(2, 0.35)
         SFX.shared.play(model.win ? .win : .lose)
@@ -432,7 +481,7 @@ struct ResultCinematic: View {
         await step(3, 0.55)
         SFX.shared.play(.whoosh, volume: 0.6)
         for i in 0..<max(1, model.stats.count) {
-            await step(4 + i, 0.18)
+            await step(4 + i, 0.22)
             SFX.shared.play(.xpTick, volume: 0.6)
         }
         // XP fill, with a burst at every level reached
@@ -612,5 +661,47 @@ final class GrainTile {
         if let cg { img = Image(decorative: cg, scale: 1) }
         cache[k] = img
         return img
+    }
+}
+
+
+/// Build 20: a stat that counts up from 0 to its number ("62%", "2/3", "550") as `progress` goes 0 → 1.
+struct CountUpText: View, Animatable {
+    var text: String
+    var progress: Double
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+    var body: some View { Text(CountUp.partial(text, progress)) }
+}
+
+enum CountUp {
+    /// The first number in `s` scaled by `p` (0...1), the rest unchanged. Text without a number is returned as is.
+    static func partial(_ s: String, _ p: Double) -> String {
+        guard let r = s.range(of: "[0-9]+", options: .regularExpression), let n = Int(s[r]) else { return s }
+        let v = Int((Double(n) * max(0, min(1, p))).rounded())
+        return s.replacingCharacters(in: r, with: String(v))
+    }
+}
+
+/// Icon + amount reward chip (XP, Sparks, caches).
+struct RewardChip: View {
+    var symbol: String
+    var value: Int
+    var unit: String
+    var color: Color
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .black))
+            Text("+\(value)").font(Theme.num(13))
+            if !unit.isEmpty { Text(unit).font(Theme.body(10, .heavy)).opacity(0.85) }
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .background(Capsule().fill(color.opacity(0.15)))
+        .overlay(Capsule().strokeBorder(color.opacity(0.6)))
+        .environment(\.layoutDirection, .leftToRight)
+        .fixedSize()
     }
 }

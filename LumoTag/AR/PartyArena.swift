@@ -426,8 +426,11 @@ final class PartyArena: ObservableObject {
             if who != nil, damage == 0 { damage = Int(Double(b.damage(tune: self.loadout.currentTune)).rounded()) }
             damage = SquadHitRule.damage(damage, sight: sight, bodyHead: shot.target?.head ?? false)
             if who != nil {
-                let at = shot.origin + shot.fwd * (shot.target?.dist ?? 3)
+                var at = shot.origin + shot.fwd * (shot.target?.dist ?? 3)
+                // build 20: the energy burst never sits on a face: head hits flash at the shoulder line instead
+                if case .body(let h) = sight, h || (shot.target?.head ?? false) { at.y -= 0.28 }
                 self.core.impact(at: at, color: self.myColor)
+                self.core.sprite("fx_ring", at: at, size: 0.22, color: ShotLook.halo(self.myColor), alpha: 0.8, life: 0.3, grow: 2.6)
                 if shot.launcher {
                     self.core.explosion(at: at, color: self.myColor, big: true, wreck: false)
                     SFX.shared.play(.explosionBig)
@@ -561,6 +564,7 @@ final class PartyArena: ObservableObject {
                 SFX.shared.play(.tagConfirm, volume: 0.8)
                 if let n = ComboTracker.multiName(t.multi) { banner(n, color: t.multi >= 3 ? 0xFF4FD8 : 0xFFB547); hud.shake += 1 }
                 else if let st = ComboTracker.streakName(t.streak) { banner(st, color: 0x3DF5FF) }
+                else { banner("KO", sub: party.card(parts[1])?.name, color: 0xFFE066) }   // build 20: every knock-out gets its banner
             } else if parts[1] == party.myID {
                 combo.hurt()
             }

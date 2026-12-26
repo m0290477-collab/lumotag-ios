@@ -1,0 +1,425 @@
+import Combine
+import RealityKit
+import SwiftUI
+
+// Build 20: live previews for every cosmetic. On the iPhone the Store detail panel runs ONE small preview scene
+// built with the same game code a match uses (ArenaCore: the real weapon, beam, hit effect, muzzle light), firing at
+// a real drone model on a loop. In the Simulator / tests (no 3D) an animated 2D version shows the same idea.
+// "Try it" opens a ~10 s free test-fire with the item. Nothing here ever grants or equips an item.
+
+enum PreviewRenderer: String, CaseIterable {
+    /// Finish on the rotating 3D weapon (free finishes, animated Pro finishes).
+    case turntable
+    /// Tracer fired from the weapon at a drone.
+    case tracer
+    /// Hit effect played on a drone.
+    case hitEffect
+    /// Pro effect: tracer + animated hit.
+    case proEffect
+    /// Pro set: finish + tracer + hit + muzzle + charm together, with captions.
+    case proSet
+    /// Charm on the weapon.
+    case charm
+    /// Player card look (frame / background / avatar).
+    case card
+}
+
+/// Everything a preview needs to draw an item, taken from the item itself (never from what the player owns).
+struct LookSpec: Equatable {
+    var finish: WeaponSkin?
+    var tracer: BeamColor
+    var effect: TagEffect = .spark
+    var proEffect: ProPack?
+    var charm: Charm?
+    var muzzle: UInt32?
+    var look: ProfileLook?
+}
+
+enum CosmeticPreview {
+    /// The renderer for an item, or nil if the item lacks what that renderer needs (unit-tested for every item).
+    static func renderer(_ it: StoreItem) -> PreviewRenderer? {
+        switch it.kind {
+        case .finish(let s): return s.id.isEmpty ? nil : .turntable
+        case .tracer(let c): return c.id.isEmpty ? nil : .tracer
+        case .effect: return .hitEffect
+        case .proEffect(let p): return ProCatalog.effect(p.effectID ?? "") != nil ? .proEffect : nil
+        case .proSet(let p): return (p.finishID.map { WeaponSkin.by($0).id == $0 } ?? false) ? .proSet : nil
+        case .charm(let c): return c.id.isEmpty ? nil : .charm
+        case .look(let l): return l.id.isEmpty ? nil : .card
+        }
+    }
+
+    static func spec(_ it: StoreItem, current tracer: BeamColor) -> LookSpec {
+        switch it.kind {
+        case .finish(let s): return LookSpec(finish: s, tracer: tracer, muzzle: ProCatalog.muzzle(forFinish: s.id))
+        case .tracer(let c): return LookSpec(tracer: c)
+        case .effect(let e): return LookSpec(tracer: tracer, effect: e)
+        case .proEffect(let p):
+            return LookSpec(tracer: BeamColor.by(p.tracerID ?? tracer.id), proEffect: ProCatalog.effect(p.effectID ?? ""))
+        case .proSet(let p):
+            let f = WeaponSkin.by(p.finishID ?? "")
+            return LookSpec(finish: f, tracer: BeamColor.by(p.tracerID ?? tracer.id), proEffect: ProCatalog.effect(p.effectID ?? ""),
+                            charm: ProCatalog.charm(p), muzzle: p.b)
+        case .charm(let c): return LookSpec(tracer: tracer, charm: c)
+        case .look(let l): return LookSpec(tracer: tracer, look: l)
+        }
+    }
+
+    /// Caption lines for a Pro set demo.
+    static func captions(_ it: StoreItem) -> [String] {
+        guard case .proSet = it.kind else { return [] }
+        let ar = L.lang == .ar
+        return ar ? ["الطلاء", "الطلقة", "الإصابة", "الفوهة", "الميدالية"] : ["Finish", "Tracer", "Hit", "Muzzle", "Charm"]
+    }
+}
+
+/// The one live preview allowed at a time: the detail panel gives way while "Try it" is open.
+final class PreviewGate: ObservableObject {
+    static let shared = PreviewGate()
+    @Published var tryOpen = false
+}
+
+// MARK: - Detail panel preview
+
+struct LivePreview: View {
+    let item: StoreItem
+    @EnvironmentObject var store: ProfileStore
+    @ObservedObject private var gate = PreviewGate.shared
+    @ObservedObject private var activity = AppActivity.shared
+    var body: some View {
+        let r = CosmeticPreview.renderer(item) ?? .hitEffect
+        let spec = CosmeticPreview.spec(item, current: BeamColor.by(store.profile.colorID))
+        ZStack(alignment: .bottom) {
+            switch r {
+            case .turntable:
+                WeaponShowcase(blaster: store.blaster, skin: spec.finish, pauseInMatch: true, paused: gate.tryOpen)
+            case .card:
+                PlayerCardPreview(preview: spec.look).padding(.horizontal, 6)
+            case .charm:
+                WeaponShowcase(blaster: store.blaster, skin: store.skin(for: store.blaster), pauseInMatch: true, paused: true)
+                    .overlay(alignment: .center) { SwingingCharm(charm: spec.charm, size: 34).offset(x: 8, y: 22) }
+            default:
+                if AppEnv.no3D || gate.tryOpen || activity.inMatch {
+                    Preview2D(renderer: r, spec: spec)
+                } else {
+                    FirePreview(spec: spec, blaster: store.blaster)
+                }
+            }
+            let caps = CosmeticPreview.captions(item)
+            if !caps.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(caps, id: \.self) { c in
+                        Text(c).font(Theme.body(8, .heavy)).foregroundStyle(.black)
+                            .padding(.horizontal, 4).padding(.vertical, 1).background(Capsule().fill(Color(hex: 0xFFE7A0)))
+                    }
+                }
+                .padding(.bottom, 3)
+            }
+        }
+        .accessibilityIdentifier("livePreview_\(r.rawValue)")
+    }
+}
+
+/// A charm hanging and swinging (2D overlay used on the weapon picture).
+struct SwingingCharm: View {
+    var charm: Charm?
+    var size: CGFloat = 30
+    @State private var swing = false
+    var body: some View {
+        if let c = charm {
+            VStack(spacing: 0) {
+                Capsule().fill(Color(hex: 0xE8C35A)).frame(width: 1.5, height: size * 0.5)
+                CharmChip(charm: c, size: size)
+            }
+            .rotationEffect(.degrees(swing ? 14 : -14), anchor: .top)
+            .onAppear { if !MotionRule.current && !SnapshotEnv.active { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { swing = true } } }
+        }
+    }
+}
+
+// MARK: - 2D animated preview (Simulator, tests, Try-it gate, grid hints)
+
+struct Preview2D: View {
+    let renderer: PreviewRenderer
+    let spec: LookSpec
+    var small = false
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: small ? 1.0 / 12 : 1.0 / 30)) { ctx in
+            let t = SnapshotEnv.active ? 0.42 : ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
+            Canvas { g, size in Self.draw(g, size: size, t: t, renderer: renderer, spec: spec, small: small) }
+        }
+    }
+
+    /// One loop: 0-0.3 beam travels to the target, 0.3-1 hit effect grows and fades.
+    static func draw(_ g: GraphicsContext, size: CGSize, t: Double, renderer: PreviewRenderer, spec: LookSpec, small: Bool) {
+        let w = size.width, h = size.height
+        let muzzle = CGPoint(x: w * 0.12, y: h * 0.72)
+        let target = CGPoint(x: w * 0.78, y: h * 0.42)
+        let tc = Color(uiColor: ShotLook.halo(spec.tracer.ui))
+        // target drone silhouette
+        if !small {
+            var d = Path()
+            d.addEllipse(in: CGRect(x: target.x - 16, y: target.y - 7, width: 32, height: 14))
+            d.addRect(CGRect(x: target.x - 26, y: target.y - 2, width: 52, height: 3))
+            g.fill(d, with: .color(Color(white: 0.35)))
+            g.fill(Path(ellipseIn: CGRect(x: target.x - 4, y: target.y - 4, width: 8, height: 8)), with: .color(Theme.magenta))
+            // muzzle flash
+            if t < 0.08 {
+                let mc = Color(hex: spec.muzzle ?? 0xFFC27A)
+                g.fill(Path(ellipseIn: CGRect(x: muzzle.x - 10, y: muzzle.y - 10, width: 20, height: 20)), with: .color(mc.opacity(0.85)))
+            }
+        }
+        // beam: thin hot core + faint halo, short life
+        if t < 0.3 {
+            let k = t / 0.3
+            let end = CGPoint(x: muzzle.x + (target.x - muzzle.x) * min(1, k * 1.6), y: muzzle.y + (target.y - muzzle.y) * min(1, k * 1.6))
+            var b = Path(); b.move(to: muzzle); b.addLine(to: end)
+            g.stroke(b, with: .color(tc.opacity(0.35)), lineWidth: small ? 4 : 7)
+            g.stroke(b, with: .color(.white), lineWidth: small ? 1.2 : 1.8)
+        } else if renderer == .tracer {
+            // afterimage
+            var b = Path(); b.move(to: muzzle); b.addLine(to: target)
+            g.stroke(b, with: .color(tc.opacity(0.18 * (1 - (t - 0.3) / 0.7))), lineWidth: 2)
+        }
+        // hit
+        if t >= 0.28 {
+            let k = (t - 0.28) / 0.72
+            let c: Color = spec.proEffect.map { Color(hex: $0.b) } ?? tc
+            let c2: Color = spec.proEffect.map { Color(hex: $0.c) } ?? .white
+            let r = (small ? 10 : 22) * (0.3 + k)
+            let fade = 1 - k
+            g.fill(Path(ellipseIn: CGRect(x: target.x - r * 0.5, y: target.y - r * 0.5, width: r, height: r)), with: .color(c.opacity(0.5 * fade)))
+            let style = spec.proEffect != nil ? 9 : (renderer == .hitEffect ? spec.effect.hashIndex : 0)
+            switch style {
+            case 1: // prism: four colours
+                for (i, col) in [Theme.magenta, Theme.cyan, Theme.lime, Theme.amber].enumerated() {
+                    let a = Double(i) * .pi / 2 + k
+                    g.fill(Path(ellipseIn: CGRect(x: target.x + cos(a) * r - 2, y: target.y + sin(a) * r - 2, width: 4, height: 4)), with: .color(col.opacity(fade)))
+                }
+            case 2: // nova ring
+                g.stroke(Path(ellipseIn: CGRect(x: target.x - r, y: target.y - r, width: r * 2, height: r * 2)), with: .color(c.opacity(fade)), lineWidth: 2)
+            case 3: // star
+                let s = StarShape(points: 4, inner: 0.3).path(in: CGRect(x: target.x - r, y: target.y - r, width: r * 2, height: r * 2))
+                g.fill(s, with: .color(c.opacity(fade)))
+            case 9: // pro: ring + spin flash + two-colour sparks
+                g.stroke(Path(ellipseIn: CGRect(x: target.x - r * 1.3, y: target.y - r * 1.3, width: r * 2.6, height: r * 2.6)), with: .color(c.opacity(fade)), lineWidth: 2.5)
+                let s = StarShape(points: 6, inner: 0.35).path(in: CGRect(x: target.x - r * 0.8, y: target.y - r * 0.8, width: r * 1.6, height: r * 1.6))
+                g.fill(s, with: .color(c2.opacity(fade)))
+            default: break
+            }
+            // hot sparks falling with gravity
+            for i in 0..<(small ? 4 : 8) {
+                let a = Double(i) / 8 * 2 * .pi
+                let v = (small ? 14 : 30) * k
+                let p = CGPoint(x: target.x + cos(a) * v, y: target.y + sin(a) * v * 0.6 + 40 * k * k)
+                g.fill(Path(ellipseIn: CGRect(x: p.x - 1.2, y: p.y - 1.2, width: 2.4, height: 2.4)), with: .color((i % 2 == 0 ? Color.white : Color(hex: 0xFFB45A)).opacity(fade)))
+            }
+        }
+    }
+}
+
+extension TagEffect {
+    var hashIndex: Int { TagEffect.allCases.firstIndex(of: self) ?? 0 }
+}
+
+// MARK: - 3D fire preview (real game code)
+
+struct FirePreview: UIViewRepresentable {
+    let spec: LookSpec
+    let blaster: Blaster
+
+    func makeCoordinator() -> PreviewDirector { PreviewDirector() }
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        host.backgroundColor = .clear
+        context.coordinator.start(in: host, blaster: blaster, spec: spec)
+        return host
+    }
+    func updateUIView(_ v: UIView, context: Context) { context.coordinator.update(spec: spec, blaster: blaster) }
+    static func dismantleUIView(_ v: UIView, coordinator: PreviewDirector) { coordinator.stop() }
+}
+
+/// Drives a small non-AR ArenaCore: equips the weapon, puts a drone in front, fires every ~0.6 s with the item's
+/// tracer, hit effect and muzzle light. Its own logic runs at 30 Hz; it stops (and frees the scene) when removed.
+final class PreviewDirector {
+    private var core: ArenaCore?
+    private var target: Entity?
+    private var spec: LookSpec?
+    private var clock: Double = 0
+    private var lastShot: Double = -1
+    private var lastBlaster = ""
+    private var interactive = false
+    var shots = 0
+    var hits = 0
+    var onHit: (() -> Void)?
+
+    func start(in host: UIView, blaster: Blaster, spec: LookSpec, interactive: Bool = false) {
+        let c = ArenaCore(preferAR: false)
+        c.view.frame = host.bounds
+        c.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        c.view.contentScaleFactor = min(2, host.traitCollection.displayScale > 0 ? host.traitCollection.displayScale : 2)
+        host.addSubview(c.view)
+        core = c
+        self.interactive = interactive
+        let d = DroneFactory.drone(.stinger)
+        d.root.position = SIMD3<Float>(0.15, -0.1, -2.4)
+        c.root.addChild(d.root)
+        target = d.root
+        update(spec: spec, blaster: blaster)
+        c.onFrame = { [weak self] dt in self?.tick(dt) }
+    }
+
+    func update(spec: LookSpec, blaster: Blaster) {
+        guard let c = core else { return }
+        if self.spec != spec || lastBlaster != blaster.id {
+            self.spec = spec
+            lastBlaster = blaster.id
+            c.weapon.set(blaster, skin: spec.finish, animated: false)
+            c.tagEffect = spec.effect
+            c.proEffect = spec.proEffect
+        }
+    }
+
+    private func tick(_ dt: Float) {
+        clock += Double(dt)
+        if let t = target {
+            t.position.y = -0.1 + Float(sin(clock * 1.3)) * 0.06
+            t.position.x = 0.15 + Float(sin(clock * 0.7)) * 0.25
+        }
+        guard !interactive, clock - lastShot > 0.6 else { return }
+        fire()
+    }
+
+    func fire() {
+        guard let c = core, let spec, let t = target else { return }
+        lastShot = clock
+        shots += 1
+        let pose = c.pose()
+        let at = t.position(relativeTo: c.root)
+        let m = c.muzzle(pose)
+        c.beam(from: m, to: at, color: spec.tracer.ui, width: 0.009)
+        c.impact(at: at, color: spec.tracer.ui)
+        c.weapon.fire()
+        hits += 1
+        onHit?()
+        SFX.shared.play(.impact, volume: 0.25)
+    }
+
+    func stop() {
+        core?.onFrame = nil
+        core?.view.removeFromSuperview()
+        core = nil
+    }
+}
+
+// MARK: - Try it
+
+/// Pure bookkeeping for a test-fire (unit-tested): it has a time limit and never touches the profile.
+struct TryItSession {
+    static let seconds: Double = 10
+    let itemID: String
+    var started: Double
+    var shots = 0
+    func left(now: Double) -> Double { max(0, Self.seconds - (now - started)) }
+    func over(now: Double) -> Bool { left(now: now) <= 0 }
+}
+
+struct TryItView: View {
+    let item: StoreItem
+    var close: () -> Void
+    @EnvironmentObject var store: ProfileStore
+    @State private var session = TryItSession(itemID: "", started: 0)
+    @State private var now: Double = 0
+    @State private var director: PreviewDirector?
+    @State private var pulse = 0
+    var body: some View {
+        let ar = L.lang == .ar
+        let spec = CosmeticPreview.spec(item, current: BeamColor.by(store.profile.colorID))
+        let r = CosmeticPreview.renderer(item) ?? .hitEffect
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if AppEnv.no3D {
+                Preview2D(renderer: r == .turntable || r == .charm || r == .card ? .tracer : r, spec: spec).id(pulse)
+            } else {
+                TryArena(spec: spec, blaster: store.blaster) { director = $0 }
+            }
+            VStack {
+                HStack {
+                    Label(ar ? "تجربة مجانية: \(item.name)" : "Free try: \(item.name)", systemImage: "scope")
+                        .font(Theme.body(13, .heavy)).foregroundStyle(.white)
+                    Spacer()
+                    Text("\(Int(session.left(now: now).rounded(.up)))s").font(Theme.num(16)).foregroundStyle(Theme.amber)
+                        .environment(\.layoutDirection, .leftToRight)
+                    CircleIconButton(symbol: "xmark") { close() }.accessibilityIdentifier("tryClose")
+                }
+                Spacer()
+                HStack {
+                    Text(ar ? "التجربة ما تعطيك الغرض. تشتريه من المتجر." : "Trying never gives you the item. Buy it in the Store.")
+                        .font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
+                    Spacer()
+                    Button {
+                        guard !session.over(now: now) else { return }
+                        session.shots += 1; pulse += 1
+                        director?.fire()
+                        Haptics.shared.fire(store.blaster.cls, recoil: store.blaster.recoil)
+                    } label: {
+                        Image(systemName: "scope").font(.system(size: 30, weight: .bold)).foregroundStyle(.black)
+                            .frame(width: 78, height: 78).background(Circle().fill(Theme.lime))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("tryFire")
+                }
+            }
+            .padding(16)
+            if session.over(now: now) && now > 0 {
+                VStack(spacing: 10) {
+                    Text(ar ? "انتهت التجربة" : "Try finished").font(Theme.display(22)).foregroundStyle(.white)
+                    Text(ar ? "طلقات: \(session.shots)" : "Shots: \(session.shots)").font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
+                    Button(ar ? "رجوع للمتجر" : "Back to Store", action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan))
+                }
+                .padding(22).background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy.opacity(0.95)))
+            }
+        }
+        .onAppear {
+            PreviewGate.shared.tryOpen = true
+            session = TryItSession(itemID: item.id, started: CACurrentMediaTime())
+        }
+        .onDisappear { PreviewGate.shared.tryOpen = false }
+        .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in now = CACurrentMediaTime() }
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityIdentifier("tryItView")
+    }
+}
+
+private struct TryArena: UIViewRepresentable {
+    let spec: LookSpec
+    let blaster: Blaster
+    var ready: (PreviewDirector) -> Void
+    func makeCoordinator() -> PreviewDirector { PreviewDirector() }
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView(frame: UIScreen.main.bounds)
+        context.coordinator.start(in: host, blaster: blaster, spec: spec, interactive: true)
+        let d = context.coordinator
+        DispatchQueue.main.async { ready(d) }
+        return host
+    }
+    func updateUIView(_ v: UIView, context: Context) {}
+    static func dismantleUIView(_ v: UIView, coordinator: PreviewDirector) { coordinator.stop() }
+}
+
+// MARK: - Grid card hint (small moving preview)
+
+struct CardHint: View {
+    let item: StoreItem
+    @EnvironmentObject var store: ProfileStore
+    var body: some View {
+        let r = CosmeticPreview.renderer(item) ?? .hitEffect
+        let spec = CosmeticPreview.spec(item, current: BeamColor.by(store.profile.colorID))
+        switch r {
+        case .tracer, .hitEffect, .proEffect:
+            Preview2D(renderer: r, spec: spec, small: true).allowsHitTesting(false)
+        default:
+            EmptyView()
+        }
+    }
+}

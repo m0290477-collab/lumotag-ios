@@ -391,7 +391,7 @@ private struct MatchStage: View {
                 }.onEnded { _ in lastDrag = .zero }, including: arena.core.isAR ? .none : .all)
             CinematicEdges(slowmo: hud.letterbox)
             if hud.scope { ScopeOverlay(lens: arena.core.isAR) }
-            RedFlash(pulse: hud.hurtPulse)
+            RedFlash(pulse: hud.hurtPulse, hpFrac: Double(me?.shield ?? 100) / Double(max(1, party.start?.rules.startShield ?? 100)), knocked: me?.isOut == true)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: arena.core.perf)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -441,7 +441,7 @@ private struct MatchStage: View {
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.top, 8)
-            if party.phase == .playing { controls(hud: hud, me: me) }
+            if party.phase == .playing { controls(hud: hud, me: me) }   // build 20: results hide the whole HUD (backdrop is opaque)
             if party.phase == .sync { syncCard(hud: hud) }
             CountdownCinematic(value: countdownValue)
             CaptionsLayer()   // build 17: optional sound captions

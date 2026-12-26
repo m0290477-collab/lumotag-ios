@@ -173,23 +173,101 @@ struct Crosshair: View {
     }
 }
 
-/// Full-screen red flash + vignette when you get tagged (the reference look). Pure UI tint, no gore.
+/// Build 20: getting hit. No blood and no red splatter, ever: an energy-coloured light flash from the screen edges,
+/// a brief RGB-split glitch on that edge light, shield cracks from the edges that grow as your shield drops, a
+/// pulsing edge vignette at low shield, and a dim "knocked out" wash. All of it is a UI layer over the view: the
+/// camera image itself is never processed.
 struct RedFlash: View {
     var pulse: Int
+    /// 0...1 how much shield is left (cracks and the low-shield pulse follow it).
+    var hpFrac: Double = 1
+    var knocked = false
     @State private var on = false
+    @State private var glitch = false
+    @State private var beat = false
+
+    static var energy: Color {
+        GameConfig.settings.colorBlind == .off ? Color(hex: HurtRule.energyHex) : Color(hex: GameConfig.settings.colorBlind.danger)
+    }
+
     var body: some View {
+        let c = Self.energy
+        let cracks = HurtRule.cracks(hpFrac: hpFrac)
+        let low = HurtRule.lowPulse(hpFrac: hpFrac) && !knocked
         ZStack {
-            let d = GameConfig.settings.colorBlind == .off ? 0xFF1A1A : GameConfig.settings.colorBlind.danger
-            Color(hex: d).opacity(on ? 0.38 : 0)
-            RadialGradient(colors: [.clear, Color(hex: d).opacity(on ? 0.7 : 0)], center: .center, startRadius: 120, endRadius: 520)
+            // edge light (centre stays clear so you can still aim)
+            RadialGradient(colors: [.clear, c.opacity(on ? 0.75 : 0)], center: .center, startRadius: 150, endRadius: 520)
+            // RGB-split glitch: two shifted copies of the edge light for ~0.12 s
+            RadialGradient(colors: [.clear, Theme.cyan.opacity(glitch ? 0.35 : 0)], center: .center, startRadius: 160, endRadius: 520)
+                .offset(x: glitch ? -6 : 0)
+            RadialGradient(colors: [.clear, Theme.magenta.opacity(glitch ? 0.35 : 0)], center: .center, startRadius: 160, endRadius: 520)
+                .offset(x: glitch ? 6 : 0)
+            if cracks > 0 { ShieldCracks(count: cracks, color: c).opacity(knocked ? 0.4 : 0.85) }
+            if low {
+                RadialGradient(colors: [.clear, c.opacity(beat ? 0.45 : 0.15)], center: .center, startRadius: 190, endRadius: 520)
+                    .onAppear { withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) { beat = true } }
+                    .onDisappear { beat = false }
+            }
+            if knocked {
+                Color(white: 0.12).opacity(0.55)
+                LinearGradient(colors: [Color.black.opacity(0.5), .clear, Color.black.opacity(0.5)], startPoint: .top, endPoint: .bottom)
+            }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.6), value: knocked)
         .onChange(of: pulse) { _, _ in
-            withAnimation(.easeOut(duration: 0.05)) { on = true }
+            withAnimation(.easeOut(duration: 0.05)) { on = true; glitch = true }
+            withAnimation(.easeIn(duration: 0.08).delay(0.12)) { glitch = false }
             withAnimation(.easeIn(duration: 0.45).delay(0.08)) { on = false }
         }
         .accessibilityIdentifier("redFlash")
+    }
+}
+
+/// Pure rules for the hit overlay (unit-tested).
+enum HurtRule {
+    /// Electric violet energy (not red).
+    static let energyHex: UInt32 = 0xB44BFF
+    /// Crack lines from the edges: none above 70% shield, up to 9 near 0.
+    static func cracks(hpFrac f: Double) -> Int { f >= 0.7 ? 0 : min(9, Int(((0.7 - max(0, f)) / 0.7 * 9).rounded(.up))) }
+    static func lowPulse(hpFrac f: Double) -> Bool { f > 0 && f < 0.3 }
+}
+
+/// Thin glowing crack lines growing in from the screen edges (never across the centre).
+struct ShieldCracks: View {
+    var count: Int
+    var color: Color
+    var body: some View {
+        Canvas { ctx, size in
+            var g = SeededRandom(seed: 7)
+            func r(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + CGFloat(g.next() % 10_000) / 10_000 * (b - a) }
+            for i in 0..<count {
+                // start on an edge (corners first), grow inward 18-30% of the short side
+                let side = i % 4
+                var p: CGPoint
+                switch side {
+                case 0: p = CGPoint(x: 0, y: size.height * r(0.05, 0.4))
+                case 1: p = CGPoint(x: size.width, y: size.height * r(0.6, 0.95))
+                case 2: p = CGPoint(x: size.width * r(0.05, 0.3), y: size.height)
+                default: p = CGPoint(x: size.width * r(0.7, 0.95), y: 0)
+                }
+                let target = CGPoint(x: size.width / 2, y: size.height / 2)
+                let reach = min(size.width, size.height) * r(0.18, 0.3)
+                var path = Path()
+                path.move(to: p)
+                let steps = 5
+                for _ in 0..<steps {
+                    let dx = target.x - p.x, dy = target.y - p.y
+                    let ang: CGFloat = atan2(dy, dx) + r(-0.7, 0.7)
+                    let seg: CGFloat = reach / CGFloat(steps)
+                    p = CGPoint(x: p.x + cos(ang) * seg, y: p.y + sin(ang) * seg)
+                    path.addLine(to: p)
+                }
+                ctx.stroke(path, with: .color(color.opacity(0.35)), lineWidth: 4)
+                ctx.stroke(path, with: .color(.white.opacity(0.8)), lineWidth: 1)
+            }
+        }
     }
 }
 

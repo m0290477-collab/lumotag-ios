@@ -220,6 +220,17 @@ struct Profile: Codable, Equatable {
     var charmID: String? = nil
     /// Accepted terms version (the gate shows again when the terms change).
     var termsVersion = 0
+    /// Build 20: one free daily reroll ("day|fromKind|toKind"), the challenge streak (consecutive days with a claim)
+    /// and the highest rank whose rank-up celebration was shown.
+    var reroll: String? = nil
+    var chStreak = 0
+    var chStreakDay: String? = nil
+    var rankSeen = -1
+    /// Build 20: player-card looks (frames, backgrounds, avatars) owned and equipped.
+    var ownedLooks: [String] = []
+    var frameID: String? = nil
+    var bgID: String? = nil
+    var avatarID: String? = nil
 
     init() {}
 
@@ -264,6 +275,14 @@ struct Profile: Codable, Equatable {
         ownedCharms = v(.ownedCharms, [])
         charmID = v(.charmID, nil as String?)
         termsVersion = v(.termsVersion, 0)
+        reroll = v(.reroll, nil as String?)
+        chStreak = v(.chStreak, 0)
+        chStreakDay = v(.chStreakDay, nil as String?)
+        rankSeen = v(.rankSeen, -1)
+        ownedLooks = v(.ownedLooks, [])
+        frameID = v(.frameID, nil as String?)
+        bgID = v(.bgID, nil as String?)
+        avatarID = v(.avatarID, nil as String?)
     }
 }
 
@@ -486,7 +505,11 @@ final class ProfileStore: ObservableObject {
     }
 
     // MARK: daily spin
-    func canSpin(today: Date = Date()) -> Bool { profile.lastSpinDay != Progression.dayKey(today) }
+    func canSpin(today: Date = Date()) -> Bool {
+        let k = Progression.dayKey(today)
+        // build 20: no free spin while the iPhone's date is set back before a day already seen
+        return profile.lastSpinDay != k && !ClockGuard.rolledBack(today: k, maxSeen: profile.modeWins["_maxDay"] ?? 0)
+    }
 
     /// Spins the wheel (weighted, odds shown on screen): returns the segment index and applies the reward. Gifts are
     /// real earnable items you don't own yet (never Pro or Babylon Shop items); when you own them all, Sparks instead.

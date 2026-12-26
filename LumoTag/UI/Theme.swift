@@ -122,7 +122,17 @@ struct PillLabel: View {
 struct LumoMark: View {
     var size: CGFloat = 64
     @State private var spin = false
+    /// Build 20: the Lamassu head (same art as the app icon) is the logo everywhere: splash, top bar, gate.
     var body: some View {
+        Image("LamassuMark").resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Color(hex: 0xE8C35A).opacity(0.8), lineWidth: max(1, size * 0.03)))
+            .accessibilityHidden(true)
+    }
+
+    /// The build 1-19 ring mark (kept for reference, no longer shown).
+    var oldMark: some View {
         ZStack {
             Circle().fill(RadialGradient(colors: [Theme.violet.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: size * 0.7))
             Circle().strokeBorder(AngularGradient(colors: [Theme.cyan, Theme.magenta, Theme.lime, Theme.amber, Theme.cyan], center: .center), lineWidth: size * 0.06)

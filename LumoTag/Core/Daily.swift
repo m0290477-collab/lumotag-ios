@@ -113,6 +113,8 @@ extension ProfileStore {
     func refreshDaily(today: Date = Date()) {
         let day = Progression.dayKey(today)
         let week = ResetClock.weekKey(today)
+        // build 20: a date turned back never reopens an earlier day's challenges
+        guard noteDay(day) else { return }
         guard profile.dailyDay != day || profile.weekKey != week else { return }
         var p = profile
         if p.dailyDay != day {
@@ -130,7 +132,10 @@ extension ProfileStore {
         profile = p
     }
 
-    var dailyChallenges: [DailyChallenge] { DailyChallenge.forDay(profile.dailyDay ?? Progression.dayKey(Date())) }
+    var dailyChallenges: [DailyChallenge] {
+        let day = profile.dailyDay ?? Progression.dayKey(Date())
+        return dailyWithReroll(day: day, base: DailyChallenge.forDay(day))   // build 20: one free reroll a day
+    }
     var weeklyChallenges: [DailyChallenge] { DailyChallenge.forWeek(profile.weekKey ?? ResetClock.weekKey(Date())) }
 
     func dailyProgress(_ c: DailyChallenge) -> Int {

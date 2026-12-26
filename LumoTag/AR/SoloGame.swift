@@ -278,6 +278,7 @@ final class SoloGame: ObservableObject {
         for w in loadout.weapons { core.weapon.prebuild(w) }
         core.weapon.set(loadout.current, skin: store.skin(for: loadout.current), animated: false)
         core.virtualZoomEnabled = true
+        core.ballistic = true   // build 20: solo vs virtual drones = ballistic look (party stays energy beams)
         if core.isAR { state = .warmup(5.0) }
         let sh = Build10FX.shield()
         core.camRig.addChild(sh)
@@ -1324,7 +1325,7 @@ final class SoloGame: ObservableObject {
         core.weapon.fire()
         spreadHeat = min(4, spreadHeat + Double(b.recoil))
         if b.suppressed { SFX.shared.playMuffled(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
-        else { SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
+        else { SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1); SFX.shared.playTail(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
         Haptics.shared.fire(b.cls, recoil: b.recoil)
         if loadout.rounds == 0 {
             // auto reload on the last round

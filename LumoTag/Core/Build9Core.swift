@@ -282,7 +282,10 @@ struct PlayerTitle: Identifiable, Equatable {
     let need: (Profile) -> Bool
     var name: String { L.lang == .ar ? ar : en }
     static func == (a: PlayerTitle, b: PlayerTitle) -> Bool { a.id == b.id }
-    static let all: [PlayerTitle] = [
+    /// Build 20: every rank's name is also a title (listed first so the default title stays as before).
+    static let all: [PlayerTitle] = RankStep.ladder.map { r in
+        PlayerTitle(id: r.titleID, en: r.en, ar: r.ar) { Progression.level(for: $0.xp).level >= r.level }
+    } + [
         PlayerTitle(id: "recruit", en: "Recruit of Uruk", ar: "مستجد أوروك") { _ in true },
         PlayerTitle(id: "scout", en: "Scout of the Marshes", ar: "كشّاف الأهوار") { $0.stats.drones >= 50 },
         PlayerTitle(id: "falcon", en: "Falcon of Mesopotamia", ar: "صقر الرافدين") { $0.stats.bestWave >= 10 },

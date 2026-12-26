@@ -170,6 +170,15 @@ final class SFX {
         queue.async { self.playNow(s, volume: lv) }
     }
 
+    /// Build 20: the room's answer to a shot: a darker, quieter copy ~70 ms later (a short reverb tail), so a shot
+    /// is crack + tail instead of one dry click. Same pooled voices, nothing new is allocated.
+    func playTail(named name: String, volume: Float = 1) {
+        guard enabled, let s = Sound(rawValue: name) else { return }
+        let lv = volume * sfxLevel * 0.24
+        guard lv > 0.001 else { return }
+        queue.asyncAfter(deadline: .now() + 0.07) { self.playNow(s, volume: lv, rate: Float.random(in: 0.7...0.76)) }
+    }
+
     /// Suppressed gunshot: quieter and pitched down (a muffled crack) on the same pooled voices.
     func playMuffled(named name: String, volume: Float = 1) {
         guard enabled, let s = Sound(rawValue: name) else { return }

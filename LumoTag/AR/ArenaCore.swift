@@ -908,15 +908,19 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     // build 11: room debris (plaster chunks, glass shards) removed: shots only leave a small scorch mark.
 
-    func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.1) {
+    /// Build 20: a realistic energy shot instead of a flat cartoon line: a thin white-hot core with a faint,
+    /// desaturated halo, a very short life (~60 ms) and a dim afterimage that fades over ~0.2 s.
+    func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.06) {
+        if ballistic { tracerRound(from: a, to: b); return }
         let len = simd_length(b - a)
         guard len > 0.01, fxRoom > 0, let e = beamPool.acquire() else { return }
+        let hot = ShotLook.halo(color)
         let kids = e.children
         if kids.count >= 2, let glow = kids[0] as? ModelEntity, let core = kids[1] as? ModelEntity {
-            glow.model?.materials = [FX.glow(color, alpha: 0.45)]
-            glow.scale = SIMD3<Float>(width, width, len)
-            core.model?.materials = [FX.glow(.white, alpha: 0.95)]
-            core.scale = SIMD3<Float>(width * 0.35, width * 0.35, len)
+            glow.model?.materials = [FX.glow(hot, alpha: ShotLook.haloAlpha)]
+            glow.scale = SIMD3<Float>(width * ShotLook.haloWidth, width * ShotLook.haloWidth, len)
+            core.model?.materials = [FX.glow(.white, alpha: 1)]
+            core.scale = SIMD3<Float>(width * ShotLook.coreWidth, width * ShotLook.coreWidth, len)
         }
         e.scale = .one
         e.look(at: b, from: (a + b) / 2, relativeTo: root)
@@ -924,6 +928,96 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         var item = FXItem(entity: e, velocity: .zero, life: life, maxLife: life, kind: .beam)
         item.pool = .beam
         fx.append(item)
+        // afterimage: the ionised trail the eye keeps for a moment (skipped when the phone is busy or warm)
+        if perf.level >= 1, fxRoom > 2, let g = beamPool.acquire() {
+            let gk = g.children
+            if gk.count >= 2, let glow = gk[0] as? ModelEntity, let core = gk[1] as? ModelEntity {
+                glow.model?.materials = [FX.glow(hot, alpha: 0.1)]
+                glow.scale = SIMD3<Float>(width * 0.9, width * 0.9, len)
+                core.model?.materials = [FX.glow(hot, alpha: 0.18)]
+                core.scale = SIMD3<Float>(width * 0.25, width * 0.25, len)
+            }
+            g.scale = .one
+            g.look(at: b, from: (a + b) / 2, relativeTo: root)
+            g.isEnabled = true
+            var it = FXItem(entity: g, velocity: .zero, life: ShotLook.afterimage, maxLife: ShotLook.afterimage, kind: .beam)
+            it.pool = .beam
+            fx.append(it)
+        }
+    }
+
+    /// Build 20: solo modes vs virtual drones use a ballistic look (agreed with the owner): a short bright tracer
+    /// streak that flies fast from the muzzle to the hit point. Party / online (real people) never sets this.
+    var ballistic = false
+
+    func tracerRound(from a: SIMD3<Float>, to b: SIMD3<Float>) {
+        let d = b - a
+        let len = simd_length(d)
+        guard len > 0.05, fxRoom > 0, let e = beamPool.acquire() else { return }
+        let dir = d / len
+        let streak = min(ShotLook.tracerLength, len)
+        let kids = e.children
+        if kids.count >= 2, let glow = kids[0] as? ModelEntity, let core = kids[1] as? ModelEntity {
+            glow.model?.materials = [FX.glow(UIColor(hex: 0xFFB45A), alpha: 0.35)]
+            glow.scale = SIMD3<Float>(0.007, 0.007, streak)
+            core.model?.materials = [FX.glow(UIColor(hex: 0xFFF1D6), alpha: 1)]
+            core.scale = SIMD3<Float>(0.0022, 0.0022, streak)
+        }
+        e.scale = .one
+        let start = a + dir * (streak / 2)
+        e.look(at: start + dir, from: start, relativeTo: root)
+        e.isEnabled = true
+        let t = max(0.016, (len - streak) / ShotLook.tracerSpeed)
+        var item = FXItem(entity: e, velocity: dir * ShotLook.tracerSpeed, life: t, maxLife: t, kind: .tracer)
+        item.pool = .beam
+        fx.append(item)
+    }
+
+    /// Build 20: hot metal sparks that fall and bounce off the floor (white-hot to orange, never flat saturated).
+    func hotSparks(at p: SIMD3<Float>, normal n: SIMD3<Float>? = nil, count: Int = 8, speed: Float = 1.6) {
+        let k = min(scaled(count), max(0, fxRoom))
+        guard k > 0 else { return }
+        let mats = [FX.glow(.white, alpha: 1), FX.glow(UIColor(hex: 0xFFD9A0), alpha: 1), FX.glow(UIColor(hex: 0xFF9A3C), alpha: 0.95)]
+        for i in 0..<k {
+            guard let s = sparkPool.acquire() else { break }
+            s.model?.materials = [mats[i % mats.count]]
+            let r = Float.random(in: 0.0025...0.005)
+            s.scale = SIMD3<Float>(r, r, r)
+            s.position = p
+            s.isEnabled = true
+            var dir = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -0.2...1), Float.random(in: -1...1)) + 0.0001)
+            if let n { dir = simd_normalize(dir + n * 1.2) }
+            let l = Float.random(in: 0.45...0.9)
+            var item = FXItem(entity: s, velocity: dir * speed * Float.random(in: 0.5...1.2), life: l, maxLife: l, kind: .spark)
+            item.base = SIMD3<Float>(repeating: r)
+            item.pool = .spark
+            item.spin = 1   // marker: falls with real gravity and bounces (build 20)
+            fx.append(item)
+        }
+    }
+
+    /// Build 20 (solo ballistic): plaster dust puff + a few sparks + a brief flicker where a round hits the room.
+    func dustPuff(at p: SIMD3<Float>, normal n: SIMD3<Float>) {
+        sprite("fx_flash", at: p + n * 0.01, size: 0.05, color: UIColor(hex: 0xFFE6C0), alpha: 0.9, life: 0.04, grow: 1.1)
+        for k in 0..<(perf.level >= 2 ? 3 : 1) {
+            sprite("fx_smoke", at: p + n * (0.02 + 0.015 * Float(k)), size: 0.06, color: UIColor(white: 0.78, alpha: 1), alpha: 0.4, life: 0.8 + 0.2 * Float(k),
+                   grow: 2.8, velocity: n * 0.25 + SIMD3<Float>(0, 0.05, 0), spin: Float.random(in: -1...1))
+        }
+        hotSparks(at: p + n * 0.01, normal: n, count: perf.level >= 2 ? 5 : 2, speed: 1.2)
+        lightFlash(at: p + n * 0.12, color: UIColor(hex: 0xFFC890), intensity: 5000, radius: 1, life: 0.08)
+    }
+
+    /// Build 20: what a shot does where it lands on a real surface: sparks that bounce, a glowing scorch that
+    /// cools over ~2 s, a small smoke wisp and a brief light flicker on the wall.
+    func surfaceHit(at p: SIMD3<Float>, normal n: SIMD3<Float>, color: UIColor) {
+        hotSparks(at: p + n * 0.01, normal: n, count: perf.level >= 2 ? 9 : 4, speed: 1.4)
+        sprite("fx_glow", at: p + n * 0.006, size: 0.05, color: UIColor(hex: 0xFF7A2A), alpha: 0.85, life: ShotLook.scorchCool, grow: 0.7)
+        sprite("fx_flash", at: p + n * 0.01, size: 0.07, color: .white, alpha: 0.9, life: 0.05, grow: 1.2)
+        if perf.level >= 1 {
+            sprite("fx_smoke", at: p + n * 0.03, size: 0.05, color: UIColor(white: 0.7, alpha: 1), alpha: 0.22, life: 0.9, grow: 2.6,
+                   velocity: n * 0.08 + SIMD3<Float>(0, 0.1, 0), spin: Float.random(in: -1...1))
+        }
+        lightFlash(at: p + n * 0.15, color: UIColor(hex: 0xFFC08A).blended(with: color, 0.25), intensity: 7000, radius: 1.2, life: 0.12)
     }
 
     /// A glowing billboard sprite (faces the camera every frame and fades out). Pooled.
@@ -977,8 +1071,11 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     var proEffect: ProPack?
 
     func impact(at p: SIMD3<Float>, color: UIColor) {
-        sprite("fx_flash", at: p, size: 0.16, color: .white, alpha: 1, life: 0.08, grow: 1.3)
-        sprite("fx_glow", at: p, size: 0.22, color: color, alpha: 0.9, life: 0.18, grow: 1.6)
+        sprite("fx_flash", at: p, size: 0.1, color: .white, alpha: 1, life: 0.05, grow: 1.15)
+        sprite("fx_glow", at: p, size: 0.14, color: ShotLook.halo(color), alpha: 0.6, life: 0.14, grow: 1.3)
+        // build 20: hit on a drone = hot metal sparks that bounce + a quick shield ripple
+        hotSparks(at: p, count: perf.level >= 2 ? 7 : 3, speed: 1.8)
+        sprite("fx_ring", at: p, size: 0.12, color: ShotLook.halo(color), alpha: 0.5, life: 0.22, grow: 2.4)
         if let pe = proEffect {
             let b = UIColor(hex: pe.b), c = UIColor(hex: pe.c)
             sprite("fx_ring", at: p, size: 0.16, color: b, alpha: 1, life: 0.34, grow: 3.8)
@@ -1067,11 +1164,27 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             switch f.kind {
             case .beam:
                 f.entity.scale = SIMD3<Float>(k, k, 1)
-            case .spark:
+            case .tracer:
                 f.entity.position += f.velocity * dt
-                f.velocity *= (1 - 2.2 * dt)
-                f.velocity.y -= 0.6 * dt
-                f.entity.scale = f.base * k
+            case .spark:
+                if f.spin >= 1 {
+                    // build 20: hot sparks: real gravity, air drag and a bounce on the floor
+                    f.velocity.y -= 4.2 * dt
+                    f.velocity *= (1 - 0.9 * dt)
+                    var np = f.entity.position + f.velocity * dt
+                    if let fy = floorY, np.y < fy + 0.004 {
+                        np.y = fy + 0.004
+                        f.velocity.y = abs(f.velocity.y) * 0.38
+                        f.velocity.x *= 0.7; f.velocity.z *= 0.7
+                    }
+                    f.entity.position = np
+                    f.entity.scale = f.base * max(0.15, k)
+                } else {
+                    f.entity.position += f.velocity * dt
+                    f.velocity *= (1 - 2.2 * dt)
+                    f.velocity.y -= 0.6 * dt
+                    f.entity.scale = f.base * k
+                }
             case .shrink:
                 f.entity.scale = f.base * k
             case .light:
@@ -1131,7 +1244,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 }
 
 struct FXItem {
-    enum Kind { case beam, spark, shrink, grow, sprite, light, debris }
+    enum Kind { case beam, spark, shrink, grow, sprite, light, debris, tracer }
     let entity: Entity
     var velocity: SIMD3<Float>
     var life: Float

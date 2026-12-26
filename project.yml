@@ -38,6 +38,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: LaunchBG
+          UIImageName: LamassuMark
         UIRequiredDeviceCapabilities: [arkit]
         UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: false

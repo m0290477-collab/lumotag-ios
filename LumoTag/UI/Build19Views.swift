@@ -48,20 +48,12 @@ struct CoverIfOpaque: ViewModifier {
     }
 }
 
-/// Rank badge: the rank's own symbol on a disc in its tier colour.
+/// Rank badge (build 20: the illustrated medal, see RankMedal).
 struct RankEmblem: View {
     let step: RankStep
     var size: CGFloat = 30
     var locked = false
-    var body: some View {
-        ZStack {
-            Circle().fill(LinearGradient(colors: [step.tierColor.opacity(locked ? 0.25 : 0.95), step.tierColor.opacity(locked ? 0.1 : 0.45)], startPoint: .top, endPoint: .bottom))
-            Circle().strokeBorder(step.tierColor.opacity(locked ? 0.35 : 1), lineWidth: 1.5)
-            Image(systemName: locked ? "lock.fill" : step.symbol).font(.system(size: size * 0.42, weight: .bold))
-                .foregroundStyle(locked ? Theme.dim : .black.opacity(0.75))
-        }
-        .frame(width: size, height: size)
-    }
+    var body: some View { RankMedal(step: step, size: size, locked: locked) }
 }
 
 struct CharmChip: View {
@@ -112,7 +104,12 @@ struct HomeProfileCard: View {
         let ready = store.claimableCount
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                RankEmblem(step: rank, size: 34)
+                // build 20: your avatar in your frame (rank medal when none is chosen)
+                ZStack {
+                    if let av = store.equippedLook(.avatar) { AvatarArt(look: av, size: 32) } else { RankEmblem(step: rank, size: 34) }
+                    if let fr = store.equippedLook(.frame) { FrameArt(look: fr, size: 42) }
+                }
+                .frame(width: 42, height: 42)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
                         Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.title(14)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
@@ -170,7 +167,15 @@ struct HomeProfileCard: View {
             }
         }
         .padding(10)
-        .background(MenuPanel())
+        .background {
+            ZStack {
+                MenuPanel()
+                // build 20: the chosen player-card background, dimmed so the text stays readable
+                if let bg = store.equippedLook(.background) {
+                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        }
         .accessibilityIdentifier("homeProfile")
     }
 
@@ -234,161 +239,7 @@ struct HomePlayPanel: View {
     }
 }
 
-// MARK: - Challenges & ranks
-
-struct ProgressSheet: View {
-    @EnvironmentObject var store: ProfileStore
-    @Environment(\.dismiss) var dismiss
-    var body: some View {
-        let ar = L.lang == .ar
-        ZStack {
-            Theme.navy.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text((ar ? "التحديات والرتب" : "Challenges & ranks").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
-                    Spacer()
-                    CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet")
-                }
-                HStack(alignment: .top, spacing: 10) {
-                    challengeColumn(ar ? "تحديات اليوم" : "TODAY", store.dailyChallenges, weekly: false)
-                    challengeColumn(ar ? "تحديات الأسبوع" : "THIS WEEK", store.weeklyChallenges, weekly: true)
-                    RanksColumn()
-                }
-                .frame(maxHeight: .infinity)
-            }
-            .padding(.horizontal, 8).padding(.vertical, 8)
-        }
-        .coversBackdrop()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("progressSheet")
-    }
-
-    private func challengeColumn(_ title: String, _ list: [DailyChallenge], weekly: Bool) -> some View {
-        let ar = L.lang == .ar
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
-                Spacer()
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let next = weekly ? ResetClock.nextWeekly(after: ctx.date) : ResetClock.nextDaily(after: ctx.date)
-                    Label(ResetClock.format(next.timeIntervalSince(ctx.date), ar: ar), systemImage: "clock")
-                        .font(Theme.num(9.5)).foregroundStyle(Theme.dim).environment(\.layoutDirection, .leftToRight)
-                }
-                .accessibilityIdentifier(weekly ? "weeklyReset" : "dailyReset")
-            }
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 5) { ForEach(list) { c in ChallengeRow(c: c) } }
-            }
-            if weekly {
-                Text(ar ? "تحدي النخبة يعطي صندوق إضافي." : "The elite challenge also gives a cache.").font(Theme.body(9.5)).foregroundStyle(Theme.dim)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(MenuPanel())
-    }
-}
-
-struct ChallengeRow: View {
-    let c: DailyChallenge
-    @EnvironmentObject var store: ProfileStore
-    var body: some View {
-        let p = store.dailyProgress(c)
-        let done = p >= c.goal
-        let claimed = store.isClaimed(c)
-        let ar = L.lang == .ar
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .top, spacing: 5) {
-                Text(c.tier.name).font(.system(size: 8.5, weight: .black, design: .rounded)).foregroundStyle(.black)
-                    .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(c.tier.color))
-                Text(ArabicText.westernDigits(c.title)).font(Theme.body(10, .bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 6) {
-                NumberBar(value: Double(p), total: Double(c.goal), tint: done ? Theme.lime : c.tier.color)
-                Text(c.progressText(p)).font(Theme.num(9.5)).foregroundStyle(done ? Theme.lime : Theme.dim).environment(\.layoutDirection, .leftToRight)
-                    .fixedSize()
-                Button {
-                    if store.claimDaily(c) { SFX.shared.play(.cache); Haptics.shared.success() }
-                } label: {
-                    HStack(spacing: 2) {
-                        if claimed { Image(systemName: "checkmark") } else { Text("✦\(c.reward)" + (c.cache > 0 ? " +📦" : "")) }
-                    }
-                    .font(Theme.num(10)).frame(minWidth: 52).padding(.vertical, 3)
-                    .background(Capsule().fill(done && !claimed ? Theme.amber : Color.white.opacity(0.08)))
-                    .foregroundStyle(done && !claimed ? Color.black : (claimed ? Theme.lime : Theme.dim))
-                    .environment(\.layoutDirection, .leftToRight)
-                }
-                .buttonStyle(.plain)
-                .disabled(!done || claimed)
-                .accessibilityLabel(claimed ? (ar ? "تم الاستلام" : "Claimed") : (done ? (ar ? "استلم" : "Claim") : (ar ? "مو مكتمل" : "Not done")))
-                .accessibilityIdentifier("daily_\(c.kind.rawValue)\(c.weekly ? "_w" : "")")
-            }
-        }
-        .padding(7)
-        .background(RoundedRectangle(cornerRadius: 9).fill(done && !claimed ? Theme.amber.opacity(0.1) : Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(done && !claimed ? Theme.amber.opacity(0.6) : .clear))
-    }
-}
-
-private struct RanksColumn: View {
-    @EnvironmentObject var store: ProfileStore
-    var body: some View {
-        let lv = Progression.level(for: store.profile.xp)
-        let cur = RankStep.current(level: lv.level)
-        let next = RankStep.next(level: lv.level)
-        let ar = L.lang == .ar
-        VStack(alignment: .leading, spacing: 6) {
-            Text(ar ? "الرتب" : "RANKS").font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
-            // current rank + XP to the next one
-            HStack(spacing: 8) {
-                RankEmblem(step: cur, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(cur.name).font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                    if let n = next {
-                        let need = Progression.xpToReach(level: n.level, from: store.profile.xp)
-                        NumberBar(value: Double(Progression.totalXP(toLevel: n.level) - need - Progression.totalXP(toLevel: cur.level)),
-                                  total: Double(Progression.totalXP(toLevel: n.level) - Progression.totalXP(toLevel: cur.level)), tint: n.tierColor)
-                        Text(ar ? "باقي \(need) XP لـ \(n.name)" : "\(need) XP to \(n.name)").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                    } else {
-                        Text(ar ? "أعلى رتبة!" : "Top rank!").font(Theme.body(10, .heavy)).foregroundStyle(Theme.amber)
-                    }
-                }
-            }
-            .padding(7)
-            .background(RoundedRectangle(cornerRadius: 10).fill(cur.tierColor.opacity(0.12)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(cur.tierColor.opacity(0.7)))
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 4) {
-                        ForEach(RankStep.ladder) { r in
-                            let have = lv.level >= r.level
-                            HStack(spacing: 7) {
-                                RankEmblem(step: r, size: 22, locked: !have)
-                                Text(r.name).font(Theme.body(10.5, .heavy)).foregroundStyle(have ? .white : Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
-                                Spacer(minLength: 2)
-                                Text(L.f("home.level", r.level)).font(Theme.body(9.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1)
-                                if r.reward > 0 {
-                                    Text("✦\(r.reward)").font(Theme.num(10)).foregroundStyle(have ? Theme.lime : Theme.amber)
-                                        .frame(width: 48, alignment: .trailing).environment(\.layoutDirection, .leftToRight)
-                                } else { Color.clear.frame(width: 48, height: 1) }
-                            }
-                            .padding(.horizontal, 6).padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(r.id == cur.id ? cur.tierColor.opacity(0.18) : .clear))
-                            .id(r.id)
-                        }
-                    }
-                }
-                .onAppear { proxy.scrollTo(cur.id, anchor: .center) }
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(MenuPanel())
-    }
-}
+// MARK: - Challenges & ranks: build 20 version in Build20Progress.swift
 
 extension Progression {
     static func totalXP(toLevel l: Int) -> Int { l <= 1 ? 0 : (1..<l).reduce(0) { $0 + cost(for: $1) } }

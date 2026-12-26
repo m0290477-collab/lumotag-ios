@@ -44,9 +44,10 @@ enum SurfaceClassifier {
 }
 
 enum DecalKind: Int, CaseIterable {
-    /// Build 11: only a small, light scorch mark is left (no holes, cracks, glass webs or breaks).
-    case scorch
-    var texture: String { "dec_scorch" }
+    /// Build 11: a small, light scorch mark. Build 20: solo (virtual drones only) leaves a bullet-hole mark with a
+    /// dust puff instead; party / online (real people) keeps the scorch.
+    case scorch, hole
+    var texture: String { self == .hole ? "dec_hole" : "dec_scorch" }
 }
 
 /// Fixed ring of decal slots: at most `cap` live, the oldest is recycled when full, each fades out after `life`.
@@ -215,12 +216,20 @@ final class RoomDamage {
         let fx = SurfaceFX.of(hit.kind)
         let level = core.perf.level
         let limit = min(Self.decalCap, level == 0 ? 6 : (level == 1 ? 9 : GameConfig.caps.maxDecals))
-        placeDecal(.scorch, at: p + n * 0.003, normal: n, size: hit.kind == .floor ? 0.1 : 0.06,
-                   spin: Float.random(in: 0...(2 * .pi)), now: now, limit: limit)
-        if level >= 1 { core.sprite("fx_glow", at: p + n * 0.01, size: 0.07, color: color, alpha: 0.7, life: 0.1, grow: 1.4) }
+        if core.ballistic {
+            placeDecal(.hole, at: p + n * 0.003, normal: n, size: hit.kind == .floor ? 0.06 : 0.045,
+                       spin: Float.random(in: 0...(2 * .pi)), now: now, limit: limit)
+            core.dustPuff(at: p, normal: n)
+        } else {
+            placeDecal(.scorch, at: p + n * 0.003, normal: n, size: hit.kind == .floor ? 0.1 : 0.06,
+                       spin: Float.random(in: 0...(2 * .pi)), now: now, limit: limit)
+            // build 20: sparks that bounce, a scorch glow that cools over ~2 s, a smoke wisp and a light flicker
+            core.surfaceHit(at: p, normal: n, color: color)
+        }
         if now - lastSound > 0.12 {
             lastSound = now
-            SFX.shared.play(fx.sound, volume: 0.45)
+            let d = simd_distance(hit.position, core.pose().pos)
+            SFX.shared.play(fx.sound, volume: 0.55 * ShotLook.distanceVolume(d))
         }
     }
 

@@ -946,7 +946,7 @@ final class Build8Tests: XCTestCase {
         // effects per surface
         // build 11: every surface gets only one small scorch mark (no holes, cracks, glass webs, debris or breaks)
         for k in SurfaceKind.allCases { XCTAssertEqual(SurfaceFX.of(k).decals, [.scorch]) }
-        XCTAssertEqual(DecalKind.allCases, [.scorch])
+        XCTAssertEqual(DecalKind.allCases, [.scorch, .hole])
         XCTAssertEqual(SurfaceFX.of(.wood).sound, .hitWood)
         XCTAssertEqual(SurfaceFX.of(.wall).sound, .hitWall)
         XCTAssertLessThanOrEqual(RoomDamage.decalCap, 12)

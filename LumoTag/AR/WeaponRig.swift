@@ -268,6 +268,12 @@ final class WeaponRig {
         case "revolver", "cylinder": break
         default: ejectCasing()
         }
+        // build 20: a faint heat haze at the muzzle (a soft, almost clear sprite; the camera image is never distorted)
+        if let core, core.perf.level >= 1, let mw = muzzleWorld() {
+            let p = core.pose()
+            core.sprite("fx_glow", at: mw + p.fwd * 0.02, size: 0.05, color: UIColor(hex: 0xFFE2C0), alpha: 0.12, life: 0.22, grow: 2.2,
+                        velocity: p.up * 0.05)
+        }
         if let core, core.perf.level >= 1 || casingCount % 2 == 0, let mw = muzzleWorld() {
             let p = core.pose()
             core.sprite("fx_smoke", at: mw + p.fwd * 0.03, size: blaster.cls == .shotgun || blaster.cls == .launcher ? 0.12 : 0.06,

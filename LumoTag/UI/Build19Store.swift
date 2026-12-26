@@ -5,7 +5,7 @@ import SwiftUI
 
 struct StoreItem: Identifiable {
     enum Kind {
-        case finish(WeaponSkin), tracer(BeamColor), effect(TagEffect), proEffect(ProPack), charm(Charm), proSet(ProPack)
+        case finish(WeaponSkin), tracer(BeamColor), effect(TagEffect), proEffect(ProPack), charm(Charm), proSet(ProPack), look(ProfileLook)
     }
     let kind: Kind
     var id: String {
@@ -16,6 +16,7 @@ struct StoreItem: Identifiable {
         case .proEffect(let p): return "proeffect_" + p.key
         case .charm(let c): return "charm_" + c.id
         case .proSet(let p): return "proset_" + p.key
+        case .look(let l): return "look_" + l.id
         }
     }
     var name: String {
@@ -25,6 +26,7 @@ struct StoreItem: Identifiable {
         case .effect(let e): return e.name
         case .proEffect(let p), .proSet(let p): return p.name
         case .charm(let c): return c.name
+        case .look(let l): return l.name
         }
     }
     var isPro: Bool {
@@ -34,6 +36,7 @@ struct StoreItem: Identifiable {
         case .effect: return false
         case .proEffect, .proSet: return true
         case .charm(let c): return c.isPro
+        case .look(let l): return l.isPro
         }
     }
     var product: String? {
@@ -43,6 +46,7 @@ struct StoreItem: Identifiable {
         case .effect: return nil
         case .proEffect(let p), .proSet(let p): return p.product
         case .charm(let c): return c.product
+        case .look(let l): return l.product
         }
     }
     /// Free items: by price / level. Pro: legendary.
@@ -53,6 +57,7 @@ struct StoreItem: Identifiable {
         case .tracer(let c): return BeamColor.starter.contains(c.id) ? .common : .rare
         case .effect(let e): return e.price >= 900 ? .legendary : (e.price >= 650 ? .epic : (e.price > 0 ? .rare : .common))
         case .charm(let c): return c.price >= 1100 ? .legendary : (c.price >= 600 ? .epic : .rare)
+        case .look(let l): return l.price >= 4000 ? .legendary : (l.price >= 2000 ? .epic : (l.price >= 600 ? .rare : .common))
         default: return .common
         }
     }
@@ -64,7 +69,7 @@ struct Offer: Identifiable {
     var id: String { item.id }
 }
 
-enum ItemState: Equatable { case equipped, owned, buy(Int), locked(Int), pro(String), shop }
+enum ItemState: Equatable { case equipped, owned, buy(Int), locked(Int), pro(String), shop, needs(String) }
 
 extension ProfileStore {
     /// Spends Sparks and grants in one save. Callers confirm with the player first.
@@ -103,6 +108,11 @@ extension ProfileStore {
         case .proSet(let p):
             if ProCatalog.owns(p.product) { return skin(for: blaster).id == p.finishID ? .equipped : .owned }
             return .pro(p.product)
+        case .look(let l):
+            if ownsLook(l) { return equippedLook(l.kind)?.id == l.id ? .equipped : .owned }
+            if let pr = l.product { return .pro(pr) }
+            if !l.req.met(profile) { return .needs(l.req.text) }
+            return .buy(deal ?? l.price)
         }
     }
 
@@ -122,6 +132,11 @@ extension ProfileStore {
             if let t = p.tracerID { selectColor(t) }
             if let e = p.effectID { selectProEffect(e) }
             equipCharm(ProCatalog.charm(p))
+            for k in LookKind.allCases {
+                let pre = k == .frame ? "fr_pro_" : (k == .background ? "bg_pro_" : "av_pro_")
+                if let l = LookCatalog.by(pre + p.key) { equipLook(l) }
+            }
+        case .look(let l): equipLook(l)
         }
     }
 
@@ -134,6 +149,7 @@ extension ProfileStore {
         case .tracer(let c): return spendSparks(price) { $0.ownedColors.append(c.id) }
         case .effect(let e): return spendSparks(price) { $0.ownedEffects.append(e.rawValue) }
         case .charm(let c): return spendSparks(price) { $0.ownedCharms.append(c.id) }
+        case .look(let l): return buyLook(l, price: price)
         default: return false
         }
     }
@@ -147,6 +163,7 @@ enum StoreCatalog {
     static var proSets: [StoreItem] { ProCatalog.sets.map { StoreItem(kind: .proSet($0)) } }
     static var proEffects: [StoreItem] { ProCatalog.fx.map { StoreItem(kind: .proEffect($0)) } }
     static var proCharms: [StoreItem] { ProCatalog.charms.map { StoreItem(kind: .charm(ProCatalog.charm($0))) } }
+    static func looks(_ k: LookKind) -> [StoreItem] { LookCatalog.list(k).map { StoreItem(kind: .look($0)) } }
 
     /// Today's featured offers (same for everyone on a date): one Pro set and two free items at 25% off.
     static func featured(day: String) -> [Offer] {
@@ -170,6 +187,7 @@ enum StoreCatalog {
         case .tracer(let c): return ProfileStore.colorPrice(c)
         case .effect(let e): return e.price
         case .charm(let c): return c.price
+        case .look(let l): return l.isPro ? 0 : l.price
         default: return 0
         }
     }
@@ -185,8 +203,9 @@ struct StoreView: View {
     @State private var selectedID: String?
     @State private var message: String?
     @State private var spend: SpendRequest?
+    @State private var tryItem: StoreItem?
 
-    enum Section: String, CaseIterable { case featured, pro, finishes, tracers, effects, charms, rewards, shop }
+    enum Section: String, CaseIterable { case featured, pro, finishes, tracers, effects, charms, frames, backgrounds, avatars, rewards, shop }
 
     init(spin: @escaping () -> Void, initialSection: Section = .featured) {
         self.spin = spin
@@ -203,6 +222,9 @@ struct StoreView: View {
         case .tracers: return L.t("store.tracers")
         case .effects: return L.t("store.effects")
         case .charms: return ar ? "الميداليات" : "Charms"
+        case .frames: return ar ? "الإطارات" : "Frames"
+        case .backgrounds: return ar ? "الخلفيات" : "Backgrounds"
+        case .avatars: return ar ? "الصور الشخصية" : "Avatars"
         case .rewards: return L.t("store.rewards")
         case .shop: return L.t("store.shop")
         }
@@ -215,6 +237,9 @@ struct StoreView: View {
         case .tracers: return "line.diagonal"
         case .effects: return "burst.fill"
         case .charms: return "rosette"
+        case .frames: return "person.crop.square"
+        case .backgrounds: return "photo.fill"
+        case .avatars: return "person.crop.circle.fill"
         case .rewards: return "gift.fill"
         case .shop: return "bag.fill"
         }
@@ -222,12 +247,18 @@ struct StoreView: View {
 
     private var items: [Offer] {
         switch section {
-        case .featured: return StoreCatalog.featured(day: Progression.dayKey(Date()))
+        case .featured:
+            // build 20: today's Pro set + six picks for this player, 10-40% off (never owned, never Pro)
+            let day = Progression.dayKey(Date())
+            return [StoreCatalog.featured(day: day)[0]] + LiveOps.picks(day: day, store: store)
         case .pro: return [StoreCatalog.proSets, StoreCatalog.proEffects, StoreCatalog.proCharms][proTab].map { Offer(item: $0) }
         case .finishes: return StoreCatalog.finishes.map { Offer(item: $0) }
         case .tracers: return StoreCatalog.tracers.map { Offer(item: $0) }
         case .effects: return StoreCatalog.effects.map { Offer(item: $0) }
         case .charms: return StoreCatalog.charms.map { Offer(item: $0) }
+        case .frames: return StoreCatalog.looks(.frame).map { Offer(item: $0) }
+        case .backgrounds: return StoreCatalog.looks(.background).map { Offer(item: $0) }
+        case .avatars: return StoreCatalog.looks(.avatar).map { Offer(item: $0) }
         case .rewards, .shop: return []
         }
     }
@@ -262,6 +293,10 @@ struct StoreView: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
         .spendConfirm($spend, balance: store.profile.sparks)
+        .fullScreenCover(item: $tryItem) { it in
+            TryItView(item: it) { tryItem = nil }
+                .environmentObject(store)
+        }
         .onChange(of: section) { _, _ in message = nil; selectedID = nil }
         .onChange(of: proTab) { _, _ in selectedID = nil }
         .onChange(of: message) { _, m in
@@ -272,6 +307,7 @@ struct StoreView: View {
     }
 
     private var rail: some View {
+        ScrollView(showsIndicators: false) {
         VStack(spacing: 4) {
             ForEach(Section.allCases, id: \.self) { s in
                 Button { section = s; Haptics.shared.tap() } label: {
@@ -281,7 +317,7 @@ struct StoreView: View {
                         Text(title(s)).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8).frame(height: 30)
+                    .padding(.horizontal, 8).frame(height: 28)
                     .background(RoundedRectangle(cornerRadius: 8).fill(section == s ? Theme.teal.opacity(0.3) : Color.white.opacity(0.06)))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(section == s ? Theme.teal : .clear))
                     .contentShape(Rectangle())
@@ -290,8 +326,10 @@ struct StoreView: View {
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("store_\(s.rawValue)")
             }
-            Spacer(minLength: 0)
         }
+        .padding(.bottom, 10)
+        }
+        .mask(ScrollFade())
         .frame(width: 132)
     }
 
@@ -322,7 +360,7 @@ struct StoreView: View {
         switch section {
         case .featured:
             HStack {
-                Text(ar ? "عروض اليوم: طقم برو + غرضين بخصم 25٪" : "Today: a Pro set + two items 25% off").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                Text(ar ? "عروض اليوم: طقم برو + ٦ اختيارات إلك بخصم ١٠–٤٠٪" : "Today: a Pro set + 6 picks for you, 10–40% off").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -346,9 +384,14 @@ struct StoreView: View {
                 }
             }
             Text(ar ? "برو = أشكال بس، ما تعطي أي قوة. الأسعار من Apple." : "Pro is looks only, never power. Prices from Apple.")
-                .font(Theme.body(9.5)).foregroundStyle(Theme.dim)
+                .font(Theme.body(9.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2)
+                .accessibilityIdentifier("proNote")
         case .finishes:
             Text(ar ? "على سلاحك: \(store.blaster.name)" : "On your weapon: \(store.blaster.name)").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+        case .frames, .backgrounds, .avatars:
+            Text(ar ? "تنكسب باللعب (شرط + شرارات) · البرو تجي ويه أطقم برو" : "Earned by playing (a goal + Sparks) · Pro ones come with Pro sets")
+                .font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
         default:
             Text(ar ? "مجاني: تحصّله بالشرارات من اللعب" : "Free: earned with Sparks from playing").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
         }
@@ -359,12 +402,13 @@ struct StoreView: View {
     private func card(_ it: StoreItem, deal: Int?, on: Bool) -> some View {
         let st = store.state(of: it, deal: deal)
         let r = it.rarity
-        return Button { selectedID = it.id; Haptics.shared.tap() } label: {
+        return Button { selectedID = it.id; Haptics.shared.tap(); LiveOps.noteViewed(it, store: store) } label: {
             VStack(spacing: 3) {
                 ZStack(alignment: .topTrailing) {
                     preview(it, big: false).frame(height: 38).frame(maxWidth: .infinity)
+                        .overlay { CardHint(item: it) }
                     if it.isPro { ProBadge() }
-                    else if deal != nil { Text("-25%").font(.system(size: 8.5, weight: .black)).foregroundStyle(.black).padding(.horizontal, 4).background(Capsule().fill(Theme.lime)) }
+                    else if let d = deal, StoreCatalog.basePrice(it) > 0 { Text("-\(Int((100 - Double(d) * 100 / Double(StoreCatalog.basePrice(it))).rounded()))%").font(.system(size: 8.5, weight: .black)).foregroundStyle(.black).padding(.horizontal, 4).background(Capsule().fill(Theme.lime)) }
                 }
                 Text(it.name).font(Theme.body(10.5, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
@@ -388,6 +432,7 @@ struct StoreView: View {
         case .locked(let l): Label(L.f("home.level", l), systemImage: "lock.fill").foregroundStyle(Theme.dim)
         case .pro(let id): Text(shop.price(id)).foregroundStyle(Color(hex: 0xFFE7A0))
         case .shop: Label(L.t("store.shop"), systemImage: "bag.fill").foregroundStyle(Theme.gold)
+        case .needs: Label(ar ? "مقفول" : "Locked", systemImage: "lock.fill").foregroundStyle(Theme.dim)
         }
     }
 
@@ -410,6 +455,12 @@ struct StoreView: View {
             .shadow(color: Color(hex: p.b), radius: big ? 12 : 5)
         case .charm(let c):
             CharmChip(charm: c, size: big ? 70 : 32)
+        case .look(let l):
+            switch l.kind {
+            case .background: BackgroundArt(look: l).frame(width: big ? 180 : 70, height: big ? 90 : 34).clipShape(RoundedRectangle(cornerRadius: 6))
+            case .frame: FrameArt(look: l, size: big ? 80 : 34)
+            case .avatar: AvatarArt(look: l, size: big ? 70 : 32)
+            }
         }
     }
 
@@ -421,22 +472,40 @@ struct StoreView: View {
         return VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(RadialGradient(colors: [r.color.opacity(it.isPro ? 0.45 : 0.25), .clear], center: .center, startRadius: 4, endRadius: 120))
-                switch it.kind {
-                case .finish(let sk):
-                    WeaponShowcase(blaster: store.blaster, skin: sk, pauseInMatch: true)
-                case .proSet(let p):
-                    WeaponShowcase(blaster: store.blaster, skin: WeaponSkin.by(p.finishID ?? ""), pauseInMatch: true)
-                default:
-                    preview(it, big: true)
-                }
+                // build 20: every item plays its real look (3D on iPhone, animated 2D in the Simulator)
+                LivePreview(item: it).id(it.id)
             }
             .frame(height: 124).frame(maxWidth: .infinity).clipped()
             .accessibilityIdentifier("storePreview")
+            // build 20: the PRO badge sits on its own line (it overlapped long titles)
+            Text(it.name.uppercased()).font(Theme.display(MenuMetrics.heading)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("detailTitle")
             HStack(spacing: 5) {
-                Text(it.name.uppercased()).font(Theme.display(MenuMetrics.heading)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
-                if it.isPro { ProBadge() }
+                if it.isPro { ProBadge().fixedSize() }
+                Text(it.isPro ? (ar ? "برو · مدفوع" : "Pro · paid") : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
+                Spacer(minLength: 0)
+                if CosmeticPreview.renderer(it) != nil, !(st == .owned || st == .equipped) {
+                    Button { tryItem = it } label: {
+                        Label(ar ? "جرّبه" : "Try it", systemImage: "play.fill").font(Theme.body(9.5, .heavy))
+                            .padding(.horizontal, 7).frame(height: 20)
+                            .background(Capsule().fill(Theme.cyan.opacity(0.18))).foregroundStyle(Theme.cyan)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("tryIt")
+                }
             }
-            Text(it.isPro ? (ar ? "برو · مدفوع" : "Pro · paid") : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
+            if case .look(let l) = it.kind, !l.isPro, !store.ownsLook(l) {
+                let pg = l.req.progress(store.profile)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.req.text).font(Theme.body(9.5, .heavy)).foregroundStyle(l.req.met(store.profile) ? Theme.lime : Theme.amber)
+                    HStack(spacing: 5) {
+                        NumberBar(value: Double(min(pg.now, pg.goal)), total: Double(pg.goal), tint: l.req.met(store.profile) ? Theme.lime : Theme.amber)
+                        Text("\(min(pg.now, pg.goal))/\(pg.goal)").font(Theme.num(9)).foregroundStyle(Theme.dim).environment(\.layoutDirection, .leftToRight).fixedSize()
+                    }
+                }
+                .accessibilityIdentifier("lookRequirement")
+            }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(lines(it), id: \.self) { l in
@@ -462,6 +531,17 @@ struct StoreView: View {
         case .tracer: return [ar ? "لون شعاع طلقاتك" : "The colour of your shots", ar ? "يبين لأصدقائك باللعب الجماعي" : "Your friends see it in party matches"]
         case .effect: return [ar ? "شكل الضوء لما تصيب" : "The light burst when you land a hit"]
         case .charm(let c): return c.isPro ? (ProCatalog.pack(product: c.product ?? "")?.contents ?? []) : [ar ? "ميدالية تتعلق على سلاحك وتبين على بطاقتك" : "A charm on your weapon, shown on your card"]
+        case .look(let l):
+            let what: String
+            switch l.kind {
+            case .frame: what = ar ? "إطار يبين حول صورتك ببطاقة اللاعب" : "A frame around your picture on your player card"
+            case .background: what = ar ? "خلفية بطاقة اللاعب" : "Your player card background"
+            case .avatar: what = ar ? "صورتك الشخصية ببطاقة اللاعب" : "Your picture on your player card"
+            }
+            var out = [what]
+            if l.animated { out.append(ar ? "متحركة" : "Animated") }
+            if l.isPro { out.append(ar ? "تجي ويه طقم برو: \(l.name)" : "Comes with the Pro set: \(l.name)") }
+            return out
         case .proEffect(let p), .proSet(let p): return p.contents
         }
     }
@@ -475,8 +555,14 @@ struct StoreView: View {
         case .owned: title = L.t("common.equip")
         case .buy(let p): title = (ar ? "اشتري " : "Buy ") + "✦ \(p)"; tint = Theme.amber; enabled = store.profile.sparks >= p
         case .locked(let l): title = L.f("common.locked", l); enabled = false
-        case .pro(let id): title = (shop.phase == .buying(id) ? "…" : (ar ? "اشتري " : "Buy ") + shop.price(id)); tint = Color(hex: 0xE2B04A)
+        case .pro(let id):
+            // build 20: a Pro look is bought through its Pro set (no new purchases)
+            if case .look = it.kind { title = (ar ? "ويه الطقم " : "With set ") + shop.price(id) } else {
+                title = (shop.phase == .buying(id) ? "…" : (ar ? "اشتري " : "Buy ") + shop.price(id))
+            }
+            tint = Color(hex: 0xE2B04A)
         case .shop: title = ar ? "بسوق بابل" : "In the Babylon Shop"; tint = Theme.gold
+        case .needs: title = ar ? "خلّص الشرط أول" : "Meet the goal first"; enabled = false
         }
         return Button {
             switch st {

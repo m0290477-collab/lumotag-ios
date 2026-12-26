@@ -100,13 +100,13 @@ private struct SoloStage: View {
             }
             if HangWatchdog.shared.running { HangOverlay() }
             if hud.scope { ScopeOverlay(lens: game.core.isAR) }
-            RedFlash(pulse: hud.hurtPulse)
+            RedFlash(pulse: hud.hurtPulse, hpFrac: showsShield ? Double(hud.shield) / Double(max(1, hud.maxShield)) : 1, knocked: hud.over)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: game.core.perf)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: bars ? .bottom : .bottomLeading)
                     .padding(.leading, bars ? 0 : 8).padding(.bottom, 4)
             }
-            Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
+            Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope || hud.over)
             DamageIndicatorLayer(marks: hud.damage)
             if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
             Letterbox(on: hud.letterbox)
@@ -216,20 +216,20 @@ private struct SoloStage: View {
             }
             .padding(.horizontal, 14).padding(.top, 8)
             .scaleEffect(store.profile.settings.hudScale, anchor: .top)
-            .opacity(store.profile.settings.hudOpacity)
+            .opacity(hud.over ? 0 : store.profile.settings.hudOpacity)   // build 20: nothing of the HUD shows under the results
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hud.combo >= 3)
 
-            if let t = hud.toast {
+            if let t = hud.toast, !hud.over {
                 VStack { Spacer(); HStack { MissionToastView(toast: t).id(t.id); Spacer() } }
                     .padding(.leading, 120).padding(.bottom, 150)
             }
-            if let s = hud.streak {
+            if let s = hud.streak, !hud.over {
                 StreakBannerView(call: s).id(s.id).offset(y: -96)
             }
             CountdownCinematic(value: hud.countdown)
             CaptionsLayer()   // build 17: optional sound captions
 
-            if let b = hud.banner {
+            if let b = hud.banner, !hud.over {
                 Text(b).font(Theme.title(34)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.7), radius: 6)
                     .padding(.horizontal, 22).padding(.vertical, 8)
@@ -239,10 +239,10 @@ private struct SoloStage: View {
                     .accessibilityIdentifier("banner")
             }
 
-            if bars {
+            if bars && !hud.over {
                 barControls(hud, width: barWidth)
                     .opacity(max(0.55, store.profile.settings.hudOpacity))
-            } else {
+            } else if !hud.over {
                 controls(hud)
                     .scaleEffect(store.profile.settings.hudScale, anchor: .bottom)
                     .opacity(max(0.55, store.profile.settings.hudOpacity))
