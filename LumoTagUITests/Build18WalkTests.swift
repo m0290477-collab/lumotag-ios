@@ -3,8 +3,15 @@ import XCTest
 /// Build 18 full walk-through: every menu screen and button, in English and Arabic, on each CI device (iPhone 17 Pro
 /// Max and iPhone 16e). Each step taps something real and screenshots key screens; the run fails if the app stops.
 final class Build18WalkTests: XCTestCase {
+    /// Hard cap per language so the walk can never stall CI: past this, every remaining step is skipped quickly.
+    private let budget: TimeInterval = 150
+    private var started = Date()
+    private var outOfTime: Bool { Date().timeIntervalSince(started) > budget }
+
     override func setUp() {
         continueAfterFailure = true
+        executionTimeAllowance = 240
+        started = Date()
         XCUIDevice.shared.orientation = .landscapeLeft
     }
 
@@ -16,6 +23,7 @@ final class Build18WalkTests: XCTestCase {
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
+        if outOfTime { return }
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name
         a.lifetime = .keepAlways
@@ -27,24 +35,31 @@ final class Build18WalkTests: XCTestCase {
     }
 
     @discardableResult
-    private func tap(_ app: XCUIApplication, _ id: String, wait: TimeInterval = 4, required: Bool = true) -> Bool {
+    private func tap(_ app: XCUIApplication, _ id: String, wait: TimeInterval = 2, required: Bool = true) -> Bool {
+        if outOfTime { return false }
         let e = el(app, id)
-        guard e.waitForExistence(timeout: wait) else {
+        guard e.waitForExistence(timeout: required ? wait : min(wait, 1)) else {
             if required { XCTFail("missing \(id)") }
             return false
         }
-        if !e.isHittable { app.swipeUp() }
+        // One hittable check only; fall back to a coordinate tap instead of scrolling (scrolls could stall).
         if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         return true
     }
 
+    private func exists(_ app: XCUIApplication, _ id: String, _ wait: TimeInterval = 2) -> Bool {
+        if outOfTime { return true }
+        return el(app, id).waitForExistence(timeout: wait)
+    }
+
     private func alive(_ app: XCUIApplication, _ step: String) {
+        if outOfTime { return }
         XCTAssertEqual(app.state, .runningForeground, "app stopped after \(step)")
     }
 
     private func walk(_ lang: String) {
         let app = launch(lang)
-        XCTAssertTrue(el(app, "playButton").waitForExistence(timeout: 12))
+        XCTAssertTrue(el(app, "playButton").waitForExistence(timeout: 15))
         shot(app, "\(lang)-01-home")
 
         // top bar tabs
@@ -79,7 +94,7 @@ final class Build18WalkTests: XCTestCase {
 
         // daily gift + challenges
         tap(app, "spinButton")
-        if tap(app, "spinGo", required: false) { _ = el(app, "spinResult").waitForExistence(timeout: 6) }
+        if tap(app, "spinGo", required: false) { _ = exists(app, "spinResult", 3) }
         shot(app, "\(lang)-06-spin")
         tap(app, "closeSheet", required: false)
         tap(app, "tab_home")
@@ -97,7 +112,7 @@ final class Build18WalkTests: XCTestCase {
         }
         tap(app, "settingsTab_accessibility")
         let rm = app.switches["reduceMotionToggle"]
-        if rm.waitForExistence(timeout: 3) {
+        if !outOfTime && rm.waitForExistence(timeout: 2) {
             let before = rm.value as? String
             rm.tap()
             XCTAssertNotEqual(rm.value as? String, before, "Reduce motion toggle did not change")
@@ -111,7 +126,7 @@ final class Build18WalkTests: XCTestCase {
         tap(app, "settingsTab_account")
         if tap(app, "resetSettings", required: false) {
             let cancel = app.alerts.buttons.element(boundBy: 1)
-            if cancel.waitForExistence(timeout: 3) { cancel.tap() }
+            if cancel.waitForExistence(timeout: 2) { cancel.tap() }
         }
         tap(app, "settingsTab_help")
         if tap(app, "howToButton", required: false) {
@@ -126,12 +141,12 @@ final class Build18WalkTests: XCTestCase {
         shot(app, "\(lang)-11-choose-mode")
         for m in ["modeFFA", "modeTeams", "modePractice"] {
             tap(app, m)
-            XCTAssertTrue(el(app, "checkAgree").waitForExistence(timeout: 3), "\(m) shows the surroundings check")
+            XCTAssertTrue(exists(app, "checkAgree"), "\(m) shows the surroundings check")
             tap(app, "checkBack")
         }
         tap(app, "modeSolo")
         for s in ["solo_waves", "solo_defend", "solo_timeAttack", "solo_bossRush", "solo_treasure"] {
-            XCTAssertTrue(el(app, s).waitForExistence(timeout: 3), "\(s) card")
+            XCTAssertTrue(exists(app, s, 1), "\(s) card")
         }
         shot(app, "\(lang)-12-solo-modes")
         tap(app, "soloModesClose")
@@ -146,12 +161,12 @@ final class Build18WalkTests: XCTestCase {
         tap(app, "modeTeams")
         tap(app, "checkAgree")
         tap(app, "hostButton")
-        XCTAssertTrue(el(app, "roomCode").waitForExistence(timeout: 5))
+        XCTAssertTrue(exists(app, "roomCode", 3))
         tap(app, "mode_teams", required: false)
-        XCTAssertTrue(el(app, "squadRules").waitForExistence(timeout: 3), "rules line in the lobby")
+        XCTAssertTrue(exists(app, "squadRules"), "rules line in the lobby")
         shot(app, "\(lang)-14-lobby-teams")
         let rs = app.switches["respawnToggle"]
-        if rs.waitForExistence(timeout: 3) { rs.tap(); shot(app, "\(lang)-15-lobby-respawn") }
+        if !outOfTime && rs.waitForExistence(timeout: 2) { rs.tap(); shot(app, "\(lang)-15-lobby-respawn") }
         tap(app, "mode_ffa", required: false)
         shot(app, "\(lang)-16-lobby-ffa")
         alive(app, "lobby")

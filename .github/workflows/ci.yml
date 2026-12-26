@@ -109,6 +109,7 @@ jobs:
           exit $R
       - name: UI tests + screenshots
         if: inputs.tests == 'all'
+        timeout-minutes: 35
         env:
           UIDEVICES: ${{ inputs.uidevices }}
         run: |
@@ -124,7 +125,8 @@ jobs:
             xcrun simctl status_bar "$U" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
             echo "==== UI tests on $NAME ($U) ===="
             xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$U" -derivedDataPath build/dd \
-              -only-testing:LumoTagUITests -resultBundlePath "out/ui$i.xcresult" test-without-building > /tmp/ui$i.log 2>&1 || R=$?
+              -only-testing:LumoTagUITests -resultBundlePath "out/ui$i.xcresult" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 test-without-building > /tmp/ui$i.log 2>&1 || R=$?
             grep -E "Test Case .*(passed|failed|skipped)|error: |XCTAssert|failed -|crash" /tmp/ui$i.log | sed 's/^.*Test Case/Test Case/' | head -120
             grep -E "Executed [0-9]+ tests" /tmp/ui$i.log | tail -2
             if [ "$U" != "$SIM" ]; then xcrun simctl shutdown "$U" || true; fi
