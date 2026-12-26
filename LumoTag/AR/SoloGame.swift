@@ -234,6 +234,12 @@ final class SoloGame: ObservableObject {
     private var lastPulse: Double = -10
     private var nextPing: Double = 0
     private var preGhost: GhostRun?
+    // build 18
+    private let sense = PersonSense()
+    private var safetyBlockUntil: Double = 0
+    private var lastSafetyCheck: Double = 0
+    /// Camera stopped / ARKit relocalizing: drones hold their fire (you cannot see them).
+    private var trackingHoldsFire = false
     private var ghostKey: String {
         switch kind {
         case .solo: return "waves"
@@ -288,10 +294,9 @@ final class SoloGame: ObservableObject {
         }
         core.onTracking = { [weak self] s in
             guard let self else { return }
-            switch s {
-            case .normal: self.hud.tracking = nil
-            default: self.hud.tracking = L.t("ar.limited")
-            }
+            let h = TrackingHint(s)
+            self.hud.tracking = h.text(ar: L.lang == .ar)
+            self.trackingHoldsFire = h.holdsEnemyFire
         }
         syncWeaponHUD()
     }
@@ -826,7 +831,7 @@ final class SoloGame: ObservableObject {
                 if d.hide != nil && d.coverPhase != 2 { fireEvery = 0 }   // hidden drones only shoot while peeking
                 if kind == .defend && d.kind != .stinger { fireEvery = 0 }
                 if kind == .timeAttack && d.kind != .stinger && d.kind != .bastion { fireEvery = 0 }
-                if fireEvery > 0 && state == .fighting {
+                if fireEvery > 0 && state == .fighting && !trackingHoldsFire {
                     d.fireTimer -= Double(dt)
                     if d.fireTimer <= 0 {
                         d.fireTimer = fireEvery * Double.random(in: 0.8...1.3)
@@ -1250,6 +1255,27 @@ final class SoloGame: ObservableObject {
     private func tryFire(_ pose: ArenaCore.Pose, auto: Bool = false) {
         guard state != .over, state != .perk, !paused else { burstLeft = 0; return }
         if case .warmup = state { return }
+        // build 18 people safety: solo modes are against drones only. When the camera sees a person under the
+        // crosshair the shot is held back for a moment (on-device Vision, nothing stored).
+        if core.isAR {
+            let t = CACurrentMediaTime()
+            if t < safetyBlockUntil { return }
+            if t - lastSafetyCheck > SoloSafetyRule.checkEvery {
+                lastSafetyCheck = t
+                sense.check(view: core.view) { [weak self] sight in
+                    guard let self, case .body = sight else { return }
+                    self.safetyBlockUntil = CACurrentMediaTime() + SoloSafetyRule.blockFor
+                    self.trigger = false
+                    self.burstLeft = 0
+                    self.hud.tracking = L.lang == .ar ? "لا تصوّب على الناس — الفردي ضد الدرونات بس" : "Don't aim at people — solo is drones only"
+                    self.flushHUD(force: true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                        guard let self else { return }
+                        if self.hud.tracking?.hasPrefix(L.lang == .ar ? "لا تصوّب" : "Don't aim") == true { self.hud.tracking = nil }
+                    }
+                }
+            }
+        }
         let b = loadout.current
         // auto-fire holds like a trigger for automatics and taps semi-autos at their own fire rate
         if !b.isAuto && pressConsumed && burstLeft == 0 && !auto { return }

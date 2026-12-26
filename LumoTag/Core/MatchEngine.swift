@@ -61,8 +61,10 @@ struct MatchEngine {
     func player(_ id: String) -> MatchPlayer? { players.first { $0.id == id } }
     private func index(_ id: String) -> Int? { players.firstIndex { $0.id == id } }
 
-    /// Maximum damage a single beam may claim (protects against bad/modified messages).
+    /// Maximum damage a single beam may claim, in weapon points (protects against bad/modified messages).
     static let maxBeamDamage = 80
+    /// Build 18: most HP one beam can take in a 500 HP squad (a launcher rocket; 3 rockets = out).
+    static let squadBeamCap = 190
     /// Minimum seconds between two counted hits from one shooter.
     static let minHitGap = 0.08
 
@@ -80,10 +82,14 @@ struct MatchEngine {
         if players[si].isOut || players[si].recoverAt != nil { return .ignored("shooter-down") }
         if players[ti].isOut || players[ti].recoverAt != nil { return .ignored("target-down") }
         if rules.mode == .teams && players[si].team == players[ti].team { return .ignored("friendly") }
-        if let last = lastHitFrom[shooter], time - last < Self.minHitGap { return .ignored("too-fast") }
+        // build 18: the gap is per shooter AND target, so one grenade can tag two rivals standing together
+        let pair = shooter + ">" + target
+        if let last = lastHitFrom[pair], time - last < Self.minHitGap { return .ignored("too-fast") }
         if time < players[ti].guardUntil { return .ignored("guarded") }
-        lastHitFrom[shooter] = time
-        let dmg = max(1, min(damage, Self.maxBeamDamage))
+        lastHitFrom[pair] = time
+        let scale = rules.damageScale
+        var dmg = max(1, min(damage, Self.maxBeamDamage)) * scale
+        if scale > 1 { dmg = min(dmg, Self.squadBeamCap) }
         players[si].beamsLanded += 1
         players[ti].shield = max(0, players[ti].shield - dmg)
         guard players[ti].shield == 0 else { return .hit(remaining: players[ti].shield) }
@@ -97,7 +103,7 @@ struct MatchEngine {
             players[ti].isOut = true
         case .teams:
             teamScores[players[si].team] += 1
-            players[ti].recoverAt = time + rules.recoverSeconds
+            if rules.respawn { players[ti].recoverAt = time + rules.recoverSeconds } else { players[ti].isOut = true }
         }
         checkEnd()
         return .tagged
@@ -109,7 +115,7 @@ struct MatchEngine {
         guard let i = index(id), !players[i].isOut, players[i].recoverAt == nil else { return }
         switch core {
         case .aegis: players[i].guardUntil = time + 4
-        case .mend: players[i].shield = min(rules.startShield, players[i].shield + 40)
+        case .mend: players[i].shield = min(rules.startShield, players[i].shield + 40 * rules.damageScale)
         default: break
         }
     }
@@ -145,7 +151,17 @@ struct MatchEngine {
                 winners = players.map(\.id)
             }
         case .teams:
-            if let t = teamScores.firstIndex(where: { $0 >= rules.teamTarget }) {
+            // build 18: team elimination: a team with nobody left standing loses
+            if !rules.respawn, Set(players.map(\.team)).count >= 2 {
+                let standing = Set(players.filter { !$0.isOut }.map(\.team))
+                if standing.count <= 1 {
+                    over = true
+                    winningTeam = standing.first
+                    winners = standing.first.map { t in players.filter { $0.team == t }.map(\.id) } ?? []
+                    return
+                }
+            }
+            if rules.respawn, let t = teamScores.firstIndex(where: { $0 >= rules.teamTarget }) {
                 over = true
                 winningTeam = t
                 winners = players.filter { $0.team == t }.map(\.id)
@@ -165,6 +181,19 @@ struct MatchEngine {
             let alive = players.filter { !$0.isOut }
             let best = alive.map(\.shield).max() ?? 0
             winners = alive.filter { $0.shield == best }.map(\.id)
+        case .teams where !rules.respawn:
+            // most players still standing, then most HP left
+            func strength(_ t: Int) -> (Int, Int) {
+                let alive = players.filter { $0.team == t && !$0.isOut }
+                return (alive.count, alive.reduce(0) { $0 + $1.shield })
+            }
+            let a = strength(0), b = strength(1)
+            if a == b { winningTeam = nil; winners = [] }
+            else {
+                let t = (a.0, a.1) > (b.0, b.1) ? 0 : 1
+                winningTeam = t
+                winners = players.filter { $0.team == t }.map(\.id)
+            }
         case .teams:
             if teamScores[0] == teamScores[1] {
                 winningTeam = nil

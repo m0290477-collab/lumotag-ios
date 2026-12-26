@@ -1,0 +1,162 @@
+import XCTest
+
+/// Build 18 full walk-through: every menu screen and button, in English and Arabic, on each CI device (iPhone 17 Pro
+/// Max and iPhone 16e). Each step taps something real and screenshots key screens; the run fails if the app stops.
+final class Build18WalkTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .landscapeLeft
+    }
+
+    private func launch(_ lang: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-skipSafety", "-richProfile", "-lang", lang]
+        app.launch()
+        return app
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func el(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @discardableResult
+    private func tap(_ app: XCUIApplication, _ id: String, wait: TimeInterval = 4, required: Bool = true) -> Bool {
+        let e = el(app, id)
+        guard e.waitForExistence(timeout: wait) else {
+            if required { XCTFail("missing \(id)") }
+            return false
+        }
+        if !e.isHittable { app.swipeUp() }
+        if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        return true
+    }
+
+    private func alive(_ app: XCUIApplication, _ step: String) {
+        XCTAssertEqual(app.state, .runningForeground, "app stopped after \(step)")
+    }
+
+    private func walk(_ lang: String) {
+        let app = launch(lang)
+        XCTAssertTrue(el(app, "playButton").waitForExistence(timeout: 12))
+        shot(app, "\(lang)-01-home")
+
+        // top bar tabs
+        for t in ["armory", "store", "standings", "home"] {
+            tap(app, "tab_\(t)")
+            alive(app, "tab \(t)")
+            shot(app, "\(lang)-02-tab-\(t)")
+        }
+        tap(app, "homeCustomise")
+        alive(app, "customise")
+        tap(app, "tab_home")
+
+        // armory: slots + weapons
+        tap(app, "tab_armory")
+        for s in ["primary", "secondary", "kit"] { tap(app, "slot_\(s)", required: false); alive(app, "slot \(s)") }
+        tap(app, "slot_primary", required: false)
+        for w in ["ar", "p9", "smg"] { tap(app, "weapon_\(w)", required: false) }
+        shot(app, "\(lang)-03-armory")
+
+        // store: every section, a finish card and its action
+        tap(app, "tab_store")
+        for sec in ["finishes", "tracers", "effects", "rewards", "shop"] {
+            tap(app, "store_\(sec)")
+            alive(app, "store \(sec)")
+            shot(app, "\(lang)-04-store-\(sec)")
+        }
+        tap(app, "store_finishes")
+        tap(app, "finish_midnight", required: false)
+        shot(app, "\(lang)-05-finish-preview")
+        tap(app, "finishAction", required: false)
+        alive(app, "finish action")
+
+        // daily gift + challenges
+        tap(app, "spinButton")
+        if tap(app, "spinGo", required: false) { _ = el(app, "spinResult").waitForExistence(timeout: 6) }
+        shot(app, "\(lang)-06-spin")
+        tap(app, "closeSheet", required: false)
+        tap(app, "tab_home")
+        if tap(app, "progressButton", required: false) {
+            shot(app, "\(lang)-07-challenges")
+            tap(app, "closeSheet", required: false)
+        }
+
+        // settings: all 7 tabs, a few real toggles, layout editor, reset-settings alert (cancel)
+        tap(app, "settingsButton")
+        for t in ["graphics", "controls", "audio", "gameplay", "account", "accessibility", "help"] {
+            tap(app, "settingsTab_\(t)")
+            alive(app, "settings \(t)")
+            shot(app, "\(lang)-08-settings-\(t)")
+        }
+        tap(app, "settingsTab_accessibility")
+        let rm = app.switches["reduceMotionToggle"]
+        if rm.waitForExistence(timeout: 3) {
+            let before = rm.value as? String
+            rm.tap()
+            XCTAssertNotEqual(rm.value as? String, before, "Reduce motion toggle did not change")
+            rm.tap()
+        }
+        tap(app, "settingsTab_controls")
+        if tap(app, "layoutEditor", required: false) {
+            shot(app, "\(lang)-09-layout")
+            tap(app, "layoutDone")
+        }
+        tap(app, "settingsTab_account")
+        if tap(app, "resetSettings", required: false) {
+            let cancel = app.alerts.buttons.element(boundBy: 1)
+            if cancel.waitForExistence(timeout: 3) { cancel.tap() }
+        }
+        tap(app, "settingsTab_help")
+        if tap(app, "howToButton", required: false) {
+            shot(app, "\(lang)-10-howto")
+            tap(app, "howToDone", required: false)
+        }
+        tap(app, "closeSheet")
+        alive(app, "settings closed")
+
+        // play: every mode card -> surroundings check -> back
+        tap(app, "playButton")
+        shot(app, "\(lang)-11-choose-mode")
+        for m in ["modeFFA", "modeTeams", "modePractice"] {
+            tap(app, m)
+            XCTAssertTrue(el(app, "checkAgree").waitForExistence(timeout: 3), "\(m) shows the surroundings check")
+            tap(app, "checkBack")
+        }
+        tap(app, "modeSolo")
+        for s in ["solo_waves", "solo_defend", "solo_timeAttack", "solo_bossRush", "solo_treasure"] {
+            XCTAssertTrue(el(app, s).waitForExistence(timeout: 3), "\(s) card")
+        }
+        shot(app, "\(lang)-12-solo-modes")
+        tap(app, "soloModesClose")
+        tap(app, "modeOnline")
+        tap(app, "checkAgree")
+        shot(app, "\(lang)-13-online")
+        tap(app, "onlineSignIn", required: false)
+        tap(app, "menuBack")
+        alive(app, "online back")
+
+        // squad lobby: host, team mode, respawn switch, rules line
+        tap(app, "modeTeams")
+        tap(app, "checkAgree")
+        tap(app, "hostButton")
+        XCTAssertTrue(el(app, "roomCode").waitForExistence(timeout: 5))
+        tap(app, "mode_teams", required: false)
+        XCTAssertTrue(el(app, "squadRules").waitForExistence(timeout: 3), "rules line in the lobby")
+        shot(app, "\(lang)-14-lobby-teams")
+        let rs = app.switches["respawnToggle"]
+        if rs.waitForExistence(timeout: 3) { rs.tap(); shot(app, "\(lang)-15-lobby-respawn") }
+        tap(app, "mode_ffa", required: false)
+        shot(app, "\(lang)-16-lobby-ffa")
+        alive(app, "lobby")
+    }
+
+    func test10WalkEnglish() { walk("en") }
+    func test11WalkArabic() { walk("ar") }
+}

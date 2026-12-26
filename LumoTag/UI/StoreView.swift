@@ -70,7 +70,15 @@ struct StoreView: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
+        // build 18: messages clear themselves and never carry over to another section
+        .onChange(of: section) { _, _ in message = nil }
+        .onChange(of: message) { _, m in
+            guard let m else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + MessageRule.showFor) { if message == m { message = nil } }
+        }
     }
+
+    private var notEnough: String { L.lang == .ar ? "الشرارات ما تكفي بعد. العب حتى تجمع أكثر." : "Not enough Sparks yet. Play to earn more." }
 
     private var tracers: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
@@ -85,7 +93,7 @@ struct StoreView: View {
                             .font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
                     } else {
                         Button("✦ \(ProfileStore.colorPrice(c))") {
-                            if store.buyColor(c) { SFX.shared.play(.cache); message = L.f("store.got", c.name) } else { Haptics.shared.warning() }
+                            if store.buyColor(c) { SFX.shared.play(.cache); message = L.f("store.got", c.name) } else { Haptics.shared.warning(); message = notEnough }
                         }
                         .font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
                     }
@@ -108,7 +116,7 @@ struct StoreView: View {
                             .font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
                     } else {
                         Button("✦ \(e.price)") {
-                            if store.buyEffect(e) { store.selectEffect(e); SFX.shared.play(.cache); message = L.f("store.got", e.name) } else { Haptics.shared.warning() }
+                            if store.buyEffect(e) { store.selectEffect(e); SFX.shared.play(.cache); message = L.f("store.got", e.name) } else { Haptics.shared.warning(); message = notEnough }
                         }
                         .font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
                     }

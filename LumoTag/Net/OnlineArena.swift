@@ -205,8 +205,12 @@ struct OnlineArenaView: View {
                         if let s = session {
                             OnlineStatus(session: s, onStart: play)
                         } else if !gc.isSignedIn {
-                            Text(ar ? "سجّل دخول Game Center من إعدادات الآيفون حتى تلعب أونلاين." : "Sign in to Game Center in iPhone Settings to play online.")
-                                .font(Theme.body(11)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                            // build 18: a real Sign in button (before: text only, nothing to tap)
+                            Button(ar ? "سجّل بـ Game Center" : "Sign in to Game Center") { gc.signIn() }
+                                .buttonStyle(PlayButtonStyle())
+                                .accessibilityIdentifier("onlineSignIn")
+                            Text(gc.hint ?? (ar ? "تحتاج Game Center حتى تلعب أونلاين." : "Online play needs Game Center."))
+                                .font(Theme.body(11)).foregroundStyle(gc.hint == nil ? Theme.dim : Theme.amber).multilineTextAlignment(.center)
                         } else if gc.multiplayerRestricted {
                             Text(ar ? "اللعب الجماعي مقيّد بإعدادات Screen Time." : "Multiplayer is restricted by Screen Time.")
                                 .font(Theme.body(11)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)

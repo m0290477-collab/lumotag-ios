@@ -5,8 +5,10 @@ import RealityKit
 import SwiftUI
 
 /// The party match view-model: shared AR world (ARKit collaboration over MultipeerConnectivity), beacons over
-/// linked phones, optional printed badges, and the local blaster. Hits are only ever resolved against those
-/// beacons/badges, never against people.
+/// linked phones, optional printed badges, and the local blaster. Build 18: hits land on the real players: each
+/// rival's body is placed from their phone's shared AR pose, and on-device Vision must see a person under the
+/// crosshair for the shot to count (bystanders, mirrors, yourself, teammates and knocked-out players never score).
+/// The beacon over each phone and the printed badge stay as fallbacks.
 final class PartyArena: ObservableObject {
     struct HUD: Equatable {
         var rounds = 0
@@ -33,6 +35,11 @@ final class PartyArena: ObservableObject {
         var streak: StreakCall? = nil
         var shake = 0
         var letterbox = false
+        // build 18
+        var gearLeft: [GearKind] = GearKind.allCases
+        var flashUntil: Double = 0
+        var tooDark = false
+        var headshotPulse = 0
     }
 
     private final class Target {
@@ -79,6 +86,10 @@ final class PartyArena: ObservableObject {
     private var lastShooterAtMe: String?
     private var fxID = 0
     private var finalShown = false
+    // build 18
+    private let sense = PersonSense()
+    private var smokes: [(anchor: AnchorEntity, centre: SIMD3<Float>, until: Double)] = []
+    private var lastLightCheck: Double = 0
     /// XP before this match (results XP bar / unlock reveal).
     let xpBefore: Int
 
@@ -104,10 +115,11 @@ final class PartyArena: ObservableObject {
         core.onAnchorsRemoved = { [weak self] in self?.removed($0) }
         core.onTracking = { [weak self] s in
             guard let self else { return }
-            if case .normal = s { self.hud.tracking = nil } else { self.hud.tracking = L.t("ar.limited") }
+            self.hud.tracking = TrackingHint(s).text(ar: L.lang == .ar)
         }
         party.onCollab = { [weak self] d in self?.core.receiveCollab(d) }
         party.onRemoteBeam = { [weak self] shooter, target in self?.remoteBeam(shooter: shooter, target: target) }
+        party.onRemoteGear = { [weak self] who, kind, p in self?.gearLanded(kind, at: p, by: who) }
         party.$snapshot.sink { [weak self] s in self?.snapshotChanged(s) }.store(in: &cancellables)
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.weapon.beamColor = myColor
@@ -184,6 +196,9 @@ final class PartyArena: ObservableObject {
         core.onFrame = nil
         party.onCollab = nil
         party.onRemoteBeam = nil
+        party.onRemoteGear = nil
+        for sm in smokes { core.view.scene.removeAnchor(sm.anchor) }
+        smokes.removeAll()
     }
 
     func look(dx: Float, dy: Float) { core.look(dx: dx, dy: dy) }
@@ -291,7 +306,14 @@ final class PartyArena: ObservableObject {
         }
         if now - lastLockCheck > 0.05 {
             lastLockCheck = now
-            h.lockedOn = resolve(origin: pose.pos, dir: pose.fwd)?.0
+            h.lockedOn = resolve(origin: pose.pos, dir: pose.fwd)?.id
+        }
+        if now - lastLightCheck > 1 {
+            lastLightCheck = now
+            if core.isAR { h.tooDark = LightRule.tooDark(PersonSense.ambient(core.view)) }
+            let t = CACurrentMediaTime()
+            for sm in smokes where sm.until < t { core.view.scene.removeAnchor(sm.anchor) }
+            smokes.removeAll { $0.until < t }
         }
         hud = h
         flushHUD()
@@ -304,17 +326,46 @@ final class PartyArena: ObservableObject {
         return !me.isOut && me.recoverAt == nil
     }
 
-    /// Nearest rival beacon/badge along the ray.
-    private func resolve(origin: SIMD3<Float>, dir: SIMD3<Float>) -> (String, Float)? {
-        var best: (String, Float)? = nil
+    struct RayHit { var id: String; var dist: Float; var badge: Bool; var head: Bool }
+
+    /// Build 18: a rival's body, from their phone's shared AR pose (participant anchors only).
+    private func body(_ t: Target, assist: Float = 1) -> BodyCapsule? {
+        guard !t.isBadge else { return nil }
+        let m = t.anchorEntity.transformMatrix(relativeTo: nil)
+        let pos = SIMD3<Float>(m.columns.3.x, m.columns.3.y, m.columns.3.z)
+        let fwd = -SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z)
+        return BodyCapsule.from(phone: pos, cameraFwd: fwd, assist: assist)
+    }
+
+    /// Live rivals (in the round, not knocked out).
+    private var liveRivals: [String] {
+        (party.start?.players ?? []).map(\.id).filter { id in
+            guard id != party.myID, party.isRival(id) else { return false }
+            if let st = party.snapshot?.players.first(where: { $0.id == id }) { return !st.isOut && st.recoverAt == nil }
+            return true
+        }
+    }
+
+    /// Nearest rival body / beacon / badge along the ray (smoke in the way blocks it).
+    private func resolve(origin: SIMD3<Float>, dir: SIMD3<Float>) -> RayHit? {
+        var best: RayHit? = nil
         let assist = blaster.assist * (hud.aiming ? 0.85 : 1)
         for t in targets.values where t.anchorEntity.isEnabled && !t.playerID.hasPrefix("session:") {
             guard party.isRival(t.playerID), t.playerID != party.myID else { continue }
             if let st = party.snapshot?.players.first(where: { $0.id == t.playerID }), st.isOut || st.recoverAt != nil { continue }
             let c = t.beacon.position(relativeTo: nil)
             let radius: Float = (t.isBadge ? 0.16 : 0.3) * assist
-            if let d = ArenaCore.rayHit(origin: origin, dir: dir, center: c, radius: radius, maxDist: 25), d < (best?.1 ?? .infinity) {
-                best = (t.playerID, d)
+            if let d = ArenaCore.rayHit(origin: origin, dir: dir, center: c, radius: radius, maxDist: 25), d < (best?.dist ?? .infinity) {
+                best = RayHit(id: t.playerID, dist: d, badge: t.isBadge, head: false)
+            }
+            if let b = body(t, assist: assist), let d = b.hit(origin: origin, dir: dir), d < (best?.dist ?? .infinity) {
+                best = RayHit(id: t.playerID, dist: d, badge: false, head: b.heightFraction(origin: origin, dir: dir, at: d) < 0.2)
+            }
+        }
+        if let b = best {
+            let t = CACurrentMediaTime()
+            for sm in smokes where sm.until > t {
+                if let d = ArenaCore.rayHit(origin: origin, dir: dir, center: sm.centre, radius: GearRules.smokeRadius, maxDist: 25), d < b.dist { return nil }
             }
         }
         return best
@@ -342,40 +393,111 @@ final class PartyArena: ObservableObject {
         if hud.overchargeLeft > 0 { dmg *= 1.5; hud.overchargeLeft -= 1 }
         let muzzle = core.muzzle(pose)
         let cone = hud.aiming ? b.spread * 0.4 : b.spread + Float(spreadHeat) * 0.004
-        // every pellet is resolved against beacons/badges only; total damage goes to the first rival hit
+        // every pellet is resolved against rival bodies / beacons / badges; total damage goes to the first rival hit
         var total = 0.0
-        var target: (String, Float)? = nil
+        var target: RayHit? = nil
         for _ in 0..<max(1, b.pellets) {
             let dir = ArenaCore.jitter(pose.fwd, up: pose.up, right: pose.right, cone: b.pellets > 1 ? b.spread : cone)
             let hit = resolve(origin: pose.pos, dir: dir)
-            let end = pose.pos + dir * (hit?.1 ?? 12)
+            let end = pose.pos + dir * (hit?.dist ?? 12)
             core.beam(from: muzzle, to: end, color: myColor, width: b.cls == .sniper || b.cls == .launcher ? 0.016 : 0.009)
-            if let hit, target == nil || target?.0 == hit.0 {
+            if let hit, target == nil || target?.id == hit.id {
                 target = hit
                 total += dmg
-                core.impact(at: end, color: myColor)
             }
-        }
-        if b.cls == .launcher, let t = target {
-            core.explosion(at: pose.pos + pose.fwd * t.1, color: myColor, big: true, wreck: false)
-            SFX.shared.play(.explosionBig)
         }
         core.weapon.fire()
         core.weapon.setLoaded(loadout.rounds > 0)
         spreadHeat = min(4, spreadHeat + Double(b.recoil))
         SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1)
         Haptics.shared.fire(b.cls, recoil: b.recoil)
-        if target != nil {
-            hud.hitPulse += 1
-            combo.hit(now: now)
-            SFX.shared.play(.impact, volume: 0.6)
-            SFX.shared.play(.hitmark, volume: 0.55)
-            Haptics.shared.hit()
-        }
-        party.localBeam(target: target?.0, damage: Int(total.rounded()))
         if loadout.rounds == 0, loadout.startReload(now: now) {
             core.weapon.startReload(duration: b.reload(tune: loadout.currentTune))
         }
+        // build 18: the camera has to see a person under the crosshair (on-device Vision) for a body hit to count
+        let shot = (target: target, total: total, origin: pose.pos, fwd: pose.fwd, launcher: b.cls == .launcher)
+        let finish: (PersonSight) -> Void = { [weak self] seen in
+            guard let self else { return }
+            let sight: PersonSight = self.hud.tooDark ? .unavailable : seen
+            let who = SquadHitRule.resolve(sight: sight, geometric: shot.target?.id, geometricIsBadge: shot.target?.badge ?? false,
+                                           liveRivals: self.liveRivals, linked: self.hud.linked)
+            var damage = Int(shot.total.rounded())
+            if who != nil, damage == 0 { damage = Int(Double(b.damage(tune: self.loadout.currentTune)).rounded()) }
+            damage = SquadHitRule.damage(damage, sight: sight, bodyHead: shot.target?.head ?? false)
+            if who != nil {
+                let at = shot.origin + shot.fwd * (shot.target?.dist ?? 3)
+                self.core.impact(at: at, color: self.myColor)
+                if shot.launcher {
+                    self.core.explosion(at: at, color: self.myColor, big: true, wreck: false)
+                    SFX.shared.play(.explosionBig)
+                }
+                self.hud.hitPulse += 1
+                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×١.٥" : "HEADSHOT ×1.5", color: 0xFFE066) }
+                self.combo.hit(now: self.now)
+                SFX.shared.play(.impact, volume: 0.6)
+                SFX.shared.play(.hitmark, volume: 0.55)
+                Haptics.shared.hit()
+            }
+            self.party.localBeam(target: who, damage: damage)
+        }
+        if core.isAR && (target != nil || hud.linked == 0) {
+            sense.check(view: core.view, done: finish)
+        } else {
+            finish(core.isAR ? .none : .unavailable)
+        }
+    }
+
+    // MARK: - Gear (build 18): grenade / flash / smoke, one each per match
+
+    func throwGear(_ kind: GearKind) {
+        guard canAct, let i = hud.gearLeft.firstIndex(of: kind) else { return }
+        hud.gearLeft.remove(at: i)
+        let pose = core.pose()
+        let aimed = resolve(origin: pose.pos, dir: pose.fwd)?.dist
+        let p = GearRules.landing(origin: pose.pos, dir: pose.fwd, distance: aimed, floorY: core.floorY)
+        gearLanded(kind, at: p, by: party.myID)
+        party.throwGear(kind, at: p)
+        if kind == .grenade {
+            var bodies: [(id: String, centre: SIMD3<Float>)] = []
+            for t in targets.values where !t.isBadge && !t.playerID.hasPrefix("session:") && liveRivals.contains(t.playerID) {
+                if let b = body(t) { bodies.append((id: t.playerID, centre: b.centre)) }
+            }
+            for v in GearRules.grenadeVictims(at: p, bodies: bodies, thrower: party.myID) {
+                party.localBeam(target: v, damage: GearRules.grenadeDamage)
+                hud.hitPulse += 1
+            }
+        }
+        Haptics.shared.tap()
+        flushHUD(force: true)
+    }
+
+    /// Gear landed (ours or a rival's): draw it and apply its effect on this phone.
+    private func gearLanded(_ kind: GearKind, at p: SIMD3<Float>, by who: String) {
+        let color = BeamColor.by(party.card(who)?.colorID ?? "cyan").ui
+        switch kind {
+        case .grenade:
+            core.explosion(at: p + SIMD3<Float>(0, 0.15, 0), color: color, big: true, wreck: false)
+            SFX.shared.play(.explosionBig)
+        case .flash:
+            core.explosion(at: p + SIMD3<Float>(0, 0.4, 0), color: .white, big: false, wreck: false)
+            let pose = core.pose()
+            if GearRules.blinds(burst: p, pos: pose.pos, fwd: pose.fwd) {
+                hud.flashUntil = CACurrentMediaTime() + GearRules.flashSeconds
+                SFX.shared.play(.glare)
+            }
+        case .smoke:
+            let r = GearRules.smokeRadius
+            let cloud = ModelEntity(mesh: .generateSphere(radius: r),
+                                    materials: [UnlitMaterial(color: UIColor(red: 0.35, green: 0.6, blue: 1, alpha: 0.55))])
+            cloud.scale = SIMD3<Float>(1.3, 0.8, 1.3)
+            let centre = p + SIMD3<Float>(0, r * 0.7, 0)
+            let a = AnchorEntity(world: centre)
+            a.addChild(cloud)
+            core.view.scene.addAnchor(a)
+            smokes.append((anchor: a, centre: centre, until: CACurrentMediaTime() + GearRules.smokeSeconds))
+            SFX.shared.play(.whoosh, volume: 0.7)
+        }
+        flushHUD(force: true)
     }
 
     func useCore(_ c: PowerCore) {

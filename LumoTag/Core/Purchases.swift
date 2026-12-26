@@ -131,7 +131,15 @@ final class PurchaseStore: ObservableObject {
 
     @Published private(set) var products: [String: Product] = [:]
     @Published private(set) var phase: Phase = .loading
-    @Published var message: String?
+    @Published var message: String? {
+        didSet {
+            // build 18: shop / restore messages clear themselves after a few seconds
+            guard let m = message, m != oldValue else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + MessageRule.showFor + 1.5) { [weak self] in
+                if self?.message == m { self?.message = nil }
+            }
+        }
+    }
     weak var store: ProfileStore?
     private var updates: Task<Void, Never>?
 

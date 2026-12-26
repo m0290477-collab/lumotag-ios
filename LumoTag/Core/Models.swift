@@ -264,6 +264,33 @@ struct MatchRules: Codable, Equatable {
     var teamTarget: Int = 10      // tags to win in teams
     var startShield: Int = 100
     var recoverSeconds: Double = 5
+    /// Build 18: Teams respawn after `recoverSeconds` (true, the old rule) or are knocked out for the round (false =
+    /// team elimination, the squad default from build 18).
+    var respawn: Bool = true
+}
+
+extension MatchRules {
+    /// Build 18 squad rules (same structure as the big same-room laser-tag games): 500 HP each, FFA last one
+    /// standing, Teams = team elimination (the host can switch respawn on in the lobby).
+    static let squadHP = 500
+    static func squad(_ mode: GameMode) -> MatchRules {
+        MatchRules(mode: mode, fairPlay: false, timeLimit: 300, teamTarget: 10, startShield: squadHP, recoverSeconds: 5, respawn: false)
+    }
+    /// Damage points per weapon point: weapons are tuned for 100 HP, squads play at 500.
+    var damageScale: Int { max(1, startShield / 100) }
+
+    // Tolerant decoding (an extension keeps the memberwise init): a key missing from an older peer gets its default.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        mode = (try? c.decodeIfPresent(GameMode.self, forKey: .mode)) ?? .ffa
+        fairPlay = (try? c.decodeIfPresent(Bool.self, forKey: .fairPlay)) ?? false
+        timeLimit = (try? c.decodeIfPresent(Int.self, forKey: .timeLimit)) ?? 300
+        teamTarget = (try? c.decodeIfPresent(Int.self, forKey: .teamTarget)) ?? 10
+        startShield = min(1000, max(50, (try? c.decodeIfPresent(Int.self, forKey: .startShield)) ?? 100))
+        recoverSeconds = (try? c.decodeIfPresent(Double.self, forKey: .recoverSeconds)) ?? 5
+        respawn = (try? c.decodeIfPresent(Bool.self, forKey: .respawn)) ?? true
+    }
 }
 
 /// What every phone knows about a player in the lobby and match.

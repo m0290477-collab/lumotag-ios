@@ -212,13 +212,16 @@ struct Reticle: View {
 struct HoldButton<Label: View>: View {
     var onChange: (Bool) -> Void
     @ViewBuilder var label: (Bool) -> Label
-    @State private var down = false
+    /// Build 18: a GestureState resets by itself when the touch is cancelled (a pause card or alert appears over
+    /// the button, a system gesture, a second finger takes over). The old @State + onEnded stayed "down" in those
+    /// cases, so the gun kept firing on its own until the button was tapped again.
+    @GestureState private var down = false
     var body: some View {
         label(down)
             .contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !down { down = true; onChange(true) } }
-                .onEnded { _ in down = false; onChange(false) })
+            .gesture(DragGesture(minimumDistance: 0).updating($down) { _, s, _ in if !s { s = true } })
+            .onChange(of: down) { _, v in onChange(v) }
+            .onDisappear { onChange(false) }
     }
 }
 

@@ -12,6 +12,8 @@ enum Wire: Codable, Equatable {
     case core(player: String, core: PowerCore)     // anyone -> all
     case snapshot(MatchSnapshot)                   // host -> all
     case leave(String)
+    /// Build 18: thrown gear (grenade / flash / smoke) landing at a point in the shared AR world.
+    case gear(player: String, kind: GearKind, x: Float, y: Float, z: Float)
 
     static let jsonTag: UInt8 = 1
     static let collabTag: UInt8 = 2

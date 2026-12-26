@@ -189,6 +189,7 @@ private struct DailyRow: View {
 struct GameCenterRow: View {
     @ObservedObject var gc = GameCenter.shared
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 10) {
             PlayerAvatar(size: 34)
             VStack(alignment: .leading, spacing: 1) {
@@ -200,11 +201,17 @@ struct GameCenterRow: View {
             if gc.isSignedIn {
                 Button(L.lang == .ar ? "لوحة Game Center" : "Game Center") { gc.showDashboard(nil) }
                     .font(Theme.body(12, .heavy)).foregroundStyle(Theme.gold)
-            } else if gc.state != .unavailable {
+            } else {
+                // build 18: always offered; when Apple will not show its sheet again, a hint says where to sign in
                 Button(L.lang == .ar ? "تسجيل الدخول" : "Sign in") { gc.signIn() }
                     .font(Theme.body(12, .heavy)).foregroundStyle(Theme.gold)
                     .accessibilityIdentifier("gcSignIn")
             }
+        }
+        if let h = gc.hint, !gc.isSignedIn {
+            Text(h).font(Theme.body(10.5)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("gcHint")
+        }
         }
     }
 }
@@ -486,6 +493,9 @@ struct RankingsView: View {
                         .background(Capsule().fill(Theme.teal))
                         .accessibilityIdentifier("gcSignInRankings")
                 }
+            }
+            if let h = gc.hint, !gc.isSignedIn {
+                Text(h).font(Theme.body(10.5)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
             }
             ScrollView {
                 VStack(spacing: 4) {

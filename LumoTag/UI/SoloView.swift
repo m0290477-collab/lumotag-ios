@@ -18,12 +18,8 @@ struct SoloView: View {
             }
             if loading { LoadingCurtain() }
             if cameraDenied {
-                VStack(spacing: 16) {
-                    Image(systemName: "camera.fill").font(.largeTitle)
-                    Text(L.t("ar.camera.denied")).multilineTextAlignment(.center).font(Theme.body(16))
-                    Button(L.t("common.back")) { dismiss() }.buttonStyle(NeonButtonStyle())
-                }
-                .padding(30).background(RoundedRectangle(cornerRadius: 24).fill(Theme.panel)).padding(30)
+                // build 18: same card as mid-match, with Open Settings (before: Back only)
+                CameraProblemCard(denied: true, leave: { dismiss() })
             }
         }
         .onAppear {
@@ -78,6 +74,8 @@ private struct SoloStage: View {
     @Environment(\.scenePhase) private var phase
     /// Full screen size (safe area included), for the side-bar width.
     @State private var screen: CGSize = .zero
+    /// Build 18: Settings from the pause menu.
+    @State private var showSettings = false
 
     private var barWidth: CGFloat { HUDBars.barWidth(screen: screen, aspect: layout.aspect) }
     private var bars: Bool { barWidth >= HUDBars.minBar }
@@ -267,6 +265,13 @@ private struct SoloStage: View {
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hud.banner)
         .onDisappear { game.trigger = false }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+                .environmentObject(store)
+                .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
+                .presentationBackground(Theme.navy)
+                .preferredColorScheme(.dark)
+        }
         // build 14: a call, Control Centre or a home swipe pauses the run (drones no longer shoot while you are away)
         .onChange(of: phase) { _, p in if p != .active { game.autoPause() } }
     }
@@ -453,6 +458,15 @@ private struct SoloStage: View {
             }
             Button(L.t("solo.resume")) { game.setPaused(false) }.buttonStyle(NeonButtonStyle(color: Theme.lime))
                 .accessibilityIdentifier("resumeButton")
+            // build 18: restart the run and open Settings without leaving the match
+            if PauseRule.canRestart(online: OnlineSession.current != nil, over: game.hud.over) {
+                Button(L.lang == .ar ? "إعادة من البداية" : "Restart") { game.setPaused(false); onAgain() }
+                    .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+                    .accessibilityIdentifier("restartButton")
+            }
+            Button(L.t("home.settings")) { showSettings = true }
+                .buttonStyle(NeonButtonStyle(color: Theme.amber, filled: false))
+                .accessibilityIdentifier("pauseSettings")
             Button(L.t("common.leave")) { onExit() }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))
                 .accessibilityIdentifier("leaveButton")
         }

@@ -391,7 +391,7 @@ final class ProfileStore: ObservableObject {
     var blaster: Blaster { Blaster.by(profile.blasterID) }
     var secondary: Blaster { Blaster.by(profile.secondaryID) }
     func skin(for b: Blaster) -> WeaponSkin { WeaponSkin.by(profile.skins[b.id] ?? "factory") }
-    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.isPremium && Entitlements.shared.owns(s.product!)) }
+    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.product.map { Entitlements.shared.owns($0) } ?? false) }
     func canBuy(_ s: WeaponSkin) -> Bool { !s.isPremium && !ownsSkin(s) && level >= s.unlockLevel && profile.sparks >= s.price }
 
     @discardableResult

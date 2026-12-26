@@ -335,6 +335,8 @@ struct SettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.3)))
                     .accessibilityIdentifier("nameField")
                     .onAppear { nameDraft = store.profile.name }
+                    // build 18: a typed name is kept when you switch tab or close Settings without tapping Save
+                    .onDisappear { if !nameDraft.isEmpty && nameDraft != store.profile.name { commitName() } }
                     .onChange(of: nameDraft) { _, v in if v.count > 16 { nameDraft = String(v.prefix(16)) } }
                 Button(ar ? "حفظ" : "Save") { commitName(); Haptics.shared.tap() }
                     .font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.teal)

@@ -52,7 +52,7 @@ final class PartyController: ObservableObject {
         link = l
         wire(l)
         role = .host
-        var state = LobbyState(code: RoomCode.make(), rules: MatchRules(), players: [store.card(isHost: true)], started: false)
+        var state = LobbyState(code: RoomCode.make(), rules: MatchRules.squad(.ffa), players: [store.card(isHost: true)], started: false)
         state.players[0].team = 0
         lobby = state
         phase = .lobby
@@ -108,6 +108,8 @@ final class PartyController: ObservableObject {
         advertise()
     }
 
+    /// Build 18: Teams respawn switch (off = team elimination, the default).
+    func setRespawn(_ on: Bool) { guard isHost else { return }; lobby?.rules.respawn = on; pushLobby() }
     func setFairPlay(_ on: Bool) { guard isHost else { return }; lobby?.rules.fairPlay = on; pushLobby() }
     func setTimeLimit(_ t: Int) { guard isHost else { return }; lobby?.rules.timeLimit = t; pushLobby() }
     func setTeamTarget(_ t: Int) { guard isHost else { return }; lobby?.rules.teamTarget = t; pushLobby() }
@@ -251,7 +253,7 @@ final class PartyController: ObservableObject {
         e.registerShot(from: shooter)
         if let t = target {
             let fair = start?.rules.fairPlay ?? false
-            let cap = fair ? Blaster.fairCap : MatchEngine.maxBeamDamage
+            let cap = fair ? Blaster.fairCap : MatchEngine.maxBeamDamage   // weapon points; the engine scales to HP
             _ = e.applyHit(from: shooter, to: t, damage: min(damage, cap), at: Self.now())
         }
         engine = e
@@ -350,6 +352,7 @@ final class PartyController: ObservableObject {
         if let known = peerToPlayer[peer] {
             switch msg {
             case .beam(let shooter, _, _, _) where shooter != known: return
+            case .gear(let player, _, _, _, _) where player != known: return
             case .core(let player, _) where player != known: return
             case .teamSwap(let id) where id != known: return
             case .leave(let id) where id != known && role == .host: return
@@ -385,7 +388,7 @@ final class PartyController: ObservableObject {
             runCountdown()
         case .beam(let shooter, let target, let damage, _):
             onRemoteBeam?(shooter, target)
-            if isHost { handleBeam(shooter: shooter, target: target, damage: max(0, min(damage, 150))) }
+            if isHost { handleBeam(shooter: shooter, target: target, damage: max(0, min(damage, MatchEngine.maxBeamDamage))) }
         case .core(let player, let core):
             if isHost, var e = engine { e.applyCore(core, by: player, at: Self.now()); engine = e; publish() }
             if core == .glare, player != myID, isRival(player) {
@@ -404,7 +407,21 @@ final class PartyController: ObservableObject {
                 if var e = engine { e.remove(id); engine = e; publish() }
                 pushLobby()
             }
+        case .gear(let player, let kind, let x, let y, let z):
+            guard phase == .playing, x.isFinite, y.isFinite, z.isFinite else { return }
+            onRemoteGear?(player, kind, SIMD3<Float>(x, y, z))
         }
+    }
+
+    // MARK: - Gear (build 18)
+
+    /// Remote gear landed (thrower, kind, world point): the arena draws it and applies flash / smoke locally.
+    var onRemoteGear: ((String, GearKind, SIMD3<Float>) -> Void)?
+
+    /// Local player threw gear: tell every phone where it landed. Grenade damage is sent as normal hits by the
+    /// thrower's arena (the host checks them like any beam).
+    func throwGear(_ kind: GearKind, at p: SIMD3<Float>) {
+        send(.gear(player: myID, kind: kind, x: p.x, y: p.y, z: p.z), reliable: true)
     }
 
     func isRival(_ id: String) -> Bool {

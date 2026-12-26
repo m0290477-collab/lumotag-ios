@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 final class PartyArenaBox: ObservableObject { @Published var arena: PartyArena? }
@@ -229,16 +230,24 @@ private struct LobbyScreen: View {
                                 }
                                 .pickerStyle(.segmented).frame(width: 170)
                                 if lobby.rules.mode == .teams {
-                                    Text(L.t("lobby.target")).font(Theme.body(12, .bold))
-                                    Picker("", selection: Binding(get: { lobby.rules.teamTarget }, set: { party.setTeamTarget($0) })) {
-                                        Text("5").tag(5); Text("10").tag(10); Text("15").tag(15)
+                                    // build 18: team elimination by default; respawn is a host switch
+                                    Toggle(L.lang == .ar ? "رجوع بعد ٥ ثواني" : "Respawn (5 s)", isOn: Binding(get: { lobby.rules.respawn }, set: { party.setRespawn($0) }))
+                                        .font(Theme.body(12, .bold)).tint(Theme.cyan).fixedSize()
+                                        .accessibilityIdentifier("respawnToggle")
+                                    if lobby.rules.respawn {
+                                        Text(L.t("lobby.target")).font(Theme.body(12, .bold))
+                                        Picker("", selection: Binding(get: { lobby.rules.teamTarget }, set: { party.setTeamTarget($0) })) {
+                                            Text("5").tag(5); Text("10").tag(10); Text("15").tag(15)
+                                        }
+                                        .pickerStyle(.segmented).frame(width: 120)
                                     }
-                                    .pickerStyle(.segmented).frame(width: 120)
                                 }
                             }
                         } else if lobby.rules.fairPlay {
                             PillLabel(text: L.t("lobby.fair"), color: Theme.lime)
                         }
+                        Text(SquadCopy.rulesLine(lobby.rules)).font(Theme.body(10, .heavy)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+                            .accessibilityIdentifier("squadRules")
                         if lobby.rules.mode == .teams {
                             Button(L.t("lobby.swap")) { party.swapTeam() }.font(Theme.body(12, .heavy)).foregroundStyle(Theme.cyan)
                                 .accessibilityIdentifier("swapTeam")
@@ -390,6 +399,12 @@ private struct MatchStage: View {
             }
             if party.phase == .playing {
                 Crosshair(locked: hud.lockedOn != nil, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
+                // build 18: the rival under the crosshair, with their HP (players asked to see enemy health)
+                if let id = hud.lockedOn, let p = party.snapshot?.players.first(where: { $0.id == id }) {
+                    RivalTagLabel(name: p.name, hp: p.shield, max: party.start?.rules.startShield ?? 100, color: BeamColor.by(p.colorID).color)
+                        .offset(y: 54)
+                        .allowsHitTesting(false)
+                }
             }
             DamageIndicatorLayer(marks: hud.damage)
             PopupLayer(popups: hud.popups)
@@ -398,12 +413,21 @@ private struct MatchStage: View {
             VStack(spacing: 6) {
                 topBar(me: me, hud: hud)
                 if let t = hud.tracking { PillLabel(text: t, color: Theme.amber) }
+                if hud.tooDark && party.phase == .playing {
+                    PillLabel(text: L.lang == .ar ? "الغرفة مظلمة — شغّل ضوء أكثر حتى الكاميرا تشوف اللاعبين" : "Too dark — add light so the camera can see players", color: Theme.amber)
+                        .accessibilityIdentifier("tooDark")
+                }
                 if !arena.core.isAR {
                     Text(L.t("common.preview.short")).font(Theme.body(10)).foregroundStyle(.white.opacity(0.7))
                 }
                 Spacer()
                 if let me, party.phase == .playing {
                     if me.isOut {
+                        // build 18: tag card of who knocked you out (team elimination / FFA), then the out pill
+                        if let by = party.snapshot?.feed.last(where: { $0.hasSuffix(">" + me.id) })?.split(separator: ">").first.map(String.init),
+                           let card = party.card(by) {
+                            CallingCard(name: card.name)
+                        }
                         PillLabel(text: L.t("match.out.you"), color: Theme.violet)
                     } else if me.recoverAt != nil {
                         if let by = party.snapshot?.feed.last(where: { $0.hasSuffix(">" + me.id) })?.split(separator: ">").first.map(String.init),
@@ -422,6 +446,17 @@ private struct MatchStage: View {
             CountdownCinematic(value: countdownValue)
             CaptionsLayer()   // build 17: optional sound captions
             if party.phase == .results { results() }
+            if hud.flashUntil > CACurrentMediaTime() {
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                let left = hud.flashUntil - CACurrentMediaTime()
+                if left > 0 {
+                    // build 18: flash gear (reduce motion = a dim grey wash instead of bright white)
+                    (MotionRule.current ? Color.gray : Color.white)
+                        .opacity(min(MotionRule.current ? 0.6 : 0.95, left / GearRules.flashSeconds + 0.3))
+                        .ignoresSafeArea().allowsHitTesting(false)
+                }
+            }
+            }
             if glare {
                 Color.white.opacity(0.92).ignoresSafeArea().allowsHitTesting(false)
                     .overlay(Text(L.t("match.glare")).font(Theme.title(30)).foregroundStyle(.black.opacity(0.5)))
@@ -496,6 +531,18 @@ private struct MatchStage: View {
         let empty = hud.rounds == 0
         let cores = arena.cores
         let left = VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                ForEach(GearKind.allCases) { g in
+                    let has = hud.gearLeft.contains(g)
+                    Button { arena.throwGear(g) } label: {
+                        HUDRound(size: 40, tint: has ? Theme.amber : Theme.dim) { Image(systemName: g.symbol).font(.system(size: 14, weight: .bold)) }
+                            .opacity(has ? 1 : 0.4)
+                    }
+                    .disabled(!has)
+                    .accessibilityIdentifier("gear_\(g.rawValue)")
+                    .accessibilityLabel(g.name)
+                }
+            }
             ForEach(cores) { c in
                 let used = hud.usedCores.contains(c)
                 Button { arena.useCore(c) } label: {
@@ -535,7 +582,7 @@ private struct MatchStage: View {
             HStack(alignment: .bottom) {
                 if lefty { right } else { left }
                 Spacer()
-                HealthBar(value: me?.shield ?? 100, max: party.start?.rules.startShield ?? 100).padding(.bottom, 4)
+                HealthBar(value: me?.shield ?? (party.start?.rules.startShield ?? 100), max: party.start?.rules.startShield ?? 100).padding(.bottom, 4)
                 Spacer()
                 if lefty { left } else { right }
             }
@@ -598,5 +645,44 @@ private struct MatchStage: View {
                                 stats: stats, award: party.lastAward, xpBefore: arena.xpBefore, xpAfter: party.store.profile.xp)
         return ResultCinematic(model: model, primary: (L.t("match.rematch"), { party.backToLobby() }), secondary: nil)
             .id(party.lastAward?.xp ?? -1)
+    }
+}
+
+
+// MARK: - Build 18 squad pieces
+
+enum SquadCopy {
+    static func rulesLine(_ r: MatchRules) -> String {
+        let ar = L.lang == .ar
+        let hp = "\(r.startShield)"
+        switch r.mode {
+        case .ffa:
+            return ar ? "\(hp) صحة لكل لاعب · آخر واحد يبقى يفوز · قنبلة ووميض ودخان وحدة من كل نوع" : "\(hp) HP each · last one standing wins · one grenade, flash and smoke each"
+        case .teams:
+            if r.respawn { return ar ? "\(hp) صحة · ترجع بعد ٥ ثواني · أول فريق يوصل \(r.teamTarget) تاغ" : "\(hp) HP · respawn after 5 s · first team to \(r.teamTarget) tags" }
+            return ar ? "\(hp) صحة · إقصاء الفريق: الفريق اللي يبقى منه أحد يفوز" : "\(hp) HP · team elimination: last team standing wins"
+        }
+    }
+}
+
+/// Name + HP of the rival under the crosshair.
+struct RivalTagLabel: View {
+    let name: String
+    let hp: Int
+    let max: Int
+    let color: Color
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(name).font(Theme.body(11, .heavy)).foregroundStyle(.white).lineLimit(1)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.2))
+                Capsule().fill(color).frame(width: 90 * CGFloat(Swift.max(0, Swift.min(1, Double(hp) / Double(Swift.max(1, max))))))
+            }
+            .frame(width: 90, height: 5)
+            Text("\(hp)").font(Theme.num(10)).foregroundStyle(.white.opacity(0.85))
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.45)))
+        .accessibilityIdentifier("rivalLabel")
     }
 }

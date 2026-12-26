@@ -38,7 +38,9 @@ final class GameCenter: ObservableObject {
                     GKAccessPoint.shared.isActive = false
                     p.loadPhoto(for: .small) { img, _ in DispatchQueue.main.async { self.avatar = img } }
                 } else {
-                    self.state = error == nil ? .guest : .unavailable
+                    // build 18: closing Apple's sheet is a choice (guest), not "Game Center unavailable"
+                    let cancelled = (error as? GKError)?.code == .cancelled || (error as NSError?)?.code == GKError.Code.cancelled.rawValue
+                    self.state = (error == nil || cancelled) ? .guest : .unavailable
                 }
             }
         }
@@ -46,10 +48,15 @@ final class GameCenter: ObservableObject {
 
     /// Build 12: Apple's sign-in sheet is only shown after the player taps a Game Center button (never a wall).
     @Published var wantsLogin = false
+    /// Build 18: shown under a Sign in button when GameKit will not show its sheet again this launch.
+    @Published var hint: String?
     func signIn() {
-        wantsLogin = true
-        if !started { authenticate(); return }
-        presentLoginIfWanted()
+        switch GCSignInRule.action(started: started, signedIn: isSignedIn, hasLoginSheet: loginController != nil) {
+        case .none: return
+        case .startAuth: wantsLogin = true; authenticate()
+        case .present: wantsLogin = true; presentLoginIfWanted()
+        case .explain: hint = GCSignInRule.hint(ar: L.lang == .ar)
+        }
     }
     /// Presents Apple's sign-in sheet over whatever is on screen (home or a sheet), only after a tap.
     func presentLoginIfWanted() {
