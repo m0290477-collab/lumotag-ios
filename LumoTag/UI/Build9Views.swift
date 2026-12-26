@@ -452,21 +452,40 @@ struct SkinSwatch: View {
                 for i in 0..<12 { let x = Double(i % 6) * size.width / 6, y = Double(i / 6) * size.height / 2
                     g.fill(Path(CGRect(x: x, y: y, width: size.width / 6 - 1, height: size.height / 2 - 1)), with: .color(i % 2 == (i / 6) % 2 ? b : c)) }
             case .zigzag:
-                for k in 0..<4 { var p = Path(); let y = Double(k) * size.height / 4 + 2
-                    for i in 0...10 { let pt = CGPoint(x: Double(i) * size.width / 10, y: y + (i % 2 == 0 ? 0 : size.height / 8)); if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) } }
-                    g.stroke(p, with: .color(k % 2 == 0 ? b : c), lineWidth: 2) }
+                for k in 0..<4 {
+                    var p = Path()
+                    let y: CGFloat = CGFloat(k) * size.height / 4 + 2
+                    for i in 0...10 {
+                        let dy: CGFloat = i % 2 == 0 ? 0 : size.height / 8
+                        let pt = CGPoint(x: CGFloat(i) * size.width / 10, y: y + dy)
+                        if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                    }
+                    g.stroke(p, with: .color(k % 2 == 0 ? b : c), lineWidth: 2)
+                }
             case .tigerStripe:
-                for k in 0..<7 { var p = Path(); let x = Double(k) * size.width / 6
-                    p.move(to: CGPoint(x: x, y: 0)); p.addQuadCurve(to: CGPoint(x: x + 4, y: size.height), control: CGPoint(x: x + 8, y: size.height / 2))
-                    g.stroke(p, with: .color(b), lineWidth: 2.5) }
+                for k in 0..<7 {
+                    var p = Path()
+                    let x: CGFloat = CGFloat(k) * size.width / 6
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addQuadCurve(to: CGPoint(x: x + 4, y: size.height), control: CGPoint(x: x + 8, y: size.height / 2))
+                    g.stroke(p, with: .color(b), lineWidth: 2.5)
+                }
             case .honeycomb, .proHive:
-                for i in 0..<18 { let x = Double(i % 6) * size.width / 6 + (i / 6 % 2 == 0 ? 0 : size.width / 12), y = Double(i / 6) * size.height / 3
-                    g.stroke(Path(ellipseIn: CGRect(x: x + 1, y: y + 1, width: size.width / 6 - 2, height: size.height / 3 - 2)), with: .color(b), lineWidth: 1.2) }
+                for i in 0..<18 {
+                    let cw: CGFloat = size.width / 6, ch: CGFloat = size.height / 3
+                    let x: CGFloat = CGFloat(i % 6) * cw + (i / 6 % 2 == 0 ? 0 : cw / 2)
+                    let y: CGFloat = CGFloat(i / 6) * ch
+                    g.stroke(Path(ellipseIn: CGRect(x: x + 1, y: y + 1, width: cw - 2, height: ch - 2)), with: .color(b), lineWidth: 1.2)
+                }
             default:
                 // Pro animated finishes: a glowing sweep of the set colours (the 3D preview shows the animation)
                 g.fill(Path(r), with: .linearGradient(Gradient(colors: [a, b.opacity(0.9), c, a]), startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-                for k in 0..<3 { var p = Path(); let x = Double(k) * size.width / 3 + 6; p.move(to: CGPoint(x: x, y: size.height)); p.addLine(to: CGPoint(x: x + 10, y: 0))
-                    g.stroke(p, with: .color(.white.opacity(0.55)), lineWidth: 1.2) }
+                for k in 0..<3 {
+                    var p = Path()
+                    let x: CGFloat = CGFloat(k) * size.width / 3 + 6
+                    p.move(to: CGPoint(x: x, y: size.height)); p.addLine(to: CGPoint(x: x + 10, y: 0))
+                    g.stroke(p, with: .color(.white.opacity(0.55)), lineWidth: 1.2)
+                }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
