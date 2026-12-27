@@ -25,6 +25,11 @@ struct WeaponShowcase: View {
     var pauseInMatch = false
     /// Build 9: the 3D view is removed (no GPU work) while a sheet covers it or the phone is warm.
     var paused = false
+    /// Build 21: a charm hanging from the charm slot; `closeUp` frames the charm (the gun turns around it);
+    /// bump `fireTick` to make the weapon kick (the charm swings).
+    var charm: Charm? = nil
+    var closeUp = false
+    var fireTick = 0
     @ObservedObject private var activity = AppActivity.shared
     var body: some View {
         ZStack {
@@ -39,7 +44,7 @@ struct WeaponShowcase: View {
             if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) {
                 if let sk = skin { FinishThumb(model: blaster.model, skin: sk, height: 110) } else { WeaponThumb(model: blaster.model, height: 110) }
             } else {
-                ShowcaseRepresentable(blaster: blaster, skin: skin, inspect: inspect)
+                ShowcaseRepresentable(blaster: blaster, skin: skin, inspect: inspect, charm: charm, closeUp: closeUp, fireTick: fireTick)
             }
         }
         .accessibilityIdentifier("weaponShowcase")
@@ -50,6 +55,9 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
     var blaster: Blaster
     var skin: WeaponSkin?
     var inspect = false
+    var charm: Charm? = nil
+    var closeUp = false
+    var fireTick = 0
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -61,6 +69,9 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         v.renderOptions.insert(.disableMotionBlur)
         v.renderOptions.insert(.disableDepthOfField)
         context.coordinator.setup(v)
+        context.coordinator.charm = charm
+        context.coordinator.closeUp = closeUp
+        context.coordinator.lastFireTick = fireTick
         context.coordinator.show(blaster, skin: skin)
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         v.addGestureRecognizer(pan)
@@ -68,8 +79,14 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
     }
 
     func updateUIView(_ v: ARView, context: Context) {
+        context.coordinator.charm = charm
+        context.coordinator.closeUp = closeUp
         context.coordinator.show(blaster, skin: skin)
         context.coordinator.inspect = inspect
+        if fireTick != context.coordinator.lastFireTick {
+            context.coordinator.lastFireTick = fireTick
+            context.coordinator.kick()
+        }
     }
 
     static func dismantleUIView(_ v: ARView, coordinator: Coordinator) { coordinator.teardown() }
@@ -90,6 +107,13 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private var kick: DirectionalLight?
         private var rim: DirectionalLight?
         var inspect = false
+        var charm: Charm?
+        var closeUp = false
+        var lastFireTick = 0
+        private var charmPivot: Entity?
+        private var swing = CharmPendulum()
+        private var lastSpin: Float = 0
+        private var recoil: Float = 0
         private var zoomK: Float = 0
         /// Build 16: fit each weapon to the view (it used to be scaled by length only and hung off its grip pivot,
         /// so long guns ran off the left and the pistol came out huge and clipped).
@@ -185,7 +209,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             guard force || abs(a - fitAspect) > 0.02 else { return }
             fitAspect = a
             // farthest the drifting camera gets (+5 cm) minus a little for the swing toward it
-            let k = ShowcaseFit.scale(size: f.size, fovY: Self.fovY, distance: Self.camDistance - 0.05, aspect: a)
+            let k = ShowcaseFit.scale(size: f.size, fovY: Self.fovY, distance: Self.camDistance - 0.05, aspect: a) * (closeUp ? 2.4 : 1)
             f.entity.scale = SIMD3<Float>(repeating: k)
             f.entity.position = -f.center * k
         }
@@ -197,9 +221,17 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             spinVel += ((inspect ? 0.25 : 0.55) - spinVel) * min(1, dt * 1.5)
             angle += dt * spinVel
             pop += (1 - pop) * min(1, dt * 7)
+            // build 21: charm swing from the turn (spin speed changes) and from recoil kicks
+            recoil += (0 - recoil) * min(1, dt * 9)
+            if let p = charmPivot {
+                let acc = (spinVel - lastSpin) / max(0.001, dt)
+                swing.step(dt: dt, push: SIMD2<Float>(acc * 0.012 * dt + spinVel * 0.02 * dt * 6, 0))
+                p.orientation = simd_quatf(angle: swing.side, axis: [0, 0, 1]) * simd_quatf(angle: swing.fore, axis: [1, 0, 0])
+            }
+            lastSpin = spinVel
             let wobble = 1 + (1 - pop) * 0.15 * sin(time * 30)
             turn.orientation = simd_quatf(angle: angle - .pi / 2, axis: [0, 1, 0]) * simd_quatf(angle: 0.08 + zoomK * 0.35 * sin(time * 0.6), axis: [1, 0, 0])
-            turn.position.y = sin(angle * 1.7) * 0.012
+            turn.position.y = sin(angle * 1.7) * 0.012 + recoil * 0.02
             turn.scale = SIMD3<Float>(repeating: pop * wobble)
             for d in dust {
                 d.position.y += dt * 0.03
@@ -219,8 +251,15 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             if g.state == .changed { spinVel = max(-9, min(9, v / 140)) }
         }
 
+        /// Fire: the gun kicks up and the charm swings.
+        func kick() {
+            recoil = 1
+            swing.foreV += 6
+            swing.sideV += Float.random(in: -2.5...2.5)
+        }
+
         func show(_ b: Blaster, skin: WeaponSkin?) {
-            let key = b.id + "|" + (skin?.id ?? "") + "|" + b.attachments.map(\.rawValue).joined(separator: ",")
+            let key = b.id + "|" + (skin?.id ?? "") + "|" + b.attachments.map(\.rawValue).joined(separator: ",") + "|" + (charm?.id ?? "") + (closeUp ? "|c" : "")
             guard key != current else { return }
             let first = current.isEmpty
             current = key
@@ -237,8 +276,22 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             }
             guard let built = ModelLibrary.entity(b.model, skin: skin) else { return }
             let m = built.1
+            // build 21: the charm on its slot; a close-up centres the view on it (the gun turns around the charm)
+            charmPivot = nil
+            var centre = (m.bboxMax + m.bboxMin) / 2
+            if let c = charm {
+                let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
+                let r = CharmMount.radius(length: len)
+                let ch = CharmModel.build(c, radius: r)
+                let slot = CharmMount.point(min: m.bboxMin, max: m.bboxMax)
+                ch.root.position = slot
+                built.0.addChild(ch.root)
+                charmPivot = ch.pivot
+                swing = CharmPendulum()
+                if closeUp { centre = slot - SIMD3<Float>(0, r * 1.6, 0) }
+            }
             // centred on its own bounding box and sized to fit the view (refit when the view's shape changes)
-            fitted = (built.0, m.bboxMax - m.bboxMin, (m.bboxMax + m.bboxMin) / 2)
+            fitted = (built.0, m.bboxMax - m.bboxMin, centre)
             fitAspect = 0
             refit(force: true)
             if fitAspect == 0 {

@@ -212,9 +212,9 @@ enum LiveOps {
         var h: UInt64 = 1469598103934665603
         for b in ("picks-" + day + player).utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
         var g = SeededRandom(seed: h)
-        let open = pool().filter { it in
-            switch store.state(of: it) { case .owned, .equipped, .pro, .shop: return false; default: return StoreCatalog.basePrice(it) > 0 }
-        }
+        // build 21: only items the player can buy now (never level-locked or waiting on a goal: those showed a
+        // discount that could not be used)
+        let open = pool().filter { it in OfferRule.buyableNow(store.state(of: it)) && StoreCatalog.basePrice(it) > 0 }
         // weight = 1 + how often the player opened that kind in the Store (capped) + 2 for kinds they have equipped
         func weight(_ it: StoreItem) -> Int {
             let k = kindKey(it)
@@ -228,6 +228,8 @@ enum LiveOps {
             var idx = 0
             for (i, it) in bag.enumerated() { r -= weight(it); if r < 0 { idx = i; break } }
             let it = bag.remove(at: idx)
+            // build 21: no two names that read alike on one shelf ("Lapis" tracer next to "Lapis Tile")
+            if out.contains(where: { OfferRule.nameClash($0.item.name, it.name) }) { continue }
             let off = discount(it.id, day: day, player: player)
             out.append(Offer(item: it, deal: dealPrice(it, off: off)))
         }

@@ -498,9 +498,11 @@ struct SkinSwatch: View {
 
 struct CallingCard: View {
     let name: String
+    /// Build 21: the rival's card looks (avatar + frame) when known.
+    var card: PlayerCard? = nil
     var body: some View {
         HStack(spacing: 10) {
-            Rosette().fill(Theme.gold).frame(width: 26, height: 26)
+            if let c = card, c.avatarID != nil || c.frameID != nil { CardBadge(card: c, size: 30) } else { Rosette().fill(Theme.gold).frame(width: 26, height: 26) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(L.lang == .ar ? "سقطت بيد" : "Brought down by").font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
                 Text(name).font(Theme.display(20)).foregroundStyle(Theme.goldHi).lineLimit(1)

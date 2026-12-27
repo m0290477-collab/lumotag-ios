@@ -343,7 +343,7 @@ struct SettingsView: View {
             slider(ar ? "حجم الواجهة" : "HUD size", \.hudScale, 0.75...1.25, id: "hudScale")
             slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacity")
             toggle(ar ? "الرادار (الخريطة الصغيرة)" : "Minimap radar", \.minimap, id: "minimapToggle")
-            toggle(ar ? "أرقام النقاط الطايرة" : "Damage / score numbers", \.damageNumbers, id: "damageNumbersToggle")
+            toggle(ar ? "أرقام الضرر (أبيض، أحمر = نقطة ضعف)" : "Damage numbers (white, red = weak point)", \.damageNumbers, id: "damageNumbersToggle")
             toggle(ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens", \.intro, id: "introToggle")
         }
         group(ar ? "إضافات اختيارية (مطفية، أثقل على الجهاز)" : "Optional extras (off by default, heavier)") {

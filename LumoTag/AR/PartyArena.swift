@@ -123,6 +123,8 @@ final class PartyArena: ObservableObject {
         party.$snapshot.sink { [weak self] s in self?.snapshotChanged(s) }.store(in: &cancellables)
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.proEffect = ProCatalog.ownsContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
+        // build 21: the equipped charm hangs on the weapon in matches
+        core.weapon.charm = ProCatalog.charm(id: store.profile.charmID).flatMap { store.ownsCharm($0) ? $0 : nil }
         core.weapon.beamColor = myColor
         core.prewarmFX(colors: [myColor])
         core.weapon.set(loadout.current, skin: fairSkin(loadout.current), animated: false)
@@ -437,6 +439,11 @@ final class PartyArena: ObservableObject {
                 }
                 self.hud.hitPulse += 1
                 if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×1.5" : "HEADSHOT ×1.5", color: 0xFFE066) }
+                if GameConfig.settings.damageNumbers, damage > 0 {
+                    var head = false
+                    if case .body(let h) = sight, h || (shot.target?.head ?? false) { head = true }
+                    self.popup("\(damage)", color: HitMarkLook.numberColor(crit: head))
+                }
                 self.combo.hit(now: self.now)
                 SFX.shared.play(.impact, volume: 0.6)
                 SFX.shared.play(.hitmark, volume: 0.55)
@@ -565,6 +572,7 @@ final class PartyArena: ObservableObject {
                 if let n = ComboTracker.multiName(t.multi) { banner(n, color: t.multi >= 3 ? 0xFF4FD8 : 0xFFB547); hud.shake += 1 }
                 else if let st = ComboTracker.streakName(t.streak) { banner(st, color: 0x3DF5FF) }
                 else { banner("KO", sub: party.card(parts[1])?.name, color: 0xFFE066) }   // build 20: every knock-out gets its banner
+                hud.killPulse += 1   // build 21: red X on the knock-out
             } else if parts[1] == party.myID {
                 combo.hurt()
             }
@@ -606,6 +614,7 @@ final class PartyArena: ObservableObject {
             let old = lastShieldOf[p.id]
             lastShieldOf[p.id] = p.shield
             if p.id == party.myID, let old, p.shield < old {
+                hud.hurtAmount = HurtLook.flash(damage: old - p.shield, maxHP: max(1, party.start?.rules.startShield ?? 100))
                 hud.hurtPulse += 1
                 hurtFrom(lastShooterAtMe)
                 SFX.shared.play(.taggedHit, volume: 0.9)

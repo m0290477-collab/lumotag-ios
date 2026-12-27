@@ -52,11 +52,17 @@ extension Blaster {
 struct ArenaBackdrop: View {
     /// Build 19: only the top-most backdrop animates, and none while an opaque sheet covers the menu.
     @ObservedObject private var stack = BackdropStack.shared
+    @ObservedObject private var menuBG = MenuBackground.shared
     @State private var token = 0
     var body: some View {
         let live = stack.animates(token)
         ZStack {
-            BlueBackdrop(animated: live)
+            // build 21: the equipped background (Store › Backgrounds, free or Pro) replaces the default blue grid
+            if let l = menuBG.current {
+                MenuLookBackdrop(look: l, animated: live)
+            } else {
+                BlueBackdrop(animated: live)
+            }
             CinematicOverlay(animated: live)
         }
         .onAppear { if token == 0 { token = stack.push() } }

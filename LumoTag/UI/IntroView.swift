@@ -11,18 +11,23 @@ struct IntroView: View {
     @State private var finished = false
 
     var body: some View {
+        // Build 21: the first frame is the launch screen exactly (same backdrop picture, same round emblem, same size,
+        // same centre), so there is no jump from the system launch screen into the splash. Then the emblem lifts and
+        // the title appears under it.
+        let titleShown = phase >= 2
         ZStack {
-            Color(hex: 0x0A1240).ignoresSafeArea()
-            // light pools
-            RadialGradient(colors: [Color(hex: 0x1648F0).opacity(phase >= 1 ? 0.55 : 0), .clear], center: .center, startRadius: 0, endRadius: 520)
-                .ignoresSafeArea()
+            Image("LaunchBackdrop").resizable().scaledToFill().ignoresSafeArea()
             // horizon grid rising
             BlueBackdrop().opacity(phase >= 3 ? 0.55 : 0).ignoresSafeArea()
-            VStack(spacing: 14) {
-                LumoMark(size: 110)
-                    .scaleEffect(phase >= 1 ? 1 : 0.2)
-                    .opacity(phase >= 1 ? 1 : 0)
-                    .shadow(color: Theme.cyan.opacity(0.8), radius: 30)
+            // light pulse behind the emblem
+            Circle().fill(RadialGradient(colors: [Theme.cyan.opacity(phase >= 1 ? 0.35 : 0), .clear], center: .center, startRadius: 0, endRadius: 170))
+                .frame(width: 340, height: 340)
+                .offset(y: titleShown ? -Self.lift : 0)
+                .allowsHitTesting(false)
+            LumoEmblem(canvas: Self.emblemCanvas)
+                .scaleEffect(phase == 1 ? 1.05 : 1)
+                .offset(y: titleShown ? -Self.lift : 0)
+            VStack(spacing: 10) {
                 ZStack {
                     Text(title)
                         .font(Theme.display(52)).minimumScaleFactor(0.5).lineLimit(1)
@@ -43,8 +48,8 @@ struct IntroView: View {
                         )
                         .blendMode(.screen)
                 }
-                .opacity(phase >= 2 ? 1 : 0)
-                .scaleEffect(phase >= 2 ? 1 : 1.25)
+                .opacity(titleShown ? 1 : 0)
+                .scaleEffect(titleShown ? 1 : 1.25)
                 // build 19: no letter spacing on Arabic (it breaks the joined letters), brighter
                 Text(subtitle)
                     .font(Theme.body(17, .heavy)).tracking(ArabicText.tracking(4, for: subtitle))
@@ -53,9 +58,8 @@ struct IntroView: View {
                     .opacity(phase >= 3 ? 1 : 0)
                     .offset(y: phase >= 3 ? 0 : 12)
             }
-            Color.white.opacity(flash ? 0.85 : 0).ignoresSafeArea().allowsHitTesting(false)
-            CinematicOverlay()
-            // build 19: full-bleed (the cinematic black bars made the splash look letterboxed)
+            .offset(y: Self.titleOffset)
+            Color.white.opacity(flash ? 0.3 : 0).ignoresSafeArea().allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onTapGesture { finish() }
@@ -64,6 +68,12 @@ struct IntroView: View {
         .task { await run() }
         .accessibilityIdentifier("intro")
     }
+
+    /// Same as LaunchScreen.storyboard: a 180 pt emblem picture (140 pt medallion + glow) at the centre.
+    static let emblemCanvas: CGFloat = 180
+    /// How far the emblem lifts when the title comes in, and where the title block sits under it.
+    static let lift: CGFloat = 52
+    static let titleOffset: CGFloat = 84
 
     /// Build 19: the current brand (was the old "LUMO TAG").
     private var title: String { L.lang == .ar ? Brand.nameAR : Brand.shortEN.uppercased() }

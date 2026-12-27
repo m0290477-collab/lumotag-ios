@@ -341,6 +341,12 @@ final class Haptics {
         heavyGen.impactOccurred(intensity: k)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { self.notify.notificationOccurred(.error) }
     }
+    /// Build 21: low-health heartbeat: two soft thumps.
+    func heartbeat() {
+        guard enabled else { return }
+        light.impactOccurred(intensity: 0.55 * k)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { self.light.impactOccurred(intensity: 0.35 * self.k) }
+    }
     func recoil(_ k: Float) { if enabled { medium.impactOccurred(intensity: CGFloat(min(1, max(0.3, k))) * self.k) } }
 
     /// A shot: the weapon class's own pattern (snappy pistol, buzzy SMG, punchy rifle, heavy shotgun boom,

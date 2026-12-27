@@ -118,16 +118,27 @@ struct PillLabel: View {
     }
 }
 
+/// Build 21: the Lamassu medallion picture (round, gold ring, cyan glow; transparent outside). The picture is
+/// `canvas` points square and the medallion fills `circleFraction` of it; the rest is glow.
+struct LumoEmblem: View {
+    static let circleFraction: CGFloat = 0.78
+    var canvas: CGFloat
+    var body: some View {
+        Image("LamassuEmblem").resizable().interpolation(.high).scaledToFit()
+            .frame(width: canvas, height: canvas)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Logo mark drawn in code (original): a light prism with a beam.
 struct LumoMark: View {
     var size: CGFloat = 64
     @State private var spin = false
     /// Build 20: the Lamassu head (same art as the app icon) is the logo everywhere: splash, top bar, gate.
     var body: some View {
-        Image("LamassuMark").resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+        // build 21: the round medallion (no square crop); `size` is the medallion's diameter
+        LumoEmblem(canvas: size / LumoEmblem.circleFraction)
             .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Color(hex: 0xE8C35A).opacity(0.8), lineWidth: max(1, size * 0.03)))
             .accessibilityHidden(true)
     }
 

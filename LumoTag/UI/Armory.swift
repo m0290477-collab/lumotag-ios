@@ -14,6 +14,8 @@ struct ArmoryView: View {
     /// Build 19: a finish being previewed (Pro or not yet bought) and the Spark spend waiting for a yes.
     @State private var previewSkin: WeaponSkin?
     @State private var spend: SpendRequest?
+    /// Build 21: first tile shown in the weapon strip (whole tiles only, arrows page through).
+    @State private var stripPos: Int?
     @ObservedObject private var shop = PurchaseStore.shared
 
     enum Slot: String, CaseIterable { case primary, secondary, kit }
@@ -317,38 +319,72 @@ struct ArmoryView: View {
         }
     }
 
+    /// Build 21: the weapon strip shows only whole tiles (the last one used to be cut at the edge, e.g. SHIMAS),
+    /// snaps tile by tile, and has page arrows that dim at the ends. Works the same way in Arabic (mirrored).
     private var strip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Blaster.all) { b in
-                    let unlocked = store.isUnlocked(b)
-                    let isSel = weapon.id == b.id
-                    let eqP = store.profile.blasterID == b.id, eqS = store.profile.secondaryID == b.id
-                    Button { selected = b.id; preview = nil; previewSkin = nil; Haptics.shared.tap() } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            WeaponThumb(model: b.model, height: 34).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
-                            HStack(spacing: 3) {
-                                Text(b.name.uppercased()).font(Theme.display(9)).lineLimit(1)
-                                Spacer(minLength: 0)
-                                if !unlocked { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                                if eqP { Text("1").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.lime) }
-                                if eqS { Text("2").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.cyan) }
-                            }
-                            .foregroundStyle(.white)
+        GeometryReader { g in
+            let all = Blaster.all
+            let gap: CGFloat = 8, arrow: CGFloat = 26
+            let avail = max(200, g.size.width - arrow * 2 - 8)
+            let n = max(3, Int((avail + gap) / (96 + gap)))
+            let w = (avail - gap * CGFloat(n - 1)) / CGFloat(n)
+            let first = stripPos ?? 0
+            let maxFirst = max(0, all.count - n)
+            HStack(spacing: 4) {
+                stripArrow("chevron.backward", enabled: first > 0) { withAnimation(.easeOut(duration: 0.25)) { stripPos = max(0, first - n) } }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: gap) {
+                        ForEach(Array(all.enumerated()), id: \.offset) { i, b in
+                            weaponTile(b, width: w).id(i)
                         }
-                        .padding(5)
-                        .frame(width: 100, height: 52)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("weapon_\(b.id)")
+                    .scrollTargetLayout()
                 }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $stripPos, anchor: .leading)
+                .frame(width: avail)
+                stripArrow("chevron.forward", enabled: first < maxFirst) { withAnimation(.easeOut(duration: 0.25)) { stripPos = min(maxFirst, first + n) } }
             }
-            .padding(.horizontal, 10)
+            .frame(width: g.size.width, height: 56)
         }
         .frame(height: 56)
-        .mask(EdgeFade())
+        .accessibilityIdentifier("weaponStrip")
+    }
+
+    private func stripArrow(_ symbol: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: { if enabled { Haptics.shared.tap(); action() } }) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .heavy))
+                .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.25))
+                .frame(width: 26, height: 52)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(enabled ? 0.1 : 0.03)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(symbol == "chevron.forward" ? "stripNext" : "stripPrev")
+    }
+
+    private func weaponTile(_ b: Blaster, width: CGFloat) -> some View {
+        let unlocked = store.isUnlocked(b)
+        let isSel = weapon.id == b.id
+        let eqP = store.profile.blasterID == b.id, eqS = store.profile.secondaryID == b.id
+        return Button { selected = b.id; preview = nil; previewSkin = nil; Haptics.shared.tap() } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                WeaponThumb(model: b.model, height: 34).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
+                HStack(spacing: 3) {
+                    Text(b.name.uppercased()).font(Theme.display(9)).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                    if !unlocked { Image(systemName: "lock.fill").font(.system(size: 8)) }
+                    if eqP { Text("1").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.lime) }
+                    if eqS { Text("2").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.cyan) }
+                }
+                .foregroundStyle(.white)
+            }
+            .padding(5)
+            .frame(width: width, height: 52)
+            .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("weapon_\(b.id)")
     }
 
     // MARK: field kit (power cores) + tracer colour

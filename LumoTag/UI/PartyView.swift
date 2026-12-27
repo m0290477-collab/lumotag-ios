@@ -302,7 +302,11 @@ private struct SlotCard: View {
                 Spacer()
                 if card.ready == true || card.isHost { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.lime) }
             }
-            Text(card.name).font(Theme.body(14, .heavy)).lineLimit(1)
+            HStack(spacing: 6) {
+                // build 21: everyone sees each player's avatar + frame (unknown ids from other versions are ignored)
+                CardBadge(card: card, size: 30)
+                Text(card.name).font(Theme.body(14, .heavy)).lineLimit(1)
+            }
             HStack(spacing: 4) {
                 if isMe { PillLabel(text: L.t("lobby.you"), color: Theme.cyan) }
                 if card.isHost { PillLabel(text: L.t("lobby.host.tag"), color: Theme.amber) }
@@ -319,6 +323,11 @@ private struct SlotCard: View {
         }
         .padding(10)
         .frame(width: 140, height: 182)
+        .background(alignment: .center) {
+            if let bg = LookCatalog.by(card.bgID), bg.kind == .background {
+                BackgroundArt(look: bg).opacity(0.35).clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
         .background(HoloFrame(color: teamColor, strong: isMe))
         .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
     }
@@ -391,14 +400,14 @@ private struct MatchStage: View {
                 }.onEnded { _ in lastDrag = .zero }, including: arena.core.isAR ? .none : .all)
             CinematicEdges(slowmo: hud.letterbox)
             if hud.scope { ScopeOverlay(lens: arena.core.isAR) }
-            RedFlash(pulse: hud.hurtPulse, hpFrac: Double(me?.shield ?? 100) / Double(max(1, party.start?.rules.startShield ?? 100)), knocked: me?.isOut == true)
+            RedFlash(pulse: hud.hurtPulse, hpFrac: Double(me?.shield ?? 100) / Double(max(1, party.start?.rules.startShield ?? 100)), knocked: me?.isOut == true, amount: hud.hurtAmount)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: arena.core.perf)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .padding(.leading, 8).padding(.bottom, 4)
             }
             if party.phase == .playing {
-                Crosshair(locked: hud.lockedOn != nil, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope)
+                Crosshair(locked: hud.lockedOn != nil, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope, killPulse: hud.killPulse)
                 // build 18: the rival under the crosshair, with their HP (players asked to see enemy health)
                 if let id = hud.lockedOn, let p = party.snapshot?.players.first(where: { $0.id == id }) {
                     RivalTagLabel(name: p.name, hp: p.shield, max: party.start?.rules.startShield ?? 100, color: BeamColor.by(p.colorID).color)
@@ -426,13 +435,13 @@ private struct MatchStage: View {
                         // build 18: tag card of who knocked you out (team elimination / FFA), then the out pill
                         if let by = party.snapshot?.feed.last(where: { $0.hasSuffix(">" + me.id) })?.split(separator: ">").first.map(String.init),
                            let card = party.card(by) {
-                            CallingCard(name: card.name)
+                            CallingCard(name: card.name, card: card)
                         }
                         PillLabel(text: L.t("match.out.you"), color: Theme.violet)
                     } else if me.recoverAt != nil {
                         if let by = party.snapshot?.feed.last(where: { $0.hasSuffix(">" + me.id) })?.split(separator: ">").first.map(String.init),
                            let card = party.card(by) {
-                            CallingCard(name: card.name)
+                            CallingCard(name: card.name, card: card)
                         } else {
                             PillLabel(text: L.t("match.tagged.you"), color: Theme.amber)
                         }

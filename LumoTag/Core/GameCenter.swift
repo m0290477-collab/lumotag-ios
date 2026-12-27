@@ -76,20 +76,21 @@ final class GameCenter: ObservableObject {
     // MARK: - Scores (sanity-checked before they leave the phone)
 
     func submit(mode: SoloModeKind, score: Int, seconds: Double, wave: Int, rushClear: Double? = nil) {
-        guard isSignedIn else { return }
+        guard isSignedIn, !SaveGuard.shared.rankingBlocked else { return }
         if mode == .bossRush {
             guard let t = rushClear, ScoreSanity.plausibleRush(seconds: t) else { return }
             submit(Int((t * 100).rounded()), to: [.bossRush])
             return
         }
-        guard ScoreSanity.plausible(score: score, seconds: seconds, wave: wave) else { return }
+        // build 21: per-mode caps on top of the time check (client side only; the leaderboards are unchanged)
+        guard ScoreCaps.ok(mode: mode, score: score, wave: wave, seconds: seconds) else { return }
         var boards: [GCBoard] = [GCBoard.board(for: mode)]
         if mode == .waves { boards.append(.wavesWeekly) }
         submit(score, to: boards)
     }
 
     func submitOnline(score: Int, seconds: Double) {
-        guard isSignedIn, ScoreSanity.plausible(score: score, seconds: seconds) else { return }
+        guard isSignedIn, !SaveGuard.shared.rankingBlocked, score <= ScoreCaps.absolute, ScoreSanity.plausible(score: score, seconds: seconds) else { return }
         submit(score, to: [.online])
     }
 

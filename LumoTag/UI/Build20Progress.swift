@@ -326,14 +326,17 @@ struct ChallengeCard: View {
             }
             .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    Text(c.tier.name).font(.system(size: 8.5, weight: .black, design: .rounded)).foregroundStyle(.black)
-                        .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(c.tier.color))
-                    Text(ArabicText.westernDigits(c.title)).font(Theme.body(10, .bold)).foregroundStyle(claimed ? Theme.dim : .white)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        .strikethrough(claimed, color: Theme.dim)
-                }
+                // build 21: the title gets the full row width (the tier chip moved under it), wraps to two lines and
+                // scales down a little instead of ending in "…" (Arabic titles were cut)
+                Text(ArabicText.westernDigits(c.title)).font(Theme.body(10, .bold)).foregroundStyle(claimed ? Theme.dim : .white)
+                    .lineLimit(2).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .strikethrough(claimed, color: Theme.dim)
+                    .layoutPriority(1)
+                    .accessibilityIdentifier("challengeTitle")
                 HStack(spacing: 6) {
+                    Text(c.tier.name).font(.system(size: 8.5, weight: .black, design: .rounded)).foregroundStyle(.black)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(c.tier.color)).fixedSize()
                     NumberBar(value: Double(p), total: Double(c.goal), tint: done ? Theme.lime : c.tier.color)
                     Text(c.progressText(p)).font(Theme.num(9.5)).foregroundStyle(done ? Theme.lime : Theme.dim)
                         .environment(\.layoutDirection, .leftToRight).fixedSize()
@@ -352,7 +355,7 @@ struct ChallengeCard: View {
                             ChallengeRewardChips(c: c)
                         }
                     }
-                    .frame(minWidth: 62).frame(height: 26).padding(.horizontal, 4)
+                    .frame(minWidth: 56).frame(height: 26).padding(.horizontal, 4)
                     .background(Capsule().fill(done && !claimed ? Theme.amber : Color.white.opacity(0.07)))
                     .foregroundStyle(done && !claimed ? Color.black : (claimed ? Theme.lime : Theme.amber))
                 }

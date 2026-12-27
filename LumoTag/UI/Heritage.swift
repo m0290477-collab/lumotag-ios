@@ -35,7 +35,11 @@ enum HeritageImages {
 /// Menu background: build 8's blue backdrop.
 struct HeritageBackdrop: View {
     var motes = true
-    var body: some View { BlueBackdrop() }
+    @ObservedObject private var menuBG = MenuBackground.shared
+    var body: some View {
+        // build 21: the equipped background here too (gate / portal screens)
+        if let l = menuBG.current { MenuLookBackdrop(look: l) } else { BlueBackdrop() }
+    }
 }
 
 /// Build 8 panel shape: a plain rounded rectangle (kept under the name `Chamfer` so older call sites keep working).

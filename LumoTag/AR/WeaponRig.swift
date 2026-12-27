@@ -156,6 +156,7 @@ final class WeaponRig {
             loadedShown = nil
             attachHands(to: e, model: b.model)
             mountAttachments(b, on: e, mesh: m)
+            mountCharm()
             let mz = m.muzzle * b.hold.scale
             flash.position = mz + SIMD3<Float>(0, 0, -0.02)
             flame.position = mz
@@ -205,6 +206,36 @@ final class WeaponRig {
         }
     }
 
+    // MARK: build 21: the equipped charm hangs from the weapon's charm slot (matches and Try it)
+
+    private var charmRoot: Entity?
+    private var charmPivot: Entity?
+    private var charmSwing = CharmPendulum()
+    private var lastHolderPos = SIMD3<Float>(repeating: 0)
+    var charm: Charm? { didSet { if oldValue?.id != charm?.id { mountCharm() } } }
+
+    private func mountCharm() {
+        charmRoot?.removeFromParent(); charmRoot = nil; charmPivot = nil
+        guard let c = charm, let e = model, let m = mesh else { return }
+        let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
+        let built = CharmModel.build(c, radius: CharmMount.radius(length: len))
+        built.root.position = CharmMount.point(min: m.bboxMin, max: m.bboxMax)
+        e.addChild(built.root)
+        charmRoot = built.root
+        charmPivot = built.pivot
+        charmSwing = CharmPendulum()
+    }
+
+    /// Swing from the weapon's own motion (sway, recoil, reload) every frame.
+    private func swingCharm(_ dt: Float) {
+        guard let p = charmPivot, dt > 0 else { return }
+        let hp = holder.position
+        let v = (hp - lastHolderPos) / dt
+        lastHolderPos = hp
+        charmSwing.step(dt: dt, push: SIMD2<Float>(-v.x * 0.9, v.z * 0.9) * dt * 6)
+        p.orientation = simd_quatf(angle: charmSwing.side, axis: [0, 0, 1]) * simd_quatf(angle: charmSwing.fore, axis: [1, 0, 0])
+    }
+
     /// Builds a weapon's attachments ahead of play (loading screen), so a weapon switch only re-parents them.
     func prebuild(_ b: Blaster) {
         guard !b.attachments.isEmpty, let built = ModelLibrary.mesh(b.model) else { return }
@@ -242,6 +273,8 @@ final class WeaponRig {
     // MARK: actions
 
     func fire() {
+        charmSwing.foreV += 5
+        charmSwing.sideV += Float.random(in: -2...2)
         let k = blaster.recoil * (aiming ? 0.55 : 1)
         kickVel += SIMD4<Float>(0.9 * k, 2.6 * k, Float.random(in: -0.6...0.6) * k, Float.random(in: -0.8...0.8) * k)
         flashT = 0.05
@@ -353,6 +386,7 @@ final class WeaponRig {
 
     func update(dt: Float, core: ArenaCore) {
         time += dt
+        swingCharm(dt)
         // switch: lower, swap, raise
         let rs: Float = 6.5
         if raise < raiseTarget { raise = min(raiseTarget, raise + dt * rs) }

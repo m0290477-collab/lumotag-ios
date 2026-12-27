@@ -100,13 +100,13 @@ private struct SoloStage: View {
             }
             if HangWatchdog.shared.running { HangOverlay() }
             if hud.scope { ScopeOverlay(lens: game.core.isAR) }
-            RedFlash(pulse: hud.hurtPulse, hpFrac: showsShield ? Double(hud.shield) / Double(max(1, hud.maxShield)) : 1, knocked: hud.over)
+            RedFlash(pulse: hud.hurtPulse, hpFrac: showsShield ? Double(hud.shield) / Double(max(1, hud.maxShield)) : 1, knocked: hud.over, amount: hud.hurtAmount)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: game.core.perf)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: bars ? .bottom : .bottomLeading)
                     .padding(.leading, bars ? 0 : 8).padding(.bottom, 4)
             }
-            Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope || hud.over)
+            Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope || hud.over, killPulse: hud.killPulse)
             DamageIndicatorLayer(marks: hud.damage)
             if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
             Letterbox(on: hud.letterbox)

@@ -328,6 +328,10 @@ struct PlayerCard: Codable, Equatable, Identifiable, Hashable {
     var secondaryID: String? = nil
     var skinID: String? = nil
     var ready: Bool? = nil
+    /// Build 21: card looks other players see (optional, older phones simply leave them out).
+    var frameID: String? = nil
+    var bgID: String? = nil
+    var avatarID: String? = nil
     var color: BeamColor { BeamColor.by(colorID) }
     var blaster: Blaster { Blaster.by(blasterID) }
 }

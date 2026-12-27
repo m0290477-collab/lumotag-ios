@@ -97,18 +97,16 @@ enum DroneFactory {
         root.addChild(body)
         let r = size * coreScale
         // weak point: a soft glow on the sensor / lens (the model's own emissive eye stays visible inside it)
-        let eye = ModelEntity(mesh: FX.sphere(r), materials: [FX.glow(c, alpha: 0.5)])
+        // build 21: the weak point is a small crisp lens light (the big soft glow read as a pink blob under the drone)
+        let eye = ModelEntity(mesh: FX.sphere(r * 0.45), materials: [FX.glow(c, alpha: 0.8)])
         eye.position = eyePoint
-        let pupil = ModelEntity(mesh: FX.sphere(r * 0.45), materials: [FX.glow(.white, alpha: 0.9)])
+        let pupil = ModelEntity(mesh: FX.sphere(r * 0.22), materials: [FX.glow(.white, alpha: 0.95)])
         pupil.position = eyePoint + SIMD3<Float>(0, 0, -r * 0.4)
         root.addChild(eye); root.addChild(pupil)
         // engines: a faint downwash glow under the hull (pulses with the thrust)
         let engines = Entity()
         engines.name = "engines"
-        let wash = ModelEntity(mesh: FX.sphere(size * 0.08), materials: [FX.glow(c, alpha: 0.28)])
-        wash.position = [0, bmin.y * 0.8, 0]
-        wash.scale = [1.6, 0.4, 1.6]
-        engines.addChild(wash)
+        // build 21: no coloured downwash disc under the hull any more (it was the pink blob the owner saw)
         root.addChild(engines)
         if size > 1 {
             let glow = PointLight()

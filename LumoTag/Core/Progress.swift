@@ -385,10 +385,25 @@ final class ProfileStore: ObservableObject {
     private let key: String
     private let defaults: UserDefaults
 
+    /// Build 21: HMAC key for the save seal (device-only Keychain key for the real save; a fixed one in tests).
+    private let sealKey: Data
+    /// Build 21: true for the real on-device save (Keychain-backed checks); false for test / preview stores.
+    let usesDeviceStore: Bool
+
     init(defaults: UserDefaults = .standard, key: String = "lumotag.profile.v1") {
         self.defaults = defaults
         self.key = key
+        let device = defaults === UserDefaults.standard
+        usesDeviceStore = device
+        let sk = device ? SecureValues.sealKey() : (Data(repeating: 7, count: 32), false)
+        sealKey = sk.0
+        if device, Keychain.data("save.flag") != nil { SaveGuard.shared.tampered = true }
         if let d = defaults.data(forKey: key), let p = try? JSONDecoder().decode(Profile.self, from: d) {
+            // build 21: a save edited outside the game keeps working, but its scores stop going to Game Center
+            let verdict = SaveSeal.check(data: d, signature: defaults.string(forKey: key + ".seal"), key: sk.0, keyIsNew: sk.1)
+            if verdict == .tampered {
+                if device { SaveGuard.shared.tampered = true; Keychain.set(Data("1".utf8), "save.flag") } else { lastSealVerdict = .tampered }
+            } else { lastSealVerdict = verdict }
             profile = p
         } else {
             var p = Profile()
@@ -397,6 +412,7 @@ final class ProfileStore: ObservableObject {
         }
         L.lang = profile.settings.lang
         LiveSettings.shared.update(profile.settings)
+        if device { MenuBackground.shared.sync(equippedLook(.background)) }
     }
 
     static func defaultName() -> String {
@@ -404,10 +420,17 @@ final class ProfileStore: ObservableObject {
         return names.randomElement()! + "\(Int.random(in: 10...99))"
     }
 
+    /// Build 21 (tests): what the seal check said when this store loaded.
+    private(set) var lastSealVerdict: SaveSeal.Verdict = .unsigned
+
     private func save() {
-        if let d = try? JSONEncoder().encode(profile) { defaults.set(d, forKey: key) }
+        if let d = try? JSONEncoder().encode(profile) {
+            defaults.set(d, forKey: key)
+            defaults.set(SaveSeal.sign(d, key: sealKey), forKey: key + ".seal")
+        }
         L.lang = profile.settings.lang
         LiveSettings.shared.update(profile.settings)
+        if usesDeviceStore || SnapshotEnv.active { MenuBackground.shared.sync(equippedLook(.background)) }
     }
 
     var level: Int { Progression.level(for: profile.xp).level }
@@ -508,6 +531,8 @@ final class ProfileStore: ObservableObject {
     func canSpin(today: Date = Date()) -> Bool {
         let k = Progression.dayKey(today)
         // build 20: no free spin while the iPhone's date is set back before a day already seen
+        // build 21: also closed while the clock is behind the latest time this phone has shown (Keychain)
+        if usesDeviceStore && ClockRule.rolledBack(now: Date().timeIntervalSince1970, highWater: SecureValues.clockHighWater()) { return false }
         return profile.lastSpinDay != k && !ClockGuard.rolledBack(today: k, maxSeen: profile.modeWins["_maxDay"] ?? 0)
     }
 
@@ -790,6 +815,7 @@ final class ProfileStore: ObservableObject {
     func card(team: Int = 0, arSession: String? = nil, isHost: Bool = false) -> PlayerCard {
         PlayerCard(id: profile.playerID, name: profile.name.isEmpty ? "Player" : profile.name, colorID: profile.colorID,
                    blasterID: profile.blasterID, tune: tune(profile.blasterID), cores: profile.cores, team: team,
-                   arSession: arSession, isHost: isHost, secondaryID: profile.secondaryID, skinID: profile.skins[profile.blasterID])
+                   arSession: arSession, isHost: isHost, secondaryID: profile.secondaryID, skinID: profile.skins[profile.blasterID],
+                   frameID: equippedLook(.frame)?.id, bgID: equippedLook(.background)?.id, avatarID: equippedLook(.avatar)?.id)
     }
 }

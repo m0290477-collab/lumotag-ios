@@ -36,9 +36,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
-        UILaunchScreen:
-          UIColorName: LaunchBG
-          UIImageName: LamassuMark
+        UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arkit]
         UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: false

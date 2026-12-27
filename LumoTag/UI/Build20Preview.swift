@@ -83,28 +83,10 @@ final class PreviewGate: ObservableObject {
 
 struct LivePreview: View {
     let item: StoreItem
-    @EnvironmentObject var store: ProfileStore
-    @ObservedObject private var gate = PreviewGate.shared
-    @ObservedObject private var activity = AppActivity.shared
     var body: some View {
-        let r = CosmeticPreview.renderer(item) ?? .hitEffect
-        let spec = CosmeticPreview.spec(item, current: BeamColor.by(store.profile.colorID))
+        // build 21: one item-specific preview per kind (see StudioPreview); Pro sets keep their captions
         ZStack(alignment: .bottom) {
-            switch r {
-            case .turntable:
-                WeaponShowcase(blaster: store.blaster, skin: spec.finish, pauseInMatch: true, paused: gate.tryOpen)
-            case .card:
-                PlayerCardPreview(preview: spec.look).padding(.horizontal, 6)
-            case .charm:
-                WeaponShowcase(blaster: store.blaster, skin: store.skin(for: store.blaster), pauseInMatch: true, paused: true)
-                    .overlay(alignment: .center) { SwingingCharm(charm: spec.charm, size: 34).offset(x: 8, y: 22) }
-            default:
-                if AppEnv.no3D || gate.tryOpen || activity.inMatch {
-                    Preview2D(renderer: r, spec: spec)
-                } else {
-                    FirePreview(spec: spec, blaster: store.blaster)
-                }
-            }
+            StudioPreview(item: item)
             let caps = CosmeticPreview.captions(item)
             if !caps.isEmpty {
                 HStack(spacing: 3) {
@@ -116,7 +98,7 @@ struct LivePreview: View {
                 .padding(.bottom, 3)
             }
         }
-        .accessibilityIdentifier("livePreview_\(r.rawValue)")
+        .accessibilityIdentifier("livePreview_\(TryConfig.make(item).mode.rawValue)")
     }
 }
 
@@ -151,13 +133,18 @@ struct Preview2D: View {
     }
 
     /// One loop: 0-0.3 beam travels to the target, 0.3-1 hit effect grows and fades.
-    static func draw(_ g: GraphicsContext, size: CGSize, t: Double, renderer: PreviewRenderer, spec: LookSpec, small: Bool) {
+    static func draw(_ g: GraphicsContext, size: CGSize, t: Double, renderer: PreviewRenderer, spec: LookSpec, small: Bool,
+                     muzzle m: CGPoint? = nil, target tg: CGPoint? = nil, scale sc: CGFloat = 1, drone: Bool = true) {
         let w = size.width, h = size.height
-        let muzzle = CGPoint(x: w * 0.12, y: h * 0.72)
-        let target = CGPoint(x: w * 0.78, y: h * 0.42)
+        let muzzle = m ?? CGPoint(x: w * 0.12, y: h * 0.72)
+        let target = tg ?? CGPoint(x: w * 0.78, y: h * 0.42)
         let tc = Color(uiColor: ShotLook.halo(spec.tracer.ui))
+        if !small && !drone && t < 0.08 {
+            let mc = Color(hex: spec.muzzle ?? 0xFFC27A)
+            g.fill(Path(ellipseIn: CGRect(x: muzzle.x - 12 * sc, y: muzzle.y - 12 * sc, width: 24 * sc, height: 24 * sc)), with: .color(mc.opacity(0.9)))
+        }
         // target drone silhouette
-        if !small {
+        if !small && drone {
             var d = Path()
             d.addEllipse(in: CGRect(x: target.x - 16, y: target.y - 7, width: 32, height: 14))
             d.addRect(CGRect(x: target.x - 26, y: target.y - 2, width: 52, height: 3))
@@ -176,19 +163,19 @@ struct Preview2D: View {
             let ey: CGFloat = muzzle.y + (target.y - muzzle.y) * k
             let end = CGPoint(x: ex, y: ey)
             var b = Path(); b.move(to: muzzle); b.addLine(to: end)
-            g.stroke(b, with: .color(tc.opacity(0.35)), lineWidth: small ? 4 : 7)
-            g.stroke(b, with: .color(.white), lineWidth: small ? 1.2 : 1.8)
+            g.stroke(b, with: .color(tc.opacity(0.5)), lineWidth: (small ? 4 : 7) * sc)
+            g.stroke(b, with: .color(Color(uiColor: ShotLook.hotCore(spec.tracer.ui))), lineWidth: (small ? 1.2 : 1.8) * sc)
         } else if renderer == .tracer {
             // afterimage
             var b = Path(); b.move(to: muzzle); b.addLine(to: target)
-            g.stroke(b, with: .color(tc.opacity(0.18 * (1 - (t - 0.3) / 0.7))), lineWidth: 2)
+            g.stroke(b, with: .color(tc.opacity(0.18 * (1 - (t - 0.3) / 0.7))), lineWidth: 2 * sc)
         }
         // hit
         if t >= 0.28 {
             let k: CGFloat = CGFloat((t - 0.28) / 0.72)
             let c: Color = spec.proEffect.map { Color(hex: $0.b) } ?? tc
             let c2: Color = spec.proEffect.map { Color(hex: $0.c) } ?? .white
-            let r: CGFloat = (small ? 10 : 22) * (0.3 + k)
+            let r: CGFloat = (small ? 10 : 22) * (0.3 + k) * sc
             let fade: Double = Double(1 - k)
             g.fill(Path(ellipseIn: CGRect(x: target.x - r * 0.5, y: target.y - r * 0.5, width: r, height: r)), with: .color(c.opacity(0.5 * fade)))
             let style = spec.proEffect != nil ? 9 : (renderer == .hitEffect ? spec.effect.hashIndex : 0)
@@ -214,11 +201,11 @@ struct Preview2D: View {
             // hot sparks falling with gravity
             for i in 0..<(small ? 4 : 8) {
                 let a: CGFloat = CGFloat(i) / 8 * 2 * .pi
-                let v: CGFloat = (small ? 14 : 30) * k
+                let v: CGFloat = (small ? 14 : 30) * k * sc
                 let px: CGFloat = target.x + cos(a) * v
-                let py: CGFloat = target.y + sin(a) * v * 0.6 + 40 * k * k
+                let py: CGFloat = target.y + sin(a) * v * 0.6 + 40 * k * k * sc
                 let p = CGPoint(x: px, y: py)
-                g.fill(Path(ellipseIn: CGRect(x: p.x - 1.2, y: p.y - 1.2, width: 2.4, height: 2.4)), with: .color((i % 2 == 0 ? Color.white : Color(hex: 0xFFB45A)).opacity(fade)))
+                g.fill(Path(ellipseIn: CGRect(x: p.x - 1.2 * sc, y: p.y - 1.2 * sc, width: 2.4 * sc, height: 2.4 * sc)), with: .color((i % 2 == 0 ? Color.white : Color(hex: 0xFFB45A)).opacity(fade)))
             }
         }
     }
@@ -326,7 +313,8 @@ struct TryItSession {
     let itemID: String
     var started: Double
     var shots = 0
-    func left(now: Double) -> Double { max(0, Self.seconds - (now - started)) }
+    /// Build 21: never more than the limit (a clock read before the first tick showed values like "344,737s").
+    func left(now: Double) -> Double { max(0, min(Self.seconds, Self.seconds - (now - started))) }
     func over(now: Double) -> Bool { left(now: now) <= 0 }
 }
 
@@ -336,83 +324,161 @@ struct TryItView: View {
     @EnvironmentObject var store: ProfileStore
     @State private var session = TryItSession(itemID: "", started: 0)
     @State private var now: Double = 0
-    @State private var director: PreviewDirector?
-    @State private var pulse = 0
+    @State private var director: RangeDirector?
+    @State private var hitPulse = 0
+    @State private var killPulse = 0
+    @State private var fireTick = 0
+    @State private var lastDrag: CGSize = .zero
+    @State private var round = 0
+
+    private var cfg: TryConfig { TryConfig.make(item) }
+    private var isBackground: Bool { if case .look(let l) = item.kind { return l.kind == .background }; return false }
+    /// The range and a background preview run 10 s; inspecting a finish / charm or a card has nothing to use up.
+    private var timed: Bool { cfg.mode == .range || isBackground }
+
     var body: some View {
         let ar = L.lang == .ar
-        let spec = CosmeticPreview.spec(item, current: BeamColor.by(store.profile.colorID))
-        let r = CosmeticPreview.renderer(item) ?? .hitEffect
+        let c = cfg
+        let spec = StudioPreview.spec(c, store: store)
         ZStack {
-            Color.black.ignoresSafeArea()
-            if AppEnv.no3D {
-                Preview2D(renderer: r == .turntable || r == .charm || r == .card ? .tracer : r, spec: spec).id(pulse)
-            } else {
-                TryArena(spec: spec, blaster: store.blaster) { director = $0 }
+            Color.black
+            scene(c, spec: spec).id(round)
+            if c.mode == .range {
+                Crosshair(locked: false, spread: 2, hitPulse: hitPulse, hidden: false, killPulse: killPulse)
             }
             VStack {
                 HStack {
                     Label(ar ? "تجربة مجانية: \(item.name)" : "Free try: \(item.name)", systemImage: "scope")
                         .font(Theme.body(13, .heavy)).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(Capsule().fill(Color.black.opacity(0.4)))
                     Spacer()
-                    Text("\(Int(session.left(now: now).rounded(.up)))s").font(Theme.num(16)).foregroundStyle(Theme.amber)
-                        .environment(\.layoutDirection, .leftToRight)
+                    if timed {
+                        Text("\(Int(session.left(now: now).rounded(.up)))s").font(Theme.num(16)).foregroundStyle(Theme.amber)
+                            .environment(\.layoutDirection, .leftToRight)
+                            .accessibilityIdentifier("tryCountdown")
+                    }
                     CircleIconButton(symbol: "xmark") { close() }.accessibilityIdentifier("tryClose")
                 }
                 Spacer()
-                HStack {
-                    Text(ar ? "التجربة ما تعطيك الغرض. تشتريه من المتجر." : "Trying never gives you the item. Buy it in the Store.")
-                        .font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
-                    Spacer()
-                    Button {
-                        guard !session.over(now: now) else { return }
-                        session.shots += 1; pulse += 1
-                        director?.fire()
-                        Haptics.shared.fire(store.blaster.cls, recoil: store.blaster.recoil)
-                    } label: {
-                        Image(systemName: "scope").font(.system(size: 30, weight: .bold)).foregroundStyle(.black)
-                            .frame(width: 78, height: 78).background(Circle().fill(Theme.lime))
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(hint(c.mode, ar: ar)).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.9))
+                        Text(ar ? "التجربة ما تعطيك الغرض. تشتريه من المتجر." : "Trying never gives you the item. Buy it in the Store.")
+                            .font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("tryFire")
+                    .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+                    Spacer()
+                    if c.mode != .card {
+                        // optional: the range fires on its own; this adds a shot / makes the gun kick
+                        Button {
+                            guard !(timed && session.over(now: now)) else { return }
+                            session.shots += 1
+                            if c.mode == .range { director?.fireAtAim() } else { fireTick += 1; SFX.shared.play(RangeDirector.shotSound(store.blaster.cls), volume: 0.35) }
+                            Haptics.shared.fire(store.blaster.cls, recoil: store.blaster.recoil)
+                        } label: {
+                            Image(systemName: "scope").font(.system(size: 24, weight: .bold)).foregroundStyle(.black)
+                                .frame(width: 60, height: 60).background(Circle().fill(Theme.lime.opacity(0.85)))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("tryFire")
+                    }
                 }
             }
-            .padding(16)
-            if session.over(now: now) && now > 0 {
+            .padding(.horizontal, 54).padding(.vertical, 16)
+            if timed && session.over(now: now) && now > 0 {
                 VStack(spacing: 10) {
                     Text(ar ? "انتهت التجربة" : "Try finished").font(Theme.display(22)).foregroundStyle(.white)
-                    Text(ar ? "طلقات: \(session.shots)" : "Shots: \(session.shots)").font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
-                    Button(ar ? "رجوع للمتجر" : "Back to Store", action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan))
+                    if c.mode == .range {
+                        Text(ar ? "طلقات: \(director?.shots ?? session.shots)" : "Shots: \(director?.shots ?? session.shots)").font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
+                    }
+                    HStack(spacing: 10) {
+                        Button(ar ? "مرة ثانية" : "Again") { restart() }.buttonStyle(NeonButtonStyle(color: Theme.amber))
+                        Button(ar ? "رجوع للمتجر" : "Back to Store", action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan))
+                    }
                 }
                 .padding(22).background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy.opacity(0.95)))
             }
         }
+        .ignoresSafeArea()
+        .statusBarHidden(true)
         .onAppear {
             PreviewGate.shared.tryOpen = true
-            let t = CACurrentMediaTime()
-            session = TryItSession(itemID: item.id, started: t)
-            now = t // build 21: avoid a huge countdown (e.g. "1645s") before the first timer tick
+            if case .look(let l) = item.kind, l.kind == .background { MenuBackground.shared.preview = l }
+            restart()
         }
-        .onDisappear { PreviewGate.shared.tryOpen = false }
-        .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in now = CACurrentMediaTime() }
+        .onDisappear {
+            PreviewGate.shared.tryOpen = false
+            MenuBackground.shared.preview = nil
+        }
+        .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in
+            now = CACurrentMediaTime()
+            if timed && session.over(now: now) { director?.auto = false }
+        }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityIdentifier("tryItView")
     }
-}
 
-private struct TryArena: UIViewRepresentable {
-    let spec: LookSpec
-    let blaster: Blaster
-    var ready: (PreviewDirector) -> Void
-    func makeCoordinator() -> PreviewDirector { PreviewDirector() }
-    func makeUIView(context: Context) -> UIView {
-        let host = UIView(frame: UIScreen.main.bounds)
-        context.coordinator.start(in: host, blaster: blaster, spec: spec, interactive: true)
-        let d = context.coordinator
-        DispatchQueue.main.async { ready(d) }
-        return host
+    private func restart() {
+        let t = CACurrentMediaTime()
+        session = TryItSession(itemID: item.id, started: t)
+        now = t // never a huge countdown before the first timer tick
+        if round > 0 { director = nil }
+        round += 1
     }
-    func updateUIView(_ v: UIView, context: Context) {}
-    static func dismantleUIView(_ v: UIView, coordinator: PreviewDirector) { coordinator.stop() }
+
+    private func hint(_ m: TryMode, ar: Bool) -> String {
+        switch m {
+        case .range: return ar ? "يرمي تلقائياً على الدرونات بلون الطلقة وتأثير الإصابة" : "Auto-fire at the drones with this tracer and hit effect"
+        case .inspect: return ar ? "اسحب حتى تدوّر السلاح · اضغط للرمي" : "Drag to turn the weapon · tap to fire"
+        case .closeUp: return ar ? "الميدالية على سلاحك · اسحب للتدوير · اضغط للرمي وشوفها تتمرجح" : "The charm on your weapon · drag to turn · tap to fire and watch it swing"
+        case .card: return ar ? "هيج تبين بطاقتك والقوائم" : "How your card and menus will look"
+        }
+    }
+
+    @ViewBuilder private func scene(_ c: TryConfig, spec: LookSpec) -> some View {
+        switch c.mode {
+        case .range:
+            if AppEnv.no3D {
+                TryRange2D(spec: spec, renderer: CosmeticPreview.renderer(item) ?? .tracer, blaster: store.blaster, charm: spec.charm)
+            } else {
+                TryRangeArena(spec: spec, blaster: store.blaster) { d in
+                    d.onHit = { kill in
+                        hitPulse += 1
+                        if kill { killPulse += 1 }
+                    }
+                    director = d
+                }
+                .gesture(DragGesture().onChanged { v in
+                    director?.look(dx: Float(v.translation.width - lastDrag.width), dy: Float(v.translation.height - lastDrag.height))
+                    lastDrag = v.translation
+                }.onEnded { _ in lastDrag = .zero })
+            }
+        case .inspect:
+            ZStack {
+                StudioBackdrop(tint: spec.finish?.glow.map { Color(hex: $0) } ?? Theme.cyan)
+                WeaponShowcase(blaster: store.blaster, skin: spec.finish, inspect: true, fireTick: fireTick)
+                    .padding(.horizontal, 60).padding(.vertical, 50)
+            }
+        case .closeUp:
+            ZStack {
+                StudioBackdrop(tint: Color(hex: spec.charm?.hex ?? 0x3DF5FF))
+                if AppEnv.no3D {
+                    CharmCloseUp2D(blaster: store.blaster, skin: spec.finish, charm: spec.charm).padding(40)
+                } else {
+                    WeaponShowcase(blaster: store.blaster, skin: spec.finish, charm: spec.charm, closeUp: true, fireTick: fireTick)
+                }
+            }
+        case .card:
+            if case .look(let l) = item.kind, l.kind == .background {
+                MenuPreviewMock(look: l)
+            } else {
+                ZStack {
+                    if let bg = MenuBackground.shared.equipped { MenuLookBackdrop(look: bg) } else { BlueBackdrop() }
+                    PlayerCardPreview(preview: spec.look).frame(width: 300).padding(14).background(MenuPanel()).scaleEffect(1.5)
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Grid card hint (small moving preview)

@@ -160,6 +160,90 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    // MARK: - Build 21
+
+    private func item(_ id: String, in list: [StoreItem]) -> StoreItem { list.first { $0.id == id } ?? list[0] }
+
+    func testSnapshotBuild21() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false; MenuBackground.shared.sync(nil) }
+        let tracers = StoreCatalog.tracers, effects = StoreCatalog.effects, finishes = StoreCatalog.finishes
+        let cats: [(String, StoreItem)] = [
+            ("tracer_gold", item("tracer_gold", in: tracers)),
+            ("tracer_lapis", item("tracer_lapis", in: tracers)),
+            ("effect_star", item("effect_star", in: effects)),
+            ("effect_spark", item("effect_spark", in: effects)),
+            ("finish_gold", item("finish_gold", in: finishes)),
+            ("charm_ziggurat", StoreCatalog.charms[0]),
+            ("procharm_emberring", item("charm_pro_emberring", in: StoreCatalog.proCharms)),
+            ("proset_needle", item("proset_needle", in: StoreCatalog.proSets)),
+            ("proeffect_glacier", item("proeffect_glacier", in: StoreCatalog.proEffects)),
+            ("frame", StoreCatalog.looks(.frame)[1]),
+            ("background_pro", StoreCatalog.looks(.background).first { $0.isPro } ?? StoreCatalog.looks(.background)[0]),
+            ("avatar", StoreCatalog.looks(.avatar)[1]),
+        ]
+        for lang in [Lang.en, Lang.ar] {
+            L.lang = lang
+            let st = doneStore(lang)
+            st.profile.sparks = 168
+            // store preview panels, one per category (panel size as in the Store)
+            shoot("21_previews_a", lang: lang, store: st) {
+                HStack(spacing: 10) { ForEach(0..<4, id: \.self) { i in VStack(spacing: 4) { LivePreview(item: cats[i].1).frame(width: 200, height: 190); Text(cats[i].0).font(.caption2).foregroundStyle(.white) } } }
+            }
+            shoot("21_previews_b", lang: lang, store: st) {
+                HStack(spacing: 10) { ForEach(4..<8, id: \.self) { i in VStack(spacing: 4) { LivePreview(item: cats[i].1).frame(width: 200, height: 190); Text(cats[i].0).font(.caption2).foregroundStyle(.white) } } }
+            }
+            shoot("21_previews_c", lang: lang, store: st) {
+                HStack(spacing: 10) { ForEach(8..<12, id: \.self) { i in VStack(spacing: 4) { LivePreview(item: cats[i].1).frame(width: 200, height: 190); Text(cats[i].0).font(.caption2).foregroundStyle(.white) } } }
+            }
+            // the full Store per category (detail panel fills, need-more label with 168 Sparks)
+            for sec in [StoreView.Section.featured, .tracers, .effects, .finishes, .charms, .backgrounds] {
+                shoot("21_store_\(sec.rawValue)", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .store, storeSection: sec) }
+            }
+            // Try it per kind
+            for (name, it) in cats where ["tracer_gold", "effect_star", "finish_gold", "procharm_emberring", "proset_needle", "background_pro", "frame"].contains(name) {
+                shoot("22_try_\(name)", lang: lang, store: st, wait: 0.6) { TryItView(item: it) {} }
+            }
+            MenuBackground.shared.preview = nil
+            // equipped background behind the menus (Armory / Home)
+            shoot("23_armory_equipped_bg", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .armory) }
+            shoot("23_home_equipped_bg", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .home) }
+            // red hit feedback
+            shoot("24_hurt_hit", lang: lang, store: st) { HurtDemo(hp: 0.65, knocked: false, arrow: -0.9, flash: 0.9) }
+            shoot("24_hurt_low", lang: lang, store: st) { HurtDemo(hp: 0.18, knocked: false, arrow: 1.2, flash: 0.2) }
+            shoot("25_hit_marker", lang: lang, store: st) { ShooterDemo(t: 0.35, head: false, ko: false) }
+            shoot("25_kill_marker", lang: lang, store: st) { ShooterDemo(t: 0.35, head: true, ko: true) }
+            shoot("26_challenges", lang: lang, store: st) { ProgressSheet() }
+            // splash: first frame (same as the launch screen) and with the title
+            shoot("27_splash_start", lang: lang, store: richStore(lang), wait: 0.05) { IntroView(long: true) {} }
+            shoot("27_splash_title", lang: lang, store: richStore(lang), wait: 3.2) { IntroView(long: true) {} }
+        }
+        shootLaunchScreen()
+    }
+
+    /// The real LaunchScreen.storyboard rendered at both device sizes.
+    private func shootLaunchScreen() {
+        guard let dir = outDir else { return }
+        for d in Self.devices {
+            guard let vc = UIStoryboard(name: "LaunchScreen", bundle: .main).instantiateInitialViewController() else { continue }
+            let window = UIWindow(frame: CGRect(origin: .zero, size: d.size))
+            if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { window.windowScene = scene }
+            window.rootViewController = vc
+            window.isHidden = false
+            vc.view.frame = window.bounds
+            vc.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let fmt = UIGraphicsImageRendererFormat()
+            fmt.scale = 1.5
+            let img = UIGraphicsImageRenderer(bounds: vc.view.bounds, format: fmt).image { _ in _ = vc.view.drawHierarchy(in: vc.view.bounds, afterScreenUpdates: true) }
+            try? img.jpegData(compressionQuality: 0.85)?.write(to: dir.appendingPathComponent("27_launch_screen_\(d.name).jpg"))
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+    }
+
     /// Frame sequences for the demo videos (assembled with ffmpeg outside the test): shooter view, victim view.
     func testDemoVideoFrames() throws {
         guard let dir = outDir else { throw XCTSkip("SNAPSHOT_DIR not set") }
@@ -238,20 +322,18 @@ struct HurtDemo: View {
     var flash: Double = 1
     var beat: Double = 0.5
     var body: some View {
+        // build 21: PUBG-style red edge light + red direction arc; low health keeps a faint red edge. No blood.
         let c = RedFlash.energy
         ZStack {
             DemoRoom()
             PersonStandIn().offset(x: 120, y: 30)
-            RadialGradient(colors: [.clear, c.opacity(0.75 * flash)], center: .center, startRadius: 150, endRadius: 520).ignoresSafeArea()
-            if flash > 0.6 {
-                RadialGradient(colors: [.clear, Theme.cyan.opacity(0.3)], center: .center, startRadius: 160, endRadius: 520).offset(x: -6)
-                RadialGradient(colors: [.clear, Theme.magenta.opacity(0.3)], center: .center, startRadius: 160, endRadius: 520).offset(x: 6)
-            }
-            ShieldCracks(count: HurtRule.cracks(hpFrac: hp), color: c).opacity(knocked ? 0.4 : 0.85)
-            if HurtRule.lowPulse(hpFrac: hp) && !knocked {
-                RadialGradient(colors: [.clear, c.opacity(0.15 + 0.3 * abs(sin(beat * .pi)))], center: .center, startRadius: 190, endRadius: 520)
+            RadialGradient(colors: [.clear, c.opacity(0.85 * flash)], center: .center, startRadius: 140, endRadius: 520).ignoresSafeArea()
+            let low = HurtLook.lowEdge(hpFrac: knocked ? 0 : hp)
+            if low > 0 {
+                RadialGradient(colors: [.clear, c.opacity(low * (0.7 + 0.55 * abs(sin(beat * .pi))))], center: .center, startRadius: 180, endRadius: 520)
             }
             if let a = arrow { DamageIndicatorLayer(marks: [DamageMark(id: 1, angle: a)]) }
+            Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: knocked)
             VStack {
                 HealthBar(value: Int(hp * 100), max: 100, compact: true).padding(.top, 14)
                 Spacer()
@@ -305,15 +387,16 @@ struct ShooterDemo: View {
                     }
                 }
                 .position(x: 478, y: 250)
-                Text(head ? "−37" : "−25").font(Theme.num(20)).foregroundStyle(head ? Color(hex: 0xFFE066) : .white)
+                Text(head ? "37" : "25").font(Theme.num(20)).foregroundStyle(Color(hex: HitMarkLook.numberColor(crit: head)))
                     .position(x: 540, y: CGFloat(200 - 30 * k)).opacity(1 - k)
                 if head { Text("HEADSHOT ×1.5").font(Theme.body(14, .black)).foregroundStyle(Color(hex: 0xFFE066)).position(x: 478, y: 120) }
             }
             Crosshair(locked: true, spread: 4, hitPulse: hit ? 1 : 0, hidden: false)
             if hit && k < 0.5 {
                 // hit marker
+                // build 21: white X on a hit, red X on the knock-out
                 ForEach(0..<4, id: \.self) { i in
-                    Capsule().fill(Color.white).frame(width: 3, height: 12).offset(y: -16).rotationEffect(.degrees(45 + Double(i) * 90))
+                    Capsule().fill(Color(hex: HitMarkLook.color(kill: ko))).frame(width: ko ? 4 : 3, height: ko ? 15 : 12).offset(y: ko ? -19 : -16).rotationEffect(.degrees(45 + Double(i) * 90))
                 }
             }
             VStack {

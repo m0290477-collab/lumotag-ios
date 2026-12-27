@@ -349,7 +349,7 @@ struct StoreView: View {
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(MenuPanel())
-            if let sel { detail(sel.item, deal: sel.deal).frame(width: 224) }
+            if let sel { detail(sel.item, deal: sel.deal).frame(width: 236) }
         }
     }
 
@@ -360,7 +360,8 @@ struct StoreView: View {
         switch section {
         case .featured:
             HStack {
-                Text(ar ? "عروض اليوم: طقم برو + ٦ اختيارات إلك بخصم ١٠–٤٠٪" : "Today: a Pro set + 6 picks for you, 10–40% off").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                let n = max(0, items.count - 1)
+                Text(ar ? "عروض اليوم: طقم برو + \(n) اختيارات تقدر تشتريها هسه، خصم 10–40%" : "Today: a Pro set + \(n) picks you can buy now, 10–40% off").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -491,7 +492,9 @@ struct StoreView: View {
                 // build 20: every item plays its real look (3D on iPhone, animated 2D in the Simulator)
                 LivePreview(item: it).id(it.id)
             }
-            .frame(height: 124).frame(maxWidth: .infinity).clipped()
+            // build 21: the preview fills the panel (it was a small dark strip with empty space under the text)
+            .frame(minHeight: 120, maxHeight: .infinity).frame(maxWidth: .infinity).clipped()
+            .layoutPriority(1)
             .accessibilityIdentifier("storePreview")
             // build 20: the PRO badge sits on its own line (it overlapped long titles)
             Text(it.name.uppercased()).font(Theme.display(MenuMetrics.heading)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
@@ -522,9 +525,10 @@ struct StoreView: View {
                 }
                 .accessibilityIdentifier("lookRequirement")
             }
+            let ls = lines(it)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(lines(it), id: \.self) { l in
+                    ForEach(ls, id: \.self) { l in
                         Label(l, systemImage: it.isPro ? "checkmark.seal.fill" : "circle.fill")
                             .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.85))
                             .labelStyle(DotLabelStyle(pro: it.isPro))
@@ -532,8 +536,9 @@ struct StoreView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: .infinity)
+            .frame(height: min(CGFloat(ls.count) * 16 + 4, 96))
             action(it, st)
+            needMore(st)
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -559,6 +564,26 @@ struct StoreView: View {
             if l.isPro { out.append(ar ? "تجي ويه طقم برو: \(l.name)" : "Comes with the Pro set: \(l.name)") }
             return out
         case .proEffect(let p), .proSet(let p): return p.contents
+        }
+    }
+
+    /// Build 21: when Sparks are short, say how many more and where to earn them (the grey button had no reason).
+    @ViewBuilder private func needMore(_ st: ItemState) -> some View {
+        if case .buy(let p) = st, let label = SparkRule.needLabel(price: p, balance: store.profile.sparks, ar: ar) {
+            HStack(spacing: 6) {
+                Text(label).font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.amber).lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("needMore")
+                Spacer(minLength: 0)
+                Button { section = .rewards; Haptics.shared.tap() } label: {
+                    Label(ar ? "اكسب ✦" : "Earn ✦", systemImage: "sparkles").font(Theme.body(9.5, .heavy))
+                        .padding(.horizontal, 7).frame(height: 20)
+                        .background(Capsule().fill(Theme.amber.opacity(0.18))).foregroundStyle(Theme.amber)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("earnSparks")
+            }
+            Text(ar ? "العب جولات، استلم التحديات، ولف العجلة اليومية" : "Play matches, claim challenges, spin the daily wheel")
+                .font(Theme.body(8.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.8)
         }
     }
 

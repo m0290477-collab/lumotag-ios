@@ -126,7 +126,7 @@ final class Build20Tests: XCTestCase {
     func testTodaysPicksDeterministicNotOwnedDiscountBounded() {
         let s = store()
         let a = LiveOps.picks(day: "2026-12-26", store: s)
-        XCTAssertEqual(a.count, LiveOps.picksCount)
+        XCTAssertTrue((1...LiveOps.picksCount).contains(a.count), "build 21: only buyable-now picks, no look-alike names")
         XCTAssertEqual(a.map(\.id), LiveOps.picks(day: "2026-12-26", store: s).map(\.id))
         XCTAssertNotEqual(a.map(\.id), LiveOps.picks(day: "2026-12-27", store: s).map(\.id))
         for o in a {

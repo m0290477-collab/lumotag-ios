@@ -82,7 +82,7 @@ private struct PopupText: View {
     }
 }
 
-/// Red arcs around the crosshair pointing to where a hit came from.
+/// Red arcs around the crosshair pointing to where a hit came from (build 21: red again, PUBG-style).
 struct DamageIndicatorLayer: View {
     var marks: [DamageMark]
     var body: some View {
@@ -98,23 +98,23 @@ private struct DamageArc: View {
     var angle: Double
     @State private var fade = false
     var body: some View {
-        // build 20: energy colour (no red) + an arrow head pointing at the shooter
+        // build 21: PUBG-style red arc + chevron pointing at whoever hit you (drone or rival), gone in ~0.6 s
+        let red = RedFlash.energy
         ZStack {
             Path { p in
-                p.addArc(center: CGPoint(x: 130, y: 130), radius: 118, startAngle: .degrees(-90 - 22), endAngle: .degrees(-90 + 22), clockwise: false)
+                p.addArc(center: CGPoint(x: 130, y: 130), radius: 118, startAngle: .degrees(-90 - 24), endAngle: .degrees(-90 + 24), clockwise: false)
             }
-            .stroke(LinearGradient(colors: [RedFlash.energy, .white], startPoint: .leading, endPoint: .trailing),
-                    style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            .stroke(red, style: StrokeStyle(lineWidth: 9, lineCap: .round))
             Path { p in
-                p.move(to: CGPoint(x: 130, y: 0)); p.addLine(to: CGPoint(x: 118, y: 16)); p.addLine(to: CGPoint(x: 142, y: 16)); p.closeSubpath()
+                p.move(to: CGPoint(x: 130, y: 0)); p.addLine(to: CGPoint(x: 116, y: 15)); p.addLine(to: CGPoint(x: 130, y: 10)); p.addLine(to: CGPoint(x: 144, y: 15)); p.closeSubpath()
             }
-            .fill(Color.white)
+            .fill(red)
         }
-        .shadow(color: RedFlash.energy.opacity(0.9), radius: 8)
+        .shadow(color: red.opacity(0.8), radius: 6)
         .frame(width: 260, height: 260)
         .rotationEffect(.radians(angle))
         .opacity(fade ? 0 : 1)
-        .onAppear { withAnimation(.easeIn(duration: 1.1).delay(0.25)) { fade = true } }
+        .onAppear { if !SnapshotEnv.active { withAnimation(.easeIn(duration: HurtLook.arcLife * 0.75).delay(HurtLook.arcLife * 0.25)) { fade = true } } }
     }
 }
 

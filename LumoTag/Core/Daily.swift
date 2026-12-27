@@ -115,6 +115,12 @@ extension ProfileStore {
         let week = ResetClock.weekKey(today)
         // build 20: a date turned back never reopens an earlier day's challenges
         guard noteDay(day) else { return }
+        // build 21: the Keychain high-water mark survives deleting the save, so a turned-back clock is caught too
+        if usesDeviceStore {
+            let now = today.timeIntervalSince1970
+            if ClockRule.rolledBack(now: now, highWater: SecureValues.clockHighWater()) { return }
+            SecureValues.noteClock(now)
+        }
         guard profile.dailyDay != day || profile.weekKey != week else { return }
         var p = profile
         if p.dailyDay != day {

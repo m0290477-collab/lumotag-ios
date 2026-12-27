@@ -118,8 +118,11 @@ struct Crosshair: View {
     /// Build 19: Settings preview passes the style / colour being chosen; the HUD follows the saved settings live.
     var style: CrosshairStyle? = nil
     var color: UInt32? = nil
+    /// Build 21: bump on a kill / knock-out: the hit marker turns red and a little bigger.
+    var killPulse: Int = 0
     @ObservedObject private var live = LiveSettings.shared
     @State private var marker = false
+    @State private var killMark = false
     var body: some View {
         let st = live.value
         let gap = 7 + spread
@@ -147,16 +150,20 @@ struct Crosshair: View {
                         .offset(y: 5 + spread * 0.4)
                 }
             }
-            if marker {
+            if marker || killMark {
+                // build 21: PUBG-style X marker: white on a hit, red on a kill / KO
+                let mc = Color(hex: HitMarkLook.color(kill: killMark))
+                let big: CGFloat = killMark ? 1.35 : 1
                 switch st.hitMarker {
                 case .cross:
                     ForEach(0..<4) { i in
-                        Capsule().fill(Color.white).frame(width: 2.5, height: 8)
-                            .offset(y: -9)
+                        Capsule().fill(mc).frame(width: 2.6 * big, height: 9 * big)
+                            .overlay(Capsule().stroke(Color.black.opacity(0.5), lineWidth: 0.5))
+                            .offset(y: -10 * big)
                             .rotationEffect(.degrees(45 + Double(i) * 90))
                     }
                 case .ring:
-                    Circle().stroke(Color.white, lineWidth: 2.5).frame(width: 22, height: 22)
+                    Circle().stroke(mc, lineWidth: 2.5).frame(width: 22 * big, height: 22 * big)
                 case .off:
                     EmptyView()
                 }
@@ -168,45 +175,41 @@ struct Crosshair: View {
             marker = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { marker = false }
         }
+        .onChange(of: killPulse) { _, _ in
+            guard live.value.hitMarker != .off else { return }
+            killMark = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { killMark = false }
+        }
         .allowsHitTesting(false)
         .accessibilityIdentifier("reticle")
     }
 }
 
-/// Build 20: getting hit. No blood and no red splatter, ever: an energy-coloured light flash from the screen edges,
-/// a brief RGB-split glitch on that edge light, shield cracks from the edges that grow as your shield drops, a
-/// pulsing edge vignette at low shield, and a dim "knocked out" wash. All of it is a UI layer over the view: the
-/// camera image itself is never processed.
+/// Build 21: getting hit, PUBG-style: red light pulses in from the screen edges, stronger for bigger hits, and a
+/// faint red edge stays (with a heartbeat buzz) while health is low. Red is UI light only: no blood, no splatter,
+/// in solo and in party matches. Reduce Motion: a steady edge instead of the pulse. The camera image is never touched.
 struct RedFlash: View {
     var pulse: Int
-    /// 0...1 how much shield is left (cracks and the low-shield pulse follow it).
+    /// 0...1 how much shield is left (the low-health edge follows it).
     var hpFrac: Double = 1
     var knocked = false
+    /// 0.35...1 strength of the last hit (HurtLook.flash).
+    var amount: Double = 0.7
     @State private var on = false
-    @State private var glitch = false
-    @State private var beat = false
 
     static var energy: Color {
-        GameConfig.settings.colorBlind == .off ? Color(hex: HurtRule.energyHex) : Color(hex: GameConfig.settings.colorBlind.danger)
+        GameConfig.settings.colorBlind == .off ? Color(hex: HurtLook.redHex) : Color(hex: GameConfig.settings.colorBlind.danger)
     }
 
     var body: some View {
         let c = Self.energy
-        let cracks = HurtRule.cracks(hpFrac: hpFrac)
-        let low = HurtRule.lowPulse(hpFrac: hpFrac) && !knocked
+        let low = HurtLook.lowEdge(hpFrac: knocked ? 0 : hpFrac)
+        let reduced = MotionRule.current
         ZStack {
-            // edge light (centre stays clear so you can still aim)
-            RadialGradient(colors: [.clear, c.opacity(on ? 0.75 : 0)], center: .center, startRadius: 150, endRadius: 520)
-            // RGB-split glitch: two shifted copies of the edge light for ~0.12 s
-            RadialGradient(colors: [.clear, Theme.cyan.opacity(glitch ? 0.35 : 0)], center: .center, startRadius: 160, endRadius: 520)
-                .offset(x: glitch ? -6 : 0)
-            RadialGradient(colors: [.clear, Theme.magenta.opacity(glitch ? 0.35 : 0)], center: .center, startRadius: 160, endRadius: 520)
-                .offset(x: glitch ? 6 : 0)
-            if cracks > 0 { ShieldCracks(count: cracks, color: c).opacity(knocked ? 0.4 : 0.85) }
-            if low {
-                RadialGradient(colors: [.clear, c.opacity(beat ? 0.45 : 0.15)], center: .center, startRadius: 190, endRadius: 520)
-                    .onAppear { withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) { beat = true } }
-                    .onDisappear { beat = false }
+            // hit pulse (centre stays clear so you can still aim)
+            RadialGradient(colors: [.clear, c.opacity(on ? 0.85 * amount : 0)], center: .center, startRadius: 140, endRadius: 520)
+            if low > 0 {
+                LowHealthEdge(color: c, strength: low, pulse: !reduced)
             }
             if knocked {
                 Color(white: 0.12).opacity(0.55)
@@ -217,11 +220,34 @@ struct RedFlash: View {
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.6), value: knocked)
         .onChange(of: pulse) { _, _ in
-            withAnimation(.easeOut(duration: 0.05)) { on = true; glitch = true }
-            withAnimation(.easeIn(duration: 0.08).delay(0.12)) { glitch = false }
-            withAnimation(.easeIn(duration: 0.45).delay(0.08)) { on = false }
+            if MotionRule.current {
+                withAnimation(.linear(duration: 0.01)) { on = true }
+                withAnimation(.linear(duration: 0.2).delay(0.4)) { on = false }
+            } else {
+                withAnimation(.easeOut(duration: 0.06)) { on = true }
+                withAnimation(.easeIn(duration: 0.5).delay(0.1)) { on = false }
+            }
+        }
+        .task(id: low > 0) {
+            // heartbeat buzz while health is low (two soft thumps about once a second)
+            while low > 0 && !knocked && !Task.isCancelled {
+                Haptics.shared.heartbeat()
+                try? await Task.sleep(nanoseconds: 1_050_000_000)
+            }
         }
         .accessibilityIdentifier("redFlash")
+    }
+}
+
+/// Faint red edges while health is low: a slow pulse, or steady with Reduce Motion.
+struct LowHealthEdge: View {
+    var color: Color
+    var strength: Double
+    var pulse: Bool
+    @State private var beat = false
+    var body: some View {
+        RadialGradient(colors: [.clear, color.opacity(strength * (pulse ? (beat ? 1.25 : 0.7) : 1))], center: .center, startRadius: 180, endRadius: 520)
+            .onAppear { if pulse && !SnapshotEnv.active { withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) { beat = true } } }
     }
 }
 

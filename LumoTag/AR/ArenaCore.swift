@@ -911,7 +911,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Build 20: a realistic energy shot instead of a flat cartoon line: a thin white-hot core with a faint,
     /// desaturated halo, a very short life (~60 ms) and a dim afterimage that fades over ~0.2 s.
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, width: Float = 0.012, life: Float = 0.06) {
-        if ballistic { tracerRound(from: a, to: b); return }
+        if ballistic { tracerRound(from: a, to: b, color: color); return }
         let len = simd_length(b - a)
         guard len > 0.01, fxRoom > 0, let e = beamPool.acquire() else { return }
         let hot = ShotLook.halo(color)
@@ -950,27 +950,40 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// streak that flies fast from the muzzle to the hit point. Party / online (real people) never sets this.
     var ballistic = false
 
-    func tracerRound(from a: SIMD3<Float>, to b: SIMD3<Float>) {
+    /// Build 21: Try it slows the round down so you can watch it travel (1 = real speed).
+    var tracerSpeedScale: Float = 1
+    /// Build 21: Try it shows hit effects bigger (the drones are a few metres away).
+    var impactScale: Float = 1
+
+    /// Build 21: the round carries the equipped tracer colour (build 20 drew every round orange, so tracers did
+    /// not show in solo). A thin hot core tinted by the colour plus a coloured glow.
+    func tracerRound(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor = UIColor(hex: 0xFFB45A)) {
         let d = b - a
         let len = simd_length(d)
         guard len > 0.05, fxRoom > 0, let e = beamPool.acquire() else { return }
         let dir = d / len
-        let streak = min(ShotLook.tracerLength, len)
+        let streak = min(ShotLook.tracerLength * (tracerSpeedScale < 1 ? 1.4 : 1), len)
         let kids = e.children
         if kids.count >= 2, let glow = kids[0] as? ModelEntity, let core = kids[1] as? ModelEntity {
-            glow.model?.materials = [FX.glow(UIColor(hex: 0xFFB45A), alpha: 0.35)]
-            glow.scale = SIMD3<Float>(0.007, 0.007, streak)
-            core.model?.materials = [FX.glow(UIColor(hex: 0xFFF1D6), alpha: 1)]
-            core.scale = SIMD3<Float>(0.0022, 0.0022, streak)
+            glow.model?.materials = [FX.glow(color, alpha: 0.55)]
+            glow.scale = SIMD3<Float>(0.009, 0.009, streak)
+            core.model?.materials = [FX.glow(ShotLook.hotCore(color), alpha: 1)]
+            core.scale = SIMD3<Float>(0.0028, 0.0028, streak)
         }
         e.scale = .one
         let start = a + dir * (streak / 2)
         e.look(at: start + dir, from: start, relativeTo: root)
         e.isEnabled = true
-        let t = max(0.016, (len - streak) / ShotLook.tracerSpeed)
-        var item = FXItem(entity: e, velocity: dir * ShotLook.tracerSpeed, life: t, maxLife: t, kind: .tracer)
+        let speed = ShotLook.tracerSpeed * max(0.05, tracerSpeedScale)
+        let t = max(0.016, (len - streak) / speed)
+        var item = FXItem(entity: e, velocity: dir * speed, life: t, maxLife: t, kind: .tracer)
         item.pool = .beam
         fx.append(item)
+    }
+
+    /// Seconds a round takes to reach a point `len` metres away (Try it waits for it before the hit).
+    func roundTime(_ len: Float) -> Double {
+        Double(max(0.016, (len - ShotLook.tracerLength) / (ShotLook.tracerSpeed * max(0.05, tracerSpeedScale))))
     }
 
     /// Build 20: hot metal sparks that fall and bounce off the floor (white-hot to orange, never flat saturated).
@@ -1071,30 +1084,30 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     var proEffect: ProPack?
 
     func impact(at p: SIMD3<Float>, color: UIColor) {
-        sprite("fx_flash", at: p, size: 0.1, color: .white, alpha: 1, life: 0.05, grow: 1.15)
-        sprite("fx_glow", at: p, size: 0.14, color: ShotLook.halo(color), alpha: 0.6, life: 0.14, grow: 1.3)
+        sprite("fx_flash", at: p, size: 0.1 * impactScale, color: .white, alpha: 1, life: 0.05, grow: 1.15)
+        sprite("fx_glow", at: p, size: 0.14 * impactScale, color: ShotLook.halo(color), alpha: 0.6, life: 0.14, grow: 1.3)
         // build 20: hit on a drone = hot metal sparks that bounce + a quick shield ripple
-        hotSparks(at: p, count: perf.level >= 2 ? 7 : 3, speed: 1.8)
-        sprite("fx_ring", at: p, size: 0.12, color: ShotLook.halo(color), alpha: 0.5, life: 0.22, grow: 2.4)
+        hotSparks(at: p, count: perf.level >= 2 ? 7 : 3, speed: 1.8 * impactScale)
+        sprite("fx_ring", at: p, size: 0.12 * impactScale, color: ShotLook.halo(color), alpha: 0.5, life: 0.22, grow: 2.4)
         if let pe = proEffect {
             let b = UIColor(hex: pe.b), c = UIColor(hex: pe.c)
-            sprite("fx_ring", at: p, size: 0.16, color: b, alpha: 1, life: 0.34, grow: 3.8)
-            sprite("fx_flash", at: p, size: 0.3, color: c, alpha: 0.9, life: 0.2, grow: 2.0, spin: 4)
-            burst(at: p, color: b, count: 6, speed: 1.1, size: 0.009)
-            burst(at: p, color: c, count: 4, speed: 0.7, size: 0.007)
+            sprite("fx_ring", at: p, size: 0.16 * impactScale, color: b, alpha: 1, life: 0.34, grow: 3.8)
+            sprite("fx_flash", at: p, size: 0.3 * impactScale, color: c, alpha: 0.9, life: 0.2, grow: 2.0, spin: 4)
+            burst(at: p, color: b, count: 6, speed: 1.1 * impactScale, size: 0.009 * impactScale)
+            burst(at: p, color: c, count: 4, speed: 0.7 * impactScale, size: 0.007 * impactScale)
             return
         }
         switch tagEffect {
         case .spark:
-            burst(at: p, color: color, count: 6, speed: 0.9, size: 0.008)
+            burst(at: p, color: color, count: 6, speed: 0.9 * impactScale, size: 0.008 * impactScale)
         case .prism:
-            for c in Self.prismColors { burst(at: p, color: c, count: 3, speed: 1.1, size: 0.008) }
+            for c in Self.prismColors { burst(at: p, color: c, count: 3, speed: 1.1 * impactScale, size: 0.008 * impactScale) }
         case .nova:
-            sprite("fx_ring", at: p, size: 0.18, color: color, alpha: 1, life: 0.3, grow: 3.5)
-            burst(at: p, color: color, count: 4, speed: 0.8, size: 0.008)
+            sprite("fx_ring", at: p, size: 0.18 * impactScale, color: color, alpha: 1, life: 0.3, grow: 3.5)
+            burst(at: p, color: color, count: 4, speed: 0.8 * impactScale, size: 0.008 * impactScale)
         case .star:
-            sprite("fx_flash", at: p, size: 0.34, color: color, alpha: 1, life: 0.16, grow: 1.8, spin: 3)
-            burst(at: p, color: .white, count: 5, speed: 1.2, size: 0.007)
+            sprite("fx_flash", at: p, size: 0.34 * impactScale, color: color, alpha: 1, life: 0.16, grow: 1.8, spin: 3)
+            burst(at: p, color: .white, count: 5, speed: 1.2 * impactScale, size: 0.007 * impactScale)
         }
     }
     private static let prismColors: [UIColor] = ([0xFF4FD8, 0x3DF5FF, 0xB6FF3B, 0xFFB547] as [UInt32]).map { UIColor(hex: $0) }

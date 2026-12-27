@@ -33,6 +33,8 @@ final class SoloGame: ObservableObject {
         var rings = 0
         var hurtPulse = 0
         var hitPulse = 0
+        var killPulse = 0            // build 21: red hit marker on a kill
+        var hurtAmount: Double = 0.7 // build 21: edge flash strength of the last hit
         var tracking: String? = nil
         var blips: [RadarBlip] = []
         var feed: [FeedLine] = []
@@ -273,6 +275,9 @@ final class SoloGame: ObservableObject {
         self.beamColor = BeamColor.by(store.profile.colorID).ui
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
         core.proEffect = ProCatalog.ownsContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
+        // build 21: the equipped charm hangs on the weapon in matches
+        core.weapon.charm = ProCatalog.charm(id: store.profile.charmID).flatMap { store.ownsCharm($0) ? $0 : nil }
+        core.impactScale = 1.3   // build 21: hit effects read clearly on drones
         core.weapon.beamColor = beamColor
         // build 16: the effect pools and drone shots are warmed in `prepare` (a step per frame, behind the curtain)
         for w in loadout.weapons { core.weapon.prebuild(w) }
@@ -1045,6 +1050,7 @@ final class SoloGame: ObservableObject {
             popup(L.lang == .ar ? "الدرع صدّها" : "SHIELDED", at: nil, color: 0x3D6BFF, big: false)
             return
         }
+        hud.hurtAmount = HurtLook.flash(damage: amount, maxHP: max(1, hud.maxShield))
         hud.hurtPulse += 1
         hud.shake += 1
         hurtThisWave = true
@@ -1446,7 +1452,7 @@ final class SoloGame: ObservableObject {
             engine.droneHit()
             core.impact(at: o + d * t, color: beamColor)
             if n == 0 { landed(at: o + d * t, core: isCore) }
-            damage(dr, Int(amount.rounded()), pose: pose, sound: n == 0)
+            damage(dr, Int(amount.rounded()), pose: pose, sound: n == 0, crit: isCore)
             dmg *= 0.6
             endDist = max(endDist, t)
         }
@@ -1463,9 +1469,13 @@ final class SoloGame: ObservableObject {
         return core.room.raycast(origin: o, dir: d, maxDist: 12)
     }
 
-    private func damage(_ d: Drone, _ amount: Int, pose: ArenaCore.Pose, sound: Bool) {
+    private func damage(_ d: Drone, _ amount: Int, pose: ArenaCore.Pose, sound: Bool, crit: Bool = false) {
         guard d.hp > 0 else { return }
         d.hp -= amount
+        // build 21: small floating damage number (white; red on a weak-point hit) — Settings › Damage numbers
+        if GameConfig.settings.damageNumbers && amount > 0 {
+            popup("\(amount)", at: d.position + SIMD3<Float>(Float.random(in: -0.06...0.06), 0.12, 0), color: HitMarkLook.numberColor(crit: crit), big: false)
+        }
         d.hits += 1
         d.flashTimer = 0.07
         hud.hitPulse += 1
@@ -1473,6 +1483,7 @@ final class SoloGame: ObservableObject {
         let every = engine.stunEvery
         if every > 0 && d.hits % every == 0 { d.stunUntil = now + (d.boss != nil ? 0.8 : 1.6) }
         guard d.hp <= 0 else { return }
+        hud.killPulse += 1
         let pos = d.position
         core.explosion(at: pos, color: d.color, big: d.boss != nil, wreck: d.boss != nil)
         core.wreck(d.parts.pieces, at: pos, power: d.boss != nil ? 1.5 : 1)

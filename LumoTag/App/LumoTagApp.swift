@@ -15,6 +15,8 @@ struct LumoTagApp: App {
             defaults = .standard
         }
         let s = ProfileStore(defaults: defaults)
+        // build 21: soft check only (stops leaderboard scores on a modified device, never blocks play)
+        if defaults === UserDefaults.standard { SaveGuard.shared.deviceSuspicious = TamperCheck.run() }
         if let i = args.firstIndex(of: "-lang"), i + 1 < args.count, let l = Lang(rawValue: args[i + 1]) { s.setLang(l) }
         if args.contains("-skipSafety") {
             s.profile.settings.safetyAccepted = true

@@ -14,6 +14,8 @@ enum ShotLook {
     static let tracerSpeed: Float = 120
     /// The halo colour: the tracer colour pulled 35% toward white-hot (no flat saturated colour).
     static func halo(_ c: UIColor) -> UIColor { c.blended(with: .white, 0.35) }
+    /// Build 21: a tracer round's core: the colour pulled 65% toward white (reads as hot, keeps the colour).
+    static func hotCore(_ c: UIColor) -> UIColor { c.blended(with: .white, 0.65) }
     /// Volume of a far sound: full up to 1 m, fades to 25% at 8 m.
     static func distanceVolume(_ d: Float) -> Float { max(0.25, min(1, 1 - (d - 1) / 9.3)) }
 }

@@ -7,6 +7,8 @@ final class PartyController: ObservableObject {
     enum Role { case none, host, guest }
     /// Build 9: per-peer message budget (beams + lobby + snapshots stay far below it; floods are dropped).
     private var partyLimiter = RateLimiter(rate: 40, burst: 60)
+    /// Build 21: shot numbers (no replays), fire rate, damage range, gear count / position per player.
+    private var wireGuard = WireGuard()
     enum Phase: Equatable { case browsing, lobby, sync, countdown(Int), playing, results }
 
     @Published private(set) var role: Role = .none
@@ -149,6 +151,7 @@ final class PartyController: ObservableObject {
 
     private func begin(_ ms: MatchStart) {
         start = ms
+        wireGuard.reset()
         awarded = false
         lastAward = nil
         snapshot = nil
@@ -359,10 +362,25 @@ final class PartyController: ObservableObject {
             default: break
             }
         }
+        // build 21: guests take lobby / start / go / snapshots only from the host's phone
+        if role == .guest, let known = peerToPlayer[peer], let hostID = lobby?.players.first(where: { $0.isHost })?.id, known != hostID {
+            switch msg {
+            case .lobby, .start, .go, .snapshot: return
+            default: break
+            }
+        }
+        switch msg {
+        case .beam(let shooter, let target, let damage, let shot):
+            guard wireGuard.allowBeam(shooter: shooter, target: target, damage: damage, shot: shot, now: Self.now()) else { return }
+        case .gear(let player, _, let x, let y, let z):
+            guard wireGuard.allowGear(player: player, x: x, y: y, z: z) else { return }
+        default: break
+        }
         switch msg {
         case .hello(let incoming):
             var card = incoming
             card.name = NameFilter.sanitised(card.name) ?? (L.lang == .ar ? "لاعب" : "Player")
+            wireGuard.forget(card.id)
             peerToPlayer[peer] = card.id
             if isHost, var s = lobby {
                 if !s.players.contains(where: { $0.id == card.id }) && !s.canAdd() { return }
