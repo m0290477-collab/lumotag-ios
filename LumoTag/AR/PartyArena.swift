@@ -440,7 +440,7 @@ final class PartyArena: ObservableObject {
                     SFX.shared.play(.explosionBig)
                 }
                 self.hud.hitPulse += 1
-                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×1.5" : "HEADSHOT ×1.5", color: 0xFFE066) }
+                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×1.5" : "HEADSHOT ×1.5", color: 0xFFE066, y: 0.62) }
                 if GameConfig.settings.damageNumbers, damage > 0 {
                     var head = false
                     if case .body(let h) = sight, h || (shot.target?.head ?? false) { head = true }
@@ -547,10 +547,11 @@ final class PartyArena: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in if self?.hud.streak?.id == id { self?.hud.streak = nil } }
     }
 
-    private func popup(_ text: String, color: UInt32) {
+    /// Build 22: `y` 0.62 puts the headshot call under the crosshair, clear of the KO banner above it.
+    private func popup(_ text: String, color: UInt32, y: CGFloat = 0.4) {
         fxID += 1
         let id = fxID
-        hud.popups.append(ScorePopup(id: id, text: text, color: color, x: 0.5 + CGFloat.random(in: -0.05...0.05), y: 0.4, big: true))
+        hud.popups.append(ScorePopup(id: id, text: text, color: color, x: 0.5 + CGFloat.random(in: -0.05...0.05), y: y, big: true))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hud.popups.removeAll { $0.id == id } }
     }
 

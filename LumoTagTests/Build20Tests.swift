@@ -47,7 +47,7 @@ final class Build20Tests: XCTestCase {
             XCTAssertTrue(t.over(now: 100 + TryItSession.seconds))
         }
         XCTAssertEqual(s.profile, before, "trying items must not change the profile")
-        XCTAssertEqual(TryItSession.seconds, 10)
+        XCTAssertEqual(TryItSession.seconds, 15)   // build 22: 15 s
     }
 
     // MARK: challenges

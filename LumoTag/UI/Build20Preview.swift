@@ -309,7 +309,8 @@ final class PreviewDirector {
 
 /// Pure bookkeeping for a test-fire (unit-tested): it has a time limit and never touches the profile.
 struct TryItSession {
-    static let seconds: Double = 10
+    /// Build 22: 15 s (10 s felt short on the iPhone).
+    static let seconds: Double = 15
     let itemID: String
     var started: Double
     var shots = 0
@@ -320,6 +321,8 @@ struct TryItSession {
 
 struct TryItView: View {
     let item: StoreItem
+    /// Snapshots: open as if this many seconds had already run (the range runs its rules for that long).
+    var startOffset: Double = 0
     var close: () -> Void
     @EnvironmentObject var store: ProfileStore
     @State private var session = TryItSession(itemID: "", started: 0)
@@ -330,6 +333,8 @@ struct TryItView: View {
     @State private var fireTick = 0
     @State private var lastDrag: CGSize = .zero
     @State private var round = 0
+    /// Build 22: the range rules for the 2D range (Simulator); the 3D range keeps its own in RangeDirector.
+    @State private var sim2D = RangeSim()
 
     private var cfg: TryConfig { TryConfig.make(item) }
     private var isBackground: Bool { if case .look(let l) = item.kind { return l.kind == .background }; return false }
@@ -344,7 +349,7 @@ struct TryItView: View {
             Color.black
             scene(c, spec: spec).id(round)
             if c.mode == .range {
-                Crosshair(locked: false, spread: 2, hitPulse: hitPulse, hidden: false, killPulse: killPulse)
+                Crosshair(locked: director?.locked ?? false, spread: 2, hitPulse: hitPulse, hidden: false, killPulse: killPulse)
             }
             VStack {
                 HStack {
@@ -359,7 +364,12 @@ struct TryItView: View {
                     }
                     CircleIconButton(symbol: "xmark") { close() }.accessibilityIdentifier("tryClose")
                 }
+                // build 22: a Pro set shows every part it brings (the charm included) while the range plays
+                if c.mode == .range, case .proSet = item.kind {
+                    HStack { SetPartsStrip(spec: spec, blaster: store.blaster); Spacer() }
+                }
                 Spacer()
+                if !(timed && session.over(now: now) && now > 0) {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(hint(c.mode, ar: ar)).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.9))
@@ -373,7 +383,7 @@ struct TryItView: View {
                         Button {
                             guard !(timed && session.over(now: now)) else { return }
                             session.shots += 1
-                            if c.mode == .range { director?.fireAtAim() } else { fireTick += 1; SFX.shared.play(RangeDirector.shotSound(store.blaster.cls), volume: 0.35) }
+                            if c.mode == .range { if let d = director { d.fireAtAim() } else if let i = sim2D.pickTarget(fwd: [0, 0, -1]) { _ = sim2D.fire(at: i, flight: { p in Double(simd_length(p)) / 8 }) } } else { fireTick += 1; SFX.shared.play(RangeDirector.shotSound(store.blaster.cls), volume: 0.35) }
                             Haptics.shared.fire(store.blaster.cls, recoil: store.blaster.recoil)
                         } label: {
                             Image(systemName: "scope").font(.system(size: 24, weight: .bold)).foregroundStyle(.black)
@@ -383,20 +393,16 @@ struct TryItView: View {
                         .accessibilityIdentifier("tryFire")
                     }
                 }
+                }
             }
             .padding(.horizontal, 54).padding(.vertical, 16)
             if timed && session.over(now: now) && now > 0 {
-                VStack(spacing: 10) {
-                    Text(ar ? "انتهت التجربة" : "Try finished").font(Theme.display(22)).foregroundStyle(.white)
-                    if c.mode == .range {
-                        Text(ar ? "طلقات: \(director?.shots ?? session.shots)" : "Shots: \(director?.shots ?? session.shots)").font(Theme.body(12, .bold)).foregroundStyle(Theme.dim)
-                    }
-                    HStack(spacing: 10) {
-                        Button(ar ? "مرة ثانية" : "Again") { restart() }.buttonStyle(NeonButtonStyle(color: Theme.amber))
-                        Button(ar ? "رجوع للمتجر" : "Back to Store", action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan))
-                    }
+                // build 22: a low card with shots / hits / kills, so the drones above stay in view
+                VStack {
+                    Spacer()
+                    TryFinishedCard(stats: tryStats, showStats: c.mode == .range, again: { restart() }, back: close)
+                        .padding(.horizontal, 54).padding(.bottom, 14)
                 }
-                .padding(22).background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy.opacity(0.95)))
             }
         }
         .ignoresSafeArea()
@@ -411,8 +417,10 @@ struct TryItView: View {
             MenuBackground.shared.preview = nil
         }
         .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in
-            now = CACurrentMediaTime()
-            if timed && session.over(now: now) { director?.auto = false }
+            let t = CACurrentMediaTime()
+            if AppEnv.no3D, cfg.mode == .range, !(timed && session.over(now: t)) { step2D(t - now) }
+            now = t
+            if timed && session.over(now: now) { director?.auto = false; sim2D.auto = false }
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityIdentifier("tryItView")
@@ -420,10 +428,31 @@ struct TryItView: View {
 
     private func restart() {
         let t = CACurrentMediaTime()
-        session = TryItSession(itemID: item.id, started: t)
+        let ahead = round == 0 ? startOffset : 0
+        session = TryItSession(itemID: item.id, started: t - ahead)
         now = t // never a huge countdown before the first timer tick
         if round > 0 { director = nil }
+        sim2D = RangeSim()
+        if AppEnv.no3D && cfg.mode == .range && ahead > 0 {
+            var left = min(ahead, TryItSession.seconds)
+            while left > 0 { step2D(min(0.05, left)); left -= 0.05 }
+            sim2D.auto = false
+        }
         round += 1
+    }
+
+    /// Shots / hits / kills of this try (3D range or the 2D range rules).
+    private var tryStats: TryStats { director?.stats ?? sim2D.stats }
+
+    private func step2D(_ dt: Double) {
+        guard dt > 0 else { return }
+        var left = min(dt, 1)
+        while left > 0 {
+            let d = min(0.05, left)
+            let ev = sim2D.step(d, fwd: [0, 0, -1], flight: { p in Double(simd_length(p)) / 8 })
+            for e in ev { if case .hit(_, _, let kill) = e { hitPulse += 1; if kill { killPulse += 1 } } }
+            left -= d
+        }
     }
 
     private func hint(_ m: TryMode, ar: Bool) -> String {

@@ -115,6 +115,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private var lastSpin: Float = 0
         private var recoil: Float = 0
         private var zoomK: Float = 0
+        private var closeOffset: Float = 0
         /// Build 16: fit each weapon to the view (it used to be scaled by length only and hung off its grip pivot,
         /// so long guns ran off the left and the pistol came out huge and clipped).
         private weak var view: ARView?
@@ -209,7 +210,9 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             guard force || abs(a - fitAspect) > 0.02 else { return }
             fitAspect = a
             // farthest the drifting camera gets (+5 cm) minus a little for the swing toward it
-            let k = ShowcaseFit.scale(size: f.size, fovY: Self.fovY, distance: Self.camDistance - 0.05, aspect: a) * (closeUp ? 2.4 : 1)
+            // build 22: the close-up frames the whole gun AND its hanging charm (build 21 zoomed 2.4x and cropped the gun)
+            let k = closeUp ? CloseUpFit.scale(size: f.size, fovY: Self.fovY, distance: Self.camDistance + 0.05, aspect: a)
+                            : ShowcaseFit.scale(size: f.size, fovY: Self.fovY, distance: Self.camDistance - 0.05, aspect: a)
             f.entity.scale = SIMD3<Float>(repeating: k)
             f.entity.position = -f.center * k
         }
@@ -218,8 +221,17 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             time += dt
             refit()
             zoomK += ((inspect ? 1 : 0) - zoomK) * min(1, dt * 4)
-            spinVel += ((inspect ? 0.25 : 0.55) - spinVel) * min(1, dt * 1.5)
-            angle += dt * spinVel
+            if !closeUp { spinVel += ((inspect ? 0.25 : 0.55) - spinVel) * min(1, dt * 1.5) }
+            if closeUp {
+                // build 22: keep the charm side toward the camera: a gentle sway around the side view; a drag turns
+                // it and it settles back
+                spinVel *= max(0, 1 - dt * 2.2)
+                closeOffset += dt * spinVel
+                closeOffset += (0 - closeOffset) * min(1, dt * 0.8)
+                angle = .pi + closeOffset + (MotionRule.current ? 0 : 0.42 * sin(time * 0.45))
+            } else {
+                angle += dt * spinVel
+            }
             pop += (1 - pop) * min(1, dt * 7)
             // build 21: charm swing from the turn (spin speed changes) and from recoil kicks
             recoil += (0 - recoil) * min(1, dt * 9)
@@ -279,6 +291,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             // build 21: the charm on its slot; a close-up centres the view on it (the gun turns around the charm)
             charmPivot = nil
             var centre = (m.bboxMax + m.bboxMin) / 2
+            var fitSize = m.bboxMax - m.bboxMin
             if let c = charm {
                 let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
                 let r = CharmMount.radius(length: len)
@@ -288,10 +301,15 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
                 built.0.addChild(ch.root)
                 charmPivot = ch.pivot
                 swing = CharmPendulum()
-                if closeUp { centre = slot - SIMD3<Float>(0, r * 1.6, 0) }
+                if closeUp {
+                    ch.root.scale = SIMD3<Float>(repeating: CloseUpFit.charmScale)
+                    let box = CloseUpFit.box(gunMin: m.bboxMin, gunMax: m.bboxMax, slot: slot, radius: r)
+                    centre = (box.0 + box.1) / 2
+                    fitSize = box.1 - box.0
+                }
             }
             // centred on its own bounding box and sized to fit the view (refit when the view's shape changes)
-            fitted = (built.0, m.bboxMax - m.bboxMin, centre)
+            fitted = (built.0, fitSize, centre)
             fitAspect = 0
             refit(force: true)
             if fitAspect == 0 {

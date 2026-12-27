@@ -271,8 +271,15 @@ struct AvatarArt: View {
         ZStack {
             Circle().fill(RadialGradient(colors: [a.opacity(0.95), a.opacity(0.45)], center: .topLeading, startRadius: 2, endRadius: size))
             Circle().strokeBorder(b.opacity(0.9), lineWidth: max(1.5, size * 0.04))
-            Image(systemName: look.symbol).font(.system(size: size * 0.46, weight: .bold)).foregroundStyle(b)
-                .shadow(color: look.animated ? b.opacity(glow ? 0.9 : 0.2) : .clear, radius: size * 0.12)
+            // build 22: a drawn picture for every avatar (Pro avatars show their set emblem)
+            Group {
+                if let art = EmblemArt.id(avatar: look), EmblemArt.has(art) {
+                    EmblemCanvas(art: art, hex: look.b, medallion: false).frame(width: size * 0.66, height: size * 0.66)
+                } else {
+                    Image(systemName: look.symbol).font(.system(size: size * 0.46, weight: .bold)).foregroundStyle(b)
+                }
+            }
+            .shadow(color: look.animated ? b.opacity(glow ? 0.9 : 0.2) : .clear, radius: size * 0.12)
         }
         .frame(width: size, height: size)
         .onAppear { if look.animated && !MotionRule.current { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { glow = true } } }

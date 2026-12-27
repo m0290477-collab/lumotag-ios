@@ -16,7 +16,12 @@ struct IntroView: View {
         // the title appears under it.
         let titleShown = phase >= 2
         ZStack {
-            Image("LaunchBackdrop").resizable().scaledToFill().ignoresSafeArea()
+            // build 22: the picture fills the whole screen edge to edge (a thin darker strip showed on the right)
+            GeometryReader { g in
+                Image("LaunchBackdrop").resizable().scaledToFill()
+                    .frame(width: g.size.width + 2, height: g.size.height + 2).position(x: g.size.width / 2, y: g.size.height / 2).clipped()
+            }
+            .ignoresSafeArea()
             // horizon grid rising
             BlueBackdrop().opacity(phase >= 3 ? 0.55 : 0).ignoresSafeArea()
             // light pulse behind the emblem

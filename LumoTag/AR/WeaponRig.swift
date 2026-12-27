@@ -213,6 +213,8 @@ final class WeaponRig {
     private var charmSwing = CharmPendulum()
     private var lastHolderPos = SIMD3<Float>(repeating: 0)
     var charm: Charm? { didSet { if oldValue?.id != charm?.id { mountCharm() } } }
+    /// Build 22: Try it shows the charm larger on the gun so a Pro set's charm reads in the range.
+    var charmScale: Float = 1 { didSet { charmRoot?.scale = SIMD3<Float>(repeating: charmScale) } }
 
     private func mountCharm() {
         charmRoot?.removeFromParent(); charmRoot = nil; charmPivot = nil
@@ -220,6 +222,7 @@ final class WeaponRig {
         let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
         let built = CharmModel.build(c, radius: CharmMount.radius(length: len))
         built.root.position = CharmMount.point(min: m.bboxMin, max: m.bboxMax)
+        built.root.scale = SIMD3<Float>(repeating: charmScale)
         e.addChild(built.root)
         charmRoot = built.root
         charmPivot = built.pivot

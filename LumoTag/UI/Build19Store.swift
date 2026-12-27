@@ -463,11 +463,12 @@ struct StoreView: View {
             Capsule().fill(LinearGradient(colors: [.white, c.color, c.color.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
                 .frame(width: big ? 150 : 70, height: big ? 10 : 6).shadow(color: c.color, radius: big ? 10 : 5)
         case .effect(let e):
-            Image(systemName: e.symbol).font(.system(size: big ? 46 : 24, weight: .bold)).foregroundStyle(BeamColor.by(store.profile.colorID).color)
+            // build 22: each hit effect has its own drawn burst (was an SF Symbol)
+            EmblemCanvas(art: EmblemArt.id(for: e), hex: BeamColor.by(store.profile.colorID).hex, medallion: false).frame(width: big ? 64 : 32, height: big ? 64 : 32)
         case .proEffect(let p):
             ZStack {
-                Circle().strokeBorder(Color(hex: p.b), lineWidth: big ? 3 : 2).frame(width: big ? 70 : 34, height: big ? 70 : 34)
-                Image(systemName: p.symbol).font(.system(size: big ? 34 : 18, weight: .bold)).foregroundStyle(Color(hex: p.c))
+                Circle().strokeBorder(Color(hex: p.c).opacity(0.8), lineWidth: big ? 2 : 1.2).frame(width: big ? 74 : 36, height: big ? 74 : 36)
+                EmblemCanvas(art: EmblemArt.id(fx: p), hex: p.b, medallion: false).frame(width: big ? 58 : 28, height: big ? 58 : 28)
             }
             .shadow(color: Color(hex: p.b), radius: big ? 12 : 5)
         case .charm(let c):

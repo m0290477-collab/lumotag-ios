@@ -223,6 +223,77 @@ final class SnapshotTests: XCTestCase {
         shootLaunchScreen()
     }
 
+    // MARK: - Build 22
+
+    func testSnapshotBuild22() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false; MenuBackground.shared.sync(nil); MenuBackground.shared.preview = nil }
+        let charms = ProCatalog.allCharms
+        for lang in [Lang.en, Lang.ar] {
+            L.lang = lang
+            let st = doneStore(lang)
+            st.profile.sparks = 168
+            // every charm / medal with its own art, then hit effects, Pro effects and avatars
+            shoot("30_charms_gallery", lang: lang, store: st) {
+                ZStack {
+                    StudioBackdrop()
+                    VStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { row in
+                            HStack(spacing: 6) {
+                                ForEach(Array(charms.enumerated()).filter { $0.offset / 9 == row }, id: \.offset) { _, c in
+                                    VStack(spacing: 2) {
+                                        CharmChip(charm: c, size: 62)
+                                        Text(c.name).font(.system(size: 8, weight: .heavy)).foregroundStyle(.white).lineLimit(1).frame(width: 74)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            shoot("30b_effects_avatars_gallery", lang: lang, store: st) {
+                ZStack {
+                    StudioBackdrop()
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            ForEach(TagEffect.allCases) { e in EmblemCanvas(art: EmblemArt.id(for: e), hex: 0x3DF5FF, medallion: false).frame(width: 52, height: 52) }
+                            ForEach(ProCatalog.fx, id: \.key) { p in EmblemCanvas(art: EmblemArt.id(fx: p), hex: p.b, medallion: false).frame(width: 52, height: 52) }
+                        }
+                        HStack(spacing: 8) { ForEach(LookCatalog.avatars.prefix(9), id: \.id) { l in AvatarArt(look: l, size: 64) } }
+                        HStack(spacing: 8) { ForEach(LookCatalog.avatars.dropFirst(9), id: \.id) { l in AvatarArt(look: l, size: 64) } }
+                    }
+                }
+            }
+            for sec in [StoreView.Section.charms, .effects, .avatars, .pro] {
+                shoot("31_store_\(sec.rawValue)", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .store, storeSection: sec) }
+            }
+            let bull = StoreItem(kind: .charm(ProCatalog.charm(id: "wingedbull")!))
+            let tracer = StoreCatalog.tracers.first { $0.id == "tracer_gold" } ?? StoreCatalog.tracers[1]
+            let nova = StoreItem(kind: .proSet(ProCatalog.sets.first { $0.key == "nova" }!))
+            let cryo = StoreItem(kind: .proSet(ProCatalog.sets.first { $0.key == "cryo" }!))
+            let crown = StoreItem(kind: .charm(ProCatalog.charm(ProCatalog.charms.first { $0.key == "crown" }!)))
+            shoot("32_try_charm_wingedbull", lang: lang, store: st, wait: 0.6) { TryItView(item: bull) {} }
+            shoot("32_try_charm_crown", lang: lang, store: st, wait: 0.6) { TryItView(item: crown) {} }
+            shoot("32b_preview_charm_wingedbull", lang: lang, store: st) {
+                HStack(spacing: 10) { LivePreview(item: bull).frame(width: 260, height: 200); LivePreview(item: crown).frame(width: 260, height: 200) }
+            }
+            shoot("33_try_tracer_running", lang: lang, store: st, wait: 0.6) { TryItView(item: tracer, startOffset: 5) {} }
+            shoot("33_try_tracer_finished", lang: lang, store: st, wait: 0.6) { TryItView(item: tracer, startOffset: 15.5) {} }
+            shoot("34_try_proset_nova_running", lang: lang, store: st, wait: 0.6) { TryItView(item: nova, startOffset: 4) {} }
+            shoot("34_try_proset_nova_finished", lang: lang, store: st, wait: 0.6) { TryItView(item: nova, startOffset: 15.5) {} }
+            shoot("34_try_proset_cryo_finished", lang: lang, store: st, wait: 0.6) { TryItView(item: cryo, startOffset: 15.5) {} }
+            let bg = StoreCatalog.looks(.background).first { $0.isPro } ?? StoreCatalog.looks(.background)[0]
+            shoot("35_try_background", lang: lang, store: st, wait: 0.6) { TryItView(item: bg) {} }
+            MenuBackground.shared.preview = nil
+            shoot("36_hurt_low", lang: lang, store: st) { HurtDemo(hp: 0.18, knocked: false, arrow: 1.2, flash: 0.2) }
+            shoot("36_hurt_hit", lang: lang, store: st) { HurtDemo(hp: 0.65, knocked: false, arrow: -0.9, flash: 0.9) }
+            shoot("37_kill_marker_headshot", lang: lang, store: st) { ShooterDemo(t: 0.35, head: true, ko: true) }
+            shoot("38_splash_title", lang: lang, store: richStore(lang), wait: 3.2) { IntroView(long: true) {} }
+        }
+    }
+
     /// The real LaunchScreen.storyboard rendered at both device sizes.
     private func shootLaunchScreen() {
         guard let dir = outDir else { return }
@@ -327,10 +398,10 @@ struct HurtDemo: View {
         ZStack {
             DemoRoom()
             PersonStandIn().offset(x: 120, y: 30)
-            RadialGradient(colors: [.clear, c.opacity(0.85 * flash)], center: .center, startRadius: 140, endRadius: 520).ignoresSafeArea()
+            EdgeLight(color: c, opacity: 0.85 * flash)
             let low = HurtLook.lowEdge(hpFrac: knocked ? 0 : hp)
             if low > 0 {
-                RadialGradient(colors: [.clear, c.opacity(low * (0.7 + 0.55 * abs(sin(beat * .pi))))], center: .center, startRadius: 180, endRadius: 520)
+                LowHealthEdge(color: c, strength: low, pulse: false)
             }
             if let a = arrow { DamageIndicatorLayer(marks: [DamageMark(id: 1, angle: a)]) }
             Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: knocked)
@@ -389,7 +460,7 @@ struct ShooterDemo: View {
                 .position(x: 478, y: 250)
                 Text(head ? "37" : "25").font(Theme.num(20)).foregroundStyle(Color(hex: HitMarkLook.numberColor(crit: head)))
                     .position(x: 540, y: CGFloat(200 - 30 * k)).opacity(1 - k)
-                if head { Text("HEADSHOT ×1.5").font(Theme.body(14, .black)).foregroundStyle(Color(hex: 0xFFE066)).position(x: 478, y: 120) }
+                if head { Text("HEADSHOT ×1.5").font(Theme.body(14, .black)).foregroundStyle(Color(hex: 0xFFE066)).position(x: 478, y: 440 * 0.62) }
             }
             Crosshair(locked: true, spread: 4, hitPulse: hit ? 1 : 0, hidden: false)
             if hit && k < 0.5 {

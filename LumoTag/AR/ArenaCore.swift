@@ -494,6 +494,16 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         camEntity?.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
     }
 
+    /// Build 22: Try-it auto-aim turns the preview camera smoothly toward a point (the locked drone).
+    func aim(at p: SIMD3<Float>, dt: Float, rate: Float = 2.6) {
+        guard !isAR, let cam = camEntity else { return }
+        let from = cam.position(relativeTo: nil)
+        let t = AimMath.yawPitch(from: from, to: p)
+        yaw = AimMath.approach(yaw, t.yaw, rate: rate, dt: dt)
+        pitch = max(-1.1, min(1.1, AimMath.approach(pitch, t.pitch, rate: rate, dt: dt)))
+        cam.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
+    }
+
     // MARK: - Camera
 
     struct Pose { var pos: SIMD3<Float>; var fwd: SIMD3<Float>; var up: SIMD3<Float>; var right: SIMD3<Float> }

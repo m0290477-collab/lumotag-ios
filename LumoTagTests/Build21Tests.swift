@@ -72,8 +72,8 @@ final class Build21Tests: XCTestCase {
             var t = TryItSession(itemID: it.id, started: 1_000)
             t.shots += 3
             XCTAssertLessThanOrEqual(t.left(now: 0), TryItSession.seconds, "a clock read before start must not show > 10 s")
-            XCTAssertEqual(t.left(now: 1_000), 10)
-            XCTAssertTrue(t.over(now: 1_010))
+            XCTAssertEqual(t.left(now: 1_000), TryItSession.seconds)
+            XCTAssertTrue(t.over(now: 1_000 + TryItSession.seconds))
             _ = TryConfig.make(it)
             _ = StudioPreview.spec(TryConfig.make(it), store: s)
         }

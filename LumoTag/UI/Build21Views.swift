@@ -184,16 +184,17 @@ struct CharmCloseUp2D: View {
     var charm: Charm?
     var body: some View {
         GeometryReader { geo in
-            let h = geo.size.height
-            let gunH = h * 0.62
+            let h = geo.size.height, w = geo.size.width
+            // build 22: the whole gun with margin (it was cropped at the top / left) and the charm under its slot
+            let gunH = min(h * 0.44, w * 0.2)
             ZStack {
                 Group {
                     if let s = skin { FinishThumb(model: blaster.model, skin: s, height: gunH) } else { WeaponThumb(model: blaster.model, height: gunH) }
                 }
-                .position(x: geo.size.width * 0.62, y: h * 0.36)
+                .position(x: w * 0.52, y: h * 0.36)
                 if let c = charm {
-                    SwingingCharm(charm: c, size: h * 0.34)
-                        .position(x: geo.size.width * 0.42, y: h * 0.62)
+                    SwingingCharm(charm: c, size: h * 0.3)
+                        .position(x: w * 0.56, y: h * 0.36 + gunH * 0.3 + h * 0.2)
                         .shadow(color: Color(hex: c.hex).opacity(0.8), radius: 10)
                 }
             }
@@ -219,7 +220,8 @@ struct MenuPreviewMock: View {
                     }
                     Spacer()
                 }
-                .padding(.horizontal, 60).padding(.top, 14)
+                // build 22: below the "Free try" chip and the close button (build 21 drew the tab names over the chip)
+                .padding(.horizontal, 60).padding(.top, 64)
                 Spacer()
                 HStack(alignment: .center, spacing: 20) {
                     PlayerCardPreview(preview: look).frame(width: 220).padding(10).background(MenuPanel())
@@ -239,91 +241,82 @@ struct MenuPreviewMock: View {
 // MARK: - 3D charm (weapon charm slot)
 
 enum CharmModel {
-    private static var texCache: [String: TextureResource] = [:]
-
-    /// A small charm: gold clip + chain + a coloured plate with the charm's symbol on both faces, inside a gold rim.
-    /// `pivot` is what swings; the returned root sits on the charm slot. Sizes in the parent's units.
+    /// Build 22: the charm is its own shape: the emblem art (EmblemArt) extruded in gold, with the enamel art on both
+    /// faces, hanging from a gold clip and chain. `pivot` is what swings; the root sits on the charm slot.
     static func build(_ c: Charm, radius r: Float) -> (root: Entity, pivot: Entity) {
         let root = Entity()
         root.name = "charm"
         let pivot = Entity()
         root.addChild(pivot)
         let gold = SimpleMaterial(color: UIColor(hex: 0xE2B04A), roughness: 0.22, isMetallic: true)
-        let len = r * 1.5
+        let len = r * 1.3
         let clip = ModelEntity(mesh: .generateSphere(radius: r * 0.2), materials: [gold])
         clip.scale = [0.6, 1, 1]
         pivot.addChild(clip)
         let chain = ModelEntity(mesh: .generateBox(width: r * 0.07, height: len, depth: r * 0.07), materials: [gold])
         chain.position = [0, -len / 2, 0]
         pivot.addChild(chain)
-        let centre = SIMD3<Float>(0, -len - r, 0)
-        let rim = ModelEntity(mesh: .generateSphere(radius: r * 1.1), materials: [gold])
-        rim.scale = [0.22, 1, 1]
-        rim.position = centre
-        pivot.addChild(rim)
-        let face = ModelEntity(mesh: .generateSphere(radius: r), materials: [FX.glow(UIColor(hex: c.hex), alpha: 1)])
-        face.scale = [0.3, 0.92, 0.92]
-        face.position = centre
-        pivot.addChild(face)
-        if let tex = symbolTexture(c.symbol) {
-            var m = UnlitMaterial()
-            m.color = PhysicallyBasedMaterial.BaseColor(tint: UIColor(white: 0.08, alpha: 1), texture: MaterialParameters.Texture(tex))
-            m.blending = .transparent(opacity: PhysicallyBasedMaterial.Opacity(scale: 1, texture: MaterialParameters.Texture(tex)))
-            for side: Float in [-1, 1] {
-                let p = ModelEntity(mesh: .generatePlane(width: r * 1.25, height: r * 1.25), materials: [m])
-                p.orientation = simd_quatf(angle: side * .pi / 2, axis: [0, 1, 0])
-                p.position = centre + SIMD3<Float>(side * (r * 0.3 + 0.0006), 0, 0)
-                pivot.addChild(p)
-            }
+        let bail = ModelEntity(mesh: .generateSphere(radius: r * 0.13), materials: [gold])
+        bail.position = [0, -len, 0]
+        pivot.addChild(bail)
+        let art = EmblemArt.id(for: c)
+        guard let d = EmblemArt.design(art) else { return (root, pivot) }
+        let bb = d.bounds
+        let span = Float(max(bb.width, bb.height)) / 2
+        let s = r * 1.25 / max(0.5, span)        // the art's longest side = 2.5 charm radii
+        let depth = r * 0.26
+        let holder = Entity()
+        holder.name = "charmArt"
+        // top of the art just under the bail, centred under the chain
+        holder.position = [0, -len - r * 0.08 + Float(bb.minY) * s, -Float(bb.midX) * s]
+        pivot.addChild(holder)
+        if let mesh = EmblemMeshCache.mesh(art: art, scale: s, depth: depth) {
+            holder.addChild(ModelEntity(mesh: mesh, materials: [gold]))
+        }
+        // enamel faces: the texture maps the art's span to 94% of its side, centred on the art's box
+        let plane = span * s / 0.47
+        let centre = SIMD3<Float>(0, -Float(bb.midY) * s, Float(bb.midX) * s)
+        for side: Float in [-1, 1] {
+            // the +x face sees the art from behind: mirror its picture so it lines up with the gold shape
+            guard let tex = EmblemTexture.texture(art: art, hex: c.hex, mirrored: side > 0) else { continue }
+            var m = PhysicallyBasedMaterial()
+            m.baseColor = .init(tint: .white, texture: .init(tex))
+            m.emissiveColor = .init(color: .white, texture: .init(tex))
+            m.emissiveIntensity = 0.35
+            m.metallic = .init(floatLiteral: 0.35)
+            m.roughness = .init(floatLiteral: 0.3)
+            m.blending = .transparent(opacity: .init(scale: 1, texture: .init(tex)))
+            m.opacityThreshold = 0.35
+            let p = ModelEntity(mesh: .generatePlane(width: plane, height: plane), materials: [m])
+            p.orientation = simd_quatf(angle: side * .pi / 2, axis: [0, 1, 0])
+            p.position = centre + SIMD3<Float>(side * (depth / 2 + r * 0.015), 0, 0)
+            holder.addChild(p)
         }
         return (root, pivot)
     }
-
-    static func symbolTexture(_ name: String) -> TextureResource? {
-        if let t = texCache[name] { return t }
-        let cfg = UIImage.SymbolConfiguration(pointSize: 90, weight: .bold)
-        guard let sym = UIImage(systemName: name, withConfiguration: cfg)?.withTintColor(.white, renderingMode: .alwaysOriginal) else { return nil }
-        let size = CGSize(width: 128, height: 128)
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        fmt.opaque = false
-        let img = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
-            let s = sym.size
-            let k = min(100 / max(1, s.width), 100 / max(1, s.height))
-            let rs = CGSize(width: s.width * k, height: s.height * k)
-            sym.draw(in: CGRect(x: (size.width - rs.width) / 2, y: (size.height - rs.height) / 2, width: rs.width, height: rs.height))
-        }
-        guard let cg = img.cgImage, let t = try? TextureResource.generate(from: cg, options: .init(semantic: .color)) else { return nil }
-        texCache[name] = t
-        return t
-    }
 }
 
-// MARK: - Try it range (3D): auto-fire bursts with auto-aim at three drones in a lit room
+// MARK: - Try it range (3D): auto-aim locks a drone, leads it, every round lands, drones are destroyed and respawn
 
 final class RangeDirector {
     private var core: ArenaCore?
-    private struct Target {
-        let parts: DroneFactory.Parts
-        let base: SIMD3<Float>
-        let phase: Double
-        var hp: Int
-        var downUntil: Double
-        var flashUntil: Double = 0
-    }
-    private var targets: [Target] = []
-    private var clock: Double = 0
-    private var nextBurst: Double = 0.5
-    private var burstLeft = 0
-    private var nextShot: Double = 0
-    private var aim = 0
-    private var pending: [(at: Double, idx: Int)] = []
+    /// Build 22: the range rules live in RangeSim (pure, unit-tested); this class only draws what it reports.
+    private(set) var sim = RangeSim()
+    private var drones: [DroneFactory.Parts] = []
+    private var flash: [Double] = []
     private var spec = LookSpec(tracer: BeamColor.all[0])
     private var cls: WeaponClass = .rifle
-    var auto = true
-    private(set) var shots = 0
-    private(set) var hits = 0
+    private var manualUntil: Double = 0
+    var auto: Bool {
+        get { sim.auto }
+        set { sim.auto = newValue }
+    }
+    var stats: TryStats { sim.stats }
+    var shots: Int { sim.stats.shots }
+    var hits: Int { sim.stats.hits }
     var onHit: ((Bool) -> Void)?
+    /// True while the camera is on the locked drone (the crosshair shows locked).
+    private(set) var locked = false
 
     func start(in host: UIView, blaster: Blaster, spec: LookSpec) {
         let c = ArenaCore(preferAR: false)
@@ -334,22 +327,28 @@ final class RangeDirector {
         self.spec = spec
         cls = blaster.cls
         c.ballistic = true
-        c.tracerSpeedScale = 0.22
+        c.tracerSpeedScale = 0.3
         c.impactScale = 2.2
         c.weapon.set(blaster, skin: spec.finish, animated: false)
+        c.weapon.charmScale = 1.7
         c.weapon.charm = spec.charm
         c.tagEffect = spec.effect
         c.proEffect = spec.proEffect
         buildRoom(c)
-        let spots: [SIMD3<Float>] = [[-0.8, -0.12, -2.5], [0.1, 0.22, -3.0], [0.9, -0.28, -2.3]]
-        for (i, p) in spots.enumerated() {
-            let d = DroneFactory.drone(.stinger)
-            d.eye.isEnabled = false
-            d.root.position = p
-            c.root.addChild(d.root)
-            targets.append(Target(parts: d, base: p, phase: Double(i) * 2.1, hp: 3, downUntil: 0))
+        for i in sim.drones.indices {
+            let d = makeDrone(at: sim.position(i, at: 0), core: c)
+            drones.append(d)
+            flash.append(0)
         }
         c.onFrame = { [weak self] dt in self?.tick(Double(dt)) }
+    }
+
+    private func makeDrone(at p: SIMD3<Float>, core c: ArenaCore) -> DroneFactory.Parts {
+        let d = DroneFactory.drone(.stinger)
+        d.eye.isEnabled = false
+        d.root.position = p
+        c.root.addChild(d.root)
+        return d
     }
 
     private func buildRoom(_ c: ArenaCore) {
@@ -371,7 +370,6 @@ final class RangeDirector {
         ceil.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0])
         ceil.position = [0, fy + 4.4, -2]
         for e in [floor, back, left, right, ceil] { c.root.addChild(e) }
-        // light strips and a soft grid on the back wall
         let strip = FX.glow(UIColor(hex: 0xBFEFFF), alpha: 0.9)
         for x: Float in [-1.6, 0, 1.6] {
             let s = ModelEntity(mesh: .generateBox(width: 0.12, height: 0.01, depth: 5), materials: [strip])
@@ -396,85 +394,78 @@ final class RangeDirector {
         c.root.addChild(lamp)
     }
 
+    private func flight(_ c: ArenaCore) -> (SIMD3<Float>) -> Double {
+        let m = c.muzzle(c.pose())
+        return { p in c.roundTime(simd_length(p - m)) }
+    }
+
     private func tick(_ dt: Double) {
         guard let c = core else { return }
-        clock += dt
-        for i in targets.indices {
-            let t = targets[i]
-            let up = clock >= t.downUntil
-            if t.parts.root.isEnabled != up { t.parts.root.isEnabled = up }
-            t.parts.root.position = t.base + SIMD3<Float>(Float(sin(clock * 0.8 + t.phase)) * 0.22, Float(sin(clock * 1.3 + t.phase)) * 0.07, 0)
-            let flash = clock < t.flashUntil
-            if let hg = t.parts.hitGlow, hg.isEnabled != flash { hg.isEnabled = flash }
+        let fwd = c.pose().fwd
+        let events = sim.step(dt, fwd: fwd, flight: flight(c))
+        // drones follow the sim exactly (the lead point is computed from the same motion)
+        for i in drones.indices where i < sim.drones.count {
+            let up = sim.drones[i].up(sim.clock)
+            if drones[i].root.parent != nil {
+                drones[i].root.isEnabled = up
+                drones[i].root.position = sim.position(i, at: sim.clock)
+                for r in drones[i].rotors { r.orientation = simd_quatf(angle: Float(sim.clock * 38) + Float(i), axis: [0, 1, 0]) }
+                let on = sim.clock < flash[i]
+                if let hg = drones[i].hitGlow, hg.isEnabled != on { hg.isEnabled = on }
+            }
         }
-        // rounds that arrived
-        let due = pending.filter { clock >= $0.at }
-        pending.removeAll { clock >= $0.at }
-        for p in due { land(p.idx, core: c) }
-        guard auto else { return }
-        if burstLeft == 0, clock >= nextBurst {
-            burstLeft = 3
-            aim = nextAlive(after: aim)
-        }
-        if burstLeft > 0, clock >= nextShot {
-            fire(at: aim)
-            burstLeft -= 1
-            nextShot = clock + 0.13
-            if burstLeft == 0 { nextBurst = clock + 0.85 }
+        for e in events { draw(e, core: c) }
+        // auto-aim: the camera turns onto the locked drone (paused for a moment after you drag to look)
+        locked = false
+        if sim.auto, sim.clock >= manualUntil, let l = sim.lock, sim.drones[l].up(sim.clock) {
+            let world = c.root.convert(position: sim.position(l, at: sim.clock), to: nil)
+            c.aim(at: world, dt: Float(dt))
+            let to = simd_normalize(world - c.pose().pos)
+            locked = simd_dot(to, c.pose().fwd) > 0.995
         }
     }
 
-    private func nextAlive(after i: Int) -> Int {
-        guard !targets.isEmpty else { return 0 }
-        for k in 1...targets.count {
-            let j = (i + k) % targets.count
-            if clock >= targets[j].downUntil { return j }
+    private func draw(_ e: RangeSim.Event, core c: ArenaCore) {
+        switch e {
+        case .shot(_, let point):
+            let m = c.muzzle(c.pose())
+            c.beam(from: m, to: point, color: spec.tracer.ui, width: 0.009)
+            c.weapon.fire()
+            SFX.shared.play(Self.shotSound(cls), volume: 0.35)
+        case .hit(let i, let point, let kill):
+            // the item's own hit effect on every hit
+            c.impact(at: point, color: spec.tracer.ui)
+            if flash.indices.contains(i) { flash[i] = sim.clock + 0.09 }
+            SFX.shared.play(.hitmark, volume: 0.5)
+            if kill {
+                c.explosion(at: point, color: spec.proEffect.map { UIColor(hex: $0.b) } ?? spec.tracer.ui, big: false, wreck: true)
+                c.impact(at: point, color: spec.tracer.ui)
+                SFX.shared.play(.explosion, volume: 0.6)
+                Haptics.shared.tap()
+                if drones.indices.contains(i) {
+                    // the drone breaks apart and falls; a fresh one is built when it respawns
+                    let old = drones[i]
+                    c.wreck(old.pieces, at: point, power: 0.9)
+                    old.root.removeFromParent()
+                }
+            }
+            onHit?(kill)
+        case .miss:
+            break
+        case .respawn(let i, let at):
+            guard drones.indices.contains(i) else { return }
+            drones[i].root.removeFromParent()
+            drones[i] = makeDrone(at: at, core: c)
+            c.sprite("fx_ring", at: at, size: 0.25, color: spec.tracer.ui, alpha: 0.9, life: 0.35, grow: 2.6)
+            c.lightFlash(at: at, color: spec.tracer.ui, intensity: 40000, radius: 2, life: 0.25)
         }
-        return i
     }
 
-    /// Optional manual shot: goes to the drone closest to the crosshair.
+    /// Optional manual shot: at the live drone closest to the crosshair (it lands too).
     func fireAtAim() {
-        guard let c = core, !targets.isEmpty else { return }
-        let pose = c.pose()
-        var best = 0
-        var bestDot: Float = -2
-        for (i, t) in targets.enumerated() where clock >= t.downUntil {
-            let d = simd_normalize(t.parts.root.position(relativeTo: c.root) - pose.pos)
-            let k = simd_dot(d, pose.fwd)
-            if k > bestDot { bestDot = k; best = i }
-        }
-        fire(at: best)
-    }
-
-    private func fire(at i: Int) {
-        guard let c = core, targets.indices.contains(i), clock >= targets[i].downUntil else { return }
-        shots += 1
-        let m = c.muzzle(c.pose())
-        let at = targets[i].parts.root.position(relativeTo: c.root)
-        c.beam(from: m, to: at, color: spec.tracer.ui, width: 0.009)
-        c.weapon.fire()
-        SFX.shared.play(Self.shotSound(cls), volume: 0.35)
-        pending.append((at: clock + c.roundTime(simd_length(at - m)), idx: i))
-    }
-
-    private func land(_ i: Int, core c: ArenaCore) {
-        guard targets.indices.contains(i), clock >= targets[i].downUntil else { return }
-        let at = targets[i].parts.root.position(relativeTo: c.root)
-        c.impact(at: at, color: spec.tracer.ui)
-        targets[i].flashUntil = clock + 0.08
-        SFX.shared.play(.hitmark, volume: 0.5)
-        hits += 1
-        targets[i].hp -= 1
-        if targets[i].hp <= 0 {
-            c.explosion(at: at, color: spec.tracer.ui, big: false, wreck: false)
-            SFX.shared.play(.explosion, volume: 0.6)
-            targets[i].hp = 3
-            targets[i].downUntil = clock + 0.9
-            onHit?(true)
-        } else {
-            onHit?(false)
-        }
+        guard let c = core else { return }
+        guard let i = sim.pickTarget(fwd: c.pose().fwd) ?? sim.drones.indices.first(where: { sim.drones[$0].up(sim.clock) }) else { return }
+        if let e = sim.fire(at: i, flight: flight(c)) { draw(e, core: c) }
     }
 
     static func shotSound(_ c: WeaponClass) -> SFX.Sound {
@@ -488,7 +479,10 @@ final class RangeDirector {
         }
     }
 
-    func look(dx: Float, dy: Float) { core?.look(dx: dx, dy: dy) }
+    func look(dx: Float, dy: Float) {
+        manualUntil = sim.clock + 1.2
+        core?.look(dx: dx, dy: dy)
+    }
 
     func stop() {
         core?.onFrame = nil

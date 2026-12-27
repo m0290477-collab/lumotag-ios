@@ -60,12 +60,9 @@ struct CharmChip: View {
     let charm: Charm
     var size: CGFloat = 22
     var body: some View {
-        ZStack {
-            Circle().fill(Color(hex: charm.hex).opacity(0.22))
-            Circle().strokeBorder(Color(hex: charm.hex), lineWidth: 1.2)
-            Image(systemName: charm.symbol).font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Color(hex: charm.hex))
-        }
-        .frame(width: size, height: size)
+        // build 22: the charm's own drawn emblem on an enamel medallion (was an SF Symbol placeholder)
+        EmblemCanvas(art: EmblemArt.id(for: charm), hex: charm.hex)
+            .frame(width: size, height: size)
     }
 }
 
