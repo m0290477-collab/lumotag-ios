@@ -967,7 +967,8 @@ final class Build8Tests: XCTestCase {
         for name in ["hit_glass", "break_glass", "break_wall"] {
             XCTAssertNil(Bundle.main.url(forResource: name, withExtension: "wav"), name)
         }
-        for name in ["dec_web", "dec_crack", "dec_break", "dec_hole"] {
+        // Build 20: "dec_hole" is now the intended solo bullet-hole decal on walls (no glass), so it is allowed.
+        for name in ["dec_web", "dec_crack", "dec_break"] {
             XCTAssertNil(Bundle.main.url(forResource: name, withExtension: "png"), name)
         }
         for q in QualityPreset.allCases { XCTAssertFalse(q.caps.cutouts) }
