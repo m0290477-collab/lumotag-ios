@@ -241,3 +241,11 @@ enum PlayerName {
     static var fallback: String { L.lang == .ar ? "لاعب" : "Player" }
     static func shown(_ s: String) -> String { NameFilter.sanitised(s) ?? fallback }
 }
+
+enum AppBuild {
+    #if DEBUG
+    static let isDebug = true
+    #else
+    static let isDebug = false
+    #endif
+}

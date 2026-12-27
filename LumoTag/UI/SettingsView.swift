@@ -248,7 +248,10 @@ struct SettingsView: View {
         }
         group(ar ? "تشخيص" : "Diagnostics") {
             toggle(ar ? "عدّاد الإطارات (FPS)" : "Show FPS meter", \.showFPS, id: "fpsToggle")
+            #if DEBUG
+            // build 23: the testing-only hang watchdog is not shown in TestFlight / App Store builds
             toggle(ar ? "مراقب التعليق (للتجربة)" : "Hang watchdog (testing only)", \.hangWatchdog, id: "watchdogToggle")
+            #endif
         }
     }
 

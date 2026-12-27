@@ -102,7 +102,7 @@ struct RootView: View {
             SFX.shared.enabled = store.profile.settings.sfxVolume + store.profile.settings.voiceVolume > 0 && store.profile.settings.masterVolume > 0
             Haptics.shared.enabled = store.profile.settings.hapticStrength > 0
             Music.shared.enabled = store.profile.settings.musicVolume > 0 && store.profile.settings.masterVolume > 0
-            if store.profile.settings.hangWatchdog { HangWatchdog.shared.start() }
+            if store.profile.settings.hangWatchdog && AppBuild.isDebug { HangWatchdog.shared.start() }
             PostFX.enabled = store.profile.settings.cinematic && !store.profile.settings.batterySaver
             ArenaCore.occlusionWanted = store.profile.settings.occlusion
             GameConfig.settings = store.profile.settings
@@ -113,7 +113,7 @@ struct RootView: View {
             SFX.shared.enabled = s.sfxVolume + s.voiceVolume > 0 && s.masterVolume > 0
             Haptics.shared.enabled = s.hapticStrength > 0
             Music.shared.enabled = s.musicVolume > 0 && s.masterVolume > 0
-            if s.hangWatchdog { HangWatchdog.shared.start() } else { HangWatchdog.shared.stop() }
+            if s.hangWatchdog && AppBuild.isDebug { HangWatchdog.shared.start() } else { HangWatchdog.shared.stop() }
             PostFX.enabled = s.cinematic && !s.batterySaver
             ArenaCore.occlusionWanted = s.occlusion
             GameConfig.settings = s
