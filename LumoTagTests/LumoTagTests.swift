@@ -679,8 +679,9 @@ final class Round4Tests: XCTestCase {
         ModelLibrary.hiResWeapon = nil
         XCTAssertEqual(ModelLibrary.tiered("wt_ar_albedo"), "wt_ar_albedo")
         ModelLibrary.hiResWeapon = "ar"
-        XCTAssertEqual(ModelLibrary.tiered("wt_ar_albedo"), "wt_ar_albedo_2k")
-        XCTAssertEqual(ModelLibrary.tiered("wt_ar_normal"), "wt_ar_normal_2k")
+        // build 25: the 2k realistic weapon maps were removed, so tiering falls back to the base name
+        XCTAssertEqual(ModelLibrary.tiered("wt_ar_albedo"), "wt_ar_albedo")
+        XCTAssertEqual(ModelLibrary.tiered("wt_ar_normal"), "wt_ar_normal")
         XCTAssertEqual(ModelLibrary.tiered("wt_ar_rough"), "wt_ar_rough")
         XCTAssertEqual(ModelLibrary.tiered("wt_ak_albedo"), "wt_ak_albedo")
         // build 25: the realistic weapon textures no longer ship (energy gear has no texture maps)

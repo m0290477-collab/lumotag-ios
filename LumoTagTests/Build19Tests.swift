@@ -205,12 +205,12 @@ final class Build19Tests: XCTestCase {
         XCTAssertEqual(BeamColor.by("pro_comet").hex, ProCatalog.sets[0].b)
         // no stat changes: the weapons list is the same, Pro is never a Blaster
         XCTAssertFalse(Blaster.all.contains { $0.id.hasPrefix("pro_") })
-        // can't be bought with Sparks; owned only through the StoreKit ledger
+        // build 25: Pro sets are bought with Sparks only (no real-money unlocks)
         let s = store()
         s.profile.sparks = 999_999; s.profile.xp = 5_000_000
         let set = StoreItem(kind: .proSet(ProCatalog.sets[0]))
-        XCTAssertEqual(s.state(of: set), .pro("com.irqus.ar.weapon.comet"))
-        XCTAssertFalse(s.buyWithSparks(set, price: 0))
+        XCTAssertEqual(s.state(of: set), .buy(SparkStore25.price(product: "com.irqus.ar.weapon.comet")))
+        XCTAssertEqual(s.state(of: set), .buy(3_500))
         XCTAssertFalse(s.buyColor(BeamColor.by("pro_comet")))
         let old = ProCatalog.owns
         ProCatalog.owns = { $0 == "com.irqus.ar.weapon.comet" }
