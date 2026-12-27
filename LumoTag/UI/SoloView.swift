@@ -7,7 +7,12 @@ struct SoloView: View {
     var longRange = false
     /// Build 23: carry on an interrupted Waves run (used once; Play again starts fresh).
     var restore: SoloSnapshot? = nil
+    /// Build 24: training / robot mode, robot difficulty, aim drill.
+    var arena: ArenaMode? = nil
+    var difficulty: BotDifficulty = .normal
+    var drill: DrillKind = .flick
     @State private var restoreUsed = false
+    @State private var pickupPool: [Blaster] = []
     @EnvironmentObject var store: ProfileStore
     @Environment(\.dismiss) var dismiss
     @StateObject private var game: SoloGameBox = SoloGameBox()
@@ -39,7 +44,15 @@ struct SoloView: View {
             // onAppear can fire again (e.g. after a sheet); a running match is never rebuilt, so the camera never resets
             if let g = game.game { g.resume(); return }
             guard loading else { return }
-            let weapons = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
+            var list = [store.blaster, store.secondary]
+            // build 24: weapons this mode can hand you mid-match (ladder: all of them; floor pickups: three)
+            if arena == .weaponLadder {
+                list += ArenaRules.ladderWeapons().filter { b in !list.contains { $0.id == b.id } }
+            } else if let a = arena, a == .trainingRange || a == .botsTDM || a == .survival {
+                pickupPool = Array(Blaster.all.filter { b in !list.contains { $0.id == b.id } }.shuffled().prefix(3))
+                list += pickupPool
+            }
+            let weapons = list.map { (model: $0.model, skin: store.skin(for: $0)) }
             // strong iPhones: 2048 maps for the equipped (primary) weapon only, picked before anything loads
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
             StartupLog.begin("solo screen")
@@ -57,6 +70,10 @@ struct SoloView: View {
         loading = true
         let g = SoloGame(kind: kind, store: store)
         g.longRange = longRange
+        g.arenaMode = arena
+        g.botDifficulty = difficulty
+        g.drill = drill
+        g.pickupPool = pickupPool
         if let r = restore, !restoreUsed { restoreUsed = true; g.applyRestore(r) }
         game.game = g
         g.prepare { [weak g] in
@@ -127,6 +144,9 @@ private struct SoloStage: View {
                     Spacer()
                     VStack(spacing: 5) {
                     VStack(spacing: 4) {
+                        if game.arenaMode != nil {
+                            ArenaTopPanel(hud: hud)
+                        } else {
                         switch game.kind {
                         case .solo:
                             Text(L.f("solo.wave", max(1, hud.wave))).font(Theme.title(17)).foregroundStyle(.white)
@@ -170,6 +190,7 @@ private struct SoloStage: View {
                                 .font(Theme.body(12, .heavy)).foregroundStyle(Theme.goldHi)
                                 .accessibilityIdentifier("treasureFound")
                         }
+                        }
                         if let gs = hud.ghostScore {
                             Text((L.lang == .ar ? "الشبح " : "Ghost ") + Bidi.num(gs))
                                 .font(Theme.body(10, .heavy)).foregroundStyle(Theme.goldHi.opacity(0.85))
@@ -194,7 +215,7 @@ private struct SoloStage: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))   // build 11: build-8 plain look
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.62)))   // build 24: darker so real text behind it (a TV screen) never shows through
                     // build 16: the shield bar sits up here, under the wave panel (at the bottom it covered the gun)
                     if showsShield {
                         HealthBar(value: hud.shield, max: hud.maxShield, compact: true)
@@ -252,8 +273,7 @@ private struct SoloStage: View {
                 barControls(hud, width: barWidth)
                     .opacity(max(0.55, store.profile.settings.hudOpacity))
             } else if !hud.over {
-                controls(hud)
-                    .scaleEffect(store.profile.settings.hudScale, anchor: .bottom)
+                controls(hud)   // build 24: HUD scale is applied inside the layout (sizes), never as a whole-screen scale
                     .opacity(max(0.55, store.profile.settings.hudOpacity))
             }
 
@@ -297,76 +317,89 @@ private struct SoloStage: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in game.memoryWarning() }
     }
 
-    /// Minimal FPS layout: fire on both sides, aim under the left fire, reload / switch / ammo on the right.
+    /// Build 24: every control has a fixed place from HUDLayout (pure maths, unit-tested): main FIRE in the
+    /// bottom-right thumb zone above the ammo / weapon cluster, reload right beside them, AIM + zoom in the
+    /// bottom-left corner with the optional left FIRE next to AIM. Nothing sits in the middle half of the screen.
+    /// (Build 23's fire surface was a UIViewRepresentable that grew to fill its stack, so the buttons were drawn
+    /// in the middle of the screen; the surface is now fixed-size and the layout is explicit.)
     private func controls(_ hud: SoloGame.HUD) -> some View {
-        let empty = hud.rounds == 0
-        // build 16: one clear button on the left (aim). The second fire button is a Settings › Controls option.
-        let left = VStack(spacing: 14) {
-            if store.profile.settings.leftFire {
-                FireButton(size: 70, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
-                    .accessibilityIdentifier("fireLeft")
-            }
-            aimButton(hud, size: 60)
-            if game.kind == .treasure {
-                Button { game.scanPulse() } label: {
-                    HUDRound(size: 54, tint: Theme.goldHi, active: hud.scanWait == 0) {
-                        Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 18, weight: .bold))
-                    }
-                    .overlay(CooldownRing(frac: hud.scanWait))
+        GeometryReader { g in
+            let ins = UIEdgeInsetsLike(top: g.safeAreaInsets.top, left: g.safeAreaInsets.leading,
+                                       bottom: g.safeAreaInsets.bottom, right: g.safeAreaInsets.trailing)
+            let full = CGSize(width: g.size.width + ins.left + ins.right, height: g.size.height + ins.top + ins.bottom)
+            let st = store.profile.settings
+            let l = HUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: st.leftFire, treasure: game.kind == .treasure,
+                                   fireScale: st.fireScale, offsetX: st.fireOffsetX * (lefty ? -1 : 1), offsetY: st.fireOffsetY,
+                                   hudScale: st.hudScale)
+            let empty = hud.rounds == 0
+            let dx = -ins.left, dy = -ins.top
+            ZStack {
+                FireButton(size: l.fireRight.width - 2, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
+                    .accessibilityIdentifier("fireButton")
+                    .position(x: l.fireRight.midX + dx, y: l.fireRight.midY + dy)
+                if let lf = l.fireLeft {
+                    FireButton(size: min(70, lf.width), empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
+                        .accessibilityIdentifier("fireLeft")
+                        .position(x: lf.midX + dx, y: lf.midY + dy)
                 }
-                .accessibilityIdentifier("scanButton")
-            }
-            // build 11: no extra shield button in the match (kept simple, like build 8)
-        }
-        let right = VStack(alignment: .trailing, spacing: 12) {
-            HStack(spacing: 12) {
+                aimButton(hud, size: l.aim.width, withZoom: false)
+                    .position(x: l.aim.midX + dx, y: l.aim.midY + dy)
+                ZoomChip(step: hud.zoomStep, aiming: hud.aiming) { game.cycleZoom() }
+                    .position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
+                if let sc = l.scan {
+                    Button { game.scanPulse() } label: {
+                        HUDRound(size: sc.width, tint: Theme.goldHi, active: hud.scanWait == 0) {
+                            Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 18, weight: .bold))
+                        }
+                        .overlay(CooldownRing(frac: hud.scanWait))
+                    }
+                    .accessibilityIdentifier("scanButton")
+                    .position(x: sc.midX + dx, y: sc.midY + dy)
+                }
+                if let pk = hud.pickupName {
+                    PickupPrompt(name: pk) { game.pickUpWeapon() }
+                        .position(x: l.pickup.midX + dx, y: l.pickup.midY + dy)
+                }
                 Button { game.reload() } label: {
-                    HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
+                    HUDRound(size: l.reload.width, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
                 }
                 .accessibilityIdentifier("reloadButton")
-                FireButton(size: 86 * store.profile.settings.fireScale, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
-                    .offset(x: store.profile.settings.fireOffsetX * 110 * (lefty ? -1 : 1), y: store.profile.settings.fireOffsetY * 70)
-                    .accessibilityIdentifier("fireButton")
-            }
-            AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
-                .onTapGesture { game.inspect() }
-            HStack(spacing: 8) {
-            Button { game.inspect() } label: {
-                Image(systemName: "eye.fill").font(.system(size: 12, weight: .bold))
-                    .frame(width: 34, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
-            }
-            .foregroundStyle(.white)
-            .accessibilityIdentifier("inspectButton")
-            Button { game.switchWeapon() } label: {
+                .position(x: l.reload.midX + dx, y: l.reload.midY + dy)
+                AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
+                    .frame(width: l.ammo.width, height: l.ammo.height)
+                    .onTapGesture { game.inspect() }
+                    .position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
                 HStack(spacing: 6) {
-                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold))
-                    WeaponThumb(model: hud.otherModel, height: 22)
+                    Button { game.inspect() } label: {
+                        Image(systemName: "eye.fill").font(.system(size: 12, weight: .bold))
+                            .frame(width: 34, height: l.switchRow.height)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("inspectButton")
+                    Button { game.switchWeapon() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold))
+                            WeaponThumb(model: hud.otherModel, height: 20)
+                        }
+                        .frame(maxWidth: .infinity).frame(height: l.switchRow.height)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("switchButton")
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
-            }
-            .foregroundStyle(.white)
-            .accessibilityIdentifier("switchButton")
+                .frame(width: l.switchRow.width, height: l.switchRow.height)
+                .position(x: l.switchRow.midX + dx, y: l.switchRow.midY + dy)
             }
         }
-        return VStack {
-            Spacer()
-            HStack(alignment: .bottom) {
-                if lefty { right } else { left }
-                Spacer()
-                if lefty { left } else { right }
-            }
-        }
-        .padding(.horizontal, 22).padding(.bottom, 14)
     }
 
-    private var showsShield: Bool { !(game.kind == .practice || game.kind == .timeAttack || game.kind == .treasure) }
+    private var showsShield: Bool { !(game.kind == .practice || game.kind == .timeAttack || game.kind == .treasure) }   // robot modes run as .solo (shield shown); training as .practice
 
     /// Aim-down-sights toggle: cyan, with a word under the icon so it never reads as a second fire button.
-    private func aimButton(_ hud: SoloGame.HUD, size: CGFloat) -> some View {
+    private func aimButton(_ hud: SoloGame.HUD, size: CGFloat, withZoom: Bool = true) -> some View {
         let face = HUDRound(size: size, tint: Theme.cyan, active: hud.aiming) {
             VStack(spacing: 1) {
                 Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: size * 0.33, weight: .bold))
@@ -375,7 +408,8 @@ private struct SoloStage: View {
         }
         return VStack(spacing: 6) {
             // build 23: zoom chip (1x / 2x / 4x / 8x) while aiming
-            if hud.aiming { ZoomChip(step: hud.zoomStep, aiming: true) { game.cycleZoom() } }
+            // build 24: the zoom chip is always there (was only while aiming, so it looked missing)
+            if withZoom { ZoomChip(step: hud.zoomStep, aiming: hud.aiming) { game.cycleZoom() } }
             if store.profile.settings.adsHold {
                 // Settings › Controls › Hold to aim: aim while the finger is down
                 InstantPress(minHit: max(60, size), a11y: L.lang == .ar ? "تنشين" : "Aim", onChange: { game.setAim($0) }) { _ in face }
@@ -440,11 +474,12 @@ private struct SoloStage: View {
             BarAmmo(rounds: hud.rounds, mag: hud.mag, reload: hud.reload)
                 .frame(width: w - 8)
                 .onTapGesture { game.inspect() }
-            Spacer(minLength: 0)
+            // build 24: reload sits right under the ammo counter
             Button { game.reload() } label: {
                 HUDRound(size: small, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16, weight: .bold)) }
             }
             .accessibilityIdentifier("reloadButton")
+            Spacer(minLength: 0)
             FireButton(size: fireSize, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
                 .accessibilityIdentifier("fireButton")
         }
@@ -513,8 +548,37 @@ private struct SoloStage: View {
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {
         Group {
-            if let o = game.outcome { modeOverCard(hud, o) } else { classicOverCard(hud) }
+            if game.arenaMode != nil { arenaOverCard(hud) } else if let o = game.outcome { modeOverCard(hud, o) } else { classicOverCard(hud) }
         }
+    }
+
+    /// Build 24: results for training / robot modes (same cinematic: title, stats, XP bar, rewards, play again).
+    private func arenaOverCard(_ hud: SoloGame.HUD) -> some View {
+        let ar = L.lang == .ar
+        let m = game.arenaMode ?? .trainingRange
+        let won = game.b24.won
+        var stats: [(String, String)] = []
+        stats.append((ar ? "النتيجة" : "Score", "\(game.arenaScore)"))
+        if m.usesRobots { stats.append((ar ? "قتلات" : "Kills", "\(game.b24.kills)")) } else { stats.append((ar ? "إصابات" : "Hits", "\(game.b24.hits)")) }
+        stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
+        if game.b24.longest > 0 { stats.append((ar ? "أبعد رمية" : "Longest shot", "\(Int(game.b24.longest)) m")) }
+        if !game.b24.reactions.isEmpty {
+            let avg = game.b24.reactions.reduce(0, +) / Double(game.b24.reactions.count)
+            stats.append((ar ? "سرعة الرد" : "Reaction", String(format: "%.2fs", avg)))
+        }
+        let best = store.profile.career.arenaBest[game.arenaBestKey] ?? 0
+        stats.append((ar ? "أحسن نتيجة" : "Personal best", "\(best)"))
+        if m.usesRobots { stats.append((ar ? "الصعوبة" : "Difficulty", game.botDifficulty.name)) }
+        if let mk = game.b24.weaponKills.keys.first, let k = store.profile.career.weaponKills[mk] {
+            let ms = Mastery.of(kills: k)
+            stats.append((ar ? "إتقان السلاح" : "Weapon mastery", ms.name + (ms.next.map { " · \(k)/\($0)" } ?? "")))
+        }
+        let title = m.usesRobots ? (won ? (ar ? "فزت!" : "VICTORY") : (ar ? "خسرت" : "DEFEAT")) : (ar ? "خلص التدريب" : "TRAINING DONE")
+        let sub = m == .aimDrills ? "\(m.title) · \(game.drill.name)" : m.title
+        let model = ResultModel(title: title, win: won || !m.usesRobots, subtitle: sub, mvpName: nil, mvpLine: nil,
+                                stats: stats, award: game.award, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+        return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
+            .id(game.award?.xp ?? -1)
     }
 
     /// Results for Defend the Core / Time Attack / Boss Rush.

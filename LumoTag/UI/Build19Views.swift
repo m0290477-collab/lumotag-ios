@@ -198,43 +198,7 @@ struct HomeProfileCard: View {
     }
 }
 
-/// The one action area: the ways to play, then PLAY.
-struct HomePlayPanel: View {
-    var play: () -> Void
-    var body: some View {
-        let ar = L.lang == .ar
-        VStack(alignment: .leading, spacing: 6) {
-            Text(ar ? "العب" : "PLAY").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
-            mode("scope", ar ? "فردي ضد الدرونات" : "Solo vs drones", ar ? "موجات، زعماء، 5 أطوار" : "Waves, bosses, 5 modes", Color(hex: 0xFF8A3D))
-            mode("person.3.fill", ar ? "نفس الغرفة" : "Same room", ar ? "من 2 لـ 6 أصدقاء، بدون إنترنت" : "2-6 friends, no internet", Color(hex: 0xFF4F7B))
-            mode("globe.asia.australia.fill", ar ? "أونلاين" : "Online", ar ? "لاعبين حقيقيين بـ Game Center" : "Real players via Game Center", Color(hex: 0x1FB2E6))
-            Spacer(minLength: 4)
-            Button(L.t("home.play")) { play() }
-                .buttonStyle(PlayButtonStyle())
-                .accessibilityIdentifier("playButton")
-        }
-        .padding(10)
-        .background(MenuPanel())
-    }
-
-    private func mode(_ sym: String, _ title: String, _ sub: String, _ tint: Color) -> some View {
-        Button { Haptics.shared.tap(); play() } label: {
-            HStack(spacing: 8) {
-                Image(systemName: sym).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 28, height: 28).background(RoundedRectangle(cornerRadius: 8).fill(tint))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(Theme.body(11.5, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
-                    Text(ArabicText.westernDigits(sub)).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(6)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
+// build 24: HomePlayPanel moved to Build24Views.swift (mode groups, two-line subtitles)
 
 // MARK: - Challenges & ranks: build 20 version in Build20Progress.swift
 

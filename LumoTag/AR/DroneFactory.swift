@@ -216,18 +216,14 @@ enum DroneFactory {
     static func defenceCore() -> Entity {
         let e = Entity()
         e.name = "defenceCore"
-        var metal = PhysicallyBasedMaterial()
-        metal.baseColor = .init(tint: UIColor(white: 0.13, alpha: 1))
-        metal.metallic = .init(floatLiteral: 1)
-        metal.roughness = .init(floatLiteral: 0.32)
-        let base = ModelEntity(mesh: FX.box(0.44, 0.06, 0.44, corner: 0.03), materials: [metal])
-        base.position.y = 0.03
-        let pillar = ModelEntity(mesh: FX.box(0.13, 0.2, 0.13, corner: 0.02), materials: [metal])
-        pillar.position.y = 0.16
-        e.addChild(base); e.addChild(pillar)
+        // build 24: no dark metal block under the crystal (on camera it read as a black cube blocking the view);
+        // a thin light disc on the floor instead, and the crystal floats lower
+        let base = ModelEntity(mesh: FX.box(0.36, 0.012, 0.36, corner: 0.006), materials: [FX.glow(UIColor(hex: 0x3DF5FF), alpha: 0.28)])
+        base.position.y = 0.006
+        e.addChild(base)
         let spin = Entity()
         spin.name = "spin"
-        spin.position.y = 0.46
+        spin.position.y = 0.34
         let crystal = ModelEntity(mesh: FX.box(0.15, 0.15, 0.15, corner: 0.012), materials: [coreMaterial(frac: 1)])
         crystal.name = "crystal"
         crystal.orientation = simd_quatf(angle: .pi / 4, axis: [1, 0, 0]) * simd_quatf(angle: .pi / 4, axis: [0, 0, 1])
@@ -350,5 +346,35 @@ enum DroneFactory {
         let labelHolder = Entity(); labelHolder.name = "label"; labelHolder.addChild(label)
         root.addChild(labelHolder)
         return (root, holder, label)
+    }
+}
+
+// MARK: - Build 24: robot bots + floor pads
+
+extension DroneFactory {
+    /// A humanoid sci-fi robot (the walking mech model at person scale, clearly a machine). Enemies glow red,
+    /// allies cyan, with a team ring on the floor around the feet. `size` = largest horizontal extent in metres.
+    static func robot(ally: Bool, size: Float = 0.8) -> Parts {
+        let c = UIColor(hex: ally ? 0x3DF5FF : 0xFF3B3B)
+        var p = craft(model: "d_mech", size: size, color: c, coreScale: 0.09)
+        let ring = beadRing(radius: size * 0.42, count: 22, bead: 0.008, color: c, alpha: 0.9)
+        ring.position = [0, -p.halfHeight + 0.012, 0]
+        p.root.addChild(ring)
+        return p
+    }
+
+    /// A glowing pad on the floor (zone, base, weapon pickup).
+    static func floorPad(color: UIColor, radius: Float) -> Entity {
+        let e = Entity()
+        e.addChild(beadRing(radius: radius, count: max(16, Int(radius * 40)), bead: 0.012, color: color))
+        let inner = beadRing(radius: radius * 0.6, count: max(10, Int(radius * 24)), bead: 0.008, color: color, alpha: 0.6)
+        inner.name = "spin"
+        e.addChild(inner)
+        if let t = ModelLibrary.texture("fx_floor") {
+            let disc = ModelEntity(mesh: .generatePlane(width: radius * 2.2, depth: radius * 2.2), materials: [FX.sprite(t, color: color, alpha: 0.55)])
+            disc.position.y = 0.002
+            e.addChild(disc)
+        }
+        return e
     }
 }

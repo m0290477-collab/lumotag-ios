@@ -332,6 +332,10 @@ struct PlayerCard: Codable, Equatable, Identifiable, Hashable {
     var frameID: String? = nil
     var bgID: String? = nil
     var avatarID: String? = nil
+    /// Build 24: name colour tier and PRO badge (older phones leave them out; clamped on receipt).
+    var tier: Int? = nil
+    var pro: Bool? = nil
+    var nameTier: NameTier { NameTier.clamp(tier) }
     var color: BeamColor { BeamColor.by(colorID) }
     var blaster: Blaster { Blaster.by(blasterID) }
 }

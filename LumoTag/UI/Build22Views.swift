@@ -169,11 +169,13 @@ struct EdgeLight: View {
     var opacity: Double
     var body: some View {
         ZStack {
-            EllipticalGradient(stops: [.init(color: .clear, location: 0.0), .init(color: .clear, location: 0.42),
-                                       .init(color: color.opacity(opacity * 0.45), location: 0.6), .init(color: color.opacity(opacity), location: 0.76)],
-                               center: .center, startRadiusFraction: 0, endRadiusFraction: 0.74)
-            LinearGradient(colors: [color.opacity(opacity * 0.45), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.2, y: 0.5))
-            LinearGradient(colors: [color.opacity(opacity * 0.45), .clear], startPoint: .trailing, endPoint: UnitPoint(x: 0.8, y: 0.5))
+            // build 24: edges only. The middle 60% of the screen stays completely clear (build 22's ellipse started
+            // at 42% and its corners were fully red, which on a wide screen tinted the whole picture).
+            EllipticalGradient(stops: [.init(color: .clear, location: 0.0), .init(color: .clear, location: 0.62),
+                                       .init(color: color.opacity(opacity * 0.35), location: 0.8), .init(color: color.opacity(opacity * 0.8), location: 1.0)],
+                               center: .center, startRadiusFraction: 0, endRadiusFraction: 0.98)
+            LinearGradient(colors: [color.opacity(opacity * 0.35), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.09, y: 0.5))
+            LinearGradient(colors: [color.opacity(opacity * 0.35), .clear], startPoint: .trailing, endPoint: UnitPoint(x: 0.91, y: 0.5))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()

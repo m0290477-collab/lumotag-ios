@@ -103,7 +103,7 @@ final class GameCenter: ObservableObject {
     static func achievementID(_ local: String) -> String { "babylon.ach." + local }
 
     func report(achievements ids: [String]) {
-        guard isSignedIn, !ids.isEmpty else { return }
+        guard isSignedIn, !ids.isEmpty, !TesterMode.active else { return }
         let list = ids.map { id -> GKAchievement in
             let a = GKAchievement(identifier: Self.achievementID(id))
             a.percentComplete = 100

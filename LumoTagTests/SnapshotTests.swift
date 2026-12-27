@@ -48,9 +48,18 @@ final class SnapshotTests: XCTestCase {
         return s
     }
 
-    private func shoot<V: View>(_ name: String, lang: Lang, store: ProfileStore, wait: Double = 0.5, _ view: () -> V) {
+    /// Build 24: small iPhone and the iPads too (the app is universal from build 24).
+    static let devices24 = [
+        Device(name: "SE", size: CGSize(width: 667, height: 375), insets: EdgeInsets()),
+        Device(name: "16e", size: CGSize(width: 844, height: 390), insets: EdgeInsets(top: 0, leading: 47, bottom: 21, trailing: 47)),
+        Device(name: "17PM", size: CGSize(width: 956, height: 440), insets: EdgeInsets(top: 0, leading: 62, bottom: 20, trailing: 62)),
+        Device(name: "iPadMini", size: CGSize(width: 1133, height: 744), insets: EdgeInsets(top: 0, leading: 0, bottom: 20, trailing: 0)),
+        Device(name: "iPad13", size: CGSize(width: 1376, height: 1032), insets: EdgeInsets(top: 0, leading: 0, bottom: 20, trailing: 0)),
+    ]
+
+    private func shoot<V: View>(_ name: String, lang: Lang, store: ProfileStore, wait: Double = 0.5, devices: [Device] = SnapshotTests.devices, _ view: () -> V) {
         guard let dir = outDir else { return }
-        for d in Self.devices {
+        for d in devices {
             L.lang = lang
             let root = view()
                 .environmentObject(store)
@@ -106,6 +115,47 @@ final class SnapshotTests: XCTestCase {
             shoot("08_choose_mode", lang: lang, store: st) { ChooseModeView(close: {}, open: { _ in }) }
             shoot("09_intro", lang: lang, store: st, wait: 2.6) { IntroView(long: false) {} }
         }
+    }
+
+    // MARK: - Build 24
+
+    func testSnapshotBuild24() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false }
+        for lang in [Lang.ar, Lang.en] {
+            let st = richStore(lang)
+            st.profile.career.kills = 312; st.profile.career.weakSpots = 41; st.profile.career.longestShot = 87
+            st.profile.career.playSeconds = 5 * 3600 + 20 * 60
+            st.profile.career.finish(mode: "botsTDM", won: true, score: 2100, seconds: 200)
+            st.profile.career.finish(mode: "waves", won: false, score: 4200, seconds: 300)
+            st.profile.career.finish(mode: "trainingRange", won: true, score: 1900, seconds: 90)
+            let dv = SnapshotTests.devices24
+            shoot("40_hud_layout", lang: lang, store: st, devices: dv) { HUDLayoutPreview() }
+            shoot("40_hud_layout_lefty", lang: lang, store: st, devices: dv) { HUDLayoutPreview(lefty: true) }
+            shoot("41_home", lang: lang, store: st, devices: dv) { HomeView(open: { _ in }, initialTab: .home) }
+            for g in ArenaGroup.allCases {
+                shoot("42_choose_\(g.rawValue)", lang: lang, store: st, devices: dv) { ChooseModeView(close: {}, open: { _ in }, initial: g) }
+            }
+            shoot("43_intro_tdm", lang: lang, store: st, devices: dv) { ArenaIntroCard(mode: .botsTDM, start: { _, _ in }, close: {}) }
+            shoot("43_intro_drills", lang: lang, store: st, devices: dv) { ArenaIntroCard(mode: .aimDrills, start: { _, _ in }, close: {}) }
+            shoot("44_settings_account", lang: lang, store: st, devices: dv) { SettingsView(initialTab: .account) }
+            shoot("45_store", lang: lang, store: st, devices: dv) { HomeView(open: { _ in }, initialTab: .store) }
+            let hud = sampleArenaHUD()
+            shoot("46_arena_panel", lang: lang, store: st, devices: dv) {
+                ZStack { Color(hex: 0x2B3350); VStack { ArenaTopPanel(hud: hud).padding(8).background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.62))); Spacer() } }
+            }
+        }
+    }
+
+    private func sampleArenaHUD() -> SoloGame.HUD {
+        var h = SoloGame.HUD()
+        h.arenaTitle = ArenaMode.botsTDM.title
+        h.arenaLine = "YOU 12 – 9 BOTS"
+        h.arenaFrac = 0.6; h.arenaFracB = 0.45
+        h.timeLeft = 131
+        return h
     }
 
     // MARK: - Build 20

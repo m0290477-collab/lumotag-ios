@@ -149,7 +149,7 @@ final class SaveGuard {
     static let shared = SaveGuard()
     var tampered = false
     var deviceSuspicious = false
-    var rankingBlocked: Bool { tampered || deviceSuspicious }
+    var rankingBlocked: Bool { tampered || deviceSuspicious || TesterMode.active }   // build 24: nothing from tester mode reaches Game Center
 }
 
 // MARK: - Clock (highest time ever seen, kept in the Keychain so deleting the save does not reset it)

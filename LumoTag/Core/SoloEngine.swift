@@ -193,6 +193,11 @@ struct SoloEngine {
 
     mutating func waveClearedBonus() { shield = min(maxShield, shield + 8) }
 
+    /// Build 24 (robot modes with respawn): full shield and back in the match.
+    mutating func respawn() { shield = maxShield; isOver = false }
+    /// Build 24 (one-shot rounds): the shield is a single hit.
+    mutating func setShield(_ v: Int) { shield = max(0, min(maxShield, v)); isOver = shield == 0 }
+
     var accuracy: Double { beamsFired == 0 ? 0 : Double(hitsLanded) / Double(beamsFired) }
 }
 

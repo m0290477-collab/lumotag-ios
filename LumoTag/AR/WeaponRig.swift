@@ -464,6 +464,7 @@ final class WeaponRig {
         if abs(holder.scale.x - shown) > 0.0005 { holder.scale = SIMD3<Float>(repeating: shown) }
         var hip = ViewmodelFit.hip(h.position, reach: vmReach)
         hip.y -= ViewmodelFit.hipExtraDrop
+        hip.x *= ViewmodelFit.hipInward   // build 24: a little in from the right edge (whole receiver + hand in frame)
         var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
         if let mesh {
             // line of sight over the front sight, eye behind the rear sight area (stock runs past the camera,
@@ -505,7 +506,7 @@ final class WeaponRig {
         }
         laser?.isEnabled = !hidden && reload < 0 && inspectT < 0
         holder.position = p
-        let yaw = -0.07 * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02 + iYaw
+        let yaw = ViewmodelFit.hipYaw * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02 + iYaw
         let pitch = 0.045 * (1 - a) + kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.08 * free
         let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.02 * moving * free - sway.x * 0.1 * free
         holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1])

@@ -325,6 +325,12 @@ enum Keychain {
         for (k, v) in upd { add[k] = v }
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
+    /// Build 24 (Delete account & data): removes every Keychain item this app wrote (ledger cache, save seal key,
+    /// flags). Purchases themselves live with the Apple ID and come back with Restore Purchases.
+    static func wipeGame() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword] as CFDictionary)
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+    }
 }
 
 // MARK: - Hang watchdog (main-thread stalls > 250 ms, shown in an optional debug overlay)

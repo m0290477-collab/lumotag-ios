@@ -209,7 +209,7 @@ struct RedFlash: View {
         ZStack {
             // hit pulse (centre stays clear so you can still aim)
             // build 22: sized to the whole screen (no hard-edged rectangle on wide screens)
-            EdgeLight(color: c, opacity: on ? 0.85 * amount : 0)
+            EdgeLight(color: c, opacity: on ? 0.7 * amount : 0)
             if low > 0 {
                 LowHealthEdge(color: c, strength: low, pulse: !reduced)
             }
@@ -248,7 +248,7 @@ struct LowHealthEdge: View {
     var pulse: Bool
     @State private var beat = false
     var body: some View {
-        EdgeLight(color: color, opacity: min(1, strength * (pulse ? (beat ? 1.25 : 0.7) : 1)))
+        EdgeLight(color: color, opacity: min(0.38, strength * (pulse ? (beat ? 1.15 : 0.75) : 1)))   // build 24: subtle, capped
             .onAppear { if pulse && !SnapshotEnv.active { withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) { beat = true } } }
     }
 }

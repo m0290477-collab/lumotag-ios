@@ -45,6 +45,8 @@ struct LumoTagApp: App {
 
 enum Screen: Identifiable, Equatable {
     case solo, practice, party(GameMode), defend, timeAttack, bossRush, treasure, longRange, resume(SoloSnapshot)
+    /// Build 24: training / robot modes.
+    case arena(ArenaMode, BotDifficulty, DrillKind)
     var id: String {
         switch self {
         case .solo: return "solo"
@@ -55,6 +57,7 @@ enum Screen: Identifiable, Equatable {
         case .treasure: return "treasure"
         case .longRange: return "longRange"
         case .resume: return "resume"
+        case .arena(let m, let d, let k): return "arena-\(m.rawValue)-\(d.rawValue)-\(k.rawValue)"
         case .party(let m): return "party-" + m.rawValue
         }
     }
@@ -127,6 +130,9 @@ struct RootView: View {
             ArenaCore.occlusionWanted = store.profile.settings.occlusion
             GameConfig.settings = store.profile.settings
             PurchaseStore.shared.start(store: store)
+            // build 24: tester mode exists only in TestFlight / sandbox / debug copies (never the App Store one)
+            TesterMode.refreshEnvironment { [store] in if TesterMode.active { TesterMode.apply(to: store) } }
+            store.rollSeason()
             Music.shared.play(.menu)
         }
         .onChange(of: store.profile.settings) { _, s in
@@ -139,6 +145,8 @@ struct RootView: View {
             GameConfig.settings = s
         }
         .onChange(of: screen) { _, s in AppActivity.shared.inMatch = s != nil }
+        // build 24: Delete account & data gives a new player: back to the first-run gate
+        .onChange(of: store.profile.playerID) { _, _ in if !gateSatisfied() { gatePassed = false } }
         .fullScreenCover(item: $screen) { s in
             Group {
                 switch s {
@@ -150,6 +158,7 @@ struct RootView: View {
                 case .treasure: SoloView(kind: .treasure)
                 case .longRange: SoloView(kind: .practice, longRange: true)
                 case .resume(let snap): SoloView(kind: .solo, restore: snap)
+                case .arena(let m, let d, let k): SoloView(kind: m.usesRobots ? .solo : .practice, arena: m, difficulty: d, drill: k)
                 case .party(let m): PartyView(store: store, mode: m)
                 }
             }

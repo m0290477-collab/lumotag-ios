@@ -288,6 +288,11 @@ struct SettingsView: View {
             toggle(ar ? "زر رمي ثاني على الجهة الثانية" : "Second fire button on the other side", \.leftFire, id: "leftFireToggle")
             slider(ar ? "حجم زر الرمي" : "Fire button size", \.fireScale, 0.7...1.4, id: "fireScale")
             actionRow(ar ? "ترتيب الأزرار (اسحب زر الرمي)" : "Edit layout (drag the fire button)", symbol: "hand.draw", id: "layoutEditor") { showLayout = true }
+            actionRow(ar ? "رجّع ترتيب الأزرار الافتراضي" : "Reset button layout", symbol: "arrow.uturn.backward", tint: Theme.amber, id: "layoutResetRow") {
+                store.profile.settings.fireOffsetX = 0; store.profile.settings.fireOffsetY = 0; store.profile.settings.fireScale = 1
+                store.profile.settings.leftFire = true
+                Haptics.shared.success()
+            }
         }
         group(ar ? "السلاح بالإيد" : "Weapon in hand") {
             slider(ar ? "حجم السلاح" : "Weapon size", \.weaponSize, 0.6...1.2, id: "weaponSize")
@@ -433,6 +438,8 @@ struct SettingsView: View {
             actionRow(L.t("settings.reset"), symbol: "trash", tint: Color(hex: 0xFF5A5A), id: "resetProgress") { confirmReset = true }
             note(ar ? "كل وحدة تسألك قبل ما تصير." : "Each one asks you first.")
         }
+        // build 24: name colour / title, tester mode (TestFlight only), delete account & data
+        Build24AccountSection()
     }
 
     @ViewBuilder private var accessibility: some View {
@@ -588,35 +595,49 @@ struct LayoutEditor: View {
                 Spacer()
             }
             .padding(.top, 20)
-            VStack {
-                Spacer()
-                HStack(alignment: .bottom) {
-                    if lefty { fire(s, lefty: true); Spacer(); ghostLeft } else { ghostLeft; Spacer(); fire(s, lefty: false) }
+            // build 24: the same layout the match uses (HUDLayout), so what you set here is what you get
+            GeometryReader { g in
+                let ins = UIEdgeInsetsLike(top: g.safeAreaInsets.top, left: g.safeAreaInsets.leading, bottom: g.safeAreaInsets.bottom, right: g.safeAreaInsets.trailing)
+                let full = CGSize(width: g.size.width + ins.left + ins.right, height: g.size.height + ins.top + ins.bottom)
+                let dir: Double = lefty ? -1 : 1
+                let l = HUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: s.leftFire, treasure: false,
+                                       fireScale: s.fireScale, offsetX: s.fireOffsetX * dir, offsetY: s.fireOffsetY, hudScale: s.hudScale)
+                let dx = -ins.left, dy = -ins.top
+                ZStack {
+                    ghost(l.aim, tint: Theme.cyan, symbol: "viewfinder").position(x: l.aim.midX + dx, y: l.aim.midY + dy)
+                    RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.cyan.opacity(0.4)).frame(width: l.zoom.width, height: l.zoom.height - 10)
+                        .position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
+                    if let lf = l.fireLeft { ghost(lf, tint: Color(hex: 0xFF4A4A), symbol: "scope").position(x: lf.midX + dx, y: lf.midY + dy) }
+                    ghost(l.reload, tint: Theme.amber, symbol: "arrow.triangle.2.circlepath").position(x: l.reload.midX + dx, y: l.reload.midY + dy)
+                    RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)).frame(width: l.ammo.width, height: l.ammo.height)
+                        .overlay(Text("30/30").font(Theme.num(18)).foregroundStyle(.white.opacity(0.5)))
+                        .position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
+                    RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)).frame(width: l.switchRow.width, height: l.switchRow.height)
+                        .position(x: l.switchRow.midX + dx, y: l.switchRow.midY + dy)
+                    Rectangle().strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [6, 6]))
+                        .frame(width: full.width * 0.5, height: full.height * 0.5)
+                        .position(x: full.width / 2 + dx, y: full.height / 2 + dy)
+                    fire(s, side: l.fireRight.width - 2, dir: dir)
+                        .position(x: l.fireRight.midX + dx, y: l.fireRight.midY + dy)
                 }
             }
-            .padding(.horizontal, 22).padding(.bottom, 14)
         }
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var ghostLeft: some View {
-        VStack(spacing: 14) {
-            HUDRound(size: 70, tint: Color(hex: 0xFF4A4A)) { Image(systemName: "scope").font(.system(size: 24, weight: .bold)) }.opacity(0.4)
-            HUDRound(size: 54, tint: Theme.cyan) { Image(systemName: "viewfinder").font(.system(size: 20, weight: .bold)) }.opacity(0.4)
-        }
+    private func ghost(_ r: CGRect, tint: Color, symbol: String) -> some View {
+        HUDRound(size: r.width, tint: tint) { Image(systemName: symbol).font(.system(size: r.width * 0.33, weight: .bold)) }.opacity(0.4)
     }
 
-    private func fire(_ s: Settings, lefty: Bool) -> some View {
-        let dir: Double = lefty ? -1 : 1
-        let x = s.fireOffsetX * 110 * dir + drag.width
-        let y = s.fireOffsetY * 70 + drag.height
-        return HUDRound(size: 86 * s.fireScale, tint: Color(hex: 0xFF4A4A), active: drag != .zero) {
-            Image(systemName: "scope").font(.system(size: 30 * s.fireScale, weight: .bold))
+    private func fire(_ s: Settings, side: CGFloat, dir: Double) -> some View {
+        HUDRound(size: side, tint: Color(hex: 0xFF4A4A), active: drag != .zero) {
+            Image(systemName: "scope").font(.system(size: side * 0.36, weight: .bold))
         }
-        .offset(x: x, y: y)
+        .offset(x: drag.width, y: drag.height)
         .gesture(DragGesture().onChanged { v in drag = v.translation }.onEnded { v in
-            store.profile.settings.fireOffsetX = max(-1, min(1, s.fireOffsetX + Double(v.translation.width) / 110 * dir))
-            store.profile.settings.fireOffsetY = max(-1, min(1, s.fireOffsetY + Double(v.translation.height) / 70))
+            // HUDLayout moves FIRE 44 pt per unit sideways and 50 pt up/down (and keeps it out of the middle)
+            store.profile.settings.fireOffsetX = max(-1, min(1, s.fireOffsetX + Double(v.translation.width) / 44 * dir))
+            store.profile.settings.fireOffsetY = max(-1, min(1, s.fireOffsetY + Double(v.translation.height) / 50))
             drag = .zero
             Haptics.shared.tap()
         })

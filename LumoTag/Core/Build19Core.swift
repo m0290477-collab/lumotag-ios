@@ -315,7 +315,7 @@ enum ProCatalog {
     }
 
     /// Owned = bought (StoreKit ledger on this iPhone). `owns` is injectable for tests.
-    static var owns: (String) -> Bool = { Entitlements.shared.owns($0) }
+    static var owns: (String) -> Bool = { Entitlements.shared.owns($0) || TesterMode.active }   // build 24: tester mode (TestFlight only) shows every Pro item
     static func ownsContent(_ id: String) -> Bool { pack(content: id).map { owns($0.product) } ?? false }
 
     /// Finishes made from the sets (one animated finish each; works on every weapon).

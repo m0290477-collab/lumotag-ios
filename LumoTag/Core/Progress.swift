@@ -247,6 +247,8 @@ struct Profile: Codable, Equatable {
     var frameID: String? = nil
     var bgID: String? = nil
     var avatarID: String? = nil
+    /// Build 24: kills, weak spots, longest shot, play time, recent matches, mastery, name tier, Sparks earned.
+    var career = Career()
 
     init() {}
 
@@ -299,6 +301,7 @@ struct Profile: Codable, Equatable {
         frameID = v(.frameID, nil as String?)
         bgID = v(.bgID, nil as String?)
         avatarID = v(.avatarID, nil as String?)
+        career = v(.career, Career())
     }
 }
 
@@ -347,11 +350,11 @@ enum TagEffect: String, CaseIterable, Identifiable {
 enum Progression {
     /// XP needed to go from `level` to `level+1`.
     /// Build 19: same as before up to level 9, then steeper (+6·(level-9)² on top) so the high ranks take weeks.
-    static func cost(for level: Int) -> Int { 200 + (level - 1) * 120 + 6 * max(0, level - 9) * max(0, level - 9) }
+    static func cost(for level: Int) -> Int { 200 + (level - 1) * 120 + 6 * max(0, level - 9) * max(0, level - 9) + lateExtra(level) }
 
     static func level(for xp: Int) -> (level: Int, into: Int, needed: Int) {
         var lvl = 1, left = max(0, xp)
-        while left >= cost(for: lvl) && lvl < 60 { left -= cost(for: lvl); lvl += 1 }
+        while left >= cost(for: lvl) && lvl < maxLevel { left -= cost(for: lvl); lvl += 1 }
         return (lvl, left, cost(for: lvl))
     }
 
@@ -395,7 +398,16 @@ struct Achievement: Identifiable {
 
 /// Persistent player profile (UserDefaults, on device only).
 final class ProfileStore: ObservableObject {
-    @Published var profile: Profile { didSet { save() } }
+    @Published var profile: Profile {
+        didSet {
+            // build 24: Wealth League counts Sparks EARNED by playing (not bought, not tester mode)
+            let gain = profile.sparks - oldValue.sparks
+            if gain > 0 && !ProfileStore.grantingPurchase && !TesterMode.active { profile.career.sparksEarned += gain }
+            save()
+        }
+    }
+    /// True while a StoreKit purchase pays out Sparks (those never count as earned).
+    static var grantingPurchase = false
     /// Build 19: what the last wheel gift was (shown on the wheel), not saved.
     var lastSpinNote: String?
     private let key: String
@@ -708,6 +720,8 @@ final class ProfileStore: ObservableObject {
         p.stats.tags += tags
         p.stats.beamsFired += fired
         p.stats.beamsLanded += landed
+        p.career.kills += max(0, tags)
+        p.career.finish(mode: "party", won: won, score: tags * 100, seconds: 0)
         p.xp += a.xp; p.sparks += a.sparks; p.caches += a.caches
         profile = p
         checkAchievements()
@@ -729,6 +743,8 @@ final class ProfileStore: ObservableObject {
         }
         p.stats.beamsFired += fired
         p.stats.beamsLanded += landed
+        p.career.kills += max(0, drones)
+        p.career.finish(mode: "waves", won: false, score: score, seconds: 0)
         p.xp += a.xp; p.sparks += a.sparks; p.caches += a.caches
         profile = p
         checkAchievements()
@@ -765,6 +781,8 @@ final class ProfileStore: ObservableObject {
             }
             p.runs = kept
         }
+        p.career.kills += max(0, drones)
+        p.career.finish(mode: key, won: o.won, score: o.score, seconds: 0)
         p.xp += a.xp; p.sparks += a.sparks; p.caches += a.caches
         profile = p
         checkAchievements()
@@ -824,6 +842,7 @@ final class ProfileStore: ObservableObject {
         p.modeWins["_online", default: 0] += 1
         p.stats.matches += 1
         if won { p.stats.wins += 1 }
+        p.career.finish(mode: "online", won: won, score: score, seconds: 0)
         p.xp += 40 + (won ? 80 : 0)
         p.sparks += 15 + (won ? 40 : 0)
         profile = p
@@ -843,6 +862,7 @@ final class ProfileStore: ObservableObject {
         PlayerCard(id: profile.playerID, name: profile.name.isEmpty ? "Player" : profile.name, colorID: profile.colorID,
                    blasterID: profile.blasterID, tune: tune(profile.blasterID), cores: profile.cores, team: team,
                    arSession: arSession, isHost: isHost, secondaryID: profile.secondaryID, skinID: profile.skins[profile.blasterID],
-                   frameID: equippedLook(.frame)?.id, bgID: equippedLook(.background)?.id, avatarID: equippedLook(.avatar)?.id)
+                   frameID: equippedLook(.frame)?.id, bgID: equippedLook(.background)?.id, avatarID: equippedLook(.avatar)?.id,
+                   tier: nameTier.rawValue, pro: ownsAnyPro)
     }
 }

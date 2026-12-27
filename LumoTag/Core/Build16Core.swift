@@ -69,7 +69,7 @@ extension ViewmodelFit {
     /// Build 16: at hip the gun is drawn 12% smaller (≈23% less screen area) and a little lower, so drones and the
     /// room show more. Aiming down sights blends back to full size, so the sight line stays on the crosshair.
     static let hipShrink: Float = 0.88
-    static let hipExtraDrop: Float = 0.012
+    static let hipExtraDrop: Float = 0.004   // build 24: was 0.012 (the receiver was cut off by the bottom edge)
 
     /// Holder scale for an ADS blend `a` (0 hip ... 1 aimed).
     static func scale(size: Float, adsBlend a: Float) -> Float {
@@ -93,4 +93,11 @@ enum ShowcaseFit {
         // the near end swings toward the camera while it turns: leave room for perspective
         return min(visW * fill / diag, visH * fill * 0.8 / h, maxLength / len)
     }
+}
+
+extension ViewmodelFit {
+    /// Build 24 (owner: "the gun is angled to the right and cut at the bottom"): less side-on at hip (yaw -0.03 rad,
+    /// was -0.07) and 6% further in from the right edge, so it reads like a classic shooter viewmodel.
+    static let hipYaw: Float = -0.03
+    static let hipInward: Float = 0.94
 }

@@ -231,6 +231,7 @@ struct HomeView: View {
     }
     @State private var sheet: HomeSheet?
     @State private var chooseMode = false
+    @State private var chooseGroup: ArenaGroup = .solo
 
     enum HomeSheet: String, Identifiable { case settings, spin, badge, progress; var id: String { rawValue } }
 
@@ -241,7 +242,7 @@ struct HomeView: View {
                 topBar
                 Group {
                     switch tab {
-                    case .home: HomeTab(play: { SFX.shared.play(.tap); chooseMode = true }, spin: { sheet = .spin },
+                    case .home: HomeTab(play: { g in SFX.shared.play(.tap); chooseGroup = g; chooseMode = true }, spin: { sheet = .spin },
                                         progress: { sheet = .progress }, armory: { tab = .armory }, menuCovered: sheet != nil || chooseMode)
                     case .armory: ArmoryView(isSheet: false)
                     case .standings: RankingsView(play: { tab = .home; chooseMode = true })
@@ -251,7 +252,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if chooseMode {
-                ChooseModeView(close: { chooseMode = false }, open: { s in chooseMode = false; open(s) })
+                ChooseModeView(close: { chooseMode = false }, open: { s in chooseMode = false; open(s) }, initial: chooseGroup)
                     .transition(.opacity)
             }
         }
@@ -332,7 +333,7 @@ struct HomeView: View {
 /// Centre: the weapon name sits right on top of its pedestal, and under it the sidearm + Customise as one group.
 /// End side: one action panel (the three ways to play + the big PLAY).
 private struct HomeTab: View {
-    var play: () -> Void
+    var play: (ArenaGroup) -> Void
     var spin: () -> Void
     var progress: () -> Void
     var armory: () -> Void
@@ -344,7 +345,7 @@ private struct HomeTab: View {
         let b = store.blaster
         let ar = L.lang == .ar
         HStack(alignment: .top, spacing: MenuMetrics.gap) {
-            HomeProfileCard(spin: spin, progress: progress)
+            HomeProfileCard24(spin: spin, progress: progress)   // build 24: full profile panel
                 .frame(width: 196)
                 .frame(maxHeight: .infinity)
 
@@ -390,7 +391,7 @@ private struct HomeTab: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HomePlayPanel(play: play)
+            HomePlayPanel(open: play)
                 .frame(width: 196)
                 .frame(maxHeight: .infinity)
         }
@@ -419,10 +420,15 @@ final class ThermalWatch: ObservableObject {
 struct ChooseModeView: View {
     var close: () -> Void
     var open: (Screen) -> Void
+    /// Build 24: which tab opens first (Training · Solo · Vs bots · Same room · Online).
+    var initial: ArenaGroup = .solo
     @State private var pending: Screen?
     @State private var soloMenu = false
     @State private var onlinePending = false
     @State private var onlineOpen = false
+    @State private var group: ArenaGroup = .solo
+    @State private var didInit = false
+    @State private var arenaPick: ArenaMode?
     @EnvironmentObject var store: ProfileStore
 
     var body: some View {
@@ -430,39 +436,64 @@ struct ChooseModeView: View {
             ArenaBackdrop()
             VStack(spacing: 10) {
                 MenuHeader(title: L.t("mode.choose"), back: close)
-                HStack(spacing: 10) {
-                    card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0xFF8A3D), Color(hex: 0xD7263D)], id: "modeSolo",
-                         art: AnyView(WeaponThumb(model: "d_quad", height: 70))) { withAnimation(.spring(response: 0.35)) { soloMenu = true } }
-                    card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0xFF4F7B), Color(hex: 0x8E1E5A)], id: "modeFFA",
-                         art: AnyView(ZStack {
-                             WeaponThumb(model: "w_ar", height: 38).rotationEffect(.degrees(-28))
-                             WeaponThumb(model: "w_ak", height: 38).scaleEffect(x: -1, y: 1).rotationEffect(.degrees(28))
-                         })) { pending = .party(.ffa) }
-                    card(title: L.t("lobby.teams"), sub: L.t("lobby.teams.sub"), colors: [Color(hex: 0x7B5CFF), Color(hex: 0x2B2A8C)], id: "modeTeams",
-                         art: AnyView(HStack(spacing: -8) {
-                             Image(systemName: "shield.lefthalf.filled").font(.system(size: 42)).foregroundStyle(Color(hex: 0x3DA9FF))
-                             Image(systemName: "shield.righthalf.filled").font(.system(size: 42)).foregroundStyle(Theme.amber)
-                         })) { pending = .party(.teams) }
-                    card(title: L.lang == .ar ? "ساحة أونلاين" : "Online Arena", sub: L.lang == .ar ? "2-6 لاعبين حقيقيين بـ Game Center، نفس الموجات" : "2–6 real players via Game Center, same waves",
-                         colors: [Color(hex: 0x1FB2E6), Color(hex: 0x0B4C8C)], id: "modeOnline",
-                         art: AnyView(Image(systemName: "globe.asia.australia.fill").font(.system(size: 42)).foregroundStyle(.white))) { onlinePending = true; pending = .solo }
+                ModeGroupTabs(group: $group)
+                Group {
+                    switch group {
+                    case .training:
+                        VStack(alignment: .leading, spacing: 10) {
+                            ArenaModeGrid(group: .training) { m in arenaPick = m }
+                            HStack {
+                                Button { pending = .practice } label: {
+                                    Label(L.t("home.practice"), systemImage: "target").font(Theme.body(MenuMetrics.body, .heavy))
+                                        .padding(.horizontal, 14).padding(.vertical, 7)
+                                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                                }
+                                .foregroundStyle(.white)
+                                .accessibilityIdentifier("modePractice")
+                                // build 23: Long Range challenge — rift targets at 50 / 75 / 100 m, use the zoom
+                                Button { pending = .longRange } label: {
+                                    Label(L.lang == .ar ? "المدى البعيد" : "Long Range", systemImage: "scope").font(Theme.body(MenuMetrics.body, .heavy))
+                                        .padding(.horizontal, 14).padding(.vertical, 7)
+                                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                                }
+                                .foregroundStyle(.white)
+                                .accessibilityIdentifier("modeLongRange")
+                                Spacer()
+                            }
+                        }
+                    case .solo:
+                        HStack(spacing: 10) {
+                            card(title: L.t("home.solo"), sub: L.t("home.solo.sub"), colors: [Color(hex: 0xFF8A3D), Color(hex: 0xD7263D)], id: "modeSolo",
+                                 art: AnyView(WeaponThumb(model: "d_quad", height: 70))) { withAnimation(.spring(response: 0.35)) { soloMenu = true } }
+                            Spacer(minLength: 0)
+                        }
+                    case .bots:
+                        ArenaModeGrid(group: .bots) { m in arenaPick = m }
+                    case .room:
+                        HStack(spacing: 10) {
+                            card(title: L.t("lobby.ffa"), sub: L.t("lobby.ffa.sub"), colors: [Color(hex: 0xFF4F7B), Color(hex: 0x8E1E5A)], id: "modeFFA",
+                                 art: AnyView(ZStack {
+                                     WeaponThumb(model: "w_ar", height: 38).rotationEffect(.degrees(-28))
+                                     WeaponThumb(model: "w_ak", height: 38).scaleEffect(x: -1, y: 1).rotationEffect(.degrees(28))
+                                 })) { pending = .party(.ffa) }
+                            card(title: L.t("lobby.teams"), sub: L.t("lobby.teams.sub"), colors: [Color(hex: 0x7B5CFF), Color(hex: 0x2B2A8C)], id: "modeTeams",
+                                 art: AnyView(HStack(spacing: -8) {
+                                     Image(systemName: "shield.lefthalf.filled").font(.system(size: 42)).foregroundStyle(Color(hex: 0x3DA9FF))
+                                     Image(systemName: "shield.righthalf.filled").font(.system(size: 42)).foregroundStyle(Theme.amber)
+                                 })) { pending = .party(.teams) }
+                            Spacer(minLength: 0)
+                        }
+                    case .online:
+                        HStack(spacing: 10) {
+                            card(title: L.lang == .ar ? "ساحة أونلاين" : "Online Arena", sub: L.lang == .ar ? "2-6 لاعبين حقيقيين بـ Game Center، نفس الموجات" : "2–6 real players via Game Center, same waves",
+                                 colors: [Color(hex: 0x1FB2E6), Color(hex: 0x0B4C8C)], id: "modeOnline",
+                                 art: AnyView(Image(systemName: "globe.asia.australia.fill").font(.system(size: 42)).foregroundStyle(.white))) { onlinePending = true; pending = .solo }
+                            Spacer(minLength: 0)
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 HStack {
-                    Button { pending = .practice } label: {
-                        Label(L.t("home.practice"), systemImage: "target").font(Theme.body(MenuMetrics.body, .heavy))
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Capsule().fill(Color.white.opacity(0.14)))
-                    }
-                    .foregroundStyle(.white)
-                    .accessibilityIdentifier("modePractice")
-                    // build 23: Long Range challenge — rift targets at 50 / 75 / 100 m, use the zoom
-                    Button { pending = .longRange } label: {
-                        Label(L.lang == .ar ? "المدى البعيد" : "Long Range", systemImage: "scope").font(Theme.body(MenuMetrics.body, .heavy))
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Capsule().fill(Color.white.opacity(0.14)))
-                    }
-                    .foregroundStyle(.white)
-                    .accessibilityIdentifier("modeLongRange")
                     Spacer()
                     Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.7))
                 }
@@ -481,6 +512,10 @@ struct ChooseModeView: View {
                    pickTreasure: { pending = .treasure })
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
+            if let m = arenaPick, pending == nil {
+                ArenaIntroCard(mode: m, start: { d, k in arenaPick = nil; pending = .arena(m, d, k) }, close: { arenaPick = nil })
+                    .transition(.opacity)
+            }
             if pending != nil {
                 SurroundingsCheck(onAgree: {
                     if onlinePending { pending = nil; onlinePending = false; onlineOpen = true; return }
@@ -492,6 +527,7 @@ struct ChooseModeView: View {
                     .transition(.opacity)
             }
         }
+        .onAppear { if !didInit { didInit = true; group = initial } }
     }
 
     private func card(title: String, sub: String, colors: [Color], id: String, art: AnyView, action: @escaping () -> Void) -> some View {

@@ -411,6 +411,7 @@ final class PartyController: ObservableObject {
         case .hello(let incoming):
             var card = incoming
             card.name = NameFilter.sanitised(card.name) ?? (L.lang == .ar ? "لاعب" : "Player")
+            card.tier = NameTier.clamp(card.tier).rawValue   // build 24: name tier from the wire is clamped
             wireGuard.forget(card.id)
             peerToPlayer[peer] = card.id
             // build 23: a player this phone blocked is refused (host) — nothing is sent about it

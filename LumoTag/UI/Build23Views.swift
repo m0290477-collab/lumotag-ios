@@ -69,6 +69,12 @@ struct FireTouchPad: UIViewRepresentable {
         return v
     }
     func updateUIView(_ v: FireTouchView, context: Context) { update(v) }
+    /// Build 24: a UIViewRepresentable takes ALL the space it is offered. In the match HUD that stretched the
+    /// fire surface over half the screen and SwiftUI drew the round face in the middle of it (the owner's
+    /// "fire buttons float in the middle"). The pad now asks for exactly its hit circle.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: FireTouchView, context: Context) -> CGSize? {
+        CGSize(width: minHit, height: minHit)
+    }
     private func update(_ v: FireTouchView) {
         v.minHit = minHit
         v.onDown = onDown
@@ -93,7 +99,9 @@ struct InstantPress<Label: View>: View {
                          onUp: { down = false; onChange(false) },
                          onDrag: onDrag)
         }
-        .frame(minWidth: minHit, minHeight: minHit)
+        // build 24: fixed size (was minWidth/minHeight = grows to fill the stack it sits in)
+        .frame(width: minHit, height: minHit)
+        .fixedSize()
         .contentShape(Circle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(a11y)

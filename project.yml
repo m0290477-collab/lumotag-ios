@@ -41,6 +41,7 @@ targets:
         UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UIRequiresFullScreen: true
         NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality, to see the players you aim at and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded."
         NSLocalNetworkUsageDescription: "Babylon AR connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used."
@@ -51,7 +52,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.irqus.lumotag
         PRODUCT_NAME: LumoTag
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: LumoTag/LumoTag.entitlements

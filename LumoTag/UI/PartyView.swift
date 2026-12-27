@@ -319,7 +319,7 @@ private struct SlotCard: View {
             HStack(spacing: 6) {
                 // build 21: everyone sees each player's avatar + frame (unknown ids from other versions are ignored)
                 CardBadge(card: card, size: 30)
-                Text(card.name).font(Theme.body(14, .heavy)).lineLimit(1)
+                TierName(name: card.name, tier: card.nameTier, pro: card.pro == true, size: 14)   // build 24: level colour + PRO
             }
             HStack(spacing: 4) {
                 if isMe { PillLabel(text: L.t("lobby.you"), color: Theme.cyan) }

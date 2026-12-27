@@ -78,6 +78,13 @@ final class SoloGame: ObservableObject {
         var howTo = false            // first match: short how-to-play card, countdown waits for "Got it"
         var cameraBlocked = false    // camera permission is off: explain instead of a frozen screen
         var cameraFailed = false     // the camera kept failing (pause card says so)
+        // build 24: training / robot modes
+        var arenaTitle: String? = nil
+        var arenaLine: String? = nil
+        var arenaFrac: Double? = nil
+        var arenaFracB: Double? = nil
+        var pickupName: String? = nil
+        var respawnIn: Int? = nil
     }
 
     /// Which solo mode this run plays (Practice has none).
@@ -91,7 +98,7 @@ final class SoloGame: ObservableObject {
         }
     }
 
-    private final class Drone {
+    final class Drone {
         let parts: DroneFactory.Parts
         let kind: DroneKind?
         let boss: BossKind?
@@ -127,6 +134,12 @@ final class SoloGame: ObservableObject {
         var arcBase: Float?
         var arcSpan: Float = 0.6
         var arcPhase: Float = 0
+        // build 24: robots (label always says BOT / روبوت), per-difficulty fire rate and damage, sniper charge
+        var label: String?
+        var fireOverride: Double?
+        var damageOverride: Int?
+        var chargeUntil: Double = 0
+        var targetRadius: Float?
         init(parts: DroneFactory.Parts, kind: DroneKind?, boss: BossKind?, uid: Int, hp: Int, theta: Float, radius: Float, height: Float, omega: Float, fire: Double) {
             self.parts = parts; self.kind = kind; self.boss = boss; self.uid = uid; self.hp = hp; self.maxHP = hp
             self.theta = theta; self.radius = radius; self.height = height; self.omega = omega
@@ -136,73 +149,75 @@ final class SoloGame: ObservableObject {
         var position: SIMD3<Float> { parts.root.position }
         var hitRadius: Float { parts.radius * (boss != nil ? 1.1 : 1.25) }
         var color: UIColor { UIColor(hex: boss?.hex ?? kind?.hex ?? 0xFFFFFF) }
-        var name: String { boss?.name ?? kind?.name ?? "" }
+        var name: String { label ?? boss?.name ?? kind?.name ?? "" }
     }
 
-    private struct Orb { let entity: Entity; var vel: SIMD3<Float>; var life: Float; let damage: Int; var stopAt: Float? = nil; var traveled: Float = 0 }
-    private struct Pickup { let entity: Entity; let kind: PowerUp; var life: Float; var t: Float }
-    private struct Ring { let entity: Entity; var phase: Float; var size: Float = 1; var distance: Float = 0 }
+    struct Orb { let entity: Entity; var vel: SIMD3<Float>; var life: Float; let damage: Int; var stopAt: Float? = nil; var traveled: Float = 0 }
+    struct Pickup { let entity: Entity; let kind: PowerUp; var life: Float; var t: Float }
+    struct Ring { let entity: Entity; var phase: Float; var size: Float = 1; var distance: Float = 0
+        // build 24: training targets (spawn time for reaction, moving targets, reflex life)
+        var born: Double = 0; var center: SIMD3<Float> = .zero; var sway: SIMD3<Float> = .zero; var swayHz: Float = 0; var dieAt: Double = 0 }
 
-    private enum State: Equatable { case warmup(Double), intro(Double), fighting, between(Double), perk, over, roomCheck }
+    enum State: Equatable { case warmup(Double), intro(Double), fighting, between(Double), perk, over, roomCheck }
 
     /// Not @Published: changes reach SwiftUI through `flushHUD()` (throttled).
-    private(set) var hud = HUD()
-    @Published private(set) var award: ProfileStore.Award?
+    var hud = HUD()
+    @Published var award: ProfileStore.Award?
     /// Round-4 modes: how the run ended (results card).
-    private(set) var outcome: ModeOutcome?
+    var outcome: ModeOutcome?
 
     let kind: Kind
     let core: ArenaCore
-    private let store: ProfileStore
-    private(set) var engine: SoloEngine
-    private(set) var loadout: Loadout
-    private let beamColor: UIColor
-    private var drones: [Drone] = []
-    private var orbs: [Orb] = []
-    private var rings: [Ring] = []
-    private var spawnQueue: [(DroneSpec?, BossKind?, Int)] = []
-    private var spawnTimer: Double = 0
-    private var state: State = .warmup(3.6)
-    private var origin = SIMD3<Float>(0, 0, 0)
-    private var buddy: Entity?
-    private var buddyTimer: Double = 0
-    private var practiceEnd: Double = 0
+    let store: ProfileStore
+    var engine: SoloEngine
+    var loadout: Loadout
+    let beamColor: UIColor
+    var drones: [Drone] = []
+    var orbs: [Orb] = []
+    var rings: [Ring] = []
+    var spawnQueue: [(DroneSpec?, BossKind?, Int)] = []
+    var spawnTimer: Double = 0
+    var state: State = .warmup(3.6)
+    var origin = SIMD3<Float>(0, 0, 0)
+    var buddy: Entity?
+    var buddyTimer: Double = 0
+    var practiceEnd: Double = 0
     // round-4 mode state
-    private var modeEnd: Double = 0          // time attack
-    private var modeStart: Double = 0        // boss rush clock
-    private var defendWave = 0
-    private var coreHP = DefendRules.coreHP
-    private var corePos = SIMD3<Float>(0, 0, 0)
-    private var coreEntity: Entity?
-    private var rushIndex = 0
-    private var modeTags = 0
-    private var modeBosses = 0
-    private let seed: UInt64
-    private var paused = false
+    var modeEnd: Double = 0          // time attack
+    var modeStart: Double = 0        // boss rush clock
+    var defendWave = 0
+    var coreHP = DefendRules.coreHP
+    var corePos = SIMD3<Float>(0, 0, 0)
+    var coreEntity: Entity?
+    var rushIndex = 0
+    var modeTags = 0
+    var modeBosses = 0
+    let seed: UInt64
+    var paused = false
     /// Build 14: the first-match tips card holds the warm-up (no pause menu).
-    private var holding = false
+    var holding = false
     /// Build 16: true while the loading curtain warms everything up (the match clock does not run).
-    private var warming = false
+    var warming = false
     /// Build 16: room measurements spread over frames (one direction per frame).
-    private var probeJob: RoomProbeJob?
-    private var reprobeJob: RoomProbeJob?
-    private var nextUID = 1
-    private var feedID = 0
-    private var lastRadar: Double = 0
-    private var spreadHeat: Double = 0
-    private var wasReloading = false
+    var probeJob: RoomProbeJob?
+    var reprobeJob: RoomProbeJob?
+    var nextUID = 1
+    var feedID = 0
+    var lastRadar: Double = 0
+    var spreadHeat: Double = 0
+    var wasReloading = false
     // game feel state
-    private var combo = ComboTracker()
+    var combo = ComboTracker()
     private(set) var missions: SoloMissions
-    private var pickups: [Pickup] = []
-    private var powerEnd: [PowerUp: Double] = [:]
-    private var popupID = 0
-    private var fxID = 0
-    private var hurtThisWave = false
-    private var slowmoLeft: Float = 0          // real seconds of slow-motion left
-    private var lastCountdown: Int? = nil
-    private var musicLevel = -1
-    private var heartbeatAt: Double = 0
+    var pickups: [Pickup] = []
+    var powerEnd: [PowerUp: Double] = [:]
+    var popupID = 0
+    var fxID = 0
+    var hurtThisWave = false
+    var slowmoLeft: Float = 0          // real seconds of slow-motion left
+    var lastCountdown: Int? = nil
+    var musicLevel = -1
+    var heartbeatAt: Double = 0
     /// XP before this run (for the results XP bar and unlock reveal).
     let xpBefore: Int
     var bestCombo: Int { combo.best }
@@ -214,12 +229,18 @@ final class SoloGame: ObservableObject {
         get { latch.down }
         set { if newValue { setTrigger(true) } else { latch.cancel(); pressConsumed = false } }
     }
-    private var pressConsumed = false
+    var pressConsumed = false
     /// Build 23: Long Range challenge (practice variant: rift targets at 50 / 75 / 100 m).
     var longRange = false
-    private var longRangePoints = 0
+    var longRangePoints = 0
+    /// Build 24: training / robot modes (nil = the classic modes above).
+    var arenaMode: ArenaMode?
+    var botDifficulty: BotDifficulty = .normal
+    var drill: DrillKind = .flick
+    var b24 = Arena24State()
+    var pickupPool: [Blaster] = []
     /// Build 23: scope step while aiming.
-    private var zoomStep: Double = 1
+    var zoomStep: Double = 1
 
     /// Finger down on a FIRE button: the first round leaves at once (no waiting for the next AR frame);
     /// finger up: stop (a tap that has not fired yet still fires one round on the next tick).
@@ -234,43 +255,43 @@ final class SoloGame: ObservableObject {
         }
     }
     /// Burst weapons: rounds still to fire from the current trigger pull.
-    private var burstLeft = 0
-    private var portalOpened = false
+    var burstLeft = 0
+    var portalOpened = false
     var aiming: Bool { hud.aiming }
 
     // build 10 state
     /// The room around the player (horizontal probes): open space, walls, small-space check.
     private(set) var arena: RoomArena?
-    private var smallRoomAccepted = false
-    private let coverQueue = DispatchQueue(label: "lumo.cover", qos: .utility)
-    private var coverBusy = false
-    private var lastCoverPlan: Double = 0
-    private var lastCoverCheck: Double = 0
-    private var coverState = CoverState()
-    private var ghostRec: GhostRecorder?
-    private var ghostRun: GhostRun?
-    private var ghostEntity: Entity?
-    private var ghostFrame: GhostFrame?
-    private var runStart: Double = 0
-    private var lastGhostT: Float = 0
-    private var shieldUsed: Double?
-    private var shieldEnd: Double = 0
-    private var shieldEntity: Entity?
-    private var heardID = 0
-    private var lastHeatCheck: Double = 0
-    private struct Artifact { let entity: Entity; let pos: SIMD3<Float>; var found = false; var revealUntil: Double = 0 }
-    private var artifacts: [Artifact] = []
-    private var treasureEnd: Double = 0
-    private var lastPulse: Double = -10
-    private var nextPing: Double = 0
-    private var preGhost: GhostRun?
+    var smallRoomAccepted = false
+    let coverQueue = DispatchQueue(label: "lumo.cover", qos: .utility)
+    var coverBusy = false
+    var lastCoverPlan: Double = 0
+    var lastCoverCheck: Double = 0
+    var coverState = CoverState()
+    var ghostRec: GhostRecorder?
+    var ghostRun: GhostRun?
+    var ghostEntity: Entity?
+    var ghostFrame: GhostFrame?
+    var runStart: Double = 0
+    var lastGhostT: Float = 0
+    var shieldUsed: Double?
+    var shieldEnd: Double = 0
+    var shieldEntity: Entity?
+    var heardID = 0
+    var lastHeatCheck: Double = 0
+    struct Artifact { let entity: Entity; let pos: SIMD3<Float>; var found = false; var revealUntil: Double = 0 }
+    var artifacts: [Artifact] = []
+    var treasureEnd: Double = 0
+    var lastPulse: Double = -10
+    var nextPing: Double = 0
+    var preGhost: GhostRun?
     // build 18
-    private let sense = PersonSense()
-    private var safetyBlockUntil: Double = 0
-    private var lastSafetyCheck: Double = 0
+    let sense = PersonSense()
+    var safetyBlockUntil: Double = 0
+    var lastSafetyCheck: Double = 0
     /// Camera stopped / ARKit relocalizing: drones hold their fire (you cannot see them).
-    private var trackingHoldsFire = false
-    private var ghostKey: String {
+    var trackingHoldsFire = false
+    var ghostKey: String {
         switch kind {
         case .solo: return "waves"
         case .practice: return "practice"
@@ -281,7 +302,7 @@ final class SoloGame: ObservableObject {
         }
     }
     /// Ghosts play in your own solo runs only (not practice, not the online race).
-    private var ghostAllowed: Bool { kind != .practice && OnlineSession.current == nil }
+    var ghostAllowed: Bool { kind != .practice && OnlineSession.current == nil && arenaMode == nil }
 
     init(kind: Kind, store: ProfileStore) {
         self.kind = kind
@@ -369,7 +390,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// One of each enemy model this mode can show, plus a drone shot, for the hidden warm-up draw.
-    private func warmModels() -> [Entity] {
+    func warmModels() -> [Entity] {
         var list: [Entity] = DroneKind.allCases.map { DroneFactory.drone($0).root }
         if kind != .practice && kind != .treasure { list.append(DroneFactory.boss(BossKind.allCases[0]).root) }
         list.append(buildOrb())
@@ -404,7 +425,7 @@ final class SoloGame: ObservableObject {
 
     // MARK: Build 23: background / foreground (iOS may end a big AR app left in the background)
 
-    private var backgrounded = false
+    var backgrounded = false
 
     /// The app went to the background: pause the run, stop the camera session (frees the camera buffers), drop
     /// cached textures nothing uses, and save the run so it survives if iOS ends the app.
@@ -430,7 +451,7 @@ final class SoloGame: ObservableObject {
     func memoryWarning() { ModelLibrary.trimTextures() }
 
     func saveSnapshot() {
-        guard state != .over, OnlineSession.current == nil else { return }
+        guard state != .over, OnlineSession.current == nil, arenaMode == nil else { return }
         if case .warmup = state { return }
         if state == .roomCheck { return }
         let name: String
@@ -485,6 +506,7 @@ final class SoloGame: ObservableObject {
         guard state != .over else { return }
         if case .warmup = state { return }
         guard engine.score > 0 || engine.dronesCleared > 0 || hud.rings > 0 || hud.found > 0 else { return }
+        if arenaMode != nil { endArena(won: false); return }
         switch kind {
         case .solo: endRun()
         case .practice: endPractice()
@@ -537,7 +559,7 @@ final class SoloGame: ObservableObject {
         applyZoom()
     }
 
-    private func applyZoom() {
+    func applyZoom() {
         let b = loadout.current
         let sniper = b.cls == .sniper, s4 = b.attachments.contains(.scope4x)
         if hud.aiming { zoomStep = ScopeZoom.clamp(zoomStep, sniper: sniper, scope4x: s4) } else { zoomStep = 1 }
@@ -573,7 +595,7 @@ final class SoloGame: ObservableObject {
         syncWeaponHUD()
     }
 
-    private func syncWeaponHUD() {
+    func syncWeaponHUD() {
         hud.rounds = loadout.rounds
         hud.mag = loadout.current.mag
         hud.weaponName = loadout.current.name
@@ -584,9 +606,9 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Loop
 
-    private var now: Double { core.time }
+    var now: Double { core.time }
 
-    private func frame(_ dt: Float) {
+    func frame(_ dt: Float) {
         if paused || holding || warming { flushHUD(); return }
         let pose = core.pose()
         // build 9 Online Arena: send the real score, end the run when the 5 minutes are up
@@ -646,6 +668,7 @@ final class SoloGame: ObservableObject {
                     core.placeFloorMarker(near: pose.pos + simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001) * 3.2)
                 }
                 beginGhost(pose)
+                if arenaMode != nil { beginArena(pose) } else {
                 switch kind {
                 case .practice: beginPractice(pose)
                 case .solo: startNextWave()
@@ -653,6 +676,7 @@ final class SoloGame: ObservableObject {
                 case .timeAttack: beginTimeAttack(pose)
                 case .bossRush: modeStart = now; startNextRush()
                 case .treasure: beginTreasure(pose)
+                }
                 }
             } else { state = .warmup(left) }
         case .intro(let t):
@@ -672,10 +696,12 @@ final class SoloGame: ObservableObject {
         }
         if state == .roomCheck { publish(); return }
 
+        if arenaMode != nil { arenaFrame(dt, pose) } else {
         switch kind {
         case .practice: practiceFrame(dt, pose)
         case .treasure: treasureFrame(dt, pose)
         default: soloFrame(dt, pose)
+        }
         }
         build10Frame(dt, pose)
         loadout.update(now: now)
@@ -696,9 +722,9 @@ final class SoloGame: ObservableObject {
 
     // HUD publishing (build 7): `hud` is mutated freely by game code, but SwiftUI hears about it at most 30 times a
     // second (20 when the phone is hot), never once per bullet / hit / popup.
-    private var sentHUD = HUD()
-    private var hudThrottle = PublishThrottle(hz: 30)
-    private func flushHUD(force: Bool = false) {
+    var sentHUD = HUD()
+    var hudThrottle = PublishThrottle(hz: 30)
+    func flushHUD(force: Bool = false) {
         guard hud != sentHUD else { return }
         hudThrottle.interval = core.perf.level == 0 ? 1.0 / 20 : 1.0 / 30
         guard hudThrottle.ready(CACurrentMediaTime(), force: force) else { return }
@@ -706,7 +732,7 @@ final class SoloGame: ObservableObject {
         objectWillChange.send()
     }
 
-    private func publish() {
+    func publish() {
         // the HUD refreshes at most 30 Hz; skip building it on frames that could not publish anyway
         if hudThrottle.last >= 0 && CACurrentMediaTime() - hudThrottle.last < hudThrottle.interval - 0.0005 { return }
         var h = hud
@@ -733,7 +759,7 @@ final class SoloGame: ObservableObject {
             h.bossName = b.boss?.name
             h.bossFrac = (Double(max(0, b.hp)) / Double(b.maxHP) * 50).rounded() / 50
         } else { h.bossName = nil }
-        if kind == .practice { h.timeLeft = max(0, Int(ceil(practiceEnd - now))) }
+        if kind == .practice && arenaMode == nil { h.timeLeft = max(0, Int(ceil(practiceEnd - now))) }
         switch kind {
         case .timeAttack:
             h.timeLeft = modeEnd > 0 ? max(0, Int(ceil(modeEnd - now))) : Int(TimeAttackRules.duration)
@@ -753,7 +779,7 @@ final class SoloGame: ObservableObject {
         flushHUD()
     }
 
-    private func updateRadar(_ pose: ArenaCore.Pose) {
+    func updateRadar(_ pose: ArenaCore.Pose) {
         var b: [RadarBlip] = []
         for d in drones {
             let (x, y) = RadarView.project(d.position, from: pose)
@@ -771,7 +797,7 @@ final class SoloGame: ObservableObject {
         if rounded != hud.blips { hud.blips = rounded }
     }
 
-    private func addFeed(_ left: String, _ right: String, color: UInt32, mine: Bool = true) {
+    func addFeed(_ left: String, _ right: String, color: UInt32, mine: Bool = true) {
         feedID += 1
         var f = hud.feed
         f.append(FeedLine(id: feedID, left: left, right: right, weapon: loadout.current.model, color: color, mine: mine))
@@ -781,7 +807,7 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Waves
 
-    private func startNextWave() {
+    func startNextWave() {
         if engine.wave > 0 && !hurtThisWave { missionEvent(.cleanWave) }
         hurtThisWave = false
         let plan = engine.nextWave()
@@ -806,7 +832,7 @@ final class SoloGame: ObservableObject {
         state = .intro(1.6)
     }
 
-    private func spawn(_ spec: DroneSpec?, _ boss: BossKind?, hp: Int, pose: ArenaCore.Pose) {
+    func spawn(_ spec: DroneSpec?, _ boss: BossKind?, hp: Int, pose: ArenaCore.Pose) {
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         var theta = facing + Float.random(in: -1.5...1.5)
         // build 10: only into open directions of the real room, never behind a near surface
@@ -841,7 +867,9 @@ final class SoloGame: ObservableObject {
                 let wanted = SpawnRules.wantedRadius(small: small, unit: Float.random(in: 0...0.85))
                 let radius = arena?.radius(atAngle: theta, wanted: wanted) ?? wanted
                 let w = spec.kind.speed / radius * (Bool.random() ? 1 : -1)
-                d = Drone(parts: parts, kind: spec.kind, boss: nil, uid: nextUID, hp: spec.hp, theta: theta, radius: radius,
+                // build 24: robot modes use humanoid sci-fi robots (clearly machines) instead of drones
+                let unitParts = arenaMode?.usesRobots == true ? DroneFactory.robot(ally: false) : parts
+                d = Drone(parts: unitParts, kind: spec.kind, boss: nil, uid: nextUID, hp: spec.hp, theta: theta, radius: radius,
                           height: Float.random(in: -0.35...0.6), omega: w, fire: spec.kind.fireEvery * Double.random(in: 0.8...1.6))
             }
         } else { return }
@@ -864,19 +892,20 @@ final class SoloGame: ObservableObject {
         core.root.addChild(d.parts.root)
         core.addBlobShadow(under: d.parts.root, size: d.parts.radius * 2.2)
         drones.append(d)
+        if arenaMode != nil { arenaDecorate(d) }
         core.sprite("fx_ring", at: d.parts.root.position, size: d.boss != nil ? 1.6 : 0.6, color: d.color, alpha: 0.9, life: 0.5, grow: 2)
         if d.emerge != nil { SFX.shared.play(.whoosh, volume: 0.45) }
         core.burst(at: d.parts.root.position, color: d.color, count: 10, speed: 0.8, size: 0.012)
     }
 
-    private var waveActive: Bool {
+    var waveActive: Bool {
         switch state {
         case .fighting, .intro: return true
         default: return false
         }
     }
 
-    private func orbitPos(_ d: Drone) -> SIMD3<Float> {
+    func orbitPos(_ d: Drone) -> SIMD3<Float> {
         if kind == .defend && d.boss == nil {
             return SIMD3<Float>(corePos.x + cos(d.theta) * d.radius,
                                 corePos.y + d.height + sin(Float(now) * 1.4 + d.bob) * 0.05,
@@ -895,7 +924,7 @@ final class SoloGame: ObservableObject {
                             c.z + sin(d.theta) * d.radius)
     }
 
-    private func soloFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
+    func soloFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
         if waveActive {
             spawnTimer -= Double(dt)
             if spawnTimer <= 0, !spawnQueue.isEmpty {
@@ -960,7 +989,8 @@ final class SoloGame: ObservableObject {
                     d.theta += d.omega * dt * speedScale
                     d.parts.root.position = orbitPos(d)
                 }
-                var fireEvery = d.boss?.fireEvery ?? d.kind?.fireEvery ?? 0
+                var fireEvery = d.fireOverride ?? d.boss?.fireEvery ?? d.kind?.fireEvery ?? 0
+                if arenaMode != nil && (b24.respawnUntil > now || state != .fighting) { fireEvery = 0 }
                 if d.hide != nil && d.coverPhase != 2 { fireEvery = 0 }   // hidden drones only shoot while peeking
                 if kind == .defend && d.kind != .stinger { fireEvery = 0 }
                 if kind == .timeAttack && d.kind != .stinger && d.kind != .bastion { fireEvery = 0 }
@@ -1099,7 +1129,7 @@ final class SoloGame: ObservableObject {
             cp.children.first { $0.name == "spin" }?.orientation = simd_quatf(angle: Float(now) * 0.9, axis: [0, 1, 0])
         }
 
-        if state == .fighting && spawnQueue.isEmpty && drones.isEmpty {
+        if arenaMode == nil && state == .fighting && spawnQueue.isEmpty && drones.isEmpty {
             engine.waveClearedBonus()
             orbs.forEach { releaseOrb($0.entity) }
             orbs.removeAll()
@@ -1137,7 +1167,7 @@ final class SoloGame: ObservableObject {
         }
     }
 
-    private func fireOrb(from d: Drone, pose: ArenaCore.Pose) {
+    func fireOrb(from d: Drone, pose: ArenaCore.Pose) {
         let shots = d.boss == .twinComets || d.boss == .glacierEye ? 2 : (d.boss != nil ? 3 : 1)
         let start = d.parts.eye.position(relativeTo: core.root)
         let speed = Float(min(2.3, 1.05 + 0.03 * Double(engine.wave)))
@@ -1150,13 +1180,13 @@ final class SoloGame: ObservableObject {
             let dir = simd_normalize(target - start)
             let e = acquireOrb(color: d.color)
             e.position = start
-            orbs.append(Orb(entity: e, vel: dir * speed, life: 7, damage: d.boss != nil ? 12 : 8, stopAt: blockAt))
+            orbs.append(Orb(entity: e, vel: dir * speed, life: 7, damage: d.damageOverride ?? (d.boss != nil ? 12 : 8), stopAt: blockAt))
         }
         core.sprite("fx_flash", at: start, size: d.boss != nil ? 0.3 : 0.14, color: d.color, alpha: 1, life: 0.1, grow: 1.4)
         SFX.shared.play(.droneShot, volume: 0.55)
     }
 
-    private func engineHurt(_ amount: Int, from src: SIMD3<Float>? = nil, pose: ArenaCore.Pose? = nil) {
+    func engineHurt(_ amount: Int, from src: SIMD3<Float>? = nil, pose: ArenaCore.Pose? = nil) {
         guard state != .over else { return }
         if now < shieldEnd {
             popup(L.lang == .ar ? "الدرع صدّها" : "SHIELDED", at: nil, color: 0x3D6BFF, big: false)
@@ -1184,12 +1214,14 @@ final class SoloGame: ObservableObject {
             popup("-\(Int(TimeAttackRules.hitPenalty))s", at: nil, color: 0xFF4A4A, big: true)
             return
         }
+        if arenaMode == .oneShot { arenaKnocked(); return }
         if engine.takeHit(amount) {
+            if arenaMode != nil { arenaKnocked(); return }
             if kind == .solo { endRun() } else { endMode(won: false) }
         }
     }
 
-    private func endRun() {
+    func endRun() {
         core.portal.close()
         state = .over
         trigger = false
@@ -1206,6 +1238,7 @@ final class SoloGame: ObservableObject {
         saveGhost(score: engine.score)
         award = store.recordSolo(wave: engine.wave, score: engine.score, drones: engine.dronesCleared, bosses: engine.bossesBeaten,
                                  fired: engine.beamsFired, landed: engine.hitsLanded)
+        store.addPlayTime(now)
         if let o = OnlineSession.current, o.playing {
             let top = o.finish(score: engine.score)
             store.recordOnline(score: engine.score, won: top)
@@ -1234,7 +1267,7 @@ final class SoloGame: ObservableObject {
     // MARK: - Round-4 modes
 
     /// Defend the Core: a light core on the floor ahead; drones dive at it.
-    private func beginDefend(_ pose: ArenaCore.Pose) {
+    func beginDefend(_ pose: ArenaCore.Pose) {
         let fwd = simd_normalize(SIMD3<Float>(pose.fwd.x, 0, pose.fwd.z) + 0.0001)
         let fy = core.floorY ?? (pose.pos.y - 1.35)
         // build 15: the core sits 3 m ahead (2.5 m in a tight room) so drones diving at it stay off your face
@@ -1249,7 +1282,7 @@ final class SoloGame: ObservableObject {
         startDefendWave()
     }
 
-    private func startDefendWave() {
+    func startDefendWave() {
         defendWave += 1
         hurtThisWave = false
         reprobe()
@@ -1262,7 +1295,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// A drone reached the core.
-    private func hitCore(by d: Drone, kind k: DroneKind) {
+    func hitCore(by d: Drone, kind k: DroneKind) {
         coreHP -= DefendRules.coreDamage(k)
         core.explosion(at: d.position, color: d.color, big: false, wreck: false)
         core.wreck(d.parts.pieces, at: d.position, power: 0.8)
@@ -1282,7 +1315,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// Time Attack: 90 s of non-stop drones.
-    private func beginTimeAttack(_ pose: ArenaCore.Pose) {
+    func beginTimeAttack(_ pose: ArenaCore.Pose) {
         modeEnd = now + TimeAttackRules.duration
         hud.banner = L.lang == .ar ? "90 ثانية!" : "90 SECONDS!"
         spawnTimer = 0.3
@@ -1291,7 +1324,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// Boss Rush: the next boss with its escorts.
-    private func startNextRush() {
+    func startNextRush() {
         guard rushIndex < BossRushRules.order.count else { return }
         origin = core.pose().pos
         reprobe()
@@ -1307,7 +1340,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// End of a round-4 mode run: rewards, standings, results card.
-    private func endMode(won: Bool) {
+    func endMode(won: Bool) {
         guard state != .over, let m = mode, m != .waves else { return }
         core.portal.close()
         state = .over
@@ -1331,6 +1364,7 @@ final class SoloGame: ObservableObject {
         outcome = o
         saveGhost(score: o.rankValue)
         award = store.recordMode(o, drones: engine.dronesCleared, fired: engine.beamsFired, landed: engine.hitsLanded)
+        store.addPlayTime(now)
         GameCenter.shared.submit(mode: m, score: o.score, seconds: now, wave: o.waves, rushClear: m == .bossRush && won ? o.seconds : nil)
         SFX.shared.play(won ? .win : .lose)
         Music.shared.play(.menu)
@@ -1338,7 +1372,7 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Practice
 
-    private func beginPractice(_ pose: ArenaCore.Pose) {
+    func beginPractice(_ pose: ArenaCore.Pose) {
         core.portal.close()
         practiceEnd = now + (longRange ? LongRangeRules.seconds : 60)
         hud.longRange = longRange
@@ -1354,7 +1388,7 @@ final class SoloGame: ObservableObject {
         SFX.shared.play(.go)
     }
 
-    private func addRing(_ pose: ArenaCore.Pose, index: Int) {
+    func addRing(_ pose: ArenaCore.Pose, index: Int) {
         if longRange { addFarRing(pose, index: index); return }
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         var th = facing + Float.random(in: -1.3...1.3)
@@ -1371,7 +1405,7 @@ final class SoloGame: ObservableObject {
 
     /// Build 23: a far rift target (virtual, beyond the real walls; nothing occludes it by default, so it reads as
     /// seen through the rift). Bigger with distance so 100 m is small at 1x and clear at 4x / 8x.
-    private func addFarRing(_ pose: ArenaCore.Pose, index: Int) {
+    func addFarRing(_ pose: ArenaCore.Pose, index: Int) {
         let d = LongRangeRules.distance(forHit: index)
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         let th = facing + Float.random(in: -0.45...0.45)
@@ -1383,7 +1417,7 @@ final class SoloGame: ObservableObject {
         rings.append(Ring(entity: e, phase: 0, size: LongRangeRules.scale(d), distance: d))
     }
 
-    private func practiceFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
+    func practiceFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
         if case .warmup = state { return }
         for i in rings.indices {
             rings[i].phase = min(1, rings[i].phase + dt * 3)
@@ -1395,7 +1429,7 @@ final class SoloGame: ObservableObject {
         if state != .over && practiceEnd > 0 && now >= practiceEnd { endPractice() }
     }
 
-    private func endPractice() {
+    func endPractice() {
         state = .over
         trigger = false
         hud.over = true
@@ -1408,9 +1442,10 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Firing
 
-    private func tryFire(_ pose: ArenaCore.Pose, auto: Bool = false) {
+    func tryFire(_ pose: ArenaCore.Pose, auto: Bool = false) {
         guard state != .over, state != .perk, !paused else { burstLeft = 0; return }
         if case .warmup = state { return }
+        if arenaMode != nil && b24.respawnUntil > now { return }   // build 24: knocked down, back in a moment
         // build 18 people safety: solo modes are against drones only. When the camera sees a person under the
         // crosshair the shot is held back for a moment (on-device Vision, nothing stored).
         if core.isAR {
@@ -1477,14 +1512,14 @@ final class SoloGame: ObservableObject {
         }
     }
 
-    private var hitBuf: [(Float, Drone)] = []
+    var hitBuf: [(Float, Drone)] = []
 
     /// Build 17: the Aim help setting scales the hit test (Standard = ×1; the online race always uses Standard).
-    private var assist: Float {
+    var assist: Float {
         loadout.current.assist * (hud.aiming ? 0.85 : 1) * AimAssistLevel.effective(GameConfig.settings.aimAssist, competitive: OnlineSession.current != nil)
     }
 
-    private func castBeam(origin o: SIMD3<Float>, dir d: SIMD3<Float>, muzzle: SIMD3<Float>, power: Double, pose: ArenaCore.Pose, width: Float, splash: Float) {
+    func castBeam(origin o: SIMD3<Float>, dir d: SIMD3<Float>, muzzle: SIMD3<Float>, power: Double, pose: ArenaCore.Pose, width: Float, splash: Float) {
         var endDist: Float = 10
         if kind == .practice {
             var best: (Int, Float)? = nil
@@ -1508,7 +1543,7 @@ final class SoloGame: ObservableObject {
                     popup(text, at: r.entity.position, color: 0xFFD45A, big: true)
                 }
                 Haptics.shared.hit()
-                addRing(pose, index: hud.rings)
+                if arenaMode != nil { arenaTargetHit(r, pose: pose) } else { addRing(pose, index: hud.rings) }
             } else if let w = roomHit(o, d) {
                 endDist = w.distance
                 core.room.impact(w, color: beamColor)
@@ -1610,12 +1645,12 @@ final class SoloGame: ObservableObject {
     }
 
     /// The real surface a shot reaches (Settings › Graphics › Room damage; AR only).
-    private func roomHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> RoomHit? {
+    func roomHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> RoomHit? {
         guard GameConfig.roomDamage, core.isAR else { return nil }
         return core.room.raycast(origin: o, dir: d, maxDist: 12)
     }
 
-    private func damage(_ d: Drone, _ amount: Int, pose: ArenaCore.Pose, sound: Bool, crit: Bool = false) {
+    func damage(_ d: Drone, _ amount: Int, pose: ArenaCore.Pose, sound: Bool, crit: Bool = false) {
         guard d.hp > 0 else { return }
         d.hp -= amount
         // build 21: small floating damage number (white; red on a weak-point hit) — Settings › Damage numbers
@@ -1644,6 +1679,7 @@ final class SoloGame: ObservableObject {
             engine.droneCleared(k)
         }
         tagged(d, at: pos, points: engine.score - before)
+        if arenaMode != nil { arenaKilled(d, at: pos, crit: crit, from: pose.pos) }
         // build 10: no kill-feed line per drone in solo ("Molier … كشّاف" repeated); a compact "+100 كشّاف" popup instead
         remove(d)
         let burst = engine.level(.burst)
@@ -1656,12 +1692,12 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Game feel
 
-    private func active(_ p: PowerUp) -> Bool { (powerEnd[p] ?? 0) > now }
+    func active(_ p: PowerUp) -> Bool { (powerEnd[p] ?? 0) > now }
 
     /// Drones and orbs slow down while Slow Time is active (you don't).
-    private var worldSlow: Float { active(.slowmo) ? 0.4 : 1 }
+    var worldSlow: Float { active(.slowmo) ? 0.4 : 1 }
 
-    private func popup(_ text: String, at world: SIMD3<Float>?, color: UInt32, big: Bool) {
+    func popup(_ text: String, at world: SIMD3<Float>?, color: UInt32, big: Bool) {
         var x: CGFloat = 0.5 + CGFloat.random(in: -0.04...0.04), y: CGFloat = 0.42
         // build 15: the camera view can be narrower than the screen (Wide camera view): map into the host
         let host = core.view.superview
@@ -1677,7 +1713,7 @@ final class SoloGame: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.hud.popups.removeAll { $0.id == id } }
     }
 
-    private func banner(_ title: String, sub: String? = nil, color: UInt32 = 0xFFB547, sound: SFX.Sound = .streak) {
+    func banner(_ title: String, sub: String? = nil, color: UInt32 = 0xFFB547, sound: SFX.Sound = .streak) {
         fxID += 1
         let id = fxID
         hud.streak = StreakCall(id: id, title: title, sub: sub, color: color)
@@ -1686,7 +1722,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// Every landed hit: hit-marker tick, combo, core-hit call-out.
-    private func landed(at p: SIMD3<Float>, core isCore: Bool) {
+    func landed(at p: SIMD3<Float>, core isCore: Bool) {
         combo.hit(now: now)
         ghostHit(p)
         SFX.shared.play(isCore ? .crit : .hitmark, volume: isCore ? 0.7 : 0.55)
@@ -1698,7 +1734,7 @@ final class SoloGame: ObservableObject {
 
     /// A drone or boss destroyed: score popup with the combo multiplier, multi-tags, streaks, missions, drops,
     /// and the slow-motion moment when a boss goes down.
-    private func tagged(_ d: Drone, at pos: SIMD3<Float>, points: Int) {
+    func tagged(_ d: Drone, at pos: SIMD3<Float>, points: Int) {
         let mult = combo.multiplier
         let bonus = points * (mult - 1)
         if bonus > 0 { engine.bonus(bonus) }
@@ -1720,7 +1756,7 @@ final class SoloGame: ObservableObject {
         if let p = PowerUp.drop(roll: roll, boss: d.boss != nil, pick: pick) { spawnPickup(p, at: pos) }
     }
 
-    private func startSlowmo(_ seconds: Float) {
+    func startSlowmo(_ seconds: Float) {
         slowmoLeft = seconds
         core.timeScale = 0.25
         core.post.slowmo = 1
@@ -1730,7 +1766,7 @@ final class SoloGame: ObservableObject {
         Haptics.shared.heavy()
     }
 
-    private func missionEvent(_ k: SoloMission.Kind) {
+    func missionEvent(_ k: SoloMission.Kind) {
         for m in missions.record(k) {
             engine.bonus(m.reward)
             fxID += 1
@@ -1742,7 +1778,7 @@ final class SoloGame: ObservableObject {
         }
     }
 
-    private func spawnPickup(_ kind: PowerUp, at p: SIMD3<Float>) {
+    func spawnPickup(_ kind: PowerUp, at p: SIMD3<Float>) {
         let e = DroneFactory.powerUp(kind)
         e.position = p
         core.root.addChild(e)
@@ -1750,7 +1786,7 @@ final class SoloGame: ObservableObject {
         core.sprite("fx_ring", at: p, size: 0.3, color: UIColor(hex: kind.hex), alpha: 0.9, life: 0.4, grow: 2.2)
     }
 
-    private func collect(_ i: Int, pose: ArenaCore.Pose) {
+    func collect(_ i: Int, pose: ArenaCore.Pose) {
         let pk = pickups.remove(at: i)
         let c = UIColor(hex: pk.kind.hex)
         core.burst(at: pk.entity.position, color: c, count: 18, speed: 1.2)
@@ -1767,7 +1803,7 @@ final class SoloGame: ObservableObject {
     }
 
     /// Per-frame feel: slow-motion clock (real time), pick-ups, low-shield heartbeat, adaptive music.
-    private func updateFeel(_ dt: Float, _ pose: ArenaCore.Pose) {
+    func updateFeel(_ dt: Float, _ pose: ArenaCore.Pose) {
         if slowmoLeft > 0 {
             slowmoLeft -= dt / max(0.05, core.timeScale)
             if slowmoLeft <= 0 {
@@ -1809,12 +1845,12 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Build 14: drone shots come from a fixed pool (no entities created or added to the scene during play)
 
-    private var orbPool: [Entity] = []
-    private var orbKeep: [Orb] = []
+    var orbPool: [Entity] = []
+    var orbKeep: [Orb] = []
     /// Test / diagnostics: how many drone-shot entities were ever built (stays flat during long waves).
     private(set) var orbsBuilt = 0
 
-    private func buildOrb() -> Entity {
+    func buildOrb() -> Entity {
         let e = DroneFactory.orb(color: .white)
         e.isEnabled = false
         core.root.addChild(e)
@@ -1828,7 +1864,7 @@ final class SoloGame: ObservableObject {
         orbs.reserveCapacity(n)
     }
 
-    private func acquireOrb(color: UIColor) -> Entity {
+    func acquireOrb(color: UIColor) -> Entity {
         let e = orbPool.popLast() ?? buildOrb()
         if e.children.count > 1, let glow = e.children[1] as? ModelEntity {
             glow.model?.materials = [FX.glow(color, alpha: 0.5)]   // cached material: no new material per shot
@@ -1837,19 +1873,19 @@ final class SoloGame: ObservableObject {
         return e
     }
 
-    private func releaseOrb(_ e: Entity) {
+    func releaseOrb(_ e: Entity) {
         guard e.isEnabled else { return }   // already back in the pool (safe to call twice)
         e.isEnabled = false
         if e.parent == nil { core.root.addChild(e) }
         orbPool.append(e)
     }
 
-    private func remove(_ d: Drone) {
+    func remove(_ d: Drone) {
         d.parts.root.removeFromParent()
         drones.removeAll { $0 === d }
     }
 
-    private func updateTargetLock(_ pose: ArenaCore.Pose) {
+    func updateTargetLock(_ pose: ArenaCore.Pose) {
         var lock = false
         var range: Float? = nil
         if kind == .practice {
@@ -1875,7 +1911,7 @@ final class SoloGame: ObservableObject {
 // MARK: - Build 10: room check, cover, room-built boss, treasure hunt, ghost replay, shield, voice
 
 extension SoloGame {
-    private var inPlay: Bool {
+    var inPlay: Bool {
         switch state {
         case .fighting, .intro, .between: return true
         default: return false
@@ -1912,18 +1948,18 @@ extension SoloGame {
     }
 
     /// Build 16: the wave-start room check runs over the next frames instead of 24 ray casts at once.
-    private func reprobe() {
+    func reprobe() {
         guard core.isAR else { return }
         reprobeJob = RoomProbeJob(pose: core.pose())
     }
 
-    private func stepReprobe() {
+    func stepReprobe() {
         guard let job = reprobeJob, let a = job.step(core) else { return }
         reprobeJob = nil
         applyReprobe(a)
     }
 
-    private func applyReprobe(_ a: RoomArena) {
+    func applyReprobe(_ a: RoomArena) {
         if a.probes.contains(where: { $0.distance != nil }) { arena = a }
         if a.tooSmall && !smallRoomAccepted {
             let ar = L.lang == .ar
@@ -1932,7 +1968,7 @@ extension SoloGame {
         }
     }
 
-    private func toast(_ title: String, _ detail: String) {
+    func toast(_ title: String, _ detail: String) {
         fxID += 1
         let id = fxID
         hud.toast = ToastNote(id: id, title: title, detail: detail)
@@ -1941,7 +1977,7 @@ extension SoloGame {
 
     // MARK: per frame
 
-    private func build10Frame(_ dt: Float, _ pose: ArenaCore.Pose) {
+    func build10Frame(_ dt: Float, _ pose: ArenaCore.Pose) {
         let on = now < shieldEnd
         if let s = shieldEntity, s.isEnabled != on { s.isEnabled = on }
         hud.shieldOn = on
@@ -1972,7 +2008,7 @@ extension SoloGame {
 
     /// Every ~0.7 s, up to 3 drones look for a real object near them to hide behind (worked out off the main thread
     /// on a snapshot of the LiDAR class grid). They then hide, peek out to shoot, and hide again.
-    private func planCover(_ pose: ArenaCore.Pose) {
+    func planCover(_ pose: ArenaCore.Pose) {
         guard core.room.meshActive, !coverBusy, now - lastCoverPlan > 0.7, core.perf.level >= 1, kind != .defend else { return }
         lastCoverPlan = now
         let ready = drones.filter { d in
@@ -2011,7 +2047,7 @@ extension SoloGame {
         }
     }
 
-    private func coverMove(_ d: Drone, dt: Float) {
+    func coverMove(_ d: Drone, dt: Float) {
         guard let hide = d.hide, let peek = d.peek else { return }
         let p = d.parts.root.position
         switch d.coverPhase {
@@ -2033,7 +2069,7 @@ extension SoloGame {
         }
     }
 
-    private func releaseCover(_ d: Drone) {
+    func releaseCover(_ d: Drone) {
         let p = d.parts.root.position
         let c = d.center ?? origin
         d.theta = atan2(p.z - c.z, p.x - c.x)
@@ -2049,7 +2085,7 @@ extension SoloGame {
     // MARK: you use real cover
 
     /// 4 times a second: is a real object between you and every drone that could shoot? (HUD "محمي").
-    private func checkPlayerCover(_ pose: ArenaCore.Pose) {
+    func checkPlayerCover(_ pose: ArenaCore.Pose) {
         guard now - lastCoverCheck > 0.25 else { return }
         lastCoverCheck = now
         guard GameConfig.settings.roomCover, core.isAR, kind != .defend else { if hud.covered { hud.covered = false }; return }
@@ -2068,7 +2104,7 @@ extension SoloGame {
     }
 
     /// A drone shot stopped by a real object between you and the drone.
-    private func coverBlocked(at p: SIMD3<Float>) {
+    func coverBlocked(at p: SIMD3<Float>) {
         core.impact(at: p, color: UIColor(hex: 0x2CE0C8))
         SFX.shared.play(.impact, volume: 0.45)
         hud.coverPulse += 1
@@ -2090,7 +2126,7 @@ extension SoloGame {
 
     // MARK: voice
 
-    private func startVoice() {
+    func startVoice() {
         guard GameConfig.settings.voiceCommands, state != .over else { return }
         let vc = VoiceCommander.shared
         vc.onCommand = { [weak self] c in self?.voice(c) }
@@ -2125,7 +2161,7 @@ extension SoloGame {
 
     // MARK: ghost replay
 
-    private func beginGhost(_ pose: ArenaCore.Pose) {
+    func beginGhost(_ pose: ArenaCore.Pose) {
         // build 11: ghost is optional (Settings, off by default); when off nothing is recorded or drawn
         guard ghostAllowed, GameConfig.settings.ghost else { return }
         let f = GhostFrame(origin: pose.pos, forward: pose.fwd)
@@ -2143,7 +2179,7 @@ extension SoloGame {
         toast(ar ? "شبح أفضل جولة وياك" : "YOUR BEST RUN'S GHOST", (ar ? "نقاطه " : "Its score ") + Bidi.num(run.score))
     }
 
-    private func updateGhost(_ pose: ArenaCore.Pose) {
+    func updateGhost(_ pose: ArenaCore.Pose) {
         guard let f = ghostFrame, runStart > 0, state != .over else { return }
         let t = Float(now - runStart)
         ghostRec?.sample(t: t, local: f.toLocal(pose.pos), yaw: atan2(pose.fwd.x, pose.fwd.z) - f.yaw, score: engine.score)
@@ -2167,13 +2203,13 @@ extension SoloGame {
     }
 
     /// A landed hit / found artifact (content-root position) for the recording.
-    private func ghostHit(_ p: SIMD3<Float>) {
+    func ghostHit(_ p: SIMD3<Float>) {
         guard let f = ghostFrame, runStart > 0 else { return }
         ghostRec?.hit(t: Float(now - runStart), local: f.toLocal(core.root.convert(position: p, to: nil)))
     }
 
     /// End of a run: keep it as the ghost if it beat the saved best (on this iPhone only).
-    private func saveGhost(score: Int) {
+    func saveGhost(score: Int) {
         guard var rec = ghostRec else { return }
         ghostRec = nil
         let run = rec.finish(score: score)
@@ -2185,7 +2221,7 @@ extension SoloGame {
 
     /// Six Babylonian artifacts hidden under tables and behind seats the LiDAR mesh found (real furniture hides them
     /// thanks to scene occlusion); without LiDAR they lie around the floor, invisible until a scanner pulse.
-    private func beginTreasure(_ pose: ArenaCore.Pose) {
+    func beginTreasure(_ pose: ArenaCore.Pose) {
         core.portal.close()
         core.setRoomOcclusion(true)
         let fy = core.floorY ?? (pose.pos.y - 1.35)
@@ -2255,7 +2291,7 @@ extension SoloGame {
         flushHUD(force: true)
     }
 
-    private func treasureFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
+    func treasureFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
         if case .warmup = state { return }
         guard state != .over else { return }
         let me = core.root.convert(position: pose.pos, from: nil)
@@ -2281,7 +2317,7 @@ extension SoloGame {
     }
 
     /// A shot at an artifact (revealed, or visible through the LiDAR occlusion); real surfaces in front block it.
-    private func treasureShot(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> Int? {
+    func treasureShot(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> Int? {
         var best: (Int, Float)? = nil
         for (i, a) in artifacts.enumerated() where !a.found && (core.room.meshActive || now < a.revealUntil) {
             if let t = ArenaCore.rayHit(origin: o, dir: d, center: a.pos + SIMD3<Float>(0, 0.09, 0), radius: 0.2 * assist), t < (best?.1 ?? .infinity) {
@@ -2293,7 +2329,7 @@ extension SoloGame {
         return b.0
     }
 
-    private func collectArtifact(_ i: Int, pose: ArenaCore.Pose) {
+    func collectArtifact(_ i: Int, pose: ArenaCore.Pose) {
         guard artifacts.indices.contains(i), !artifacts[i].found, state != .over else { return }
         artifacts[i].found = true
         let a = artifacts[i]
@@ -2312,7 +2348,7 @@ extension SoloGame {
         if hud.found >= artifacts.count { endTreasure() }
     }
 
-    private func endTreasure() {
+    func endTreasure() {
         guard state != .over else { return }
         state = .over
         trigger = false

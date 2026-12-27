@@ -248,6 +248,8 @@ final class PurchaseStore: ObservableObject {
         var p = store.profile
         if sparks > 0 { p.sparks += sparks }
         for s in PurchaseIDs.skins(for: t.productID) where !p.ownedSkins.contains(s) { p.ownedSkins.append(s) }
+        ProfileStore.grantingPurchase = true
         if p != store.profile { store.profile = p }
+        ProfileStore.grantingPurchase = false
     }
 }
