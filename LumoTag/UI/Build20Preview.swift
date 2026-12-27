@@ -388,7 +388,9 @@ struct TryItView: View {
         }
         .onAppear {
             PreviewGate.shared.tryOpen = true
-            session = TryItSession(itemID: item.id, started: CACurrentMediaTime())
+            let t = CACurrentMediaTime()
+            session = TryItSession(itemID: item.id, started: t)
+            now = t // build 21: avoid a huge countdown (e.g. "1645s") before the first timer tick
         }
         .onDisappear { PreviewGate.shared.tryOpen = false }
         .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in now = CACurrentMediaTime() }
