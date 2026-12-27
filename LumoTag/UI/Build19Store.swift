@@ -536,7 +536,7 @@ struct StoreView: View {
                 LivePreview(item: it).id(it.id)
             }
             // build 21: the preview fills the panel (it was a small dark strip with empty space under the text)
-            .frame(minHeight: 120, maxHeight: .infinity).frame(maxWidth: .infinity).clipped()
+            .frame(minHeight: 56, maxHeight: .infinity).frame(maxWidth: .infinity).clipped()
             .layoutPriority(1)
             .accessibilityIdentifier("storePreview")
             // build 20: the PRO badge sits on its own line (it overlapped long titles)
@@ -573,14 +573,14 @@ struct StoreView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(ls, id: \.self) { l in
                         Label(l, systemImage: it.isPro ? "checkmark.seal.fill" : "circle.fill")
-                            .font(Theme.body(9.5, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.8)
+                            .font(Theme.body(9, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.8)
                             .labelStyle(DotLabelStyle(pro: it.isPro))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             // build 26: every line fits (a 7-line Pro set list was cut mid-line); the preview gives up the room
-            .frame(height: CGFloat(ls.count) * 14.5 + 2)
+            .frame(height: min(CGFloat(ls.count) * 13 + 2, 106))
             action(it, st)
             needMore(st)
         }
@@ -625,8 +625,6 @@ struct StoreView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("earnSparks")
             }
-            Text(ar ? "العب جولات، استلم التحديات، ولف العجلة اليومية" : "Play matches, claim challenges, spin the daily wheel")
-                .font(Theme.body(8.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.8)
         }
     }
 

@@ -167,4 +167,13 @@ final class Build26Tests: XCTestCase {
         for s in ["home", "armory", "store", "standings", "settings"] { XCTAssertNotNil(MenuArt26.ui("menubg_" + s), s) }
         for b in Blaster.all { XCTAssertNotNil(MenuArt26.gear(b), b.id) }
     }
+
+    func testFullMagazineIsNeverLow() {
+        XCTAssertEqual(AmmoBar25.state(rounds: 1, mag: 1), .normal)
+        XCTAssertEqual(AmmoBar25.state(rounds: 3, mag: 3), .normal)
+        XCTAssertEqual(AmmoBar25.state(rounds: 1, mag: 3), .low)
+        XCTAssertEqual(AmmoBar25.state(rounds: 9, mag: 30), .low)
+        XCTAssertEqual(AmmoBar25.state(rounds: 18, mag: 30), .normal)
+        XCTAssertEqual(AmmoBar25.state(rounds: 0, mag: 1), .empty)
+    }
 }

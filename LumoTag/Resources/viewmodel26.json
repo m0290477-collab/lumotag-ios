@@ -3,41 +3,41 @@
  "classes": {
   "short": {
    "tip": [
-    0.7,
-    0.66
+    0.71,
+    0.7
    ],
    "tipDepth": 0.4,
    "back": [
     0.93,
-    0.88
+    0.92
    ],
-   "backDepth": 0.29,
+   "backDepth": 0.31,
    "roll": -0.3
   },
   "mid": {
    "tip": [
-    0.67,
-    0.64
+    0.68,
+    0.69
    ],
    "tipDepth": 0.5,
    "back": [
-    1.0,
-    0.96
+    0.99,
+    1.0
    ],
-   "backDepth": 0.3,
+   "backDepth": 0.33,
    "roll": -0.35
   },
   "long": {
    "tip": [
-    0.655,
-    0.625
+    0.665,
+    0.675
    ],
    "tipDepth": 0.6,
    "back": [
-    1.04,
-    0.99
+    1.03,
+    1.03
    ],
-   "backDepth": 0.3,
+   "backDepth": 0.34,
    "roll": -0.35
   }
  },

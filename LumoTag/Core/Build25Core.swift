@@ -253,7 +253,10 @@ enum AmmoBar25 {
     /// LOW AMMO at 30% of the magazine or less (at least 1 round), empty at 0.
     static func state(rounds: Int, mag: Int) -> State {
         if rounds <= 0 { return .empty }
-        if Double(rounds) <= max(1, Double(mag) * 0.3) { return .low }
+        // build 26: a full magazine is never "low" (a 1-shot launcher showed LOW CHARGE when loaded)
+        if rounds >= mag { return .normal }
+        if mag >= 4, Double(rounds) <= max(1, Double(mag) * 0.3) { return .low }
+        if mag < 4, rounds == 1 { return .low }
         return .normal
     }
 }
