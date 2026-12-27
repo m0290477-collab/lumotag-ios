@@ -460,7 +460,7 @@ struct ShooterDemo: View {
                 .position(x: 478, y: 250)
                 Text(head ? "37" : "25").font(Theme.num(20)).foregroundStyle(Color(hex: HitMarkLook.numberColor(crit: head)))
                     .position(x: 540, y: CGFloat(200 - 30 * k)).opacity(1 - k)
-                if head { Text("HEADSHOT ×1.5").font(Theme.body(14, .black)).foregroundStyle(Color(hex: 0xFFE066)).position(x: 478, y: 440 * 0.62) }
+                if head { Text("HEADSHOT ×1.5").font(Theme.body(14, .black)).foregroundStyle(Color(hex: 0xFFE066)).position(x: 478, y: 440 * 0.7) }
             }
             Crosshair(locked: true, spread: 4, hitPulse: hit ? 1 : 0, hidden: false)
             if hit && k < 0.5 {

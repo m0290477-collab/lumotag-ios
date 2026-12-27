@@ -169,8 +169,8 @@ struct EdgeLight: View {
     var opacity: Double
     var body: some View {
         ZStack {
-            EllipticalGradient(stops: [.init(color: .clear, location: 0.0), .init(color: .clear, location: 0.34),
-                                       .init(color: color.opacity(opacity * 0.6), location: 0.56), .init(color: color.opacity(opacity), location: 0.74)],
+            EllipticalGradient(stops: [.init(color: .clear, location: 0.0), .init(color: .clear, location: 0.42),
+                                       .init(color: color.opacity(opacity * 0.45), location: 0.6), .init(color: color.opacity(opacity), location: 0.76)],
                                center: .center, startRadiusFraction: 0, endRadiusFraction: 0.74)
             LinearGradient(colors: [color.opacity(opacity * 0.45), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.2, y: 0.5))
             LinearGradient(colors: [color.opacity(opacity * 0.45), .clear], startPoint: .trailing, endPoint: UnitPoint(x: 0.8, y: 0.5))

@@ -156,7 +156,7 @@ final class Build22Tests: XCTestCase {
     func testLeadAimHitsWhereNaiveAimWouldMiss() {
         var sim = RangeSim()
         sim.clock = 1.7
-        let slow: (SIMD3<Float>) -> Double = { p in Double(simd_length(p)) / 6 }   // very slow round: ~0.45 s
+        let slow: (SIMD3<Float>) -> Double = { p in Double(simd_length(p)) / 1.5 }   // very slow round: ~1.7 s
         for i in sim.drones.indices {
             let l = sim.lead(i, flight: slow)
             XCTAssertLessThan(simd_distance(l.point, sim.position(i, at: l.arrive)), 0.02, "lead point is where the drone will be")
