@@ -85,7 +85,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         context.coordinator.inspect = inspect
         if fireTick != context.coordinator.lastFireTick {
             context.coordinator.lastFireTick = fireTick
-            context.coordinator.kick()
+            context.coordinator.recoilKick()
         }
     }
 
@@ -252,7 +252,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         }
 
         /// Fire: the gun kicks up and the charm swings.
-        func kick() {
+        func recoilKick() {
             recoil = 1
             swing.foreV += 6
             swing.sideV += Float.random(in: -2.5...2.5)
