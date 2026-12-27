@@ -315,34 +315,60 @@ struct StoreView: View {
     }
 
     private var rail: some View {
-        ScrollView(showsIndicators: false) {
-        VStack(spacing: 4) {
-            ForEach(Section.allCases, id: \.self) { s in
-                Button { section = s; Haptics.shared.tap() } label: {
-                    // build 26: glass rail rows; Get Sparks stands out in amber
-                    let on = section == s
-                    let shop = s == .shop
-                    HStack(spacing: 7) {
-                        Image(systemName: symbol(s)).font(.system(size: 10.5, weight: .bold)).frame(width: 20, height: 20)
-                            .foregroundStyle(shop ? .black : (s == .pro ? Theme.amber : .white))
-                            .background(Circle().fill(shop ? Theme.amber : Color.white.opacity(on ? 0.18 : 0.08)))
-                        Text(title(s)).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(on || shop ? .white : .white.opacity(0.75))
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 6).frame(height: 30)
-                    .glass26(radius: 9, tint: Theme.amber, selected: on)
-                    .contentShape(Rectangle())
+        // build 26: the section list scrolls; Get Sparks is pinned under it (it was cut off at the bottom on iPhone)
+        VStack(spacing: 6) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 4) {
+                    ForEach(Section.allCases.filter { $0 != .shop }, id: \.self) { s in railRow(s) }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .accessibilityIdentifier("store_\(s.rawValue)")
+                .padding(.bottom, 8)
             }
+            .mask(ScrollFade())
+            shopRow
         }
-        .padding(.bottom, 10)
-        }
-        .mask(ScrollFade())
         .frame(width: 132)
+    }
+
+    private func railRow(_ s: Section) -> some View {
+        Button { section = s; Haptics.shared.tap() } label: {
+            let on = section == s
+            HStack(spacing: 7) {
+                Image(systemName: symbol(s)).font(.system(size: 10.5, weight: .bold)).frame(width: 20, height: 20)
+                    .foregroundStyle(s == .pro ? Theme.amber : .white)
+                    .background(Circle().fill(Color.white.opacity(on ? 0.18 : 0.08)))
+                Text(title(s)).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(on ? .white : .white.opacity(0.75))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6).frame(height: 30)
+            .glass26(radius: 9, tint: Theme.amber, selected: on)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .accessibilityIdentifier("store_\(s.rawValue)")
+    }
+
+    /// Get Sparks: always visible, amber, under the list.
+    private var shopRow: some View {
+        let on = section == .shop
+        return Button { section = .shop; Haptics.shared.tap() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol(.shop)).font(.system(size: 11, weight: .black))
+                Text(title(.shop)).font(Theme.body(MenuMetrics.tab, .black)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Image(systemName: "plus").font(.system(size: 10, weight: .black))
+            }
+            .foregroundStyle(.black)
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0xFFD66B), Theme.amber], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(on ? 0.9 : 0.25), lineWidth: on ? 1.5 : 1))
+            .shadow(color: Theme.amber.opacity(on ? 0.6 : 0.3), radius: on ? 8 : 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("store_shop")
     }
 
     private var gridAndDetail: some View {
@@ -544,16 +570,17 @@ struct StoreView: View {
             }
             let ls = lines(it)
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(ls, id: \.self) { l in
                         Label(l, systemImage: it.isPro ? "checkmark.seal.fill" : "circle.fill")
-                            .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.85))
+                            .font(Theme.body(9.5, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.8)
                             .labelStyle(DotLabelStyle(pro: it.isPro))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(height: min(CGFloat(ls.count) * 16 + 4, 96))
+            // build 26: every line fits (a 7-line Pro set list was cut mid-line); the preview gives up the room
+            .frame(height: CGFloat(ls.count) * 14.5 + 2)
             action(it, st)
             needMore(st)
         }

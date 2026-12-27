@@ -491,7 +491,7 @@ final class SnapshotTests: XCTestCase {
                 h.weaponName = lang == .ar ? b.ar : b.en; h.weaponModel = b.model
                 h.tags25 = [EnemyTag25(id: "a", kind: .enemy, name: "BOT-07", hp: 0.6, x: 300, y: 150, onScreen: true),
                             EnemyTag25(id: "b", kind: .enemy, name: "BOT-11", hp: 1, x: 30, y: 200, onScreen: false, angle: .pi)]
-                let game = SoloGame(kind: .solo, store: st)
+                let game = HUDStandIn26()
                 let pic = snapAsset("snap26_\(w)")
                 shoot("67_match_\(i)_\(w)", lang: lang, store: st) {
                     ZStack {
@@ -512,6 +512,26 @@ final class SnapshotTests: XCTestCase {
             }
         }
     }
+}
+
+/// Build 26: the in-match HUD without a running SoloGame (its RealityKit stage cannot start in the Intel Simulator).
+@MainActor
+final class HUDStandIn26: MinimalHUDDriver25 {
+    var kind: SoloGame.Kind = .solo
+    var hudArenaActive = false
+    var hudTreasureTotal = 6
+    var hudIsAR = true
+    func setPaused(_ p: Bool) {}
+    func inspect() {}
+    func reload() {}
+    func cycleZoom() {}
+    func setTrigger(_ down: Bool) {}
+    func scanPulse() {}
+    func useGadget() {}
+    func pickUpWeapon() {}
+    func setAim(_ on: Bool) {}
+    func toggleAim() {}
+    func look(dx: Float, dy: Float) {}
 }
 
 // MARK: - Demo scenes (tests only): a drawn room as the camera stand-in, and a person-shaped stand-in rival

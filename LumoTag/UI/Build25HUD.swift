@@ -189,8 +189,36 @@ struct CalloutLine: View {
 }
 
 /// The controls and readouts of the minimal HUD, placed from MinimalHUDLayout (pure maths, unit-tested).
+/// Build 26: what the minimal HUD needs from the running game. SoloGame is the real one; the snapshot tests pass a
+/// stand-in so the in-match HUD can be pictured without starting RealityKit (the Intel Simulator cannot).
+@MainActor
+protocol MinimalHUDDriver25: AnyObject {
+    var kind: SoloGame.Kind { get }
+    var hudArenaActive: Bool { get }
+    var hudTreasureTotal: Int { get }
+    var hudIsAR: Bool { get }
+    func setPaused(_ p: Bool)
+    func inspect()
+    func reload()
+    func cycleZoom()
+    func setTrigger(_ down: Bool)
+    func scanPulse()
+    func useGadget()
+    func pickUpWeapon()
+    func setAim(_ on: Bool)
+    func toggleAim()
+    func look(dx: Float, dy: Float)
+}
+
+extension SoloGame: MinimalHUDDriver25 {
+    var hudArenaActive: Bool { arenaMode != nil }
+    var hudTreasureTotal: Int { treasureFound.total }
+    var hudIsAR: Bool { core.isAR }
+}
+
 struct MinimalHUD25: View {
-    @ObservedObject var game: SoloGame
+    /// The parent (SoloView) observes the game and passes `hud`; this view only calls into it.
+    let game: any MinimalHUDDriver25
     var hud: SoloGame.HUD
     var lefty: Bool
     var bars: CGFloat
@@ -348,7 +376,7 @@ struct MinimalHUD25: View {
     private var scoreLine: String {
         let ar = L.lang == .ar
         var parts: [String] = []
-        if game.arenaMode != nil {
+        if game.hudArenaActive {
             if let line = hud.arenaLine { parts.append(line) } else if let t = hud.arenaTitle { parts.append(t) }
             if hud.timeLeft > 0 && hud.timeLeft < 3000 { parts.append(SoloModeMenu.clock(Double(hud.timeLeft))) }
             if let r = hud.respawnIn { parts.append(ar ? "ترجع بعد \(r)" : "BACK IN \(r)") }
@@ -370,7 +398,7 @@ struct MinimalHUD25: View {
                 parts.append(SoloModeMenu.clock(Double(hud.elapsed)))
             case .treasure:
                 parts.append(SoloModeMenu.clock(Double(hud.timeLeft)))
-                parts.append((ar ? "الآثار " : "ARTIFACTS ") + "\(hud.found)/\(game.treasureFound.total)")
+                parts.append((ar ? "الآثار " : "ARTIFACTS ") + "\(hud.found)/\(game.hudTreasureTotal)")
             }
         }
         if hud.combo >= 3 { parts.append("x\(hud.mult)") }
@@ -396,7 +424,7 @@ struct MinimalHUD25: View {
     }
 
     private var lookDrag: ((CGFloat, CGFloat) -> Void)? {
-        guard !game.core.isAR else { return nil }
+        guard !game.hudIsAR else { return nil }
         return { dx, dy in game.look(dx: Float(dx), dy: Float(dy)) }
     }
 }

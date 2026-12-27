@@ -317,6 +317,7 @@ struct EntryGate: View {
             .background(MenuPanel(tint: Theme.amber))
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
+        .background(PortalBackdrop(scene: "home", animated: false))   // build 26: same space backdrop as the menus
         .onAppear {
             known = gate.stored
             let s = store.profile.settings
