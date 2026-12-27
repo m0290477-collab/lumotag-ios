@@ -518,7 +518,13 @@ struct StoreView: View {
         case .look(let l):
             switch l.kind {
             case .background: BackgroundArt(look: l).frame(width: big ? 180 : 70, height: big ? 90 : 34).clipShape(RoundedRectangle(cornerRadius: 6))
-            case .frame: FrameArt(look: l, size: big ? 80 : 34)
+            case .frame:
+                // build 26b: a soft player silhouette inside, so a frame never reads as an empty box
+                ZStack {
+                    RoundedRectangle(cornerRadius: (big ? 80 : 34) * 0.2).fill(Color.white.opacity(0.06)).padding((big ? 80 : 34) * 0.08)
+                    Image(systemName: "person.fill").font(.system(size: (big ? 80 : 34) * 0.42, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+                    FrameArt(look: l, size: big ? 80 : 34)
+                }
             case .avatar: AvatarArt(look: l, size: big ? 70 : 32)
             }
         }

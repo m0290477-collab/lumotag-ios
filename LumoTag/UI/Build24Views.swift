@@ -426,7 +426,7 @@ struct HomeProfileCard24: View {
                 }
                 // stats grid
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 4) {
-                    stat("scope", "\(c.kills)", ar ? "إسقاطات" : "Takedowns")
+                    stat("sparkle", "\(c.kills)", ar ? "إسقاطات" : "Takedowns")
                     stat("target", "\(c.weakSpots)", ar ? "نقاط ضعف" : "Weak spots")
                     stat("ruler", "\(Int(c.longestShot))m", ar ? "أبعد رمية" : "Longest")
                     stat("trophy.fill", "\(store.profile.stats.wins + c.botWins)", L.t("stats.wins"))
