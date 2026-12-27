@@ -24,7 +24,6 @@ final class SoloGame: ObservableObject {
         var zoomStep: Double = 1
         var rangeText: String? = nil
         var longRange = false
-    private var longRangePoints = 0
         var scope = false
         var spread: Double = 0
         var onTarget = false
@@ -218,6 +217,7 @@ final class SoloGame: ObservableObject {
     private var pressConsumed = false
     /// Build 23: Long Range challenge (practice variant: rift targets at 50 / 75 / 100 m).
     var longRange = false
+    private var longRangePoints = 0
     /// Build 23: scope step while aiming.
     private var zoomStep: Double = 1
 
