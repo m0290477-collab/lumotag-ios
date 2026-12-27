@@ -478,6 +478,8 @@ final class ProfileStore: ObservableObject {
             if device { p.settings.lang = LangDefault25.from(preferred: Locale.preferredLanguages) }
             profile = p
         }
+        // build 26: a save that names a language that is not translated yet plays in English
+        if !profile.settings.lang.available { profile.settings.lang = .en }
         L.lang = profile.settings.lang
         if device { ProCatalog.sparkOwned = Set(profile.ownedPro) }
         LiveSettings.shared.update(profile.settings)
@@ -530,7 +532,7 @@ final class ProfileStore: ObservableObject {
     func isUnlocked(_ b: Blaster) -> Bool { level >= b.unlockLevel }
     func isUnlocked(_ c: PowerCore) -> Bool { level >= c.unlockLevel }
 
-    func setLang(_ l: Lang) { profile.settings.lang = l }
+    func setLang(_ l: Lang) { guard l.available else { return }; profile.settings.lang = l }
 
     // MARK: loadout
     /// Equip as primary (or secondary). The two slots always hold different weapons.

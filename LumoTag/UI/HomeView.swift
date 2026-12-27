@@ -126,7 +126,7 @@ struct SafetyView: View {
                     Text(L.t("app.name")).font(Theme.title(32)).foregroundStyle(.white)
                     Text(L.t("app.tagline")).font(Theme.body(13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
                     Menu {
-                        ForEach(Lang.allCases, id: \.self) { l in Button(l.label) { store.setLang(l) } }
+                        ForEach(Lang.selectable, id: \.self) { l in Button(l.label) { store.setLang(l) } }
                     } label: {
                         Label(store.profile.settings.lang.label, systemImage: "globe")
                             .font(Theme.body(14, .bold))

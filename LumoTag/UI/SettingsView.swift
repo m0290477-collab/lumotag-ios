@@ -503,29 +503,41 @@ struct SettingsView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
                 ForEach(Lang.allCases, id: \.self) { l in
                     let on = store.profile.settings.lang == l
-                    Button { store.setLang(l); Haptics.shared.tap() } label: {
+                    let open = l.available
+                    Button { if open { store.setLang(l); Haptics.shared.tap() } } label: {
                         // build 26b: one size for every name and room for the longest ("Bahasa Indonesia" was shrunk)
                         HStack(spacing: 6) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(verbatim: l.label).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(.white)
                                     .lineLimit(1).minimumScaleFactor(0.9)
-                                Text(verbatim: l.englishName).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.85)
+                                if open {
+                                    Text(verbatim: l.englishName).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.85)
+                                } else {
+                                    // build 26: not translated yet, shown but not selectable
+                                    Text(ar ? "قريباً" : "Coming soon").font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.amber)
+                                        .lineLimit(1).minimumScaleFactor(0.85)
+                                }
                             }
                             .layoutPriority(1)
+                            .opacity(open ? 1 : 0.6)
                             Spacer(minLength: 0)
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(on ? Theme.teal : .white.opacity(0.3))
+                            if open {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(on ? Theme.teal : .white.opacity(0.3))
+                            }
                         }
                         .padding(.horizontal, 8).frame(height: 46)
                         .glass26(radius: 10, tint: Theme.teal, selected: on)
                         .environment(\.layoutDirection, l.isRTL ? .rightToLeft : .leftToRight)
                     }
                     .buttonStyle(.plain)
+                    .disabled(!open)
                     .accessibilityIdentifier("lang_\(l.rawValue)")
+                    .accessibilityHint(open ? "" : (ar ? "قريباً" : "Coming soon"))
                 }
             }
-            note(ar ? "العربي والإنكليزي مكتوبين بإيدنا؛ اللغات الثانية مترجمة آلياً وراح نحسّنها. أي نص ناقص يطلع بالإنكليزي." :
-                    "English and Arabic are written by us; the other languages are machine-translated and will keep improving. Any missing text shows in English.")
+            note(ar ? "اللعبة هسه بالعربي والإنكليزي. باقي اللغات قريباً بتحديث جاي." :
+                    "The game is in English and Arabic for now. The other languages are coming in a later update.")
         }
     }
 

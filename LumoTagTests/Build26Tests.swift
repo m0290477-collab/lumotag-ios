@@ -104,6 +104,18 @@ final class Build26Tests: XCTestCase {
         for l in Lang.allCases { XCTAssertFalse(l.englishName.isEmpty) }
     }
 
+    func testOnlyEnglishAndArabicSelectableForNow() {
+        XCTAssertEqual(Lang.selectable, [.en, .ar])
+        for l in Lang.allCases where l != .en && l != .ar { XCTAssertFalse(l.available); XCTAssertEqual(l.playable, .en) }
+        let st = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.lang26.\(UUID().uuidString)")!)
+        st.setLang(.ar)
+        XCTAssertEqual(st.profile.settings.lang, .ar)
+        st.setLang(.ja)   // "Coming soon": cannot be picked
+        XCTAssertEqual(st.profile.settings.lang, .ar)
+        st.setLang(.en)
+        XCTAssertEqual(st.profile.settings.lang, .en)
+    }
+
     func testDeviceLanguageMatch() {
         XCTAssertEqual(Lang.match(["fr-FR"]), .fr)
         XCTAssertEqual(Lang.match(["zh-Hant-TW"]), .zhHant)

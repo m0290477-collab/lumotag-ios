@@ -8,6 +8,12 @@ enum Lang: String, CaseIterable, Codable {
     case id, ja, ru, de, fr, it
     case zhHans = "zh-Hans", zhHant = "zh-Hant"
     case ko, vi, pl, ms, ur, bn
+    /// Build 26 (owner 2026-12-27): only English and Arabic are translated so far. The other 14 show in the picker as
+    /// "Coming soon" and cannot be picked; a save or device language that names one of them plays in English.
+    var available: Bool { self == .en || self == .ar }
+    /// This language if it can be played now, otherwise English.
+    var playable: Lang { available ? self : .en }
+    static var selectable: [Lang] { allCases.filter(\.available) }
     /// Right-to-left scripts (Arabic, Urdu).
     var isRTL: Bool { self == .ar || self == .ur }
     /// The language's own name (shown in the picker).
@@ -62,7 +68,7 @@ enum Lang: String, CaseIterable, Codable {
         }
     }
     /// First launch: the device's preferred language when we have it, else English.
-    static var deviceDefault: Lang { match(Locale.preferredLanguages) }
+    static var deviceDefault: Lang { match(Locale.preferredLanguages).playable }
     static func match(_ preferred: [String]) -> Lang {
         for p in preferred {
             let lp = p.lowercased()
