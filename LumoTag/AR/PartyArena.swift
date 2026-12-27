@@ -26,6 +26,8 @@ final class PartyArena: ObservableObject {
         var linked = 0
         var hitPulse = 0
         var hurtPulse = 0
+        var killPulse = 0            // build 21: red X on a knock-out
+        var hurtAmount: Double = 0.7 // build 21: edge flash strength of the last hit
         var tracking: String? = nil
         var overchargeLeft = 0
         var usedCores: [PowerCore] = []
