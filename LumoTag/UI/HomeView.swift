@@ -402,8 +402,12 @@ private struct HomeTab: View {
                     .glass26(radius: 17)
                     .accessibilityIdentifier("homeSecondary")
                     Button { Haptics.shared.tap(); armory() } label: {
-                        Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3")
-                            .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.75)
+                        // build 26: on narrow phones (16e) the long label would end in "…", so fall back to the short one
+                        ViewThatFits(in: .horizontal) {
+                            Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3").fixedSize()
+                            Label(ar ? "تخصيص" : "Customise", systemImage: "slider.horizontal.3").fixedSize()
+                        }
+                            .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1)
                             .padding(.horizontal, 14).frame(height: 34)
                             .background(Capsule().fill(Theme.cyan.opacity(0.18)))
                             .overlay(Capsule().strokeBorder(Theme.cyan.opacity(0.85)))

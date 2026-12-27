@@ -501,12 +501,13 @@ final class SnapshotTests: XCTestCase {
                     }
                 }
             }
-            shoot("68_victory", lang: lang, store: st) {
+            shoot("68_victory", lang: lang, store: st, wait: 1.0) {
                 ZStack { DemoRoom(); ResultCinematic(model: resultModel(win: true), primary: (L.t("solo.again"), {}), secondary: (L.t("solo.home"), {})) }
             }
             shoot("69_lens", lang: lang, store: st) {
                 ZStack {
-                    if let pic = snapAsset("snap26_w_ar") { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() }
+                    // the game hides the held gear while the lens is up (WeaponRig.hidden = hud.scope), so the room only
+                    if let pic = snapAsset("snap26_room") ?? snapAsset("snap26_w_ar") { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() }
                     ScopeOverlay(lens: true)
                 }
             }

@@ -313,7 +313,8 @@ struct ResultCinematic: View {
     var model: ResultModel
     var primary: (String, () -> Void)
     var secondary: (String, () -> Void)?
-    @State private var phase = 0
+    // snapshot/UI tests start at the end state so the first frame is never the empty backdrop
+    @State private var phase = (ResultCinematic.instant || AppEnv.uiTest) ? 20 : 0
     @State private var xpShown: Int = 0
     @State private var levelFlash: Int? = nil
     @State private var reveal: Blaster? = nil
