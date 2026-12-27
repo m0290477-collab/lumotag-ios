@@ -31,6 +31,10 @@ on:
         description: "UI-test devices (comma separated names)"
         required: false
         default: "iPhone 17 Pro Max,iPhone 16e"
+      only:
+        description: "unit test filter for -only-testing (default all unit tests)"
+        required: false
+        default: "LumoTagTests"
       tools:
         description: "yes = TestFlight-only binary with the hidden tester tools (TESTFLIGHT_TOOLS); never submit such a build for App Review. no = store build"
         required: false
@@ -114,7 +118,7 @@ jobs:
           R=0
           mkdir -p out/snaps
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/out/snaps" xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$SIM" -derivedDataPath build/dd \
-            -only-testing:LumoTagTests -resultBundlePath out/unit.xcresult test-without-building > /tmp/unit.log 2>&1 || R=$?
+            -only-testing:"${{ inputs.only || 'LumoTagTests' }}" -resultBundlePath out/unit.xcresult test-without-building > /tmp/unit.log 2>&1 || R=$?
           echo "==== FAILURES ===="; grep -E "error: |failed \(|XCTAssert" /tmp/unit.log | sed 's/^.*Test Case/Test Case/' | head -80
           echo "passed: $(grep -cE "Test Case .*passed" /tmp/unit.log)  skipped: $(grep -cE "Test Case .*skipped" /tmp/unit.log)"
           grep -E "Executed [0-9]+ tests" /tmp/unit.log | tail -2
