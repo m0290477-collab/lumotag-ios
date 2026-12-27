@@ -429,7 +429,7 @@ enum TesterMode {
     /// Asks StoreKit where this copy came from (verified AppTransaction).
     static func refreshEnvironment(_ done: @escaping () -> Void = {}) {
         Task {
-            var env = receiptGuess()
+            var env = TesterMode.receiptGuess()
             if let r = try? await AppTransaction.shared, case .verified(let t) = r {
                 switch t.environment {
                 case .production: env = .production
@@ -438,7 +438,7 @@ enum TesterMode {
                 default: break
                 }
             }
-            await MainActor.run { environment = env; done() }
+            await MainActor.run { TesterMode.environment = env; done() }
         }
     }
 
@@ -455,7 +455,7 @@ enum TesterMode {
         p.ownedSkins = Array(Set(p.ownedSkins + WeaponSkin.all.map(\.id))).sorted()
         p.ownedEffects = Array(Set(p.ownedEffects + TagEffect.allCases.map(\.rawValue))).sorted()
         p.ownedCharms = Array(Set(p.ownedCharms + Charm.free.map(\.id))).sorted()
-        p.ownedLooks = Array(Set(p.ownedLooks + ProfileLook.all.filter { !$0.isPro }.map(\.id))).sorted()
+        p.ownedLooks = Array(Set(p.ownedLooks + LookCatalog.all.filter { !$0.isPro }.map { $0.id })).sorted()
         var att = Set(p.ownedAttachments)
         for b in Blaster.all { for a in Attachment.allCases { att.insert("\(b.id):\(a.rawValue)") } }
         p.ownedAttachments = att.sorted()
@@ -787,12 +787,15 @@ extension ProfileStore {
     var ownsAnyPro: Bool { ProCatalog.products.contains { ProCatalog.owns($0) } }
     var nameTier: NameTier { NameTier.shown(level: level, career: profile.career) }
     var collectorPercent: Int {
-        let colors = BeamColor.all.filter { ownsColor($0.id) }.count
-        let skins = WeaponSkin.all.filter { ownsSkin($0) }.count
-        let charms = ProCatalog.allCharms.filter { ownsCharm($0) }.count
-        let looks = ProfileLook.all.filter { ownsLook($0) }.count
-        let owned = colors + skins + charms + looks
-        let total = BeamColor.all.count + WeaponSkin.all.count + ProCatalog.allCharms.count + ProfileLook.all.count
+        let colors: Int = BeamColor.all.filter { ownsColor($0.id) }.count
+        let skins: Int = WeaponSkin.all.filter { ownsSkin($0) }.count
+        let charms: Int = ProCatalog.allCharms.filter { ownsCharm($0) }.count
+        let looks: Int = LookCatalog.all.filter { ownsLook($0) }.count
+        let owned: Int = colors + skins + charms + looks
+        var total: Int = BeamColor.all.count
+        total += WeaponSkin.all.count
+        total += ProCatalog.allCharms.count
+        total += LookCatalog.all.count
         return Collector.percent(owned: owned, total: total)
     }
 }
