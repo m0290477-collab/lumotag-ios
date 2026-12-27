@@ -449,69 +449,6 @@ final class SnapshotTests: XCTestCase {
             return AnyView(HurtDemo(hp: ko ? 0 : hp, knocked: ko, arrow: ko ? nil : [-1.2, 0.9, 2.6, -0.3, 0.2][shot], flash: ko ? 0 : max(0, 1 - t * 3), beat: Double(i % 10) / 10))
         }
     }
-}
-
-// MARK: - Demo scenes (tests only): a drawn room as the camera stand-in, and a person-shaped stand-in rival
-
-struct DemoRoom: View {
-    var body: some View {
-        Canvas { g, size in
-            let w = size.width, h = size.height
-            g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: [Color(hex: 0x6B6258), Color(hex: 0x4A433C)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
-            var floor = Path(); floor.move(to: CGPoint(x: 0, y: h)); floor.addLine(to: CGPoint(x: w * 0.2, y: h * 0.62)); floor.addLine(to: CGPoint(x: w * 0.8, y: h * 0.62)); floor.addLine(to: CGPoint(x: w, y: h)); floor.closeSubpath()
-            g.fill(floor, with: .color(Color(hex: 0x8A7A66)))
-            g.fill(Path(CGRect(x: w * 0.62, y: h * 0.18, width: w * 0.14, height: h * 0.44)), with: .color(Color(hex: 0x3A2E24)))   // door
-            g.fill(Path(CGRect(x: w * 0.08, y: h * 0.2, width: w * 0.16, height: h * 0.22)), with: .color(Color(hex: 0xA9C4D8).opacity(0.7)))   // window
-        }
-        .ignoresSafeArea()
-    }
-}
-
-struct PersonStandIn: View {
-    var body: some View {
-        VStack(spacing: 2) {
-            Circle().fill(Color(hex: 0x2C2C34)).frame(width: 40, height: 40)
-            RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x2C2C34)).frame(width: 74, height: 120)
-            HStack(spacing: 10) { Capsule().fill(Color(hex: 0x2C2C34)).frame(width: 22, height: 90); Capsule().fill(Color(hex: 0x2C2C34)).frame(width: 22, height: 90) }
-        }
-    }
-}
-
-/// Victim side, built from the real overlay parts (energy edge light, ShieldCracks, arrow arc, HealthBar, KO wash).
-struct HurtDemo: View {
-    var hp: Double
-    var knocked: Bool
-    var arrow: Double?
-    var flash: Double = 1
-    var beat: Double = 0.5
-    var body: some View {
-        // build 21: PUBG-style red edge light + red direction arc; low health keeps a faint red edge. No blood.
-        let c = RedFlash.energy
-        ZStack {
-            DemoRoom()
-            PersonStandIn().offset(x: 120, y: 30)
-            EdgeLight(color: c, opacity: 0.85 * flash)
-            let low = HurtLook.lowEdge(hpFrac: knocked ? 0 : hp)
-            if low > 0 {
-                LowHealthEdge(color: c, strength: low, pulse: false)
-            }
-            if let a = arrow { DamageIndicatorLayer(marks: [DamageMark(id: 1, angle: a)]) }
-            Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: knocked)
-            VStack {
-                HealthBar(value: Int(hp * 100), max: 100, compact: true).padding(.top, 14)
-                Spacer()
-            }
-            if knocked {
-                Color(white: 0.12).opacity(0.55).ignoresSafeArea()
-                VStack(spacing: 6) {
-                    Text("KNOCKED OUT").font(Theme.display(26)).foregroundStyle(.white)
-                    Text("by Rival_Lamassu · 3 hits").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
-                    Text("Back in 5 s").font(Theme.body(11, .semibold)).foregroundStyle(Theme.dim)
-                }
-                .padding(18).background(RoundedRectangle(cornerRadius: 16).fill(Theme.navy.opacity(0.9)))
-            }
-        }
-    }
 
     // MARK: - Build 26
 
@@ -572,6 +509,69 @@ struct HurtDemo: View {
                     if let pic = snapAsset("snap26_w_ar") { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() }
                     ScopeOverlay(lens: true)
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Demo scenes (tests only): a drawn room as the camera stand-in, and a person-shaped stand-in rival
+
+struct DemoRoom: View {
+    var body: some View {
+        Canvas { g, size in
+            let w = size.width, h = size.height
+            g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: [Color(hex: 0x6B6258), Color(hex: 0x4A433C)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+            var floor = Path(); floor.move(to: CGPoint(x: 0, y: h)); floor.addLine(to: CGPoint(x: w * 0.2, y: h * 0.62)); floor.addLine(to: CGPoint(x: w * 0.8, y: h * 0.62)); floor.addLine(to: CGPoint(x: w, y: h)); floor.closeSubpath()
+            g.fill(floor, with: .color(Color(hex: 0x8A7A66)))
+            g.fill(Path(CGRect(x: w * 0.62, y: h * 0.18, width: w * 0.14, height: h * 0.44)), with: .color(Color(hex: 0x3A2E24)))   // door
+            g.fill(Path(CGRect(x: w * 0.08, y: h * 0.2, width: w * 0.16, height: h * 0.22)), with: .color(Color(hex: 0xA9C4D8).opacity(0.7)))   // window
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct PersonStandIn: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Circle().fill(Color(hex: 0x2C2C34)).frame(width: 40, height: 40)
+            RoundedRectangle(cornerRadius: 16).fill(Color(hex: 0x2C2C34)).frame(width: 74, height: 120)
+            HStack(spacing: 10) { Capsule().fill(Color(hex: 0x2C2C34)).frame(width: 22, height: 90); Capsule().fill(Color(hex: 0x2C2C34)).frame(width: 22, height: 90) }
+        }
+    }
+}
+
+/// Victim side, built from the real overlay parts (energy edge light, ShieldCracks, arrow arc, HealthBar, KO wash).
+struct HurtDemo: View {
+    var hp: Double
+    var knocked: Bool
+    var arrow: Double?
+    var flash: Double = 1
+    var beat: Double = 0.5
+    var body: some View {
+        // build 21: PUBG-style red edge light + red direction arc; low health keeps a faint red edge. No blood.
+        let c = RedFlash.energy
+        ZStack {
+            DemoRoom()
+            PersonStandIn().offset(x: 120, y: 30)
+            EdgeLight(color: c, opacity: 0.85 * flash)
+            let low = HurtLook.lowEdge(hpFrac: knocked ? 0 : hp)
+            if low > 0 {
+                LowHealthEdge(color: c, strength: low, pulse: false)
+            }
+            if let a = arrow { DamageIndicatorLayer(marks: [DamageMark(id: 1, angle: a)]) }
+            Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: knocked)
+            VStack {
+                HealthBar(value: Int(hp * 100), max: 100, compact: true).padding(.top, 14)
+                Spacer()
+            }
+            if knocked {
+                Color(white: 0.12).opacity(0.55).ignoresSafeArea()
+                VStack(spacing: 6) {
+                    Text("KNOCKED OUT").font(Theme.display(26)).foregroundStyle(.white)
+                    Text("by Rival_Lamassu · 3 hits").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
+                    Text("Back in 5 s").font(Theme.body(11, .semibold)).foregroundStyle(Theme.dim)
+                }
+                .padding(18).background(RoundedRectangle(cornerRadius: 16).fill(Theme.navy.opacity(0.9)))
             }
         }
     }
