@@ -259,4 +259,11 @@ enum SoloSafetyRule {
     static let blockFor: Double = 0.9
     /// How often the solo safety check may run while the trigger is held (seconds).
     static let checkEvery: Double = 0.3
+    /// Build 26: solo needs a surer detection (0.6) than party matches (0.35).
+    static let minConfidence: Float = 0.6
+    /// Build 26: a person box counts in solo only when it reaches well above the crosshair (a standing person),
+    /// so the player's own lap or legs at the bottom of the view never hold the trigger.
+    static func counts(_ box: CGRect) -> Bool { box.minY < 0.38 && box.height > 0.25 }
+    /// The "don't aim at people" line shows at most once per this many seconds.
+    static let noticeEvery: Double = 20
 }

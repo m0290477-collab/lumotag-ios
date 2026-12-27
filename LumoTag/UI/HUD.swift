@@ -304,42 +304,46 @@ struct ShieldCracks: View {
 /// outside the lens the camera feed is only dimmed a little (never blurred or scaled). Preview stage: classic black mask.
 struct ScopeOverlay: View {
     var lens: Bool = false
+    /// Build 26: an imaginary "seeker lens" instead of a rifle scope (owner: nothing that looks like a real gun):
+    /// a floating glass disc with a glowing double ring, segment ticks and a light chevron reticle. Outside the lens
+    /// the room is only tinted a little (AR) or dark blue (preview stage). No black housing, no crosshair posts.
     var body: some View {
         GeometryReader { g in
             let d = min(g.size.width, g.size.height) * (lens ? ScopeLens.radiusFraction * 2 : 0.92)
             let cx = g.size.width / 2, cy = g.size.height / 2
+            let c = Theme.cyan
             ZStack {
-                Rectangle().fill(Color.black.opacity(lens ? 0.42 : 1))
+                Rectangle().fill(Color(hex: 0x020818).opacity(lens ? 0.34 : 0.92))
                     .mask(
                         Rectangle().overlay(Circle().frame(width: d, height: d).blendMode(.destinationOut))
                             .compositingGroup()
                     )
-                // housing: thick dark ring with a thin bright edge
-                Circle().strokeBorder(Color.black, lineWidth: lens ? 14 : 6).frame(width: d + (lens ? 22 : 0), height: d + (lens ? 22 : 0))
-                if lens {
-                    Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1).frame(width: d + 2, height: d + 2)
+                // glass edge: soft inner glow + two light rings
+                Circle().strokeBorder(RadialGradient(colors: [.clear, c.opacity(0.28)], center: .center, startRadius: d * 0.36, endRadius: d * 0.5), lineWidth: d * 0.14)
+                    .frame(width: d, height: d).position(x: cx, y: cy)
+                Circle().strokeBorder(c.opacity(0.9), lineWidth: 2).frame(width: d + 4, height: d + 4).position(x: cx, y: cy)
+                    .shadow(color: c.opacity(0.8), radius: 6)
+                Circle().strokeBorder(Color(hex: 0xFFC13D).opacity(0.75), lineWidth: 1).frame(width: d + 14, height: d + 14).position(x: cx, y: cy)
+                // segment ticks around the ring (every 15 degrees, longer every 45)
+                ForEach(0..<24) { i in
+                    Capsule().fill(c.opacity(i % 3 == 0 ? 0.95 : 0.5))
+                        .frame(width: 1.6, height: i % 3 == 0 ? 10 : 5)
+                        .offset(y: -(d / 2 - (i % 3 == 0 ? 9 : 6)))
+                        .rotationEffect(.degrees(Double(i) * 15))
+                        .position(x: cx, y: cy)
                 }
-                Path { p in
-                    let r = d / 2
-                    // reticle: thick outer posts, thin centre cross, gap in the middle
-                    p.move(to: CGPoint(x: cx - r, y: cy)); p.addLine(to: CGPoint(x: cx - 10, y: cy))
-                    p.move(to: CGPoint(x: cx + 10, y: cy)); p.addLine(to: CGPoint(x: cx + r, y: cy))
-                    p.move(to: CGPoint(x: cx, y: cy - r)); p.addLine(to: CGPoint(x: cx, y: cy - 10))
-                    p.move(to: CGPoint(x: cx, y: cy + 10)); p.addLine(to: CGPoint(x: cx, y: cy + r))
+                // chevron reticle: four light chevrons around an open centre, a tiny core dot
+                ForEach(0..<4) { i in
+                    Path { p in
+                        p.move(to: CGPoint(x: -6, y: -15)); p.addLine(to: CGPoint(x: 0, y: -9)); p.addLine(to: CGPoint(x: 6, y: -15))
+                    }
+                    .stroke(c, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .rotationEffect(.degrees(Double(i) * 90), anchor: .topLeading)
+                    .offset(x: cx, y: cy)
+                    .shadow(color: c.opacity(0.9), radius: 3)
                 }
-                .stroke(Color.black.opacity(0.85), lineWidth: 1.2)
-                Path { p in
-                    let r = d / 2
-                    p.move(to: CGPoint(x: cx - r, y: cy)); p.addLine(to: CGPoint(x: cx - r * 0.55, y: cy))
-                    p.move(to: CGPoint(x: cx + r * 0.55, y: cy)); p.addLine(to: CGPoint(x: cx + r, y: cy))
-                    p.move(to: CGPoint(x: cx, y: cy + r * 0.55)); p.addLine(to: CGPoint(x: cx, y: cy + r))
-                }
-                .stroke(Color.black, lineWidth: 4)
-                ForEach(1..<4) { i in
-                    Capsule().fill(Color.black.opacity(0.8)).frame(width: 7, height: 1.2)
-                        .position(x: cx, y: cy + CGFloat(i) * d * 0.06)
-                }
-                Circle().fill(Color.red).frame(width: 4, height: 4).position(x: cx, y: cy)
+                Circle().fill(Color(hex: 0xFF4FD8)).frame(width: 4, height: 4).position(x: cx, y: cy)
+                    .shadow(color: Color(hex: 0xFF4FD8), radius: 4)
             }
         }
         .ignoresSafeArea()
@@ -493,40 +497,10 @@ struct FireButton: View {
 struct BlueBackdrop: View {
     var animated = true
     @ObservedObject private var activity = AppActivity.shared
+    @ObservedObject private var portal = PortalScene.shared
     var body: some View {
-        // build 12: build 8's backdrop at 20 fps, frozen while a match is on screen (build 19: and when covered)
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animated || AppEnv.uiTest || activity.inMatch || MotionRule.current)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            Canvas { g, size in
-                g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: [Color(hex: 0x0B2BD6), Color(hex: 0x1648F0), Color(hex: 0x0A1C8C)]),
-                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-                // diagonal light streaks
-                for i in 0..<7 {
-                    let x = CGFloat(i) * size.width / 5 + CGFloat((t * 18).truncatingRemainder(dividingBy: Double(size.width / 5)))
-                    var p = Path()
-                    p.move(to: CGPoint(x: x - size.height * 0.6, y: size.height)); p.addLine(to: CGPoint(x: x, y: 0))
-                    p.addLine(to: CGPoint(x: x + 46, y: 0)); p.addLine(to: CGPoint(x: x + 46 - size.height * 0.6, y: size.height))
-                    g.fill(p, with: .color(.white.opacity(0.035)))
-                }
-                // horizon grid
-                let horizon = size.height * 0.7
-                var lines = Path()
-                for i in -14...14 {
-                    let x = size.width / 2 + CGFloat(i) * size.width * 0.09
-                    lines.move(to: CGPoint(x: size.width / 2, y: horizon)); lines.addLine(to: CGPoint(x: size.width / 2 + (x - size.width / 2) * 4, y: size.height))
-                }
-                let phase = CGFloat(t.truncatingRemainder(dividingBy: 2) / 2)
-                for k in 0..<8 {
-                    let p = (CGFloat(k) + phase) / 8
-                    let y = horizon + (size.height - horizon) * p * p
-                    lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y))
-                }
-                g.stroke(lines, with: .color(Color(hex: 0x7FD4FF).opacity(0.22)), lineWidth: 1)
-                g.fill(Path(ellipseIn: CGRect(x: size.width * 0.5 - 340, y: horizon - 160, width: 680, height: 320)),
-                       with: .radialGradient(Gradient(colors: [Color(hex: 0x6FE3FF).opacity(0.35), .clear]), center: CGPoint(x: size.width / 2, y: horizon), startRadius: 0, endRadius: 340))
-            }
-        }
-        .ignoresSafeArea()
+        // build 26: the bright blue grid is replaced by the mode-art portal backdrop (one colour per screen)
+        PortalBackdrop(scene: portal.scene,
+                       animated: animated && !AppEnv.uiTest && !activity.inMatch && !MotionRule.current && !PowerSaver25.now)
     }
 }

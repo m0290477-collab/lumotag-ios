@@ -7,7 +7,9 @@ import SwiftUI
 // Pick up chip only when a pickup is in reach, and short callouts under the crosshair. No full-screen tints, no big
 // banners, no damage-number spam, no radar unless turned on.
 
-/// Thin outlined ring button (AIM / FIRE). The touch surface is the instant UIKit pad (first round on touch-down).
+/// Ring button (AIM / FIRE). The touch surface is the instant UIKit pad (first round on touch-down).
+/// Build 26: light sci-fi ring (mode-screen look): dark glass disc, glowing coloured rim, a thin segmented inner ring
+/// and italic caps. AIM is cyan, FIRE magenta, recharge amber.
 struct RingFace: View {
     var size: CGFloat
     var label: String
@@ -15,41 +17,53 @@ struct RingFace: View {
     var pressed: Bool
     var active: Bool = false
     var body: some View {
+        let on = pressed || active
         ZStack {
-            Circle().fill(Color.black.opacity(pressed || active ? 0.28 : 0.12))
-            Circle().strokeBorder(tint.opacity(pressed || active ? 1 : 0.8), lineWidth: pressed ? 2.5 : 1.6)
-            Text(label).font(.system(size: max(10, size * 0.17), weight: .heavy, design: .rounded)).italic()
-                .foregroundStyle(tint.opacity(0.95))
+            Circle().fill(RadialGradient(colors: [Color.black.opacity(on ? 0.42 : 0.3), Color.black.opacity(on ? 0.22 : 0.12)], center: .center, startRadius: 2, endRadius: size * 0.5))
+            Circle().fill(tint.opacity(on ? 0.18 : 0.0))
+            Circle().strokeBorder(tint.opacity(on ? 1 : 0.85), lineWidth: on ? 2.4 : 1.8)
+                .shadow(color: tint.opacity(on ? 0.9 : 0.55), radius: on ? 7 : 4)
+            Circle().stroke(tint.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 4])).padding(size * 0.12)
+            Text(label).font(.system(size: max(10, size * 0.17), weight: .black, design: .rounded)).italic()
+                .foregroundStyle(.white)
+                .shadow(color: tint.opacity(0.9), radius: 3)
+                .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, size * 0.12)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.35), radius: 3)
         .scaleEffect(pressed ? 0.93 : 1)
         .animation(.spring(response: 0.14, dampingFraction: 0.6), value: pressed)
     }
 }
 
-/// Thin vertical bar with the number above it (health on the left).
+/// Health on the left. Build 26: glowing energy capsule (cyan, red when low) with a shield mark and the number.
 struct ThinBar: View {
     var value: Double        // 0...1
     var number: Int
     var tint: Color
     var height: CGFloat
     var body: some View {
+        let v = CGFloat(max(0, min(1, value)))
+        let c: Color = tint == .white ? Theme.cyan : tint
         VStack(spacing: 4) {
-            Text("\(number)").font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(.white.opacity(0.9))
-                .monospacedDigit().shadow(color: .black.opacity(0.6), radius: 2)
+            Image(systemName: "shield.lefthalf.filled").font(.system(size: 9, weight: .bold)).foregroundStyle(c)
+                .shadow(color: c.opacity(0.8), radius: 3)
+            Text("\(number)").font(.system(size: 12, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                .monospacedDigit().shadow(color: .black.opacity(0.7), radius: 2)
             ZStack(alignment: .bottom) {
-                Capsule().fill(Color.white.opacity(0.18))
-                Capsule().fill(tint).frame(height: max(2, height * CGFloat(max(0, min(1, value)))))
+                Capsule().fill(Color.black.opacity(0.38))
+                Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8)
+                Capsule().fill(LinearGradient(colors: [c, c.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                    .frame(height: max(3, height * v))
+                    .shadow(color: c.opacity(0.85), radius: 4)
+                    .padding(1)
             }
-            .frame(width: MinimalHUDLayout.barW, height: height)
-            .shadow(color: .black.opacity(0.4), radius: 2)
+            .frame(width: MinimalHUDLayout.barW + 2, height: height)
         }
         .fixedSize()
     }
 }
 
-/// Thin segmented ammo bar with the count above it (yellow when low, red when empty).
+/// Charge (ammo) on the right. Build 26: glowing gold cells (amber when low, red when empty), count on top.
 struct SegmentAmmoBar: View {
     var rounds: Int
     var mag: Int
@@ -58,21 +72,25 @@ struct SegmentAmmoBar: View {
         let n = AmmoBar25.segments(mag: mag)
         let lit = AmmoBar25.lit(rounds: rounds, mag: mag)
         let st = AmmoBar25.state(rounds: rounds, mag: mag)
-        let c: Color = st == .empty ? Color(hex: 0xFF4A4A) : (st == .low ? Theme.amber : .white)
+        let c: Color = st == .empty ? Color(hex: 0xFF4A4A) : (st == .low ? Theme.amber : Color(hex: 0xFFD66B))
         VStack(spacing: 4) {
+            Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(c)
+                .shadow(color: c.opacity(0.8), radius: 3)
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(rounds)").font(.system(size: 12, weight: .heavy, design: .rounded)).foregroundStyle(c).monospacedDigit()
+                Text("\(rounds)").font(.system(size: 12, weight: .black, design: .rounded)).italic().foregroundStyle(.white).monospacedDigit()
                 Text("/\(mag)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
             }
-            .shadow(color: .black.opacity(0.6), radius: 2)
+            .shadow(color: .black.opacity(0.7), radius: 2)
             .fixedSize()
-            VStack(spacing: 1.5) {
+            VStack(spacing: 2) {
                 ForEach(0..<n, id: \.self) { i in
-                    Rectangle().fill(n - 1 - i < lit ? c : Color.white.opacity(0.18))
+                    let on = n - 1 - i < lit
+                    RoundedRectangle(cornerRadius: 1.5).fill(on ? c : Color.black.opacity(0.38))
+                        .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(on ? .clear : Color.white.opacity(0.14), lineWidth: 0.6))
+                        .shadow(color: on ? c.opacity(0.7) : .clear, radius: 2.5)
                 }
             }
-            .frame(width: MinimalHUDLayout.barW, height: height)
-            .shadow(color: .black.opacity(0.4), radius: 2)
+            .frame(width: MinimalHUDLayout.barW + 2, height: height)
         }
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -85,8 +103,8 @@ struct ReloadRing: View {
     var empty: Bool
     var body: some View {
         ZStack {
-            Circle().fill(Color.black.opacity(0.18))
-            Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1.2)
+            Circle().fill(Color.black.opacity(0.3))
+            Circle().strokeBorder(Color(hex: 0xFFD66B).opacity(0.6), lineWidth: 1.2)
             if let p = progress {
                 Circle().trim(from: 0, to: CGFloat(p)).stroke(Theme.amber, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90)).padding(2)
@@ -117,7 +135,9 @@ struct EnemyTagLayer: View {
                                 .shadow(color: .black.opacity(0.8), radius: 2)
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.black.opacity(0.45))
-                                Capsule().fill(Color(hex: 0xFF3B3B)).frame(width: (t.kind == .boss ? 70 : 42) * CGFloat(t.hp))
+                                Capsule().fill(LinearGradient(colors: [Color(hex: 0xFF3B5C), Color(hex: 0xFF4FD8)], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: (t.kind == .boss ? 70 : 42) * CGFloat(t.hp))
+                                    .shadow(color: Color(hex: 0xFF3B5C).opacity(0.8), radius: 2)
                             }
                             .frame(width: t.kind == .boss ? 70 : 42, height: 3)
                         }
@@ -192,8 +212,8 @@ struct MinimalHUD25: View {
                 Button { Haptics.shared.tap(); game.setPaused(true) } label: {
                     Image(systemName: "pause.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.9))
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.black.opacity(0.25)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+                        .background(Circle().fill(Color.black.opacity(0.38)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("pauseButton")
@@ -204,9 +224,13 @@ struct MinimalHUD25: View {
                 Text(scoreLine)
                     .font(.system(size: 12, weight: .heavy, design: .rounded)).italic()
                     .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.horizontal, 10).frame(height: 22)
-                    .background(Capsule().fill(Color.black.opacity(0.35)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
+                    .padding(.horizontal, 12).frame(height: 24)
+                    .background(Capsule().fill(Color.black.opacity(0.42)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
+                    .overlay(alignment: .bottom) {
+                        Capsule().fill(LinearGradient(colors: [.clear, Theme.cyan, .clear], startPoint: .leading, endPoint: .trailing))
+                            .frame(height: 1.5).padding(.horizontal, 14).shadow(color: Theme.cyan, radius: 3)
+                    }
                     .fixedSize()
                     .environment(\.layoutDirection, .leftToRight)
                     .position(x: l.score.midX + dx, y: l.score.midY + dy)
@@ -255,13 +279,13 @@ struct MinimalHUD25: View {
                 // FIRE ring(s)
                 InstantPress(minHit: max(88, l.fire.width), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
                     RingFace(size: l.fire.width, label: empty ? (L.lang == .ar ? "اشحن" : "CHARGE") : (L.lang == .ar ? "رمي" : "FIRE"),
-                             tint: empty ? Theme.amber : .white, pressed: pressed)
+                             tint: empty ? Theme.amber : Theme.magenta, pressed: pressed)
                 }
                 .accessibilityIdentifier("fireButton")
                 .position(x: l.fire.midX + dx, y: l.fire.midY + dy)
                 if let lf = l.fireLeft {
                     InstantPress(minHit: max(72, lf.width), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
-                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : "FIRE", tint: .white, pressed: pressed)
+                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : "FIRE", tint: Theme.magenta, pressed: pressed)
                     }
                     .accessibilityIdentifier("fireLeft")
                     .position(x: lf.midX + dx, y: lf.midY + dy)

@@ -167,8 +167,9 @@ final class ProgressTests: XCTestCase {
 
     func testDefaultsAreArabicAndStarterLoadout() {
         let s = freshStore()
-        XCTAssertEqual(s.profile.settings.lang, .ar)
-        XCTAssertEqual(L.lang, .ar)
+        // build 26: a new player starts in the device's language (one of the 16), English when it isn't one of them
+        XCTAssertEqual(s.profile.settings.lang, Lang.deviceDefault)
+        XCTAssertEqual(L.lang, Lang.deviceDefault)
         XCTAssertEqual(s.profile.blasterID, "ar")
         XCTAssertEqual(s.profile.secondaryID, "p9")
         XCTAssertFalse(s.isUnlocked(Blaster.by("launcher")))

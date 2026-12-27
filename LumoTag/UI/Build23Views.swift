@@ -159,13 +159,10 @@ struct ScopeMarks: View {
             let d = min(g.size.width, g.size.height) * ScopeLens.radiusFraction * 2
             let cx = g.size.width / 2, cy = g.size.height / 2
             ZStack {
-                ForEach(1..<6) { i in
-                    Capsule().fill(Color.black.opacity(0.8)).frame(width: i % 2 == 0 ? 12 : 7, height: 1.2)
-                        .position(x: cx, y: cy + CGFloat(i) * d * 0.045)
-                }
-                ForEach([-2, -1, 1, 2], id: \.self) { i in
-                    Capsule().fill(Color.black.opacity(0.8)).frame(width: 1.2, height: 7)
-                        .position(x: cx + CGFloat(i) * d * 0.06, y: cy)
+                // build 26: light range dots (seeker lens), no black mil posts
+                ForEach(1..<5) { i in
+                    Circle().fill(Theme.cyan.opacity(0.75)).frame(width: i % 2 == 0 ? 4 : 2.5, height: i % 2 == 0 ? 4 : 2.5)
+                        .position(x: cx, y: cy + 14 + CGFloat(i) * d * 0.05)
                 }
                 Text(ScopeZoom.label(step) + (range.map { "  ·  " + $0 } ?? ""))
                     .font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit()

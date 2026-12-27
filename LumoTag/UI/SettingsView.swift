@@ -35,7 +35,8 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            Theme.navy.ignoresSafeArea()
+            // build 26: the settings portal backdrop (mode-art look) instead of a flat navy sheet
+            PortalBackdrop(scene: "settings", animated: false)
                 .fullScreenCover(isPresented: $showHowTo) {
                     HowToPlayCard { showHowTo = false }
                         .background(Theme.navy.ignoresSafeArea())
@@ -49,7 +50,8 @@ struct SettingsView: View {
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("closeSheet")
                     Text(L.t("home.settings").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
-                    Text("·  " + tab.title).font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.teal).lineLimit(1)
+                    Capsule().fill(Theme.teal).frame(width: 14, height: 2).shadow(color: Theme.teal, radius: 3)
+                    Text(tab.title.uppercased()).font(Theme.body(MenuMetrics.body, .black)).italic().foregroundStyle(Theme.teal).lineLimit(1)
                     Spacer()
                 }
                 HStack(alignment: .top, spacing: 10) {
@@ -61,7 +63,7 @@ struct SettingsView: View {
                             .tint(Theme.teal)
                     }
                     .scrollIndicators(.hidden)
-                    .background(MenuPanel())
+                    .background(MenuPanel(tint: Theme.teal))
                     .id(tab)
                 }
             }
@@ -100,17 +102,19 @@ struct SettingsView: View {
             VStack(spacing: 3) {
                 ForEach(SettingsTab.allCases) { t in
                     Button { tab = t; Haptics.shared.tap() } label: {
+                        // build 26: glass rail rows with an icon disc (same look as the Store rail)
                         HStack(spacing: 8) {
-                            Image(systemName: t.symbol).font(.system(size: 13, weight: .bold)).frame(width: 18)
-                            Text(t.title).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(2).minimumScaleFactor(0.8)
+                            Image(systemName: t.symbol).font(.system(size: 11, weight: .bold)).frame(width: 22, height: 22)
+                                .foregroundStyle(tab == t ? .black : .white)
+                                .background(Circle().fill(tab == t ? Theme.teal : Color.white.opacity(0.08)))
+                            Text(t.title).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(2).minimumScaleFactor(0.75)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(tab == t ? .white : .white.opacity(0.72))
-                        .padding(.horizontal, 9).padding(.vertical, 7)
+                        .foregroundStyle(tab == t ? .white : .white.opacity(0.75))
+                        .padding(.horizontal, 7).padding(.vertical, 5)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(tab == t ? Theme.teal.opacity(0.24) : .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(tab == t ? Theme.teal : .clear))
+                        .glass26(radius: 10, tint: Theme.teal, selected: tab == t)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -124,13 +128,13 @@ struct SettingsView: View {
     // MARK: - Row building blocks (one size everywhere)
 
     private func group<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
+        VStack(alignment: .leading, spacing: 9) {
+            Caption26(text: title, tint: Theme.teal)
             c()
         }
-        .padding(10)
+        .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+        .glass26(radius: 12)
     }
 
     private func note(_ t: String) -> some View {
@@ -206,6 +210,7 @@ struct SettingsView: View {
         case .controls: controls
         case .audio: audio
         case .gameplay: gameplay
+        case .language: language
         case .account: account
         case .accessibility: accessibility
         case .help: help
@@ -423,12 +428,15 @@ struct SettingsView: View {
             note(ar ? "Game Center للوحات الصدارة والإنجازات والساحة أونلاين. تقدر تلعب كضيف." :
                     "Game Center is for leaderboards, achievements and the online arena. You can also play as a guest.")
         }
-        group(ar ? "اللغة" : "Language") {
-            Picker(L.t("settings.lang"), selection: Binding(get: { store.profile.settings.lang }, set: { store.setLang($0) })) {
-                ForEach(Lang.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("langPicker")
+        group(ar ? "الإشعارات" : "Notifications") {
+            Toggle(ar ? "ذكّرني لما تجهز هدية اليوم (8 مساءً)" : "Remind me when the daily gift is ready (8 pm)", isOn: Binding(
+                get: { store.profile.settings.dailyReminder },
+                set: { on in
+                    store.profile.settings.dailyReminder = on
+                    DailyReminder26.apply(on: on) { granted in if !granted { store.profile.settings.dailyReminder = false } }
+                }))
+                .font(Theme.body(MenuMetrics.body, .heavy)).accessibilityIdentifier("dailyReminderToggle")
+            note(ar ? "تذكير محلي من جهازك بس، مرة باليوم. ما يحتاج إنترنت وما ينرسل أي شي." : "A local reminder from this device, once a day. No internet, nothing is sent.")
         }
         group(ar ? "إحصائياتك" : "Your stats") { CompactStats() }
         group(ar ? "الشارة والمشتريات" : "Badge & purchases") {
@@ -485,6 +493,37 @@ struct SettingsView: View {
             slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacityA11y")
             slider(ar ? "حجم زر الرمي" : "Fire button size", \.fireScale, 0.7...1.4, id: "fireScaleA11y")
             toggle(ar ? "وضع اليد اليسرى" : "Left-handed", \.lefty, id: "leftyToggleA11y")
+        }
+    }
+
+    // MARK: build 26: language (16 languages, each in its own script; Arabic and Urdu read right to left)
+
+    @ViewBuilder private var language: some View {
+        group(ar ? "لغة اللعبة" : "Game language") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
+                ForEach(Lang.allCases, id: \.self) { l in
+                    let on = store.profile.settings.lang == l
+                    Button { store.setLang(l); Haptics.shared.tap() } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: l.label).font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                                Text(verbatim: l.englishName).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(on ? Theme.teal : .white.opacity(0.3))
+                        }
+                        .padding(.horizontal, 10).frame(height: 46)
+                        .glass26(radius: 10, tint: Theme.teal, selected: on)
+                        .environment(\.layoutDirection, l.isRTL ? .rightToLeft : .leftToRight)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("lang_\(l.rawValue)")
+                }
+            }
+            note(ar ? "العربي والإنكليزي مكتوبين بإيدنا؛ اللغات الثانية مترجمة آلياً وراح نحسّنها. أي نص ناقص يطلع بالإنكليزي." :
+                    "English and Arabic are written by us; the other languages are machine-translated and will keep improving. Any missing text shows in English.")
         }
     }
 

@@ -16,7 +16,7 @@ final class PersonSense {
 
     /// Reads the current camera frame of `view` and reports what is under the screen centre, on the main thread.
     /// Calls back with `.unavailable` (and does nothing heavy) when there is no camera frame.
-    func check(view: ARView, done: @escaping (PersonSight) -> Void) {
+    func check(view: ARView, solo: Bool = false, done: @escaping (PersonSight) -> Void) {
         // automatic weapons fire faster than Vision runs: a result from the last 0.3 s stands for this shot
         if busy {
             done(CACurrentMediaTime() - last.at < 0.3 ? last.sight : .unavailable)
@@ -40,11 +40,15 @@ final class PersonSense {
             let handler = VNImageRequestHandler(cvPixelBuffer: pixels, orientation: flip ? .down : .up, options: [:])
             if (try? handler.perform([req])) != nil {
                 ok = true
-                for o in req.results ?? [] where o.confidence > 0.35 {
+                for o in req.results ?? [] where o.confidence > (solo ? SoloSafetyRule.minConfidence : 0.35) {
                     // Vision: origin bottom-left -> top-left, then into view space
                     let b = PersonOrient25.toRaw(o.boundingBox, rotated: flip)
                     let img = CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height)
-                    boxes.append(img.applying(toView).standardized)
+                    let v = img.applying(toView).standardized
+                    // build 26 (owner's recording: shots kept being held while he sat with his own legs in view):
+                    // solo only holds a shot for a person who stands up into the view, not a lap / legs at the bottom
+                    if solo && !SoloSafetyRule.counts(v) { continue }
+                    boxes.append(v)
                 }
             }
             let sight: PersonSight = ok ? SquadHitRule.sight(crosshair: CGPoint(x: 0.5, y: 0.5), boxes: boxes) : .unavailable

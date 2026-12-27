@@ -67,9 +67,15 @@ struct HexShape: Shape {
 struct HeritagePanel: View {
     var tint: Color = Theme.teal
     var body: some View {
+        // build 26: dark glass over the portal backdrop, a thin light edge and a glowing accent line on top
         RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(LinearGradient(colors: [Theme.navy.opacity(0.88), Color(hex: 0x10244F).opacity(0.82)], startPoint: .top, endPoint: .bottom))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.35), lineWidth: 1))
+            .fill(LinearGradient(colors: [Color(hex: 0x0B1030).opacity(0.80), Color(hex: 0x05070F).opacity(0.86)], startPoint: .top, endPoint: .bottom))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+            .overlay(alignment: .top) {
+                Capsule().fill(LinearGradient(colors: [.clear, tint.opacity(0.95), .clear], startPoint: .leading, endPoint: .trailing))
+                    .frame(height: 1.5).padding(.horizontal, 22)
+                    .shadow(color: tint.opacity(0.8), radius: 4)
+            }
     }
 }
 

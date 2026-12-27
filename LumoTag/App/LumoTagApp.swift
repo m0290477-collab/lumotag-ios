@@ -22,6 +22,7 @@ struct LumoTagApp: App {
             s.profile.settings.safetyAccepted = true
             s.profile.termsVersion = TermsInfo.version
             AgeGate().save(.adult)
+            s.profile.settings.birthYear = 1990; s.profile.settings.birthMonth = 1
         }
         if args.contains("-adultAge") { AgeGate().save(.adult) }
         if args.contains("-richProfile") {
@@ -77,6 +78,8 @@ struct RootView: View {
     /// Age answered (12+), safety ticked and the current terms accepted: the gate is skipped and Game Center signs in quietly.
     private func gateSatisfied() -> Bool {
         guard let b = AgeGate().stored, b.canPlay else { return false }
+        // build 26: month + year must have been picked on the new age wheels (asked once more for older installs)
+        guard store.profile.settings.birthYear > 0 || ProcessInfo.processInfo.arguments.contains("-uitest") else { return false }
         return store.profile.settings.safetyAccepted && store.profile.termsVersion >= TermsInfo.version
     }
 

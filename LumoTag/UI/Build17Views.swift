@@ -201,8 +201,9 @@ struct TopChip: View {
             Text(text).font(Theme.num(MenuMetrics.body)).lineLimit(1)
         }
         .foregroundStyle(tint)
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Capsule().fill(Color.black.opacity(0.28)))
+        .padding(.horizontal, 9).padding(.vertical, 5)
+        .background(Capsule().fill(Color.black.opacity(0.45)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16)))
         .environment(\.layoutDirection, .leftToRight)
     }
 }

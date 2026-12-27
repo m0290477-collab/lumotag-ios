@@ -512,6 +512,69 @@ struct HurtDemo: View {
             }
         }
     }
+
+    // MARK: - Build 26
+
+    /// The first-person weapon picture for a match HUD shot. The game draws the weapon in 3D (RealityKit, not in the
+    /// Simulator), so the shot uses the offline render made with the same placement maths (gear/fp26.py +
+    /// Resources/viewmodel26.json): it lives next to this file in SnapAssets/.
+    private func snapAsset(_ name: String, file: String = #filePath) -> UIImage? {
+        if let u = Bundle(for: SnapshotTests.self).url(forResource: name, withExtension: "jpg"), let i = UIImage(contentsOfFile: u.path) { return i }
+        let u = URL(fileURLWithPath: file).deletingLastPathComponent().appendingPathComponent("SnapAssets/\(name).jpg")
+        return UIImage(contentsOfFile: u.path)
+    }
+
+    /// Build 26 (owner: imaginative, beautiful, tidy; the mode screen is the style reference): every screen the owner
+    /// will judge before upload, English + Arabic, landscape iPhone 16e + 17 Pro Max.
+    func testSnapshotBuild26() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false }
+        for lang in [Lang.en, Lang.ar] {
+            let st = richStore(lang)
+            shoot("60_home", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .home) }
+            shoot("61_modes", lang: lang, store: st) { ChooseModeView(close: {}, open: { _ in }) }
+            shoot("62_store", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .store, storeSection: .featured) }
+            shoot("62_store_pro", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .store, storeSection: .pro) }
+            shoot("63_get_sparks", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .store, storeSection: .shop) }
+            for (i, t) in SettingsTab.allCases.enumerated() {
+                shoot(String(format: "64_settings_%d_%@", i, t.rawValue), lang: lang, store: st) { SettingsView(initialTab: t) }
+            }
+            let fresh = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap.\(UUID().uuidString)")!)
+            fresh.profile.settings.lang = lang
+            shoot("65_age_gate", lang: lang, store: fresh) { EntryGate(onDone: {}) }
+            shoot("66_armory", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .armory) }
+            for (i, w) in ["w_p9", "w_ar", "w_launcher"].enumerated() {
+                let b = Blaster.all.first { $0.model == w } ?? Blaster.all[0]
+                var h = SoloGame.HUD()
+                h.shield = [100, 74, 38][i]; h.maxShield = 100
+                h.mag = b.mag; h.rounds = max(1, b.mag * [10, 6, 3][i] / 10)
+                h.wave = 3 + i; h.score = [1_250, 4_830, 9_120][i]
+                h.weaponName = lang == .ar ? b.ar : b.en; h.weaponModel = b.model
+                h.tags25 = [EnemyTag25(id: "a", kind: .enemy, name: "BOT-07", hp: 0.6, x: 300, y: 150, onScreen: true),
+                            EnemyTag25(id: "b", kind: .enemy, name: "BOT-11", hp: 1, x: 30, y: 200, onScreen: false, angle: .pi)]
+                let game = SoloGame(kind: .solo, store: st)
+                let pic = snapAsset("snap26_\(w)")
+                shoot("67_match_\(i)_\(w)", lang: lang, store: st) {
+                    ZStack {
+                        if let pic { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() } else { Color(hex: 0x6B6660) }
+                        Crosshair(locked: i == 1, spread: 4, hitPulse: 0, hidden: false, killPulse: 0)
+                        MinimalHUD25(game: game, hud: h, lefty: false, bars: 0)
+                    }
+                }
+            }
+            shoot("68_victory", lang: lang, store: st) {
+                ZStack { DemoRoom(); ResultCinematic(model: resultModel(win: true), primary: (L.t("solo.again"), {}), secondary: (L.t("solo.home"), {})) }
+            }
+            shoot("69_lens", lang: lang, store: st) {
+                ZStack {
+                    if let pic = snapAsset("snap26_w_ar") { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() }
+                    ScopeOverlay(lens: true)
+                }
+            }
+        }
+    }
 }
 
 /// Shooter side: energy burst + shield-shatter ring at the hit point (never on the face), hit marker, damage number,

@@ -268,27 +268,26 @@ struct HangOverlay: View {
 struct EntryGate: View {
     var onDone: () -> Void
     @EnvironmentObject var store: ProfileStore
-    @State private var year: Int?
-    @State private var month: Int?
+    @State private var year: Int = AgeWheel.defaultYear()
+    @State private var month: Int = 1
     @State private var agreed = false
     @State private var locked = false
     @State private var known: AgeBracket?
+    /// Build 26 (owner: "you must pick your age, year and month"): step 1 = birth month + year on two wheels,
+    /// step 2 = safety + terms. Month and year stay on this device only (Settings), never sent anywhere.
+    @State private var step = 0
 
     private var ar: Bool { L.lang == .ar }
     private let gate = AgeGate()
 
-    private var bracket: AgeBracket? {
-        if let k = known, k.canPlay { return k }
-        guard let y = year, let m = month else { return nil }
-        return AgeGate.bracket(year: y, month: m)
-    }
-    private var canGo: Bool { agreed && bracket != nil }
+    private var bracket: AgeBracket? { AgeGate.bracket(year: year, month: month) }
+    private var canGo: Bool { agreed && (known?.canPlay == true || bracket?.canPlay == true) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 18) {
+        HStack(alignment: .center, spacing: 18) {
             VStack(spacing: 10) {
                 LumoMark(size: 84)
-                Text(L.t("app.name")).font(Theme.title(28)).foregroundStyle(.white).multilineTextAlignment(.center)
+                Text(L.t("app.name")).font(Theme.display(24)).foregroundStyle(.white).multilineTextAlignment(.center)
                 Text(L.t("app.tagline")).font(Theme.body(13)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
                 Menu {
                     ForEach(Lang.allCases, id: \.self) { l in Button(l.label) { store.setLang(l) } }
@@ -296,27 +295,79 @@ struct EntryGate: View {
                     Label(store.profile.settings.lang.label, systemImage: "globe")
                         .font(Theme.body(14, .bold))
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                        .glass26(radius: 18)
                 }
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("langMenu")
             }
             .frame(width: 220)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if locked { lockedView } else { form }
+            Group {
+                if locked { lockedView.padding(16) }
+                else if step == 0 { ageStep }
+                else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) { form }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollIndicators(.hidden)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(MenuPanel(tint: Theme.amber))
             }
-            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MenuPanel(tint: Theme.amber))
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
         .onAppear {
             known = gate.stored
+            let s = store.profile.settings
+            if s.birthYear > 0, (1...12).contains(s.birthMonth) { year = s.birthYear; month = s.birthMonth }
             if known == .under12 { locked = !gate.canAsk(); if !locked { known = nil } }
+            // already answered with month + year on an earlier launch: straight to the safety step
+            if known?.canPlay == true, s.birthYear > 0 { step = 1 }
         }
+    }
+
+    private var ageStep: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Caption26(text: ar ? "الخطوة 1 من 2" : "Step 1 of 2", tint: Theme.amber)
+            Text(ar ? "شنو تاريخ ميلادك؟" : "When were you born?").font(Theme.display(20)).foregroundStyle(.white)
+            Text(ar ? "اختار الشهر والسنة. اللعبة لعمر 17 سنة وفوق." : "Pick your birth month and year. This game is for ages 17 and up.")
+                .font(Theme.body(12, .semibold)).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Picker(ar ? "الشهر" : "Month", selection: $month) {
+                    ForEach(1...12, id: \.self) { m in Text(AgeWheel.monthName(m)).tag(m) }
+                }
+                .pickerStyle(.wheel)
+                .frame(maxWidth: .infinity).frame(height: 120).clipped()
+                .glass26(radius: 12)
+                .accessibilityIdentifier("ageMonthWheel")
+                Picker(ar ? "السنة" : "Year", selection: $year) {
+                    ForEach(AgeWheel.years(), id: \.self) { y in Text(verbatim: String(y)).tag(y) }
+                }
+                .pickerStyle(.wheel)
+                .frame(maxWidth: .infinity).frame(height: 120).clipped()
+                .glass26(radius: 12)
+                .accessibilityIdentifier("ageYearWheel")
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            Text(ar ? "يبقى على جهازك بس، وما ينرسل لأي مكان." : "Stays on this device only. Never sent anywhere.")
+                .font(Theme.body(10.5)).foregroundStyle(Theme.dim)
+            Button(ar ? "استمر" : "Continue") { confirmAge() }
+                .buttonStyle(PlayButtonStyle(enabled: true))
+                .accessibilityIdentifier("ageContinue")
+        }
+        .padding(16)
+    }
+
+    private func confirmAge() {
+        guard let b = bracket else { return }
+        store.profile.settings.birthYear = year
+        store.profile.settings.birthMonth = month
+        gate.save(b)
+        known = b
+        Haptics.shared.tap()
+        if !b.canPlay { locked = true; return }
+        withAnimation(.easeOut(duration: 0.2)) { step = 1 }
     }
 
     private var lockedView: some View {
@@ -329,23 +380,8 @@ struct EntryGate: View {
     }
 
     @ViewBuilder private var form: some View {
+        Caption26(text: ar ? "الخطوة 2 من 2" : "Step 2 of 2", tint: Theme.amber)
         Label(L.t("safety.title"), systemImage: "figure.stand").font(Theme.title(20)).foregroundStyle(Theme.amber)
-        if known?.canPlay != true {
-            HStack(spacing: 10) {
-                Text(ar ? "مواليد:" : "Born:").font(Theme.body(14, .heavy)).foregroundStyle(.white)
-                Menu {
-                    let y0 = Calendar.current.component(.year, from: Date())
-                    ForEach(Array(stride(from: y0, through: y0 - 100, by: -1)), id: \.self) { y in Button(String(y)) { year = y } }
-                } label: { pickLabel(year.map { String($0) } ?? (ar ? "السنة" : "Year")) }
-                .accessibilityIdentifier("ageYear")
-                Menu {
-                    ForEach(1...12, id: \.self) { m in Button(monthName(m)) { month = m } }
-                } label: { pickLabel(month.map { monthName($0) } ?? (ar ? "الشهر" : "Month")) }
-                .accessibilityIdentifier("ageMonth")
-            }
-            Text(ar ? "ما نحفظ تاريخ ميلادك، بس فئة العمر على جهازك." : "We don't keep the date, only an age group on this device.")
-                .font(Theme.body(11)).foregroundStyle(Theme.dim)
-        }
         ForEach(1...7, id: \.self) { i in
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: ["square.dashed", "figure.stand", "person.2.fill", "light.beacon.max.fill", "clock", "bolt.trianglebadge.exclamationmark.fill", "car.fill"][i - 1])
@@ -354,7 +390,7 @@ struct EntryGate: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        if bracket == .teen {
+        if (known ?? bracket) == .teen {
             Text(ar ? "لعمر 17: اللعب أونلاين للأصدقاء والدعوات بس، وماكو دردشة كتابة. المشتريات عن طريق Apple."
                     : "At 17: online play is friends and invites only, with no text chat. Purchases go through Apple.")
                 .font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
@@ -381,24 +417,26 @@ struct EntryGate: View {
     }
 
     private func submit() {
-        guard let b = bracket else { return }
-        gate.save(b)
-        if b == .under12 { locked = true; return }
+        guard let b = known ?? bracket, b.canPlay else { locked = true; return }
         store.profile.settings.safetyAccepted = true
         store.profile.termsVersion = TermsInfo.version
         Haptics.shared.success(); SFX.shared.play(.go)
         GameCenter.shared.authenticate()   // quiet; Apple's sign-in sheet only shows if the player taps Game Center later
         onDone()
     }
+}
 
-    private func pickLabel(_ s: String) -> some View {
-        Text(s).font(Theme.body(15, .heavy)).foregroundStyle(.white).frame(minWidth: 96).padding(.vertical, 8).padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
+/// Build 26: values for the age wheels (month names in the game's language, the last 100 years).
+enum AgeWheel {
+    static func years(now: Date = Date()) -> [Int] {
+        let y0 = Calendar(identifier: .gregorian).component(.year, from: now)
+        return Array(stride(from: y0, through: y0 - 100, by: -1))
     }
-
-    private func monthName(_ m: Int) -> String {
+    /// The wheel opens on a year that is not yet old enough, so nobody can pass by tapping Continue straight away.
+    static func defaultYear(now: Date = Date()) -> Int { Calendar(identifier: .gregorian).component(.year, from: now) - 10 }
+    static func monthName(_ m: Int) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: ar ? "ar_IQ" : "en_US")
+        f.locale = Locale(identifier: L.lang == .ar ? "ar_IQ" : L.lang.localeID)
         let names = f.standaloneMonthSymbols ?? []
         return names.indices.contains(m - 1) ? names[m - 1] : "\(m)"
     }

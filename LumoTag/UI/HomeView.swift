@@ -273,7 +273,8 @@ struct HomeView: View {
             store.refreshDaily()
             store.payRanks()
         }
-        .onChange(of: tab) { _, t in TabMemory.save(t) }   // build 23: come back to the same tab
+        .onChange(of: tab) { _, t in TabMemory.save(t); PortalScene.shared.scene = t.rawValue }   // build 23: come back to the same tab
+        .onAppear { PortalScene.shared.scene = tab.rawValue }
         .sheet(item: $sheet) { s in
             Group {
                 switch s {
@@ -298,15 +299,11 @@ struct HomeView: View {
         let lv = Progression.level(for: store.profile.xp)
         return HStack(spacing: 8) {
             LumoMark(size: 24)
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 ForEach(ShellTab.allCases) { t in
+                    // build 26: mode-screen tabs (italic caps, glowing underline in the screen's colour)
                     Button { Haptics.shared.tap(); tab = t } label: {
-                        Text(t.title.uppercased()).font(.system(size: MenuMetrics.tab, weight: .black, design: .rounded))
-                            .foregroundStyle(tab == t ? .white : .white.opacity(0.62)).lineLimit(1).minimumScaleFactor(0.75)
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Capsule().fill(tab == t ? Theme.teal.opacity(0.28) : .clear))
-                            .overlay(Capsule().strokeBorder(tab == t ? Theme.teal.opacity(0.9) : .clear, lineWidth: 1))
-                            .contentShape(Capsule())
+                        TopTab26(title: t.title, selected: tab == t, tint: PortalScene.accent(t.rawValue))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("tab_\(t.rawValue)")
@@ -317,7 +314,8 @@ struct HomeView: View {
                 Image(systemName: "gift.fill").font(.system(size: 14, weight: .bold))
                     .foregroundStyle(store.canSpin() ? Theme.amber : .white.opacity(0.7))
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.black.opacity(0.28)))
+                    .background(Circle().fill(Color.black.opacity(0.45)))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16)))
                     .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Color.red).frame(width: 7, height: 7) } }
             }
             .accessibilityIdentifier("spinButton")
@@ -329,14 +327,15 @@ struct HomeView: View {
             Button { sheet = .settings } label: {
                 Image(systemName: "gearshape.fill").font(.system(size: 15, weight: .bold))
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.black.opacity(0.28)))
+                    .background(Circle().fill(Color.black.opacity(0.45)))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16)))
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("settingsButton")
         }
         .frame(height: MenuMetrics.topBar)
         .padding(.horizontal, 8)
-        .background(Theme.navy.opacity(0.6).ignoresSafeArea())
+        .background(LinearGradient(colors: [Color.black.opacity(0.6), Color.black.opacity(0.0)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 }
 
@@ -361,24 +360,34 @@ private struct HomeTab: View {
                 .frame(width: 196)
                 .frame(maxHeight: .infinity)
 
-            // centre: name on the pedestal, then sidearm + customise together
-            VStack(spacing: 6) {
-                ZStack(alignment: .top) {
-                    WeaponShowcase(blaster: b, skin: store.skin(for: b), pauseInMatch: true, paused: menuCovered || thermal.warm)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.top, 34)
-                        .clipped()
-                    VStack(spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(b.name.uppercased()).font(Theme.display(20)).foregroundStyle(.white).lineLimit(1)
-                            if store.skin(for: b).isPro { ProBadge() }
+            // build 26: centre = the equipped weapon as a key-art card (portal stage, same look as the mode art);
+            // name + chips on the picture, sidearm + Customise under it. Tap the picture = Armory.
+            VStack(spacing: 7) {
+                Button { Haptics.shared.tap(); armory() } label: {
+                    ZStack(alignment: .bottomLeading) {
+                        GearArt(blaster: b)
+                        LinearGradient(colors: [.clear, Color.black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(b.cls.name.uppercased()).font(Theme.body(9, .black)).foregroundStyle(b.rarity.color)
+                            HStack(spacing: 6) {
+                                Text(b.name.uppercased()).font(Theme.display(20)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                                    .shadow(color: .black.opacity(0.7), radius: 3)
+                                if store.skin(for: b).isPro { ProBadge() }
+                            }
+                            HStack(spacing: 4) {
+                                ModeChip(symbol: "diamond.fill", text: b.rarity.name, tint: b.rarity.color)
+                                ModeChip(symbol: "paintpalette.fill", text: store.skin(for: b).name)
+                            }
                         }
-                        Text("\(b.cls.name) · \(b.rarity.name) · \(store.skin(for: b).name)").font(Theme.body(MenuMetrics.caption, .heavy))
-                            .foregroundStyle(b.rarity.color).lineLimit(1).minimumScaleFactor(0.8)
+                        .padding(10)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 4)
-                    .background(Capsule().fill(Color.black.opacity(0.28)))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+                    .shadow(color: Theme.cyan.opacity(0.25), radius: 10)
                 }
+                .buttonStyle(PressScale())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("homeWeaponCard")
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
                         WeaponThumb(model: store.secondary.model, height: 20)
@@ -388,14 +397,14 @@ private struct HomeTab: View {
                         }
                     }
                     .padding(.horizontal, 10).frame(height: 34)
-                    .background(Capsule().fill(Color.black.opacity(0.3)))
+                    .glass26(radius: 17)
                     .accessibilityIdentifier("homeSecondary")
                     Button { Haptics.shared.tap(); armory() } label: {
                         Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3")
-                            .font(Theme.body(MenuMetrics.body, .heavy))
+                            .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.75)
                             .padding(.horizontal, 14).frame(height: 34)
-                            .background(Capsule().fill(Theme.teal.opacity(0.22)))
-                            .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.8)))
+                            .background(Capsule().fill(Theme.cyan.opacity(0.18)))
+                            .overlay(Capsule().strokeBorder(Theme.cyan.opacity(0.85)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("homeCustomise")

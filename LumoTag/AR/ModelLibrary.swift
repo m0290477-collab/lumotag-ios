@@ -308,6 +308,19 @@ enum ModelLibrary {
         // build 25: weapons are always shown as the original sci-fi gear (never the realistic models), in every
         // menu, pedestal, hologram and preview; the model file only supplies its size / muzzle / grip
         if name.hasPrefix("w_"), let g = ArenaGearFactory.build(model: name, skin: skin) {
+            if let d = GearCatalog.design(name), d.muzzle != nil {
+                // build 26 arsenal v3 is in its own metre frame: fit it into the old model's box (same length and
+                // centre) so every pedestal, hologram and preview that sizes by the old box keeps working
+                let m = built.0
+                let (gmin, gmax) = Viewmodel26.bounds(d)
+                let k = max(0.05, m.bboxMax.z - m.bboxMin.z) / max(0.01, gmax.z - gmin.z)
+                g.0.scale = SIMD3<Float>(repeating: k)
+                g.0.position = (m.bboxMin + m.bboxMax) / 2 - (gmin + gmax) / 2 * k
+                let wrap = Entity()
+                wrap.name = name
+                wrap.addChild(g.0)
+                return (wrap, m)
+            }
             g.0.name = name
             return (g.0, built.0)
         }

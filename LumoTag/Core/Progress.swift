@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 struct Settings: Codable, Equatable {
-    var lang: Lang = .ar
+    var lang: Lang = Lang.deviceDefault
     var sound = true
     var music = true
     var haptics = true
@@ -102,6 +102,11 @@ struct Settings: Codable, Equatable {
     var minimalRadar = false
     /// Name + thin HP bar above each enemy and red arrows at the screen edge for enemies out of view.
     var enemyTags = true
+    /// Build 26: a local daily reminder when the free daily gift is ready (off until the player turns it on).
+    var dailyReminder = false
+    /// Build 26: birth month / year from the age check (kept on this device only, never sent anywhere; 0 = not set).
+    var birthYear = 0
+    var birthMonth = 0
     /// Fire mode: Simple = auto-fire on target (stored in `autoFire` so older saves keep their choice).
     var fireMode: FireMode {
         get { autoFire ? .simple : .advanced }
@@ -112,7 +117,7 @@ struct Settings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func v<T: Decodable>(_ k: CodingKeys, _ d: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? d }
-        lang = v(.lang, Lang.ar)
+        lang = v(.lang, Lang.deviceDefault)
         sound = v(.sound, true)
         music = v(.music, true)
         haptics = v(.haptics, true)
@@ -174,6 +179,9 @@ struct Settings: Codable, Equatable {
         minimalLeftFire = v(.minimalLeftFire, false)
         minimalRadar = v(.minimalRadar, false)
         enemyTags = v(.enemyTags, true)
+        dailyReminder = v(.dailyReminder, false)
+        birthYear = v(.birthYear, 0)
+        birthMonth = v(.birthMonth, 0)
         aimAssist = v(.aimAssist, AimAssistLevel.standard)
         reduceMotion = v(.reduceMotion, false)
         captions = v(.captions, false)

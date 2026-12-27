@@ -120,6 +120,9 @@ enum SettingsReset {
         var s = Settings()
         s.lang = old.lang
         s.safetyAccepted = old.safetyAccepted
+        s.birthYear = old.birthYear          // build 26: the age answer is not a setting
+        s.birthMonth = old.birthMonth
+        s.dailyReminder = old.dailyReminder  // a scheduled reminder keeps matching its switch
         return s
     }
 }
@@ -154,7 +157,7 @@ enum MenuMetrics {
 // MARK: - Settings tabs (side rail)
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case graphics, controls, audio, gameplay, account, accessibility, help
+    case graphics, controls, audio, gameplay, language, account, accessibility, help
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -162,6 +165,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .controls: return "gamecontroller"
         case .audio: return "speaker.wave.2"
         case .gameplay: return "scope"
+        case .language: return "globe"
         case .account: return "person.crop.circle"
         case .accessibility: return "accessibility"
         case .help: return "lock.shield"
@@ -174,6 +178,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .controls: return ar ? "التحكم" : "Controls"
         case .audio: return ar ? "الصوت" : "Audio"
         case .gameplay: return ar ? "اللعب والواجهة" : "Gameplay & HUD"
+        case .language: return ar ? "اللغة" : "Language"
         case .account: return ar ? "الحساب و Game Center" : "Account & Game Center"
         case .accessibility: return ar ? "سهولة الاستخدام" : "Accessibility"
         case .help: return ar ? "الخصوصية والمساعدة" : "Privacy & Help"

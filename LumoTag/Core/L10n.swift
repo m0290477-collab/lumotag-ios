@@ -1,24 +1,122 @@
 import Foundation
 
-/// Two-language string table (Arabic default, English). Kept in code so both languages ship together
-/// and the in-app language switch works instantly without restarting.
+/// String tables. English and Arabic are written in code (both ship together and the in-app switch is instant);
+/// build 26 adds 14 more languages: their text comes from Resources/tr26.json (machine-translated from the English,
+/// keyed by the English text), and anything missing there falls back to English.
 enum Lang: String, CaseIterable, Codable {
-    case ar, en
-    var isRTL: Bool { self == .ar }
-    var label: String { self == .ar ? "العربية" : "English" }
+    case en, ar
+    case id, ja, ru, de, fr, it
+    case zhHans = "zh-Hans", zhHant = "zh-Hant"
+    case ko, vi, pl, ms, ur, bn
+    /// Right-to-left scripts (Arabic, Urdu).
+    var isRTL: Bool { self == .ar || self == .ur }
+    /// The language's own name (shown in the picker).
+    var label: String {
+        switch self {
+        case .en: return "English"
+        case .ar: return "العربية"
+        case .id: return "Bahasa Indonesia"
+        case .ja: return "日本語"
+        case .ru: return "Русский"
+        case .de: return "Deutsch"
+        case .fr: return "Français"
+        case .it: return "Italiano"
+        case .zhHans: return "简体中文"
+        case .zhHant: return "繁體中文"
+        case .ko: return "한국어"
+        case .vi: return "Tiếng Việt"
+        case .pl: return "Polski"
+        case .ms: return "Bahasa Melayu"
+        case .ur: return "اردو"
+        case .bn: return "বাংলা"
+        }
+    }
+    /// English name (second line in the picker).
+    var englishName: String {
+        switch self {
+        case .en: return "English"
+        case .ar: return "Arabic"
+        case .id: return "Indonesian"
+        case .ja: return "Japanese"
+        case .ru: return "Russian"
+        case .de: return "German"
+        case .fr: return "French"
+        case .it: return "Italian"
+        case .zhHans: return "Chinese (Simplified)"
+        case .zhHant: return "Chinese (Traditional)"
+        case .ko: return "Korean"
+        case .vi: return "Vietnamese"
+        case .pl: return "Polish"
+        case .ms: return "Malay"
+        case .ur: return "Urdu"
+        case .bn: return "Bengali"
+        }
+    }
+    /// Locale for numbers and dates.
+    var localeID: String {
+        switch self {
+        case .en: return "en_US_POSIX"
+        case .zhHans: return "zh_Hans"
+        case .zhHant: return "zh_Hant"
+        default: return rawValue
+        }
+    }
+    /// First launch: the device's preferred language when we have it, else English.
+    static var deviceDefault: Lang { match(Locale.preferredLanguages) }
+    static func match(_ preferred: [String]) -> Lang {
+        for p in preferred {
+            let lp = p.lowercased()
+            if lp.hasPrefix("zh") {
+                if lp.contains("hant") || lp.contains("-tw") || lp.contains("-hk") || lp.contains("-mo") { return .zhHant }
+                return .zhHans
+            }
+            if lp.hasPrefix("nb") || lp.hasPrefix("no") { continue }
+            if lp.hasPrefix("in") { return .id }    // old code for Indonesian
+            let code = String(lp.split(separator: "-").first ?? Substring(lp))
+            if let l = Lang(rawValue: code) { return l }
+        }
+        return .en
+    }
 }
 
 enum L {
     /// Current language, mirrored from `ProfileStore.settings.lang` so plain functions can read it.
     static var lang: Lang = .ar
 
+    /// Build 26: translations for the 14 added languages, [lang: [english text: translated text]].
+    static let extra: [String: [String: String]] = {
+        guard let u = Bundle.main.url(forResource: "tr26", withExtension: "json"), let d = try? Data(contentsOf: u),
+              let m = try? JSONDecoder().decode([String: [String: String]].self, from: d) else { return [:] }
+        return m
+    }()
+
+    /// The English text in the current language (one of the 14 added ones), or the English text itself.
+    static func tr(_ english: String) -> String {
+        guard lang != .en, lang != .ar, let t = extra[lang.rawValue]?[english], !t.isEmpty else { return english }
+        return t
+    }
+
+    /// Build 26: an English / Arabic pair written in code (`isAr ? arabic : english` before build 26). Arabic when
+    /// `isAr`, English in English, else the added language's text for the English template `key` (the English with
+    /// {0}, {1} ... for its interpolated values `args`), falling back to the English.
+    static func p(_ isAr: Bool, _ en: String, _ ar: String, k key: String? = nil, _ args: String...) -> String {
+        if isAr { return ar }
+        if lang == .en || lang == .ar { return en }
+        guard let t = extra[lang.rawValue]?[key ?? en], !t.isEmpty else { return en }
+        if args.isEmpty { return t }
+        var out = t
+        for (i, a) in args.enumerated() { out = out.replacingOccurrences(of: "{\(i)}", with: a) }
+        return out
+    }
+
     static func t(_ key: String) -> String {
         guard let pair = table[key] else { return key }
-        return lang == .ar ? pair.1 : pair.0
+        if lang == .ar { return pair.1 }
+        return tr(pair.0)
     }
 
     static func f(_ key: String, _ args: CVarArg...) -> String {
-        String(format: t(key), locale: Locale(identifier: lang == .ar ? "ar" : "en_US_POSIX"), arguments: args)
+        String(format: t(key), locale: Locale(identifier: lang.localeID == "en_US_POSIX" ? "en_US_POSIX" : lang.localeID), arguments: args)
     }
 
     static func has(_ key: String) -> Bool { table[key] != nil }
@@ -261,8 +359,8 @@ enum L {
         "settings.tab.privacy": ("Privacy", "الخصوصية"),
         "settings.tab.help": ("Help", "المساعدة"),
         "settings.account.local": ("Your profile lives on this device. No sign-in, no account, nothing uploaded.", "ملفك محفوظ على جهازك. بدون تسجيل دخول ولا حساب ولا رفع أي شي."),
-        "settings.alerts.body": ("Babylon AR sends no notifications and never runs in the background.", "بابل ما يرسل إشعارات وما يشتغل بالخلفية."),
-        "settings.safety.age": ("Realistic-looking taggers: recommended for teens and up. Younger kids only with an adult.", "أسلحة شكلها واقعي: مناسبة للمراهقين وفوق. الصغار بس ويا شخص كبير."),
+        "settings.alerts.body": ("Babylon AR only sends the optional daily-gift reminder you can turn on in Settings, and never runs in the background.", "بابل يرسل بس تذكير هدية اليوم الاختياري اللي تشغله من الإعدادات، وما يشتغل بالخلفية."),
+        "settings.safety.age": ("Rated 17+. Imaginary sci-fi light gear, no blood.", "التصنيف 17+. عتاد ضوئي خيالي، بدون دم."),
         "help.1": ("Solo: aim at the drones and press either fire button. Hit the glowing core for bonus damage. Bosses every 5 waves.", "فردي: صوّب على الدرونات واضغط أي زر رمي. اضرب النواة المضوية لضرر أكبر. زعيم كل 5 موجات."),
         "help.2": ("Aim button zooms in; the Light lance has a lens. Recharge with the circular-arrows button; switch gear with the gear card.", "زر التنشين يقرّب، ورمح الضوء بيه عدسة. اشحن بزر الأسهم الدائرية، وبدّل العتاد من كرت العتاد."),
         "help.3": ("Party: one phone creates a room, others join nearby or with the 4-letter code. Scan the same floor to link, then aim at your friend's body and fire. The camera checks a real player is under the crosshair, so bystanders and mirrors never count.", "جماعي: جهاز يسوي غرفة والباقي ينضمون من القريبين أو بالرمز. امسحوا نفس الأرضية حتى ترتبطون، وبعدين صوّب على جسم صاحبك واضرب. الكاميرا تتأكد إن اللي بالنص لاعب حقيقي، فالمارّة والمراية ما تنحسب."),

@@ -1504,6 +1504,8 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Firing
 
+    private var lastSafetyNotice: Double = -100
+
     func tryFire(_ pose: ArenaCore.Pose, auto: Bool = false) {
         guard state != .over, state != .perk, !paused else { burstLeft = 0; return }
         if case .warmup = state { return }
@@ -1515,11 +1517,13 @@ final class SoloGame: ObservableObject {
             if t < safetyBlockUntil { return }
             if t - lastSafetyCheck > SoloSafetyRule.checkEvery {
                 lastSafetyCheck = t
-                sense.check(view: core.view) { [weak self] sight in
+                sense.check(view: core.view, solo: true) { [weak self] sight in
                     guard let self, case .body = sight else { return }
                     self.safetyBlockUntil = CACurrentMediaTime() + SoloSafetyRule.blockFor
                     self.trigger = false
                     self.burstLeft = 0
+                    guard CACurrentMediaTime() - self.lastSafetyNotice > SoloSafetyRule.noticeEvery else { return }
+                    self.lastSafetyNotice = CACurrentMediaTime()
                     self.hud.tracking = L.lang == .ar ? "لا تصوّب على الناس — الفردي ضد الدرونات بس" : "Don't aim at people — solo is drones only"
                     self.flushHUD(force: true)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in

@@ -117,9 +117,10 @@ final class Build25Tests: XCTestCase {
     func testEveryWeaponHasAnOriginalGearDesign() {
         XCTAssertFalse(GearCatalog.all.isEmpty, "gear_designs.json did not decode")
         for b in Blaster.all {
-            guard let d = GearCatalog.design(b.model) else { XCTFail("no gear for \(b.model)"); continue }
-            XCTAssertEqual(d.id, b.model)
-            XCTAssertGreaterThanOrEqual(d.parts.count, 30, b.model)
+            // build 26: arsenal v3 (own design per weapon, incl. Zawbaa / Barad), fewer but bigger shapes
+            guard let d = GearCatalog.design(b.gearKey) else { XCTFail("no gear for \(b.gearKey)"); continue }
+            XCTAssertEqual(d.id, b.gearKey)
+            XCTAssertGreaterThanOrEqual(d.parts.count, 14, b.gearKey)
             let kinds = Set(d.parts.map(\.t))
             XCTAssertTrue(kinds.contains("hull") && kinds.contains("torus"), b.model)
         }

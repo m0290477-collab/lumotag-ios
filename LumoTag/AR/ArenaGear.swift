@@ -22,6 +22,10 @@ struct GearDesign: Decodable {
     var id: String
     var accent: UInt32
     var parts: [Part]
+    /// Build 26 arsenal v3: emitter point, length (m) and class for the screen-space placement (Viewmodel26).
+    var muzzle: [Float]?
+    var len: Float?
+    var cls: String?
 }
 
 enum GearCatalog {
@@ -75,6 +79,10 @@ enum ArenaGearFactory {
             m.roughness = .init(floatLiteral: max(0.2, skin?.roughness ?? 0.5))
             m.faceCulling = .none
             mats["shell"] = m
+            // build 26: the pearl shell takes the finish too, kept light so the gear never turns into a dark blob
+            var pm = m
+            pm.baseColor = .init(tint: UIColor(hue: h, saturation: sa * 0.85, brightness: max(0.45, min(0.95, b * 0.95 + 0.15)), alpha: 1))
+            mats["pearl"] = pm
         }
         let anim = Anim()
         for p in d.parts {
@@ -155,6 +163,9 @@ enum ArenaGearFactory {
             "crystal": crystal,
             "tip": UnlitMaterial(color: UIColor(red: 1, green: 0.45, blue: 0.05, alpha: 1)),
             "dome": dome,
+            // build 26: pearl ceramic shell + graphite inner parts (reads clearly over any room, never a black blob)
+            "pearl": { var m = pbr(UIColor(red: 0.84, green: 0.86, blue: 0.9, alpha: 1), metal: 0.05, rough: 0.32); m.clearcoat = .init(floatLiteral: 0.6); return m }(),
+            "graphite": pbr(UIColor(red: 0.13, green: 0.14, blue: 0.17, alpha: 1), metal: 0.5, rough: 0.3),
         ]
     }
 

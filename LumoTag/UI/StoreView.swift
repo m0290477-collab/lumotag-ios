@@ -216,66 +216,97 @@ struct StandingsView: View {
 
 
 /// Lumo Shop: real-money items through Apple (StoreKit 2). Every item is shown with exactly what it gives.
+/// Build 26: three Spark-pack cards in the key-art look (crystal cluster, amount in big type, price button), one short
+/// honest note and a clear Restore button.
 struct LumoShop: View {
     @EnvironmentObject var store: ProfileStore
     @ObservedObject private var shop = PurchaseStore.shared
     private var ar: Bool { L.lang == .ar }
+    private let packs = [PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(L.t("store.shop"), systemImage: "bag.fill").font(Theme.display(MenuMetrics.title)).foregroundStyle(Theme.gold)
+            HStack(alignment: .firstTextBaseline) {
+                Text(ar ? "شحن الشرارات" : "GET SPARKS").font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
                 Spacer()
-                Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber)
+                TopChip(symbol: "sparkles", text: "\(store.profile.sparks)", tint: Theme.amber)
             }
             if let m = shop.message {
                 Text(m).font(Theme.body(12, .heavy)).foregroundStyle(Theme.lime).accessibilityIdentifier("shopMessage")
             }
-            Text(ar ? "حزم شرارات" : "Spark packs").font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
             HStack(spacing: 10) {
-                ForEach([PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000], id: \.self) { id in
-                    card(id, symbol: "sparkles", tint: Theme.amber, detail: ar ? "+\(PurchaseIDs.sparks(for: id)) شرارة" : "+\(PurchaseIDs.sparks(for: id)) Sparks", owned: false)
-                }
+                ForEach(Array(packs.enumerated()), id: \.offset) { i, id in card(id, tier: i) }
             }
-            Text(ar ? "بالفلوس تنشرى حزم الشرارات بس. كل الأطقم والتأثيرات والميداليات (وتشطيبات ليل اللازورد ولهب عشتار) تنشرى بالشرارات من المتجر، أو تكسب الشرارات باللعب، التحديات والعجلة اليومية. ما اكو إعلانات وما اكو جوائز عشوائية مدفوعة. بالأونلاين ولوحات الصدارة الكل يلعب بقوة العتاد الأساسية. المشتريات عن طريق Apple ومتأكد منها على جهازك؛ بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
-                    "Money buys Spark packs only. Every Pro set, effect and medal (and the Lapis Night and Ishtar Flame finishes) is bought with Sparks in the store, and Sparks are earned by playing, challenges and the daily wheel. No ads and no paid random rewards. Online and on leaderboards everyone plays with base gear stats. Purchases are handled by Apple and verified on this device; in TestFlight they are sandbox tests with no charge.")
+            .frame(minHeight: 150)
+            Text(ar ? "بالفلوس تنشرى الشرارات بس. كل الأطقم والتأثيرات والميداليات تنشرى بالشرارات أو تنكسب باللعب. ماكو إعلانات وماكو جوائز عشوائية مدفوعة. الدفع عن طريق Apple؛ بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
+                    "Money buys Sparks only. Every set, effect and medal is bought with Sparks or earned by playing. No ads, no paid random rewards. Payment is handled by Apple; in TestFlight purchases are free sandbox tests.")
                 .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-            Text(ar ? "«استرجاع المشتريات» يرجّع أي طقم Pro اشتريته بالفلوس قبل. حزم الشرارات تنضاف وقت الشراء وما تحتاج استرجاع." :
-                    "Restore Purchases brings back any Pro item you bought with money before. Spark packs are added when bought and don't need restoring.")
-                .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-            Button(ar ? "استرجاع المشتريات" : "Restore Purchases") { Task { await shop.restore() } }
-                .font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)
+            HStack(spacing: 8) {
+                Button { Task { await shop.restore() } } label: {
+                    Label(ar ? "استرجاع المشتريات" : "Restore Purchases", systemImage: "arrow.clockwise")
+                        .font(Theme.body(11, .heavy)).padding(.horizontal, 12).frame(height: 28)
+                        .glass26(radius: 14)
+                }
+                .foregroundStyle(Theme.teal)
                 .accessibilityIdentifier("shopRestore")
+                Text(ar ? "يرجّع أي شي Pro اشتريته بالفلوس قبل." : "Brings back any Pro item you bought with money before.")
+                    .font(Theme.body(9.5)).foregroundStyle(Theme.dim).lineLimit(2)
+            }
         }
     }
 
-    private func card(_ id: String, symbol: String, tint: Color, detail: String, owned: Bool, skins: [WeaponSkin] = []) -> some View {
+    private func card(_ id: String, tier: Int) -> some View {
         let busy = shop.phase == .buying(id)
+        let n = PurchaseIDs.sparks(for: id)
         return VStack(spacing: 6) {
-            if skins.isEmpty {
-                Image(systemName: symbol).font(.system(size: 20, weight: .bold)).foregroundStyle(tint)
-            } else {
-                // build 17: the real finishes on your weapon, not plain colour chips
-                HStack(spacing: 2) {
-                    ForEach(skins) { sk in FinishThumb(model: store.blaster.model, skin: sk, height: 20) }
+            ZStack {
+                RadialGradient(colors: [Theme.amber.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 60)
+                SparkCluster(count: tier + 1).frame(width: 70, height: 52)
+                if tier == 2 {
+                    Text(ar ? "أفضل قيمة" : "BEST VALUE").font(Theme.body(8.5, .black)).foregroundStyle(.black)
+                        .padding(.horizontal, 7).frame(height: 15)
+                        .background(Parallelogram().fill(Theme.lime))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                .frame(height: 24)
             }
-            Text(PurchaseIDs.title(id)).font(Theme.body(MenuMetrics.body, .heavy)).multilineTextAlignment(.center).lineLimit(2)
-            Text(detail).font(Theme.body(10)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).lineLimit(3)
-            Button {
-                Task { await shop.buy(id) }
-            } label: {
-                Text(owned ? (ar ? "مملوك" : "Owned") : (busy ? "…" : shop.price(id)))
-                    .font(Theme.body(MenuMetrics.body, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(owned ? Color.white.opacity(0.08) : tint.opacity(0.25)))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(owned ? .clear : tint))
+            .frame(height: 64)
+            Text("\(n)").font(Theme.display(22)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
+            Text(ar ? "شرارة" : "SPARKS").font(Theme.body(9.5, .black)).foregroundStyle(Theme.amber)
+            Button { Task { await shop.buy(id) } } label: {
+                Text(busy ? "…" : shop.price(id))
+                    .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity).frame(height: 30)
+                    .background(Capsule().fill(LinearGradient(colors: [Theme.amber, Color(hex: 0xE08A12)], startPoint: .top, endPoint: .bottom)))
+                    .foregroundStyle(.black)
             }
-            .foregroundStyle(owned ? Theme.dim : .white)
-            .disabled(owned || busy)
+            .buttonStyle(.plain)
+            .disabled(busy)
             .accessibilityIdentifier("iap_\(id.split(separator: ".").last ?? "")")
         }
         .padding(10).frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+        .glass26(radius: 14, tint: Theme.amber, selected: tier == 2)
+    }
+}
+
+/// Glowing Spark crystals (1-3) for the pack cards.
+struct SparkCluster: View {
+    var count: Int
+    var body: some View {
+        Canvas { g, size in
+            let spots: [(CGFloat, CGFloat, CGFloat)] = count == 1 ? [(0.5, 0.5, 1)] : (count == 2 ? [(0.38, 0.55, 0.85), (0.64, 0.42, 1)] : [(0.28, 0.6, 0.75), (0.52, 0.42, 1), (0.74, 0.6, 0.8)])
+            for (x, y, k) in spots {
+                let w = size.height * 0.42 * k, h = size.height * 0.8 * k
+                let c = CGPoint(x: size.width * x, y: size.height * y)
+                var p = Path()
+                p.move(to: CGPoint(x: c.x, y: c.y - h / 2)); p.addLine(to: CGPoint(x: c.x + w / 2, y: c.y))
+                p.addLine(to: CGPoint(x: c.x, y: c.y + h / 2)); p.addLine(to: CGPoint(x: c.x - w / 2, y: c.y)); p.closeSubpath()
+                g.fill(p, with: .linearGradient(Gradient(colors: [Color(hex: 0xFFF3C4), Color(hex: 0xFFC13D), Color(hex: 0xE07A10)]),
+                                                startPoint: CGPoint(x: c.x - w / 2, y: c.y - h / 2), endPoint: CGPoint(x: c.x + w / 2, y: c.y + h / 2)))
+                var hl = Path()
+                hl.move(to: CGPoint(x: c.x, y: c.y - h / 2)); hl.addLine(to: CGPoint(x: c.x, y: c.y + h / 2))
+                g.stroke(hl, with: .color(.white.opacity(0.55)), lineWidth: 1)
+            }
+        }
+        .shadow(color: Theme.amber.opacity(0.9), radius: 8)
     }
 }

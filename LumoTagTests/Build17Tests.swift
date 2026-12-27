@@ -115,7 +115,7 @@ final class Build17Tests: XCTestCase {
     }
 
     func testSettingsTabsAreTheSevenAskedFor() {
-        XCTAssertEqual(SettingsTab.allCases.map(\.rawValue), ["graphics", "controls", "audio", "gameplay", "account", "accessibility", "help"])
+        XCTAssertEqual(SettingsTab.allCases.map(\.rawValue), ["graphics", "controls", "audio", "gameplay", "language", "account", "accessibility", "help"])   // build 26: + Language
         for t in SettingsTab.allCases { XCTAssertFalse(t.title.isEmpty); XCTAssertFalse(t.symbol.isEmpty) }
     }
 

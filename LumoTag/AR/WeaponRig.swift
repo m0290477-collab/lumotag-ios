@@ -136,19 +136,38 @@ final class WeaponRig {
     var lightTag = false
     /// Build 25: every mode shows the original sci-fi gear (no real-world-looking firearms); its moving parts.
     private var gearAnim: ArenaGearFactory.Anim?
+    /// Build 26: the v3 gear design on screen (placed by Viewmodel26) and its emitter point in gear space.
+    private(set) var gearV3: GearDesign?
+    private var gearMuzzle = SIMD3<Float>(0, 0, -0.2)
     private var gearFire: Float = 0
 
     /// The gear, sized to the old weapon's metadata (same grip and sight line, so the hands and the aim stay right).
     private func installGear(_ b: Blaster) -> Bool {
-        guard let m = ModelLibrary.mesh(b.model)?.0, let built = ArenaGearFactory.build(model: b.model, team: lightTag ? beamColor : nil, skin: lightTag ? nil : skin) else { return false }
+        guard let m = ModelLibrary.mesh(b.model)?.0, let built = ArenaGearFactory.build(model: b.gearKey, team: lightTag ? beamColor : nil, skin: lightTag ? nil : skin) else { return false }
         let e = built.0
-        e.scale = SIMD3<Float>(repeating: b.hold.scale)
-        holder.addChild(e)
         model = e
         mesh = m
         gearAnim = built.1
         ammoParts = []
         loadedShown = nil
+        if let g = GearCatalog.design(b.gearKey), let mzz = g.muzzle, mzz.count == 3 {
+            // build 26 arsenal v3: own frame in metres, placed by Viewmodel26 (no gloved hands: the gadget floats in
+            // your view like a light tool, nothing covers the lower screen)
+            gearV3 = g
+            gearMuzzle = SIMD3<Float>(mzz[0], mzz[1], mzz[2])
+            e.scale = .one
+            holder.addChild(e)
+            hands = nil; handL = nil; handLMag = nil; restHandL = nil
+            if !lightTag { mountCharm() }
+            flash.position = gearMuzzle + SIMD3<Float>(0, 0, -0.01)
+            flame.position = gearMuzzle
+            flashLight.position = gearMuzzle + SIMD3<Float>(0, 0.01, -0.03)
+            flashLight.light.color = beamColor
+            return true
+        }
+        gearV3 = nil
+        e.scale = SIMD3<Float>(repeating: b.hold.scale)
+        holder.addChild(e)
         attachHands(to: e, model: b.model)
         if !lightTag { mountCharm() }
         let mz = m.muzzle * b.hold.scale
@@ -162,6 +181,7 @@ final class WeaponRig {
     private func install(_ b: Blaster, skin: WeaponSkin?) {
         model?.removeFromParent()
         gearAnim = nil
+        gearV3 = nil
         do {
             self.skin = skin
             blaster = b
@@ -256,9 +276,11 @@ final class WeaponRig {
     private func mountCharm() {
         charmRoot?.removeFromParent(); charmRoot = nil; charmPivot = nil
         guard let c = charm, let e = model, let m = mesh else { return }
-        let len = max(0.05, m.bboxMax.z - m.bboxMin.z)
+        var bmin = m.bboxMin, bmax = m.bboxMax
+        if let g = gearV3 { (bmin, bmax) = Viewmodel26.bounds(g) }   // build 26: the v3 gear's own frame
+        let len = max(0.05, bmax.z - bmin.z)
         let built = CharmModel.build(c, radius: CharmMount.radius(length: len))
-        built.root.position = CharmMount.point(min: m.bboxMin, max: m.bboxMax)
+        built.root.position = CharmMount.point(min: bmin, max: bmax)
         built.root.scale = SIMD3<Float>(repeating: charmScale)
         e.addChild(built.root)
         charmRoot = built.root
@@ -296,7 +318,9 @@ final class WeaponRig {
 
     /// World-space muzzle point (for tracers).
     func muzzleWorld() -> SIMD3<Float>? {
-        guard let model, let mesh, !hidden else { return nil }
+        guard let model, !hidden else { return nil }
+        if gearV3 != nil { return model.convert(position: gearMuzzle, to: core?.root) }
+        guard let mesh else { return nil }
         return model.convert(position: mesh.muzzle, to: core?.root)
     }
 
@@ -389,7 +413,7 @@ final class WeaponRig {
 
     /// A brass casing (or a red shotgun shell) pops out of the ejection port.
     private func ejectCasing() {
-        guard let mesh else { return }
+        guard gearV3 == nil, let mesh else { return }   // build 26: light gear has no brass
         let s = blaster.hold.scale
         let port = (mesh.eject ?? SIMD3<Float>(mesh.bboxMax.x * 0.5, mesh.bboxMax.y * 0.5, mesh.bboxMin.z * 0.1)) * s
         let shell = blaster.cls == .shotgun
@@ -511,61 +535,101 @@ final class WeaponRig {
         }
         adsBlend += ((aiming ? 1 : 0) - adsBlend) * min(1, dt * 11)
 
-        let h = blaster.hold
-        // build 10: smaller, lower and further by default; Settings › HUD sets size and reach (weapon FOV)
-        let vmSize = Float(GameConfig.settings.weaponSize)
-        let vmReach = Float(GameConfig.settings.weaponReach)
-        // build 16: smaller and a little lower at hip; full size when aimed so the sights stay on the crosshair
-        let shown = ViewmodelFit.scale(size: vmSize, adsBlend: smooth(adsBlend))
-        if abs(holder.scale.x - shown) > 0.0005 { holder.scale = SIMD3<Float>(repeating: shown) }
-        var hip = ViewmodelFit.hip(h.position, reach: vmReach)
-        hip.y -= ViewmodelFit.hipExtraDrop
-        hip.x *= ViewmodelFit.hipInward   // build 24: a little in from the right edge (whole receiver + hand in frame)
-        var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
-        if let mesh {
-            // line of sight over the front sight, eye behind the rear sight area (stock runs past the camera,
-            // like a cheek weld); handguns are held out in front
-            let sight = mesh.sight ?? SIMD3<Float>(mesh.muzzle.x, mesh.muzzle.y + 0.02, mesh.bboxMax.z * 0.4)
-            let k = h.scale * vmSize
-            ads.x = -sight.x * k
-            ads.y = -(sight.y + opticRise) * k - 0.003
-            if blaster.cls == .pistol {
-                ads.z = -mesh.bboxMax.z * k - 0.14
-            } else {
-                ads.z = -sight.z * k - 0.12
+        if let g = gearV3 {
+            // build 26: one screen-space rule for every weapon (Viewmodel26): low-right, consistent size, never over
+            // the crosshair; aiming slides it a little inward only
+            let a = smooth(adsBlend)
+            let size = Float(GameConfig.settings.weaponSize / ViewmodelFit.defaultSize)
+            let vb = core.view.bounds
+            let aspect = vb.width > 1 && vb.height > 1 ? Float(vb.width / vb.height) : Viewmodel26.screenAspect
+            let pl = Viewmodel26.place(g, aspect: aspect, ads: a, size: size)
+            if abs(holder.scale.x - pl.scale) > 0.0005 { holder.scale = SIMD3<Float>(repeating: pl.scale) }
+            var p = pl.translation
+            let free = 1 - a * 0.6
+            p.x += (sin(time * 1.3) * 0.0016 + sin(bobPhase) * 0.005 * moving) * free + sway.x * 0.012 * free + side
+            p.y += (sin(time * 2.1) * 0.0013 - abs(cos(bobPhase)) * 0.004 * moving) * free - sway.y * 0.01 * free - dip - (1 - raise) * 0.17
+            p.z += kick.x * 0.02
+            if shakeAmt > 0 {
+                p.x += Float.random(in: -1...1) * 0.003 * shakeAmt
+                p.y += Float.random(in: -1...1) * 0.003 * shakeAmt
             }
-        }
-        let a = smooth(adsBlend)
-        var p = hip + (ads - hip) * a
-        let free = 1 - a * 0.85
-        // breathing idle + walk bob + sway + recoil push-back
-        p.x += (sin(time * 1.3) * 0.0022 + sin(bobPhase) * 0.007 * moving) * free + sway.x * 0.018 * free + side
-        p.y += (sin(time * 2.1) * 0.0018 - abs(cos(bobPhase)) * 0.006 * moving) * free - sway.y * 0.014 * free - dip - (1 - raise) * 0.17
-        p.z += kick.x * 0.028
-        if shakeAmt > 0 {
-            p.x += Float.random(in: -1...1) * 0.004 * shakeAmt
-            p.y += Float.random(in: -1...1) * 0.004 * shakeAmt
-        }
-        var iYaw: Float = 0, iRoll: Float = 0, iPitch: Float = 0
-        if inspectT >= 0 {
-            inspectT += dt / 2.2
-            if inspectT >= 1 || aiming { inspectT = -1 } else {
-                let e = smooth(min(1, inspectT * 4)) * smooth(min(1, (1 - inspectT) * 4))
-                let sweep = sin(inspectT * .pi * 2) * 0.35
-                iYaw = e * (0.85 + sweep)
-                iRoll = -e * 0.55
-                iPitch = e * 0.18
-                p.x -= e * 0.05
-                p.y += e * 0.025
-                p.z += e * 0.06
+            var iYaw: Float = 0, iRoll: Float = 0, iPitch: Float = 0
+            if inspectT >= 0 {
+                inspectT += dt / 2.2
+                if inspectT >= 1 || aiming { inspectT = -1 } else {
+                        let e = smooth(min(1, inspectT * 4)) * smooth(min(1, (1 - inspectT) * 4))
+                        let sweep = sin(inspectT * .pi * 2) * 0.35
+                        iYaw = e * (0.85 + sweep)
+                        iRoll = -e * 0.55
+                        iPitch = e * 0.18
+                        p.x -= e * 0.05
+                        p.y += e * 0.025
+                        p.z += e * 0.06
+                }
             }
+            laser?.isEnabled = false
+            holder.position = p
+            let yaw = sway.x * 0.1 * free + kick.z * 0.02 + iYaw
+            let pitch = kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.06 * free
+            let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.015 * moving * free - sway.x * 0.08 * free
+            holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1]) * pl.rotation
+        } else {
+            let h = blaster.hold
+            // build 10: smaller, lower and further by default; Settings › HUD sets size and reach (weapon FOV)
+            let vmSize = Float(GameConfig.settings.weaponSize)
+            let vmReach = Float(GameConfig.settings.weaponReach)
+            // build 16: smaller and a little lower at hip; full size when aimed so the sights stay on the crosshair
+            let shown = ViewmodelFit.scale(size: vmSize, adsBlend: smooth(adsBlend))
+            if abs(holder.scale.x - shown) > 0.0005 { holder.scale = SIMD3<Float>(repeating: shown) }
+            var hip = ViewmodelFit.hip(h.position, reach: vmReach)
+            hip.y -= ViewmodelFit.hipExtraDrop
+            hip.x *= ViewmodelFit.hipInward   // build 24: a little in from the right edge (whole receiver + hand in frame)
+            var ads = SIMD3<Float>(0, h.y * 0.55, h.z + 0.05)
+            if let mesh {
+                // line of sight over the front sight, eye behind the rear sight area (stock runs past the camera,
+                // like a cheek weld); handguns are held out in front
+                let sight = mesh.sight ?? SIMD3<Float>(mesh.muzzle.x, mesh.muzzle.y + 0.02, mesh.bboxMax.z * 0.4)
+                let k = h.scale * vmSize
+                ads.x = -sight.x * k
+                ads.y = -(sight.y + opticRise) * k - 0.003
+                if blaster.cls == .pistol {
+                    ads.z = -mesh.bboxMax.z * k - 0.14
+                } else {
+                    ads.z = -sight.z * k - 0.12
+                }
+            }
+            let a = smooth(adsBlend)
+            var p = hip + (ads - hip) * a
+            let free = 1 - a * 0.85
+            // breathing idle + walk bob + sway + recoil push-back
+            p.x += (sin(time * 1.3) * 0.0022 + sin(bobPhase) * 0.007 * moving) * free + sway.x * 0.018 * free + side
+            p.y += (sin(time * 2.1) * 0.0018 - abs(cos(bobPhase)) * 0.006 * moving) * free - sway.y * 0.014 * free - dip - (1 - raise) * 0.17
+            p.z += kick.x * 0.028
+            if shakeAmt > 0 {
+                p.x += Float.random(in: -1...1) * 0.004 * shakeAmt
+                p.y += Float.random(in: -1...1) * 0.004 * shakeAmt
+            }
+            var iYaw: Float = 0, iRoll: Float = 0, iPitch: Float = 0
+            if inspectT >= 0 {
+                inspectT += dt / 2.2
+                if inspectT >= 1 || aiming { inspectT = -1 } else {
+                    let e = smooth(min(1, inspectT * 4)) * smooth(min(1, (1 - inspectT) * 4))
+                    let sweep = sin(inspectT * .pi * 2) * 0.35
+                    iYaw = e * (0.85 + sweep)
+                    iRoll = -e * 0.55
+                    iPitch = e * 0.18
+                    p.x -= e * 0.05
+                    p.y += e * 0.025
+                    p.z += e * 0.06
+                }
+            }
+            laser?.isEnabled = !hidden && reload < 0 && inspectT < 0
+            holder.position = p
+            let yaw = ViewmodelFit.hipYaw * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02 + iYaw
+            let pitch = 0.045 * (1 - a) + kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.08 * free
+            let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.02 * moving * free - sway.x * 0.1 * free
+            holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1])
         }
-        laser?.isEnabled = !hidden && reload < 0 && inspectT < 0
-        holder.position = p
-        let yaw = ViewmodelFit.hipYaw * (1 - a) + sway.x * 0.12 * free + kick.z * 0.02 + iYaw
-        let pitch = 0.045 * (1 - a) + kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.08 * free
-        let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.02 * moving * free - sway.x * 0.1 * free
-        holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1])
 
         // ejected casings (camera space)
         if casings.count > 0 {

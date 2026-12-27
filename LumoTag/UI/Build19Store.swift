@@ -225,7 +225,7 @@ struct StoreView: View {
     private func title(_ s: Section) -> String {
         switch s {
         case .featured: return ar ? "عروض اليوم" : "Featured"
-        case .pro: return ar ? "برو (مدفوع)" : "Pro (paid)"
+        case .pro: return ar ? "أطقم برو" : "Pro sets"
         case .finishes: return L.t("store.finishes")
         case .tracers: return L.t("store.tracers")
         case .effects: return L.t("store.effects")
@@ -234,7 +234,7 @@ struct StoreView: View {
         case .backgrounds: return ar ? "الخلفيات" : "Backgrounds"
         case .avatars: return ar ? "الصور الشخصية" : "Avatars"
         case .rewards: return L.t("store.rewards")
-        case .shop: return L.t("store.shop")
+        case .shop: return ar ? "شحن الشرارات" : "Get Sparks"
         }
     }
     private func symbol(_ s: Section) -> String {
@@ -319,15 +319,19 @@ struct StoreView: View {
         VStack(spacing: 4) {
             ForEach(Section.allCases, id: \.self) { s in
                 Button { section = s; Haptics.shared.tap() } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: symbol(s)).font(.system(size: 11, weight: .bold)).frame(width: 16)
-                            .foregroundStyle(s == .pro ? Theme.amber : .white)
+                    // build 26: glass rail rows; Get Sparks stands out in amber
+                    let on = section == s
+                    let shop = s == .shop
+                    HStack(spacing: 7) {
+                        Image(systemName: symbol(s)).font(.system(size: 10.5, weight: .bold)).frame(width: 20, height: 20)
+                            .foregroundStyle(shop ? .black : (s == .pro ? Theme.amber : .white))
+                            .background(Circle().fill(shop ? Theme.amber : Color.white.opacity(on ? 0.18 : 0.08)))
                         Text(title(s)).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(on || shop ? .white : .white.opacity(0.75))
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(section == s ? Theme.teal.opacity(0.3) : Color.white.opacity(0.06)))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(section == s ? Theme.teal : .clear))
+                    .padding(.horizontal, 6).frame(height: 30)
+                    .glass26(radius: 9, tint: Theme.amber, selected: on)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -381,18 +385,20 @@ struct StoreView: View {
         case .pro:
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { i in
-                    let names = ar ? ["أطقم ($5.99)", "تأثيرات ($2.99)", "ميداليات ($1.99)"] : ["Sets ($5.99)", "Effects ($2.99)", "Charms ($1.99)"]
+                    // build 26: Pro items are bought with Sparks (build 25); the tabs showed old dollar prices
+                    let names = ar ? ["أطقم ✦3500", "تأثيرات ✦1800", "ميداليات ✦1200"] : ["Sets ✦3,500", "Effects ✦1,800", "Charms ✦1,200"]
                     Button { proTab = i; Haptics.shared.tap() } label: {
                         Text(names[i]).font(Theme.body(10.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(proTab == i ? .black : .white)
                             .frame(maxWidth: .infinity).frame(height: 26)
-                            .background(Capsule().fill(proTab == i ? Theme.amber : Color.white.opacity(0.08)))
+                            .background(Capsule().fill(proTab == i ? Theme.amber : Color.black.opacity(0.35)))
+                            .overlay(Capsule().strokeBorder(proTab == i ? .clear : Color.white.opacity(0.14)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("proTab_\(i)")
                 }
             }
-            Text(ar ? "برو = أشكال بس، ما تعطي أي قوة. الأسعار من Apple." : "Pro is looks only, never power. Prices from Apple.")
+            Text(ar ? "برو = أشكال بس، ما تعطي أي قوة. تنشرى بالشرارات." : "Pro is looks only, never power. Bought with Sparks.")
                 .font(Theme.body(9.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2)
                 .accessibilityIdentifier("proNote")
@@ -412,8 +418,8 @@ struct StoreView: View {
         LinearGradient(colors: [r.color.opacity(pro ? 0.32 : 0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)
     }
     private func cardEdge(_ r: Rarity, pro: Bool, on: Bool) -> Color {
-        if on { return Theme.teal }
-        return pro ? Color(hex: 0xE2B04A) : r.color.opacity(0.5)
+        if on { return Theme.amber }
+        return pro ? Color(hex: 0xE2B04A).opacity(0.8) : Color.white.opacity(0.1)
     }
 
     static func offPercent(_ it: StoreItem, deal: Int?) -> Int? {
@@ -430,7 +436,7 @@ struct StoreView: View {
         return Button { selectedID = it.id; Haptics.shared.tap(); LiveOps.noteViewed(it, store: store) } label: {
             VStack(spacing: 3) {
                 ZStack(alignment: .topTrailing) {
-                    preview(it, big: false).frame(height: 38).frame(maxWidth: .infinity)
+                    preview(it, big: false).frame(height: 44).frame(maxWidth: .infinity).padding(.top, 6)
                         .overlay { CardHint(item: it) }
                     if it.isPro { ProBadge() }
                     else if let off = Self.offPercent(it, deal: deal) { OffBadge(off: off) }
@@ -438,8 +444,10 @@ struct StoreView: View {
                 Text(it.name).font(Theme.body(10.5, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity, minHeight: 82).padding(.horizontal, 5)
+            .frame(maxWidth: .infinity, minHeight: 86).padding(.horizontal, 5)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
             .background(RoundedRectangle(cornerRadius: 10).fill(cardFill(r, pro: it.isPro)))
+            .overlay(alignment: .top) { Capsule().fill(r.color).frame(height: 2).padding(.horizontal, 14).shadow(color: r.color, radius: 3) }
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(cardEdge(r, pro: it.isPro, on: on), lineWidth: on || it.isPro ? 1.6 : 1))
             .shimmer(it.isPro || r == .legendary)
             .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -511,7 +519,7 @@ struct StoreView: View {
                 .accessibilityIdentifier("detailTitle")
             HStack(spacing: 5) {
                 if it.isPro { ProBadge().fixedSize() }
-                Text(it.isPro ? (ar ? "برو · مدفوع" : "Pro · paid") : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
+                Text(it.isPro ? (ar ? "برو · أشكال بس" : "Pro · looks only") : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
                 Spacer(minLength: 0)
                 if CosmeticPreview.renderer(it) != nil, !(st == .owned || st == .equipped) {
                     Button { tryItem = it } label: {
@@ -551,8 +559,7 @@ struct StoreView: View {
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.25)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(it.isPro ? Color(hex: 0xE2B04A).opacity(0.8) : Theme.teal.opacity(0.35)))
+        .background(MenuPanel(tint: it.isPro ? Color(hex: 0xE2B04A) : r.color))
     }
 
     private func lines(_ it: StoreItem) -> [String] {
@@ -607,8 +614,8 @@ struct StoreView: View {
         case .locked(let l): title = L.f("common.locked", l); enabled = false
         case .pro(let id):
             // build 20: a Pro look is bought through its Pro set (no new purchases)
-            title = (ar ? "ويه الطقم ✦" : "With set ✦") + "\(SparkStore25.price(product: id))"
-            tint = Color(hex: 0xE2B04A); enabled = false
+            title = (ar ? "يجي ويه طقم برو ✦" : "Comes with a Pro set ✦") + "\(SparkStore25.price(product: id))"
+            tint = Color(hex: 0xE2B04A)
         case .shop: title = ar ? "بسوق بابل" : "In the Babylon Shop"; tint = Theme.gold
         case .needs: title = ar ? "خلّص الشرط أول" : "Meet the goal first"; enabled = false
         }
@@ -622,16 +629,15 @@ struct StoreView: View {
                         store.equip(it); SFX.shared.play(.cache); Haptics.shared.success(); message = L.f("store.got", it.name)
                     } else { Haptics.shared.warning() }
                 }
-            case .pro: break   // build 25: comes with its Pro set (Sparks)
+            case .pro: section = .pro; proTab = 0   // build 26: take the player to the Pro sets (it was a dead button)
             case .shop: section = .shop
             default: break
             }
         } label: {
             Text(title).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 9).fill(enabled ? tint.opacity(0.3) : Color.white.opacity(0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(enabled ? tint : .clear))
-                .foregroundStyle(enabled ? .white : Theme.dim)
+                .background(Capsule().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [tint, tint.opacity(0.75)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.06))))
+                .foregroundStyle(enabled ? .black : Theme.dim)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
