@@ -40,7 +40,7 @@ enum TrackingHint: Equatable {
         case .initializing: return ar ? "تحرك على مهل — التتبع دا يجهز" : "Move slowly — tracking is warming up"
         case .moveSlower: return ar ? "هدّي الحركة شوية" : "Slow down a little"
         case .moreDetail: return ar ? "وجّه الكاميرا على مكان مضوي فيه أثاث أو تفاصيل" : "Point at a lit spot with furniture or detail"
-        case .relocalizing: return ar ? "ثبّت الآيفون، دا نرجع مكانك" : "Hold still — finding your spot again"
+        case .relocalizing: return ar ? "ثبّت الجهاز، دا نرجع مكانك" : "Hold still — finding your spot again"
         case .cameraPaused: return ar ? "الكاميرا واكفة" : "Camera paused"
         }
     }
@@ -62,8 +62,8 @@ enum GCSignInRule {
         return hasLoginSheet ? .present : .explain
     }
     static func hint(ar: Bool) -> String {
-        ar ? "افتح إعدادات الآيفون › Game Center وسجّل دخولك، وبعدين ارجع للعبة." :
-             "Open iPhone Settings › Game Center and sign in, then come back to the game."
+        ar ? "افتح تطبيق الإعدادات › Game Center وسجّل دخولك، وبعدين ارجع للعبة." :
+             "Open the Settings app › Game Center and sign in, then come back to the game."
     }
 }
 

@@ -101,7 +101,7 @@ enum LookCatalog {
 }
 
 extension ProfileStore {
-    func ownsLook(_ l: ProfileLook) -> Bool { l.isPro ? (l.product.map { ProCatalog.owns($0) } ?? false) : profile.ownedLooks.contains(l.id) }
+    func ownsLook(_ l: ProfileLook) -> Bool { l.isPro ? (l.product.map { ownsPro($0) } ?? false) : profile.ownedLooks.contains(l.id) }
     func equippedLook(_ k: LookKind) -> ProfileLook? {
         let id: String? = k == .frame ? profile.frameID : (k == .background ? profile.bgID : profile.avatarID)
         guard let l = LookCatalog.by(id), ownsLook(l) else { return nil }

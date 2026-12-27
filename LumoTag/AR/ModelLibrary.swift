@@ -1,3 +1,4 @@
+import ImageIO
 import Foundation
 import RealityKit
 import UIKit
@@ -188,10 +189,39 @@ enum ModelLibrary {
     static func map(_ name: String, semantic: TextureResource.Semantic) -> TextureResource? {
         let key = name + "#map"
         if let t = texCache[key] { return t }
-        guard let u = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg"),
-              let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: semantic, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
+        guard let u = Bundle.main.url(forResource: name, withExtension: "png") ?? Bundle.main.url(forResource: name, withExtension: "jpg") else { return nil }
+        let opts = TextureResource.CreateOptions(semantic: semantic, mipmapsMode: .allocateAndGenerateAll)
+        let t: TextureResource?
+        if WeaponTextureBudget25.isLowRes(name, lowRes: lowResWeapons), let img = scaledImage(u, maxPixel: WeaponTextureBudget25.lowResPixels) {
+            t = try? TextureResource.generate(from: img, options: opts)
+        } else {
+            t = try? TextureResource.load(contentsOf: u, withName: name, options: opts)
+        }
+        guard let t else { return nil }
         texCache[key] = t
         return t
+    }
+
+    /// Build 25 (audit I6): weapons you may get mid-match but are not holding (Weapon ladder steps, floor pickups)
+    /// load their maps at 512 px instead of 1024, which is about a quarter of the memory. Set before loading.
+    static var lowResWeapons: Set<String> = []
+
+    /// A down-scaled copy of an image file (ImageIO thumbnail, never larger than the file).
+    private static func scaledImage(_ url: URL, maxPixel: Int) -> CGImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                  kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+                                  kCGImageSourceCreateThumbnailWithTransform: false,
+                                  kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary)
+    }
+
+    /// Build 25: leaving a match frees every cached weapon map that is not one of the two equipped weapons, and the
+    /// low-res list is cleared.
+    static func leaveMatch(keepingModels models: [String]) {
+        let keep = Set(models.map { m in "wt_" + (m.hasPrefix("w_") ? String(m.dropFirst(2)) : m) + "_" })
+        trimTextures(keeping: keep)
+        lowResWeapons = []
     }
 
     /// Drop cached GPU textures that are not in use (called when leaving a match).
@@ -248,7 +278,14 @@ enum ModelLibrary {
             pbr.ambientOcclusion = PhysicallyBasedMaterial.AmbientOcclusion(texture: MaterialParameters.Texture(t))
         }
         if isGlass {
-            pbr.blending = .transparent(opacity: .init(scale: 0.55))
+            // build 25: optic glass is a faint clear tint with no reflections. At 0.55 opacity with a metallic
+            // finish it mirrored the room's environment map, which read as a small magnified picture inside the
+            // red-dot sight, offset from where the shot goes (owner, Sniper duel).
+            pbr.baseColor = PhysicallyBasedMaterial.BaseColor(tint: UIColor(white: 0.1, alpha: 1))
+            pbr.metallic = .init(floatLiteral: 0)
+            pbr.roughness = .init(floatLiteral: 1)
+            pbr.specular = .init(floatLiteral: 0)
+            pbr.blending = .transparent(opacity: .init(scale: 0.08))
         }
         if let e = m.emissive, e.count == 3 {
             pbr.emissiveColor = .init(color: UIColor(red: CGFloat(e[0]), green: CGFloat(e[1]), blue: CGFloat(e[2]), alpha: 1))
@@ -268,6 +305,12 @@ enum ModelLibrary {
     /// part's pivot, holding that part's meshes. Visible rounds sit in an "ammo" child of their magazine/cylinder.
     static func entity(_ name: String, skin: WeaponSkin? = nil, shader: Bool = true) -> (Entity, LMesh)? {
         guard let built = mesh(name) else { return nil }
+        // build 25: weapons are always shown as the original sci-fi gear (never the realistic models), in every
+        // menu, pedestal, hologram and preview; the model file only supplies its size / muzzle / grip
+        if name.hasPrefix("w_"), let g = ArenaGearFactory.build(model: name, skin: skin) {
+            g.0.name = name
+            return (g.0, built.0)
+        }
         let m = built.0, res = built.1
         SkinMaterial.invLength = 1 / max(0.05, max(m.bboxMax.z - m.bboxMin.z, max(m.bboxMax.x - m.bboxMin.x, m.bboxMax.y - m.bboxMin.y)))
         let root = Entity()

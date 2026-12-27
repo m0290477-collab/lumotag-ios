@@ -1,6 +1,6 @@
 "CFBundleDisplayName" = "Babylon AR";
 "CFBundleName" = "Babylon AR";
-"NSCameraUsageDescription" = "Babylon AR uses the rear camera only to show your room in augmented reality, to see the players you aim at and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded.";
-"NSLocalNetworkUsageDescription" = "Babylon AR connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used.";
-"NSMicrophoneUsageDescription" = "Only if you turn on voice commands: Babylon AR listens for short game words (reload, swap, shield, stop) during a match. Speech is recognised on this iPhone; nothing is recorded, saved or uploaded.";
-"NSSpeechRecognitionUsageDescription" = "Voice commands (optional, off by default) are recognised on this iPhone only to control the game. Nothing is recorded, saved or sent.";
+"NSCameraUsageDescription" = "Babylon AR uses the rear camera only to show your room in augmented reality, to see the players you aim at and to find the light-tag beacons and badges. Everything is processed on this device; nothing is recorded, saved or uploaded.";
+"NSLocalNetworkUsageDescription" = "Babylon AR connects directly to nearby friends' devices in the same room for party matches. No internet server is used.";
+"NSMicrophoneUsageDescription" = "Only if you turn on voice commands: Babylon AR listens for short game words (reload, swap, shield, stop) during a match. Speech is recognised on this device; nothing is recorded, saved or uploaded.";
+"NSSpeechRecognitionUsageDescription" = "Voice commands (optional, off by default) are recognised on this device only to control the game. Nothing is recorded, saved or sent.";

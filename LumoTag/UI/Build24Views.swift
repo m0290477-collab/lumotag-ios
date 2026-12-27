@@ -378,10 +378,10 @@ struct HomeProfileCard24: View {
                     HStack(spacing: 4) {
                         Text(L.f("home.level", lv.level)).font(Theme.body(10, .heavy)).foregroundStyle(.white)
                         Spacer(minLength: 2)
-                        Text("\(lv.into)/\(lv.needed) XP").font(Theme.num(9)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(XPText25.line(level: lv.level, into: lv.into, needed: lv.needed)).font(Theme.num(9)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                             .environment(\.layoutDirection, .leftToRight)
                     }
-                    NumberBar(value: Double(lv.into), total: Double(lv.needed), tint: Theme.teal)
+                    NumberBar(value: XPText25.frac(level: lv.level, into: lv.into, needed: lv.needed), total: 1, tint: Theme.teal)
                 }
                 // season track
                 section(ar ? "مسار الموسم المجاني" : "Free season track") {
@@ -586,6 +586,11 @@ struct Build24AccountSection: View {
     @State private var confirm1 = false
     @State private var confirm2 = false
     @State private var deleted = false
+    // build 25: reset to zero (two steps) and the hidden tester card (7 taps on the version, flag builds only)
+    @State private var reset1 = false
+    @State private var reset2 = false
+    @State private var resetDone = false
+    @State private var versionTaps = 0
 
     var body: some View {
         let ar = L.lang == .ar
@@ -596,7 +601,22 @@ struct Build24AccountSection: View {
                         "The top colours take years of play: level + kills + long shots + win streaks.")
                     .font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            if TesterMode.available {
+            card(ar ? "تقدّمي" : "My progress") {
+                Button(role: .destructive) { reset1 = true } label: {
+                    Label(ar ? "صفّر تقدّمي (من الصفر)" : "Reset my progress to zero", systemImage: "arrow.counterclockwise.circle.fill")
+                        .font(Theme.body(MenuMetrics.body, .heavy))
+                }
+                .accessibilityIdentifier("resetProgress")
+                Text(resetDone ? (ar ? "تم. رجعت مستوى 1 وبدون شرارات أو فتوحات." : "Done. You're back to level 1 with no Sparks or unlocks.") :
+                        (ar ? "يرجّعك مستوى 1: الخبرة، الشرارات، الأسلحة والأشكال المفتوحة، الإحصائيات والتحديات كلها تصير صفر. اسمك وإعداداتك يبقون. أطقم Pro المشتراة بفلوس ترجع بـ «استرجاع المشتريات»." :
+                            "Back to level 1: XP, Sparks, unlocked weapons and looks, stats and challenges all go to zero. Your name and settings stay. Pro packs bought with money come back with Restore Purchases."))
+                    .font(Theme.body(MenuMetrics.caption)).foregroundStyle(resetDone ? Theme.lime : Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text((ar ? "الإصدار " : "Version ") + AppVersion25.text)
+                    .font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                    .onTapGesture { if TesterMode.compiledIn { versionTaps += 1 } }
+                    .accessibilityIdentifier("versionLabel")
+            }
+            if TesterMode.available && (versionTaps >= ProgressReset25.testerTaps || testerOn) {
                 card(ar ? "وضع المختبر (TestFlight بس)" : "Tester mode (TestFlight only)") {
                     Toggle(ar ? "المختبر: افتح كل شي" : "Tester: unlock all", isOn: $testerOn)
                         .font(Theme.body(MenuMetrics.body, .heavy))
@@ -627,6 +647,22 @@ struct Build24AccountSection: View {
                 Link(ar ? "بيانات Game Center عند Apple" : "Your Game Center data at Apple", destination: URL(string: "https://privacy.apple.com/")!)
                     .font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             }
+        }
+        .alert(ar ? "تصفّر تقدّمك؟" : "Reset your progress?", isPresented: $reset1) {
+            Button(ar ? "كمّل" : "Continue", role: .destructive) { reset2 = true }
+            Button(L.t("common.back"), role: .cancel) {}
+        } message: {
+            Text(ar ? "المستوى والشرارات وكل الفتوحات ترجع صفر." : "Level, Sparks and every unlock go back to zero.")
+        }
+        .alert(ar ? "متأكد؟ ما ينرجع" : "Are you sure? This can't be undone", isPresented: $reset2) {
+            Button(ar ? "صفّر" : "Reset to zero", role: .destructive) {
+                TesterMode.wipe()          // no tester copy can come back over it
+                testerOn = false
+                store.profile = ProgressReset25.fresh(from: store.profile)
+                resetDone = true
+                Task { @MainActor in await PurchaseStore.shared.refreshEntitlements() }
+            }
+            Button(L.t("common.back"), role: .cancel) {}
         }
         .alert(ar ? "تحذف كل شي؟" : "Delete everything?", isPresented: $confirm1) {
             Button(ar ? "كمّل" : "Continue", role: .destructive) { confirm2 = true }

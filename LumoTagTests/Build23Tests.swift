@@ -190,7 +190,7 @@ final class Build23Tests: XCTestCase {
         let b22 = try JSONDecoder().decode(Settings.self, from: Data(#"{"fxVersion":16,"leftFire":false,"crosshairSize":9}"#.utf8))
         XCTAssertTrue(b22.leftFire, "older saves get the second FIRE button once")
         XCTAssertEqual(b22.crosshairSize, 1.5)
-        XCTAssertEqual(b22.fxVersion, 23)
+        XCTAssertEqual(b22.fxVersion, 25)
     }
 
     func testThermalDowngrade() {

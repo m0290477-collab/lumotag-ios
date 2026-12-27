@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: 3ATUP5SK5M
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "25"
     VERSIONING_SYSTEM: apple-generic
     SUPPORTS_MACCATALYST: NO
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
@@ -43,10 +43,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UIRequiresFullScreen: true
-        NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality, to see the players you aim at and to find the light-tag beacons and badges. Everything is processed on this iPhone; nothing is recorded, saved or uploaded."
-        NSLocalNetworkUsageDescription: "Babylon AR connects directly to nearby friends' iPhones in the same room for party matches. No internet server is used."
-        NSMicrophoneUsageDescription: "Only if you turn on voice commands: Babylon AR listens for short game words (reload, swap, shield, stop) during a match. Speech is recognised on this iPhone; nothing is recorded, saved or uploaded."
-        NSSpeechRecognitionUsageDescription: "Voice commands (optional, off by default) are recognised on this iPhone only to control the game. Nothing is recorded, saved or sent."
+        NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality, to see the players you aim at and to find the light-tag beacons and badges. Everything is processed on this device; nothing is recorded, saved or uploaded."
+        NSLocalNetworkUsageDescription: "Babylon AR connects directly to nearby friends' devices in the same room for party matches. No internet server is used."
+        NSMicrophoneUsageDescription: "Only if you turn on voice commands: Babylon AR listens for short game words (reload, swap, shield, stop) during a match. Speech is recognised on this device; nothing is recorded, saved or uploaded."
+        NSSpeechRecognitionUsageDescription: "Voice commands (optional, off by default) are recognised on this device only to control the game. Nothing is recorded, saved or sent."
         NSBonjourServices: [_lumotag._tcp, _lumotag._udp]
     settings:
       base:

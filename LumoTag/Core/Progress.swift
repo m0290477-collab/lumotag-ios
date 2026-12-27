@@ -16,7 +16,7 @@ struct Settings: Codable, Equatable {
     /// Small FPS meter in matches.
     var showFPS = false
     /// Settings schema version (5 = build 5 performance defaults, 11 = build 11 light defaults, 16 = 30 fps default).
-    var fxVersion = 23
+    var fxVersion = 25
 
     // Build 8: advanced settings (all persisted; tolerant decoding keeps older saves working)
     // Graphics
@@ -88,6 +88,20 @@ struct Settings: Codable, Equatable {
     var invertLook = false
     /// Crosshair size (0.7...1.5).
     var crosshairSize: Double = 1
+    // Build 25 (owner: "the screen is confusing", "music during matches is very annoying")
+    /// Minimal HUD (default ON): thin health / ammo bars, two thin ring buttons, one small score chip. Off = the
+    /// build-24 "Detailed" HUD.
+    var hudMinimal = true
+    /// Frame rate Auto (default): 60 fps on A15+ while cool, 30 otherwise; off = the manual 30 / 60 choice.
+    var autoFrameRate = true
+    /// Music during matches (default OFF; sound effects always play). Menus keep a quieter track.
+    var matchMusic = false
+    /// Minimal HUD: optional second FIRE ring above AIM (off by default; Simple = one FIRE).
+    var minimalLeftFire = false
+    /// Minimal HUD: tiny radar top-left (off by default).
+    var minimalRadar = false
+    /// Name + thin HP bar above each enemy and red arrows at the screen edge for enemies out of view.
+    var enemyTags = true
     /// Fire mode: Simple = auto-fire on target (stored in `autoFire` so older saves keep their choice).
     var fireMode: FireMode {
         get { autoFire ? .simple : .advanced }
@@ -109,7 +123,7 @@ struct Settings: Codable, Equatable {
         intro = v(.intro, true)
         occlusion = v(.occlusion, false)
         showFPS = v(.showFPS, false)
-        fxVersion = 23
+        fxVersion = 25
         quality = v(.quality, QualityPreset.auto)
         hiResTextures = v(.hiResTextures, true)
         effectsDensity = min(1, max(0.3, v(.effectsDensity, 1.0)))
@@ -152,7 +166,13 @@ struct Settings: Codable, Equatable {
         ghost = v(.ghost, false)
         treasureHunt = v(.treasureHunt, false)
         roomCover = v(.roomCover, false)
-        cameraView = v(.cameraView, CameraView.wide)
+        cameraView = CameraZoom25.migrate(v(.cameraView, CameraView.wide), fromVersion: ver)
+        hudMinimal = ver < 25 ? true : v(.hudMinimal, true)
+        autoFrameRate = ver < 25 ? true : v(.autoFrameRate, true)
+        matchMusic = ver < 25 ? false : v(.matchMusic, false)
+        minimalLeftFire = v(.minimalLeftFire, false)
+        minimalRadar = v(.minimalRadar, false)
+        enemyTags = v(.enemyTags, true)
         aimAssist = v(.aimAssist, AimAssistLevel.standard)
         reduceMotion = v(.reduceMotion, false)
         captions = v(.captions, false)
@@ -244,6 +264,11 @@ struct Profile: Codable, Equatable {
     var rankSeen = -1
     /// Build 20: player-card looks (frames, backgrounds, avatars) owned and equipped.
     var ownedLooks: [String] = []
+    /// Build 25: Pro sets / effects / medals bought with Sparks (product ids). Money buys Spark packs only.
+    var ownedPro: [String] = []
+    /// Build 25: sci-fi gadgets owned (bought with Sparks) and the one carried into matches.
+    var ownedGadgets: [String] = []
+    var gadgetID: String? = nil
     var frameID: String? = nil
     var bgID: String? = nil
     var avatarID: String? = nil
@@ -298,6 +323,9 @@ struct Profile: Codable, Equatable {
         chStreakDay = v(.chStreakDay, nil as String?)
         rankSeen = v(.rankSeen, -1)
         ownedLooks = v(.ownedLooks, [])
+        ownedPro = v(.ownedPro, [])
+        ownedGadgets = v(.ownedGadgets, [])
+        gadgetID = v(.gadgetID, nil as String?)
         frameID = v(.frameID, nil as String?)
         bgID = v(.bgID, nil as String?)
         avatarID = v(.avatarID, nil as String?)
@@ -403,6 +431,7 @@ final class ProfileStore: ObservableObject {
             // build 24: Wealth League counts Sparks EARNED by playing (not bought, not tester mode)
             let gain = profile.sparks - oldValue.sparks
             if gain > 0 && !ProfileStore.grantingPurchase && !TesterMode.active { profile.career.sparksEarned += gain }
+            if usesDeviceStore, profile.ownedPro != oldValue.ownedPro { ProCatalog.sparkOwned = Set(profile.ownedPro) }
             save()
         }
     }
@@ -436,9 +465,12 @@ final class ProfileStore: ObservableObject {
         } else {
             var p = Profile()
             p.name = Self.defaultName()
+            // build 25 (audit I8): a new install starts in the device's language (Arabic devices Arabic, others English)
+            if device { p.settings.lang = LangDefault25.from(preferred: Locale.preferredLanguages) }
             profile = p
         }
         L.lang = profile.settings.lang
+        if device { ProCatalog.sparkOwned = Set(profile.ownedPro) }
         LiveSettings.shared.update(profile.settings)
         if device { MenuBackground.shared.sync(equippedLook(.background)) }
     }
@@ -465,7 +497,9 @@ final class ProfileStore: ObservableObject {
     var blaster: Blaster { Blaster.by(profile.blasterID) }
     var secondary: Blaster { Blaster.by(profile.secondaryID) }
     func skin(for b: Blaster) -> WeaponSkin { WeaponSkin.by(profile.skins[b.id] ?? "factory") }
-    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.product.map { ProCatalog.owns($0) } ?? false) }
+    /// Build 25: a Pro / premium product counts as owned when bought with money before (StoreKit) or with Sparks.
+    func ownsPro(_ product: String) -> Bool { ProCatalog.owns(product) || profile.ownedPro.contains(product) }
+    func ownsSkin(_ s: WeaponSkin) -> Bool { (s.price == 0 && !s.isPremium) || profile.ownedSkins.contains(s.id) || (s.product.map { ownsPro($0) } ?? false) }
     func canBuy(_ s: WeaponSkin) -> Bool { !s.isPremium && !ownsSkin(s) && level >= s.unlockLevel && profile.sparks >= s.price }
 
     @discardableResult
@@ -524,7 +558,7 @@ final class ProfileStore: ObservableObject {
         return true
     }
 
-    func ownsColor(_ id: String) -> Bool { profile.ownedColors.contains(id) || ProCatalog.ownsContent(id) }
+    func ownsColor(_ id: String) -> Bool { profile.ownedColors.contains(id) || ProCatalog.ownsContent(id) || (ProCatalog.tracers.first { $0.id == id }?.product.map { ownsPro($0) } ?? false) }
     func selectColor(_ id: String) { if ownsColor(id) { profile.colorID = id } }
 
     // MARK: daily
@@ -593,7 +627,7 @@ final class ProfileStore: ObservableObject {
         case .tracer:
             if let c = BeamColor.all.filter({ !p.ownedColors.contains($0.id) }).randomElement(using: &g) {
                 p.ownedColors.append(c.id)
-                return ar ? "لون طلقة: \(c.name)" : "Tracer: \(c.name)"
+                return ar ? "لون شعاع: \(c.name)" : "Beam: \(c.name)"
             }
         case .look:
             let skins = WeaponSkin.all.filter { !$0.isPremium && $0.price > 0 && !p.ownedSkins.contains($0.id) }
@@ -646,10 +680,11 @@ final class ProfileStore: ObservableObject {
 
     func selectEffect(_ e: TagEffect) { if profile.ownedEffects.contains(e.rawValue) { profile.tagEffect = e.rawValue } }
     /// Build 19: Pro effects ("pro_<key>") equip when bought.
-    func selectProEffect(_ id: String) { if ProCatalog.ownsContent(id) { profile.tagEffect = id } }
+    func selectProEffect(_ id: String) { if ownsProContent(id) { profile.tagEffect = id } }
+    func ownsProContent(_ id: String) -> Bool { ProCatalog.pack(content: id).map { ownsPro($0.product) } ?? false }
 
     // MARK: charms
-    func ownsCharm(_ c: Charm) -> Bool { c.isPro ? (c.product.map { ProCatalog.owns($0) } ?? false) : profile.ownedCharms.contains(c.id) }
+    func ownsCharm(_ c: Charm) -> Bool { c.isPro ? (c.product.map { ownsPro($0) } ?? false) : profile.ownedCharms.contains(c.id) }
     func canBuyCharm(_ c: Charm) -> Bool { !c.isPro && !ownsCharm(c) && level >= c.unlockLevel && profile.sparks >= c.price }
     @discardableResult
     func buyCharm(_ c: Charm) -> Bool {

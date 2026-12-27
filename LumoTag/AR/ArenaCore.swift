@@ -214,6 +214,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         Self.owner = self
         view.session.delegate = self
         view.session.run(c, options: [.resetTracking, .removeExistingAnchors])
+        enforceNoZoom()
     }
 
     /// Camera format with the widest field of view that still runs at 60 fps (build 15: CameraFit.pick — the
@@ -260,7 +261,26 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         let fov = CameraFit.horizontalFOV(imageWidth: Float(res.width), fx: fr.camera.intrinsics.columns.0.x)
         let a = Self.viewAspect(for: view) ?? (view.bounds.height > 0 ? view.bounds.width / view.bounds.height : 0)
         let shown = Int((CameraFit.shownHeight(viewAspect: a, camera: res.width / max(1, res.height)) * 100).rounded())
-        perf.cameraInfo = "\(Int(res.width))×\(Int(res.height)) · \(Int(fov.rounded()))° · \(shown)%"
+        let z = enforceNoZoom()
+        perf.cameraInfo = "\(Int(res.width))×\(Int(res.height)) · \(Int(fov.rounded()))° · \(shown)% · " + String(format: "%.1fx", z)
+    }
+
+    /// Build 25: the AR camera device must run at its minimum zoom (1.0 = the true 1x wide lens, no digital crop).
+    /// ARKit normally leaves it there; this makes sure nothing (a previous session, the system) left it zoomed.
+    /// Returns the zoom factor in use. The camera image itself is still never scaled by the app.
+    @discardableResult
+    func enforceNoZoom() -> Double {
+        guard isAR, let dev = ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera else { return 1 }
+        let lo = Double(dev.minAvailableVideoZoomFactor), hi = Double(dev.maxAvailableVideoZoomFactor)
+        let want = CameraZoom25.target(minAvailable: lo, maxAvailable: hi)
+        if CameraZoom25.isZoomed(current: Double(dev.videoZoomFactor), minAvailable: lo) {
+            do {
+                try dev.lockForConfiguration()
+                dev.videoZoomFactor = CGFloat(want)
+                dev.unlockForConfiguration()
+            } catch {}
+        }
+        return Double(dev.videoZoomFactor)
     }
 
     private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 && !GameConfig.settings.batterySaver }
@@ -270,8 +290,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private func applyRenderScale() {
         guard isAR else { return }
         let native = view.traitCollection.displayScale > 0 ? view.traitCollection.displayScale : 3
-        let k = RenderScaleRule.factor(batterySaver: GameConfig.settings.batterySaver, thermal: perf.thermalRenderScale)
-        let want = native * CGFloat(k)
+        // build 25: always native (a lower scale made the camera picture itself soft — audit C4)
+        let want = native * CGFloat(Camera25.renderScale)
         if abs(view.contentScaleFactor - want) > 0.01 { view.contentScaleFactor = want }
     }
 
@@ -532,7 +552,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// (hand shake is smoothed out; the sensitivity sliders set how fast it follows).
     func aimPose() -> Pose {
         var p = pose()
-        if let f = steadyFwd, GameConfig.settings.steadyAim {
+        if let f = steadyFwd, AimRay25.useSteady(settingOn: GameConfig.settings.steadyAim, aiming: aimingDownSights) {
             p.fwd = f
         }
         return p
@@ -1097,6 +1117,14 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     var tagEffect: TagEffect = .spark
     /// Build 19: a Pro hit effect (paid look only) replaces the free style when set.
     var proEffect: ProPack?
+
+    /// Build 25: hit on a real person in play-with-friends: a soft light flash and ring in the team colour on the
+    /// vest area. No sparks, no particles thrown, nothing that reads as a wound.
+    func vestFlash(at p: SIMD3<Float>, color: UIColor) {
+        sprite("fx_glow", at: p, size: 0.32, color: color, alpha: 0.85, life: 0.22, grow: 1.4)
+        sprite("fx_flash", at: p, size: 0.16, color: .white, alpha: 0.7, life: 0.06, grow: 1.2)
+        sprite("fx_ring", at: p, size: 0.2, color: color, alpha: 0.7, life: 0.3, grow: 2.2)
+    }
 
     func impact(at p: SIMD3<Float>, color: UIColor) {
         sprite("fx_flash", at: p, size: 0.1 * impactScale, color: .white, alpha: 1, life: 0.05, grow: 1.15)

@@ -132,8 +132,45 @@ final class WeaponRig {
         install(b, skin: skin)
     }
 
+    /// Build 25: play-with-friends tints the gear in your team colour and fires without any flash.
+    var lightTag = false
+    /// Build 25: every mode shows the original sci-fi gear (no real-world-looking firearms); its moving parts.
+    private var gearAnim: ArenaGearFactory.Anim?
+    private var gearFire: Float = 0
+
+    /// The gear, sized to the old weapon's metadata (same grip and sight line, so the hands and the aim stay right).
+    private func installGear(_ b: Blaster) -> Bool {
+        guard let m = ModelLibrary.mesh(b.model)?.0, let built = ArenaGearFactory.build(model: b.model, team: lightTag ? beamColor : nil, skin: lightTag ? nil : skin) else { return false }
+        let e = built.0
+        e.scale = SIMD3<Float>(repeating: b.hold.scale)
+        holder.addChild(e)
+        model = e
+        mesh = m
+        gearAnim = built.1
+        ammoParts = []
+        loadedShown = nil
+        attachHands(to: e, model: b.model)
+        if !lightTag { mountCharm() }
+        let mz = m.muzzle * b.hold.scale
+        flash.position = mz + SIMD3<Float>(0, 0, -0.02)
+        flame.position = mz
+        flashLight.position = mz + SIMD3<Float>(0, 0.02, -0.04)
+        flashLight.light.color = beamColor
+        return true
+    }
+
     private func install(_ b: Blaster, skin: WeaponSkin?) {
         model?.removeFromParent()
+        gearAnim = nil
+        do {
+            self.skin = skin
+            blaster = b
+            reload = -1; slideT = -1; cycleT = -1; triggerT = -1
+            parts = [:]; rest = [:]
+            cylAngle = 0; cylTarget = 0
+            flash.isEnabled = false; flame.isEnabled = false; flashLight.isEnabled = false
+            if installGear(b) { return }
+        }
         blaster = b
         self.skin = skin
         reload = -1
@@ -276,6 +313,21 @@ final class WeaponRig {
     // MARK: actions
 
     func fire() {
+        if gearAnim != nil {
+            // build 25: energy gear: a light kick, the core and rings flare; a short emitter glow in robot modes
+            // (no flash in play-with-friends); never flame, smoke or casings
+            let k = blaster.recoil * (aiming ? 0.4 : 0.7)
+            kickVel += SIMD4<Float>(0.6 * k, 1.6 * k, Float.random(in: -0.3...0.3) * k, 0)
+            gearFire = 1
+            inspectT = -1
+            charmSwing.foreV += 3
+            if !lightTag {
+                flashT = 0.04
+                flash.isEnabled = true
+                flash.scale = SIMD3<Float>(repeating: 0.6)
+            }
+            return
+        }
         charmSwing.foreV += 5
         charmSwing.sideV += Float.random(in: -2...2)
         let k = blaster.recoil * (aiming ? 0.55 : 1)
@@ -436,6 +488,10 @@ final class WeaponRig {
         }
 
         animateParts(dt)
+        if let g = gearAnim {
+            gearFire = max(0, gearFire - dt * 5)
+            g.step(dt, firing: gearFire)
+        }
 
         // reload pose
         var dip: Float = 0, roll: Float = 0, tilt: Float = 0, side: Float = 0

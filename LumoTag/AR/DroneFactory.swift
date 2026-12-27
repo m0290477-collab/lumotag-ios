@@ -354,7 +354,7 @@ enum DroneFactory {
 extension DroneFactory {
     /// A humanoid sci-fi robot (the walking mech model at person scale, clearly a machine). Enemies glow red,
     /// allies cyan, with a team ring on the floor around the feet. `size` = largest horizontal extent in metres.
-    static func robot(ally: Bool, size: Float = 0.8) -> Parts {
+    static func robot(ally: Bool, size: Float = Arena25.robotSize) -> Parts {   // build 25: 0.58 m (was 0.8)
         let c = UIColor(hex: ally ? 0x3DF5FF : 0xFF3B3B)
         var p = craft(model: "d_mech", size: size, color: c, coreScale: 0.09)
         let ring = beadRing(radius: size * 0.42, count: 22, bead: 0.008, color: c, alpha: 0.9)

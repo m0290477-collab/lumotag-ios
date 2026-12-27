@@ -29,18 +29,20 @@ final class PersonSense {
         // image (normalized, origin top-left) -> view (normalized) for this screen
         let toView = frame.displayTransform(for: orientation, viewportSize: size)
         let pixels = frame.capturedImage
+        // build 25: landscape-left holds the camera upside down for Vision (audit I4)
+        let flip = PersonOrient25.rotated180(landscapeLeft: orientation == .landscapeLeft)
         busy = true
         queue.async { [weak self] in
             var boxes: [CGRect] = []
             var ok = false
             let req = VNDetectHumanRectanglesRequest()
             req.upperBodyOnly = false
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .up, options: [:])
+            let handler = VNImageRequestHandler(cvPixelBuffer: pixels, orientation: flip ? .down : .up, options: [:])
             if (try? handler.perform([req])) != nil {
                 ok = true
                 for o in req.results ?? [] where o.confidence > 0.35 {
                     // Vision: origin bottom-left -> top-left, then into view space
-                    let b = o.boundingBox
+                    let b = PersonOrient25.toRaw(o.boundingBox, rotated: flip)
                     let img = CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height)
                     boxes.append(img.applying(toView).standardized)
                 }

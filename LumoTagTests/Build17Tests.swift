@@ -9,7 +9,7 @@ final class Build17Tests: XCTestCase {
         XCTAssertEqual(s.aimAssist, .standard)
         XCTAssertFalse(s.reduceMotion)
         XCTAssertFalse(s.captions)
-        XCTAssertEqual(s.fxVersion, 23)   // build 23 schema
+        XCTAssertEqual(s.fxVersion, 25)   // build 25 schema
     }
 
     func testNewSettingsRoundTrip() throws {

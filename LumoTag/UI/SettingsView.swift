@@ -223,15 +223,16 @@ struct SettingsView: View {
                     "Wide: the room at its natural size with thin dark side bars (the buttons sit in them). Whole picture: everything the camera sees. Fill screen: crops top and bottom, so things look closer. Applies from the next match.")
         }
         group(ar ? "الأداء والحرارة" : "Performance & heat") {
+            toggle(ar ? "معدل الإطارات تلقائي (60 بالأجهزة الحديثة لما تكون باردة)" : "Auto frame rate (60 FPS on newer devices while cool)", \.autoFrameRate, id: "autoFpsToggle")
             segmented(ar ? "معدل الإطارات" : "Frame rate", \.frameRate, id: "frameRatePicker") {
                 Text(ar ? "30 (أبرد، الافتراضي)" : "30 FPS (cooler, default)").tag(30)
                 Text(ar ? "60 أداء" : "60 FPS Performance").tag(60)
             }
             note(ar ? "30 يبرّد الجهاز ويوفّر بطارية. 60 أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ 30." :
-                    "30 keeps the iPhone cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
+                    "30 keeps the device cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
             toggle(ar ? "توفير البطارية" : "Battery saver", \.batterySaver, id: "batterySaverToggle")
             note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم 80٪." :
-                    "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles, 80% render resolution.")
+                    "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles. The camera stays at full resolution.")
         }
         group(ar ? "الجودة" : "Quality") {
             segmented(ar ? "مستوى الجودة" : "Quality preset", \.quality, id: "qualityPicker") {
@@ -239,7 +240,7 @@ struct SettingsView: View {
             }
             note(qualityNote(s.quality))
             slider(ar ? "كثافة المؤثرات" : "Effects density", \.effectsDensity, 0.3...1, id: "fxDensity")
-            toggle(ar ? "تكسترات عالية الدقة (للأجهزة القوية لما يكون بارد)" : "High-res textures (strong iPhones, while cool)", \.hiResTextures, id: "hiResToggle")
+            toggle(ar ? "تكسترات عالية الدقة (للأجهزة القوية لما يكون بارد)" : "High-res textures (strong devices, while cool)", \.hiResTextures, id: "hiResToggle")
             toggle(ar ? "أثر الطلقة على الجدار (علامة خفيفة تختفي)" : "Shot marks on walls (small, fade out)", \.roomDamage, id: "roomDamageToggle")
             if ArenaCore.occlusionSupported {
                 toggle(ar ? "تغطية الأشخاص (أثقل)" : "People occlusion (heavier)", \.occlusion, id: "occlusionToggle")
@@ -266,8 +267,8 @@ struct SettingsView: View {
             if s.steadyAim {
                 slider(ar ? "قوة التثبيت" : "Steadiness", \.steadyStrength, 0...1, id: "steadyStrength")
             }
-            note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون، فالحساسية هي قوة التثبيت: أقوى = أنعم وأبطأ شوية." :
-                    "In AR you aim by moving the iPhone, so sensitivity here is the steadiness: stronger is smoother and slightly slower.")
+            note(ar ? "بالواقع المعزز تصوّب بتحريك الجهاز، فالحساسية هي قوة التثبيت: أقوى = أنعم وأبطأ شوية." :
+                    "In AR you aim by moving the device, so sensitivity here is the steadiness: stronger is smoother and slightly slower.")
             // build 23: Fire mode like COD Mobile (Simple = auto-fire on target, Advanced = manual)
             segmented(ar ? "طريقة الرمي" : "Fire mode", \.fireMode, id: "fireModePicker") {
                 ForEach(FireMode.allCases) { Text($0.name).tag($0) }
@@ -280,8 +281,8 @@ struct SettingsView: View {
             slider(ar ? "حساسية النظر" : "Look sensitivity", \.lookSensitivity, 0.3...2, percent: false, id: "lookSens")
             slider(ar ? "حساسية التنشين" : "Aim (ADS) sensitivity", \.adsSensitivity, 0.2...1.5, percent: false, id: "adsSens")
             toggle(ar ? "اعكس السحب العمودي" : "Invert vertical drag", \.invertLook, id: "invertLookToggle")
-            note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون نفسه (مثل الجايرو بببجي، دائماً شغّال). هذي للمعاينة بدون كاميرا وللسحب على زر الرمي." :
-                    "In AR you aim by moving the iPhone itself (like gyro aim, always on). These apply to the no-camera preview and to sliding on FIRE.")
+            note(ar ? "بالواقع المعزز تصوّب بتحريك الجهاز نفسه (مثل الجايرو بببجي، دائماً شغّال). هذي للمعاينة بدون كاميرا وللسحب على زر الرمي." :
+                    "In AR you aim by moving the device itself (like gyro aim, always on). These apply to the no-camera preview and to sliding on FIRE.")
         }
         group(ar ? "الأزرار" : "Buttons") {
             toggle(ar ? "وضع اليد اليسرى (اعكس الأزرار)" : "Left-handed (swap the controls)", \.lefty, id: "leftyToggle")
@@ -297,7 +298,7 @@ struct SettingsView: View {
         group(ar ? "السلاح بالإيد" : "Weapon in hand") {
             slider(ar ? "حجم السلاح" : "Weapon size", \.weaponSize, 0.6...1.2, id: "weaponSize")
             slider(ar ? "بُعد السلاح (مجال الرؤية)" : "Weapon distance (FOV)", \.weaponReach, 0.9...1.4, percent: false, id: "weaponReach")
-            note(ar ? "صغّر الحجم أو زيد البُعد إذا السلاح يغطي الشاشة." : "Lower the size or raise the distance if the gun covers too much of the screen.")
+            note(ar ? "صغّر الحجم أو زيد البُعد إذا السلاح يغطي الشاشة." : "Lower the size or raise the distance if the gear covers too much of the screen.")
         }
     }
 
@@ -305,6 +306,8 @@ struct SettingsView: View {
         group(ar ? "مستوى الصوت" : "Volume") {
             slider(ar ? "الصوت العام" : "Master volume", \.masterVolume, 0...1, id: "masterVol")
             slider(ar ? "الموسيقى" : "Music", \.musicVolume, 0...1, id: "musicVol")
+            toggle(ar ? "موسيقى أثناء الجولة" : "Music during matches", \.matchMusic, id: "matchMusicToggle")
+            note(ar ? "مطفية افتراضياً: بالجولة تسمع المؤثرات بس. موسيقى القائمة أهدأ." : "Off by default: matches play sound effects only. Menu music is quieter.")
             slider(ar ? "المؤثرات والطلقات" : "Sound effects", \.sfxVolume, 0...1, id: "sfxVol")
             slider(ar ? "الصوت والتنبيهات" : "Voice & call-outs", \.voiceVolume, 0...1, id: "voiceVol")
             note(ar ? "التنبيهات: العد التنازلي، الموجات، الزعيم. صفر = مطفي." : "Call-outs: countdown, waves, boss. 0 = off.")
@@ -364,6 +367,12 @@ struct SettingsView: View {
         group(ar ? "الواجهة أثناء اللعب" : "HUD") {
             slider(ar ? "حجم الواجهة" : "HUD size", \.hudScale, 0.75...1.25, id: "hudScale")
             slider(ar ? "شفافية الواجهة" : "HUD opacity", \.hudOpacity, 0.4...1, id: "hudOpacity")
+            toggle(ar ? "واجهة بسيطة (الافتراضي)" : "Minimal HUD (default)", \.hudMinimal, id: "minimalHudToggle")
+            note(ar ? "شريط صحة وشحنة رفيعين، حلقتين تنشين ورمي، وشارة نقاط صغيرة. طفّيها ترجع الواجهة المفصّلة." :
+                    "Thin health and charge bars, two ring buttons (AIM, FIRE) and one small score chip. Turn off for the detailed HUD.")
+            toggle(ar ? "اسم وصحة فوق كل عدو + أسهم للي برّا الشاشة" : "Name + health above enemies, arrows for off-screen ones", \.enemyTags, id: "enemyTagsToggle")
+            toggle(ar ? "زر رمي ثاني فوق التنشين (الواجهة البسيطة)" : "Second FIRE above AIM (minimal HUD)", \.minimalLeftFire, id: "minimalLeftFireToggle")
+            toggle(ar ? "رادار صغير (الواجهة البسيطة)" : "Small radar (minimal HUD)", \.minimalRadar, id: "minimalRadarToggle")
             toggle(ar ? "الرادار (الخريطة الصغيرة)" : "Minimap radar", \.minimap, id: "minimapToggle")
             toggle(ar ? "أرقام الضرر (أبيض، أحمر = نقطة ضعف)" : "Damage numbers (white, red = weak point)", \.damageNumbers, id: "damageNumbersToggle")
             toggle(ar ? "مقدمة اللعبة عند الفتح" : "Intro when the app opens", \.intro, id: "introToggle")
@@ -381,8 +390,8 @@ struct SettingsView: View {
                     }
                 }))
                 .font(Theme.body(MenuMetrics.body, .heavy)).accessibilityIdentifier("voiceToggle")
-            note(voiceNote ?? (ar ? "مسح الغرفة يشتغل بس إذا شغّلت الدرونات ورا الأثاث. الشبح ينحفظ على جهازك بس. الأوامر الصوتية على الآيفون نفسه بدون إنترنت وما نسجّل صوتك." :
-                                "The room scan only runs for the furniture option. The ghost stays on this iPhone. Voice commands run on this iPhone, offline; your voice is never recorded."))
+            note(voiceNote ?? (ar ? "مسح الغرفة يشتغل بس إذا شغّلت الدرونات ورا الأثاث. الشبح ينحفظ على جهازك بس. الأوامر الصوتية على الجهاز نفسه بدون إنترنت وما نسجّل صوتك." :
+                                "The room scan only runs for the furniture option. The ghost stays on this device. Voice commands run on this device, offline; your voice is never recorded."))
         }
     }
 
@@ -457,8 +466,8 @@ struct SettingsView: View {
         group(ar ? "الحركة" : "Motion") {
             toggle(ar ? "تقليل الحركة" : "Reduce motion", \.reduceMotion, id: "reduceMotionToggle")
             note(systemReduceMotion
-                 ? (ar ? "«تقليل الحركة» مشغّل بإعدادات الآيفون، فهو شغّال باللعبة هم." : "Reduce Motion is on in iPhone Settings, so it's on in the game too.")
-                 : (ar ? "بدون اهتزاز الشاشة، خلفية القائمة ثابتة، وهزّة السلاح من الانفجارات أخف." : "No screen shake, a still menu background and less gun kick from explosions."))
+                 ? (ar ? "«تقليل الحركة» مشغّل بتطبيق الإعدادات، فهو شغّال باللعبة هم." : "Reduce Motion is on in the Settings app, so it's on in the game too.")
+                 : (ar ? "بدون اهتزاز الشاشة، خلفية القائمة ثابتة، وهزّة السلاح من الانفجارات أخف." : "No screen shake, a still menu background and less gear kick from bursts."))
         }
         group(ar ? "الصوت كنص" : "Captions") {
             toggle(ar ? "ترجمة الأصوات المهمة" : "Sound captions", \.captions, id: "captionsToggle")
@@ -498,7 +507,7 @@ struct SettingsView: View {
             Text(L.t("settings.privacy.body")).font(Theme.body(MenuMetrics.body)).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("privacyText")
             note(ar ? "آثار الطلقات: الجهاز يعرف الجدران والأرضية بس حتى يحط علامة صغيرة تختفي بعد ثواني. ما يتسجل أو يتحفظ أو ينرفع شي." :
-                    "Shot marks: the iPhone only finds walls and floors to place a small mark that fades in seconds. Nothing is recorded, saved or uploaded.")
+                    "Shot marks: the device only finds walls and floors to place a small mark that fades in seconds. Nothing is recorded, saved or uploaded.")
             Label(L.t("settings.alerts.body"), systemImage: "bell.slash").font(Theme.body(MenuMetrics.caption, .medium)).foregroundStyle(Theme.dim)
             note(ar ? "Game Center تديره Apple: اسمك المستعار ونقاطك عند Apple، مو عندنا. المشتريات كلها عن طريق Apple." :
                     "Game Center is run by Apple: your alias and scores are held by Apple, not by us. All purchases go through Apple.")
@@ -508,8 +517,12 @@ struct SettingsView: View {
             }
             .font(Theme.body(MenuMetrics.body, .heavy))
         }
-        group(ar ? "الشكر والتراخيص" : "Credits") {
+        group(ar ? "حول اللعبة · الحقوق والتراخيص" : "About · Credits & licenses") {
             DisclosureGroup(isExpanded: $showLicenses) {
+                if ar {
+                    Text(Credits.arIntro).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
+                        .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                }
                 Text(Credits.text)
                     .font(.system(size: 10.5))
                     .foregroundStyle(Theme.dim)
@@ -648,16 +661,20 @@ struct LayoutEditor: View {
 /// Licences for the third-party assets bundled in Babylon AR.
 enum Credits {
     static let text = """
-    3D weapons and their PBR textures: "Arsenal 128" by RetroFleshed (Marc Macbain, retrofleshed.itch.io) — royalty-free game licence, credit appreciated. Renamed and re-finished for Babylon AR.
-    Real weapon recordings (shots, reloads, bolts, pumps): Free Firearms SFX Library (github.com/buddingmonkey) via RetroFleshed Arsenal 128 — CC0 1.0.
-    Muzzle flame card: RetroFleshed Arsenal 128 muzzle-flash pack — same licence as above.
+    Energy gear (all weapons), gadgets and their 3D shapes: original imaginative "Babylon sci-fi" designs made for Babylon AR (build 25). No real-world firearm is modelled or shown, and no third-party weapon art ships in the app.
+    Weapon, recharge, gadget, impact and burst sounds: synthesized for Babylon AR (original, build 25). No recordings of real firearms are used.
     3D drones & boss: "Quad-Rotor Recon Drone", "Spherical Hover Sentry Drone" and "Bipedal Combat Mech" by tevy (tevy.dev) — CC0 1.0.
     First-person arms: "fps arms (rigged only)" by para (opengameart.org, made with MakeHuman) — CC0 1.0. Gloves and sleeves re-textured for Babylon AR with ambientCG materials (Leather027, Leather039, Fabric036) — CC0 1.0.
-    Layered gunshots: the CC0 recordings above mixed with original sub punch, mechanical action and room-tail layers made for Babylon AR.
-    Other weapon and impact sounds: "Impacts/Gun/sfx" by Eldritch Grim; "Gunshots" by kurt — CC0 (opengameart.org).
     Effects: "50 CC0 Sci-Fi SFX" and "100 CC0 SFX" by rubberduck; "Explosion" by TinyWorlds; "Chunky Explosion" by Joth — CC0.
     Music: menu theme (maqam Hijaz, oud-style and frame drum) original to Babylon AR; "Fast fight / battle music (looped)" by XCVG; "Let the Games Begin" by section31; "Boss Battle Music" by Juhani Junkala (SubspaceAudio) — CC0.
     Preview lighting for store images: Poly Haven HDRIs (polyhaven.com) — CC0.
-    Interface, app icon, light effects, beacons, badges, weapon attachments, room-damage decals, weapon skin shaders, music and their sounds: original to Babylon AR.
+    Mode key art (menu pictures): rendered for Babylon AR from the models above with an original renderer and backdrops; no stock images.
+    Interface sounds (taps, waves, level-ups, beams): synthesized for Babylon AR, original.
+    Interface, app icon, light effects, beacons, badges, gear add-ons, scorch marks, finish shaders, music and their sounds: original to Babylon AR.
+    Fonts: Apple system fonts (SF Pro / SF Arabic), part of iOS. No maps, no map data, no third-party code or Swift packages are used.
+    CC0 1.0 (creativecommons.org/publicdomain/zero/1.0): no attribution required; credited here with thanks.
     """
+    /// Arabic note above the (English) licence list: licence names and titles stay in their original language.
+    static let arIntro = "كل الملفات اللي مو من صنعنا مرخّصة للاستعمال التجاري: CC0 (ملك عام). كل العتاد والأدوات وأصوات الرمي من تصميمنا، وما اكو أي سلاح حقيقي باللعبة. ما نستعمل خرائط ولا مكتبات برمجية خارجية. أسماء الأعمال والرخص مكتوبة بلغتها الأصلية تحت."
+
 }

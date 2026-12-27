@@ -416,12 +416,31 @@ enum TesterMode {
         return name == "sandboxReceipt" ? .sandbox : .production
     }
 
-    static var available: Bool { !underTest && allowed(env: environment, debug: isDebug) }
+    /// Build 25 (audit C1): tester tools exist only in binaries built with the TESTFLIGHT_TOOLS flag. CI sets it only
+    /// when asked for an internal-tools build; normal TestFlight builds (the ones that can go to App Review, which
+    /// also runs in sandbox) are built without it, so the reviewer and the App Store copy can never see it.
+    static var compiledIn: Bool {
+        #if TESTFLIGHT_TOOLS
+        return true
+        #else
+        return false
+        #endif
+    }
 
-    /// Settings › Tester: unlock all (on by default where it is available).
+    static var available: Bool { compiledIn && !underTest && allowed(env: environment, debug: isDebug) }
+
+    /// Settings › Tester: unlock all. Build 25: OFF by default (new key, so the build-24 "on" does not carry over).
+    private static let enabledKey25 = "lumo.tester.enabled.v25"
     static var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+        get { UserDefaults.standard.object(forKey: enabledKey25) as? Bool ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: enabledKey25) }
+    }
+
+    /// Build 25 (audit C2): at every launch, if tester mode is not allowed (store / review build) or switched off,
+    /// the real progress saved before tester mode first ran comes back automatically.
+    static func autoRestore(_ store: ProfileStore) {
+        guard hasBackup, !underTest, !active else { return }
+        restoreNormal(to: store)
     }
 
     static var active: Bool { available && enabled }
@@ -478,6 +497,7 @@ enum TesterMode {
         let d = UserDefaults.standard
         d.removeObject(forKey: backupKey)
         d.removeObject(forKey: enabledKey)
+        d.removeObject(forKey: enabledKey25)
     }
 }
 
@@ -612,7 +632,7 @@ enum ArenaMode: String, CaseIterable, Identifiable, Codable {
         case .zoneControl: return ar ? "السيطرة على المنطقة" : "Zone control"
         case .captureCore: return ar ? "خطف النواة" : "Capture the core"
         case .survival: return ar ? "صمود ضد الروبوتات" : "Robot survival"
-        case .sniperDuel: return ar ? "مبارزة القنّاصة" : "Sniper duel"
+        case .sniperDuel: return ar ? "مبارزة الرماح" : "Lance duel"
         case .oneShot: return ar ? "طلقة وحدة" : "One shot"
         }
     }
@@ -626,7 +646,7 @@ enum ArenaMode: String, CaseIterable, Identifiable, Codable {
         case .zoneControl: return ar ? "اوقف بالمنطقة المضيئة على أرضك والروبوتات تحاول تاخذها" : "Hold the glowing zone on your floor"
         case .captureCore: return ar ? "روح خذ نواة العدو وارجعها لقاعدتك، 3 مرات" : "Grab the enemy core and bring it home, 3 times"
         case .survival: return ar ? "موجات روبوتات بلا نهاية، أسلحة على الأرض" : "Endless robot waves, floor weapons"
-        case .sniperDuel: return ar ? "روبوتات قنّاصة على 50–100 م، استعمل المنظار" : "Sniper robots at 50–100 m, use the scope"
+        case .sniperDuel: return ar ? "روبوتات رماح على 50–100 م، استعمل العدسة" : "Lance robots at 50–100 m, use the lens"
         case .oneShot: return ar ? "كل إصابة تقتل — بالطرفين" : "Every hit is a kill — both ways"
         }
     }
@@ -637,7 +657,7 @@ enum ArenaMode: String, CaseIterable, Identifiable, Codable {
         case .trainingRange: return ar ? ["الأهداف تطلع قريبة وبعيدة، بعضها يتحرك", "الدقة وسرعة الرد هي نتيجتك", "ما تخسر، وما تنحسب خبرة"] : ["Targets near and far, some move", "Your accuracy and reaction are the score", "No fail, no XP"]
         case .aimDrills: return ar ? ["سريع: هدف واحد بكل مرة بمكان جديد", "تتبّع: لاحق هدف متحرك", "رد فعل: الهدف يطلع لثانية وحدة"] : ["Flick: one target at a time, new spot", "Tracking: follow a moving target", "Reflex: the target shows for one second"]
         case .botsTDM: return ar ? ["روبوتات بس (مو ناس)", "فريقك روبوتين يساعدونك", "إذا الدرع خلص ترجع بعد 3 ثواني"] : ["Robots only (never people)", "Two robot allies fight with you", "Shield gone = back in 3 s"]
-        case .weaponLadder: return ar ? ["تبدي بمسدس", "كل قتلة = السلاح الجاي", "خلّص كل الأسلحة حتى تفوز"] : ["You start with a pistol", "Every kill = the next weapon", "Finish every weapon to win"]
+        case .weaponLadder: return ar ? ["تبدي بالباعث اليدوي", "كل قتلة = السلاح الجاي", "خلّص كل الأسلحة حتى تفوز"] : ["You start with a hand emitter", "Every kill = the next weapon", "Finish every weapon to win"]
         case .zoneControl: return ar ? ["اوقف داخل الدائرة حتى تزيد سيطرتك", "روبوت داخلها وإنت برّا = يزيدون هم", "أول واحد 100٪ يفوز"] : ["Stand inside the ring to gain control", "A robot inside while you're out = they gain", "First to 100% wins"]
         case .captureCore: return ar ? ["النواة الحمرة بالطرف الثاني من الغرفة", "امشي لها (أقل من متر) حتى تاخذها", "ارجع لقاعدتك، 3 مرات = فوز"] : ["The red core is across the room", "Walk to it (under 1 m) to grab it", "Bring it home, 3 captures wins"]
         case .survival: return ar ? ["الموجات تصعب كل مرة", "أسلحة طاقة على الأرض: امشي لها أو اضغط «شيل»", "إذا الدرع خلص تنتهي"] : ["Waves get harder", "Energy weapons on the floor: walk to one or tap Pick up", "Shield gone = run over"]
@@ -701,7 +721,7 @@ enum ArenaRules {
         return hits * 100 + Int((acc * 100).rounded()) * 5 + Int(reaction.rounded())
     }
 
-    /// Weapon ladder order (ids from the catalogue; Pro / paid weapons are never forced on anyone, these are base guns).
+    /// Weapon ladder order (ids from the catalogue; Pro / paid weapons are never forced on anyone, this is the base gear).
     static let ladder = ["p9", "magnum", "smg", "shotgun", "ar", "ak", "tempest", "lmg", "sniper", "launcher"]
     static func ladderWeapons() -> [Blaster] {
         let all = ladder.compactMap { id in Blaster.all.first { $0.id == id } }
@@ -784,7 +804,7 @@ extension ProfileStore {
         return total
     }
     /// Owns at least one Pro pack (StoreKit entitlement); drives the PRO badge.
-    var ownsAnyPro: Bool { ProCatalog.products.contains { ProCatalog.owns($0) } }
+    var ownsAnyPro: Bool { ProCatalog.products.contains { ownsPro($0) } }
     var nameTier: NameTier { NameTier.shown(level: level, career: profile.career) }
     var collectorPercent: Int {
         let colors: Int = BeamColor.all.filter { ownsColor($0.id) }.count

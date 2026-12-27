@@ -149,6 +149,48 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// Build 25: Armory every tab with the top bar (Field Kit pushed it off screen on build 24), the new mode
+    /// picker + Home hero tile, the minimal HUD pieces, Settings › Account (reset to zero), credits.
+    func testSnapshotBuild25() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false }
+        let dv = [SnapshotTests.devices24[0], SnapshotTests.devices24[2], SnapshotTests.devices24[3]]   // SE, Pro Max, iPad mini
+        for lang in [Lang.ar, Lang.en] {
+            let st = richStore(lang)
+            for slot in ArmoryView.Slot.allCases {
+                shoot("50_armory_\(slot.rawValue)", lang: lang, store: st, devices: dv) { HomeView(open: { _ in }, initialTab: .armory, armorySlot: slot) }
+            }
+            shoot("51_home_hero", lang: lang, store: st, devices: dv) { HomeView(open: { _ in }, initialTab: .home) }
+            for g in ArenaGroup.allCases {
+                shoot("52_modes_\(g.rawValue)", lang: lang, store: st, devices: dv) { ChooseModeView(close: {}, open: { _ in }, initial: g) }
+            }
+            shoot("53_settings_account", lang: lang, store: st, devices: dv) { SettingsView(initialTab: .account) }
+            var h = SoloGame.HUD()
+            h.shield = 74; h.maxShield = 100; h.rounds = 6; h.mag = 30
+            h.tags25 = [EnemyTag25(id: "a", kind: .enemy, name: "BOT-07", hp: 0.6, x: 420, y: 160, onScreen: true),
+                        EnemyTag25(id: "b", kind: .enemy, name: "BOT-11", hp: 1, x: 30, y: 200, onScreen: false, angle: .pi)]
+            shoot("54_minimal_pieces", lang: lang, store: st, devices: dv) {
+                ZStack {
+                    Color(hex: 0x3A3F4A)
+                    EnemyTagLayer(tags: h.tags25)
+                    HStack {
+                        ThinBar(value: 0.74, number: 74, tint: .white, height: 140)
+                        Spacer()
+                        RingFace(size: 64, label: "AIM", tint: Theme.cyan, pressed: false)
+                        RingFace(size: 64, label: "FIRE", tint: .white, pressed: true)
+                        ReloadRing(size: 34, progress: 0.4, empty: false)
+                        Spacer()
+                        SegmentAmmoBar(rounds: 6, mag: 30, height: 140)
+                    }
+                    .padding(.horizontal, 20)
+                    CalloutLine(text: "TRIPLE TAG")
+                }
+            }
+        }
+    }
+
     private func sampleArenaHUD() -> SoloGame.HUD {
         var h = SoloGame.HUD()
         h.arenaTitle = ArenaMode.botsTDM.title

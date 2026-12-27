@@ -83,7 +83,7 @@ struct SetPartsStrip: View {
             part(ar ? "الطلاء" : "Finish") {
                 if let f = spec.finish { FinishThumb(model: blaster.model, skin: f, height: 22) } else { WeaponThumb(model: blaster.model, height: 22) }
             }
-            part(ar ? "الطلقة" : "Tracer") {
+            part(ar ? "الشعاع" : "Beam") {
                 Capsule().fill(LinearGradient(colors: [.white, spec.tracer.color, spec.tracer.color.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
                     .frame(width: 40, height: 5).shadow(color: spec.tracer.color, radius: 4)
             }
@@ -91,7 +91,7 @@ struct SetPartsStrip: View {
                 if let p = spec.proEffect { EmblemCanvas(art: EmblemArt.id(fx: p), hex: p.b, medallion: false).frame(width: 26, height: 26) }
                 else { EmblemCanvas(art: EmblemArt.id(for: spec.effect), hex: spec.tracer.hex, medallion: false).frame(width: 26, height: 26) }
             }
-            part(ar ? "الفوهة" : "Muzzle") {
+            part(ar ? "الباعث" : "Emitter") {
                 let c = Color(hex: spec.muzzle ?? spec.tracer.hex)
                 ZStack {
                     Circle().fill(RadialGradient(colors: [.white, c, c.opacity(0)], center: .center, startRadius: 0, endRadius: 13)).frame(width: 26, height: 26)

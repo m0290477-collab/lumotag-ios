@@ -37,6 +37,8 @@ enum AgeBracket: String, Codable, CaseIterable {
 
 struct AgeGate {
     static let cooldown: TimeInterval = 24 * 3600
+    /// Build 25: 17+ (was 12+).
+    static let minimumAge = 17
     /// Bracket for a year/month of birth on `now` (full years, birthday month counted as reached).
     static func bracket(year: Int, month: Int, now: Date = Date(), calendar: Calendar = Calendar(identifier: .gregorian)) -> AgeBracket? {
         let c = calendar.dateComponents([.year, .month], from: now)
@@ -44,13 +46,15 @@ struct AgeGate {
         var age = ny - year
         if nm < month { age -= 1 }
         guard age >= 0 else { return nil }
-        if age < 12 { return .under12 }
+        // build 25: the App Store rating is 17+. Under 17 cannot play (the `under12` case keeps its old name so saved
+        // answers decode; it now means "under the minimum age"). 17 = teen (friends / invites online), 18+ adult.
+        if age < AgeGate.minimumAge { return .under12 }
         return age < 18 ? .teen : .adult
     }
 
     private let defaults: UserDefaults
     private let key: String
-    init(defaults: UserDefaults = .standard, key: String = "babylon.ageGate.v1") { self.defaults = defaults; self.key = key }
+    init(defaults: UserDefaults = .standard, key: String = "babylon.ageGate.v25") { self.defaults = defaults; self.key = key }
 
     var stored: AgeBracket? { (defaults.string(forKey: key + ".b")).flatMap(AgeBracket.init(rawValue:)) }
     var answeredAt: Date? { defaults.object(forKey: key + ".t") as? Date }

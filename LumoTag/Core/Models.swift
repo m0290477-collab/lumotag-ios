@@ -49,7 +49,7 @@ extension UIColor {
     }
 }
 
-// MARK: - Weapons (laser-tag taggers: realistic 3D models, shots are light tracers)
+// MARK: - Gear (build 25: original sci-fi energy gear, shots are light beams; no real-world firearms)
 
 enum FireStyle: String, Codable { case single, auto, charge, spread, burst }
 
@@ -58,12 +58,12 @@ enum WeaponClass: String, Codable, CaseIterable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .pistol: return ar ? "مسدس" : "Pistol"
-        case .smg: return ar ? "رشاش صغير" : "SMG"
-        case .rifle: return ar ? "بندقية هجومية" : "Assault rifle"
-        case .shotgun: return ar ? "شوزن" : "Shotgun"
-        case .sniper: return ar ? "قنّاص" : "Sniper"
-        case .launcher: return ar ? "قاذف" : "Launcher"
+        case .pistol: return ar ? "باعث يدوي" : "Hand emitter"
+        case .smg: return ar ? "مكرّر التدفّق" : "Flux repeater"
+        case .rifle: return ar ? "كاربين النبض" : "Pulse carbine"
+        case .shotgun: return ar ? "باعث التشتّت" : "Scatter emitter"
+        case .sniper: return ar ? "رمح الضوء" : "Light lance"
+        case .launcher: return ar ? "مدفع النوفا" : "Nova cannon"
         }
     }
 }
@@ -248,7 +248,7 @@ enum PowerCore: String, Codable, CaseIterable, Identifiable {
     }
     var name: String {
         switch self {
-        case .coolant: return L.lang == .ar ? "تعبئة سريعة" : "Quick Reload"
+        case .coolant: return L.lang == .ar ? "شحن سريع" : "Quick Recharge"
         case .aegis: return L.lang == .ar ? "حصن" : "Aegis"
         case .overcharge: return L.lang == .ar ? "شحنة زايدة" : "Overcharge"
         case .mend: return L.lang == .ar ? "ترميم" : "Mend"
@@ -257,7 +257,7 @@ enum PowerCore: String, Codable, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .coolant: return L.lang == .ar ? "يعبّي المخزن فوراً" : "Instantly refills your magazine"
+        case .coolant: return L.lang == .ar ? "يشحن خلية الطاقة فوراً" : "Instantly recharges your power cell"
         case .aegis: return L.lang == .ar ? "4 ثواني ما ينحسب عليك أي إصابة" : "4 s where hits don't count"
         case .overcharge: return L.lang == .ar ? "الخمس أشعة الجاية +50٪ قوة" : "Next 5 beams +50% power"
         case .mend: return L.lang == .ar ? "يرجّع 40 من الدرع" : "Restores 40 shield"

@@ -87,30 +87,30 @@ extension ProfileStore {
         switch it.kind {
         case .finish(let sk):
             if ownsSkin(sk) { return skin(for: blaster).id == sk.id ? .equipped : .owned }
-            if let pr = sk.product { return sk.isPro ? .pro(pr) : .shop }
+            if let pr = sk.product { return .buy(SparkStore25.price(product: pr)) }   // build 25: Sparks only
             if level < sk.unlockLevel { return .locked(sk.unlockLevel) }
             return .buy(deal ?? sk.price)
         case .tracer(let c):
             if ownsColor(c.id) { return profile.colorID == c.id ? .equipped : .owned }
-            if let pr = c.product { return .pro(pr) }
+            if let pr = c.product { return .buy(SparkStore25.price(product: pr)) }
             return .buy(deal ?? Self.colorPrice(c))
         case .effect(let e):
             if profile.ownedEffects.contains(e.rawValue) { return profile.tagEffect == e.rawValue ? .equipped : .owned }
             return .buy(deal ?? e.price)
         case .proEffect(let p):
-            if ProCatalog.owns(p.product) { return profile.tagEffect == p.effectID ? .equipped : .owned }
-            return .pro(p.product)
+            if ownsPro(p.product) { return profile.tagEffect == p.effectID ? .equipped : .owned }
+            return .buy(deal ?? SparkStore25.price(product: p.product))
         case .charm(let c):
             if ownsCharm(c) { return profile.charmID == c.id ? .equipped : .owned }
-            if let pr = c.product { return .pro(pr) }
+            if let pr = c.product { return .buy(deal ?? SparkStore25.price(product: pr)) }
             if level < c.unlockLevel { return .locked(c.unlockLevel) }
             return .buy(deal ?? c.price)
         case .proSet(let p):
-            if ProCatalog.owns(p.product) { return skin(for: blaster).id == p.finishID ? .equipped : .owned }
-            return .pro(p.product)
+            if ownsPro(p.product) { return skin(for: blaster).id == p.finishID ? .equipped : .owned }
+            return .buy(deal ?? SparkStore25.price(product: p.product))
         case .look(let l):
             if ownsLook(l) { return equippedLook(l.kind)?.id == l.id ? .equipped : .owned }
-            if let pr = l.product { return .pro(pr) }
+            if let pr = l.product { return .pro(pr) }   // comes with its Pro set (bought with Sparks)
             if !l.req.met(profile) { return .needs(l.req.text) }
             return .buy(deal ?? l.price)
         }
@@ -127,7 +127,7 @@ extension ProfileStore {
             if let t = p.tracerID { selectColor(t) }
         case .charm(let c): equipCharm(c)
         case .proSet(let p):
-            guard ProCatalog.owns(p.product) else { return }
+            guard ownsPro(p.product) else { return }
             if let f = p.finishID { applySkin(WeaponSkin.by(f), to: blaster) }
             if let t = p.tracerID { selectColor(t) }
             if let e = p.effectID { selectProEffect(e) }
@@ -145,12 +145,20 @@ extension ProfileStore {
     func buyWithSparks(_ it: StoreItem, price: Int) -> Bool {
         guard case .buy = state(of: it, deal: price) else { return false }
         switch it.kind {
-        case .finish(let sk): return spendSparks(price) { $0.ownedSkins.append(sk.id) }
-        case .tracer(let c): return spendSparks(price) { $0.ownedColors.append(c.id) }
+        case .finish(let sk):
+            if let pr = sk.product { return spendSparks(price) { if !$0.ownedPro.contains(pr) { $0.ownedPro.append(pr) } } }
+            return spendSparks(price) { $0.ownedSkins.append(sk.id) }
+        case .tracer(let c):
+            if let pr = c.product { return spendSparks(price) { if !$0.ownedPro.contains(pr) { $0.ownedPro.append(pr) } } }
+            return spendSparks(price) { $0.ownedColors.append(c.id) }
         case .effect(let e): return spendSparks(price) { $0.ownedEffects.append(e.rawValue) }
-        case .charm(let c): return spendSparks(price) { $0.ownedCharms.append(c.id) }
+        case .charm(let c):
+            if let pr = c.product { return spendSparks(price) { if !$0.ownedPro.contains(pr) { $0.ownedPro.append(pr) } } }
+            return spendSparks(price) { $0.ownedCharms.append(c.id) }
+        case .proSet(let p), .proEffect(let p):
+            // build 25: Pro sets / effects are bought with Sparks (money buys Spark packs only)
+            return spendSparks(price) { if !$0.ownedPro.contains(p.product) { $0.ownedPro.append(p.product) } }
         case .look(let l): return buyLook(l, price: price)
-        default: return false
         }
     }
 }
@@ -447,7 +455,7 @@ struct StoreView: View {
         case .owned: Text(ar ? "عندك" : "Owned").foregroundStyle(.white.opacity(0.8))
         case .buy(let p): Text("✦ \(p)").foregroundStyle(store.profile.sparks >= p ? Theme.amber : Theme.dim)
         case .locked(let l): Label(L.f("home.level", l), systemImage: "lock.fill").foregroundStyle(Theme.dim)
-        case .pro(let id): Text(shop.price(id)).foregroundStyle(Color(hex: 0xFFE7A0))
+        case .pro(let id): Text("✦ \(SparkStore25.price(product: id))").foregroundStyle(Color(hex: 0xFFE7A0))
         case .shop: Label(L.t("store.shop"), systemImage: "bag.fill").foregroundStyle(Theme.gold)
         case .needs: Label(ar ? "مقفول" : "Locked", systemImage: "lock.fill").foregroundStyle(Theme.dim)
         }
@@ -599,10 +607,8 @@ struct StoreView: View {
         case .locked(let l): title = L.f("common.locked", l); enabled = false
         case .pro(let id):
             // build 20: a Pro look is bought through its Pro set (no new purchases)
-            if case .look = it.kind { title = (ar ? "ويه الطقم " : "With set ") + shop.price(id) } else {
-                title = (shop.phase == .buying(id) ? "…" : (ar ? "اشتري " : "Buy ") + shop.price(id))
-            }
-            tint = Color(hex: 0xE2B04A)
+            title = (ar ? "ويه الطقم ✦" : "With set ✦") + "\(SparkStore25.price(product: id))"
+            tint = Color(hex: 0xE2B04A); enabled = false
         case .shop: title = ar ? "بسوق بابل" : "In the Babylon Shop"; tint = Theme.gold
         case .needs: title = ar ? "خلّص الشرط أول" : "Meet the goal first"; enabled = false
         }
@@ -616,7 +622,7 @@ struct StoreView: View {
                         store.equip(it); SFX.shared.play(.cache); Haptics.shared.success(); message = L.f("store.got", it.name)
                     } else { Haptics.shared.warning() }
                 }
-            case .pro(let id): Task { await shop.buy(id) }
+            case .pro: break   // build 25: comes with its Pro set (Sparks)
             case .shop: section = .shop
             default: break
             }

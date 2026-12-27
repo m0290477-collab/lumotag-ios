@@ -101,7 +101,8 @@ struct WeaponThumb: View {
     var model: String
     var height: CGFloat
     var body: some View {
-        if let ui = UIImage(named: "thumb_" + model) {
+        // build 25: the sci-fi gear thumbnails (gthumb_*); the old realistic thumbs are never shown
+        if let ui = UIImage(named: "gthumb_" + model) ?? (model.hasPrefix("w_") ? nil : UIImage(named: "thumb_" + model)) {
             Image(uiImage: ui).resizable().interpolation(.high).scaledToFit().frame(height: height)
         } else {
             Image(systemName: "scope").font(.system(size: height * 0.8)).frame(height: height)

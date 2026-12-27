@@ -39,8 +39,8 @@ enum PurchaseIDs {
         case sparks500: return ar ? "500 شرارة" : "500 Sparks"
         case sparks1200: return ar ? "1200 شرارة" : "1,200 Sparks"
         case sparks3000: return ar ? "3000 شرارة" : "3,000 Sparks"
-        case midnight: return ar ? "أشكال العمليات الليلية" : "Midnight Ops Skins"
-        case inferno: return ar ? "أشكال الجحيم" : "Inferno Skins"
+        case midnight: return ar ? "تشطيبات ليل اللازورد" : "Lapis Night Finishes"
+        case inferno: return ar ? "تشطيبات لهب عشتار" : "Ishtar Flame Finishes"
         case founder: return ar ? "حزمة المؤسس" : "Founder Pack"
         default: return ProCatalog.pack(product: id)?.name ?? id
         }
@@ -178,6 +178,8 @@ final class PurchaseStore: ObservableObject {
 
     @MainActor
     func buy(_ id: String) async {
+        // build 25: money buys Spark packs only; old Pro / bundle products are never offered (restore still grants them)
+        guard SparkStore25.sellable(id) else { return }
         guard phase == .idle || phase == .loading else { return }
         if products[id] == nil { await load() }
         guard let p = products[id] else {
@@ -205,11 +207,20 @@ final class PurchaseStore: ObservableObject {
     /// Settings › Account › Restore Purchases.
     @MainActor
     func restore() async {
+        // build 25 (audit I2): one restore at a time (a second tap while it runs does nothing), and honest results
+        guard phase == .idle || phase == .loading else { return }
         phase = .restoring
         defer { phase = .idle }
-        try? await AppStore.sync()
+        var outcome: RestoreOutcome25.Sync = .ok
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            outcome = .cancelled
+        } catch {
+            outcome = .failed
+        }
         let n = await refreshEntitlements()
-        message = L.lang == .ar ? (n > 0 ? "رجّعنا مشترياتك." : "ما لگينا مشتريات سابقة.") : (n > 0 ? "Purchases restored." : "No previous purchases found.")
+        message = RestoreOutcome25.message(sync: outcome, restored: n, ar: L.lang == .ar)
     }
 
     @discardableResult

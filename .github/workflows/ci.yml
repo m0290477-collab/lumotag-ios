@@ -31,6 +31,10 @@ on:
         description: "UI-test devices (comma separated names)"
         required: false
         default: "iPhone 17 Pro Max,iPhone 16e"
+      tools:
+        description: "yes = TestFlight-only binary with the hidden tester tools (TESTFLIGHT_TOOLS); never submit such a build for App Review. no = store build"
+        required: false
+        default: "no"
 permissions:
   contents: read
 concurrency:
@@ -60,19 +64,24 @@ jobs:
               for line in str(v).splitlines():
                   if line.strip() and "BEGIN" not in line and "END" not in line:
                       print(f"::add-mask::{line.strip()}")
-          names = ["APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_KEY_IDENTIFIER", "APP_STORE_CONNECT_PRIVATE_KEY", "CERTIFICATE_PRIVATE_KEY", "SHOTS_KEY", "ASSETS_KEY"]
+          names = ["APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_KEY_IDENTIFIER", "APP_STORE_CONNECT_PRIVATE_KEY", "CERTIFICATE_PRIVATE_KEY", "SHOTS_KEY"]
           with open(os.environ["GITHUB_ENV"], "a") as f:
               for k in names:
                   if d.get(k):
                       f.write(f"{k}<<__LUMO_EOF__\n{d[k]}\n__LUMO_EOF__\n")
           print("values loaded")
           PY
-      - name: Licensed assets (decrypt)
+      - name: Tester tools flag (TestFlight-only builds)
+        if: inputs.tools == 'yes'
         run: |
-          [ -n "$ASSETS_KEY" ] || { echo "ASSETS_KEY missing"; exit 1; }
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:ASSETS_KEY -in secure/weapons.tgz.enc | tar xzf -
-          ls LumoTag/Resources/WeaponTex | wc -l
-          ls LumoTag/Resources/Models | wc -l
+          python3 - <<'PY'
+          s = open("project.yml").read()
+          key = "    CURRENT_PROJECT_VERSION:"
+          assert key in s, "settings anchor missing"
+          s = s.replace(key, '    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) TESTFLIGHT_TOOLS"\n' + key, 1)
+          open("project.yml", "w").write(s)
+          PY
+          grep -n "TESTFLIGHT_TOOLS" project.yml
       - name: Xcode + tools
         run: |
           X=$(ls -d /Applications/Xcode_2*.app | grep -vi beta | sort -V | tail -1)
@@ -193,5 +202,5 @@ jobs:
       - name: Clean up
         if: always()
         run: |
-          rm -rf build out LumoTag/Resources/WeaponTex ~/Library/MobileDevice/Provisioning\ Profiles/* 2>/dev/null || true
+          rm -rf build out ~/Library/MobileDevice/Provisioning\ Profiles/* 2>/dev/null || true
           keychain use-login 2>/dev/null || true

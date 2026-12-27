@@ -119,9 +119,9 @@ struct HomeProfileCard: View {
                 HStack {
                     Text(L.f("home.level", lv.level)).font(Theme.body(10, .heavy)).foregroundStyle(.white)
                     Spacer()
-                    Text("\(lv.into) / \(lv.needed) XP").font(Theme.num(9.5)).foregroundStyle(Theme.dim).environment(\.layoutDirection, .leftToRight)
+                    Text(XPText25.line(level: lv.level, into: lv.into, needed: lv.needed)).font(Theme.num(9.5)).foregroundStyle(Theme.dim).environment(\.layoutDirection, .leftToRight)
                 }
-                NumberBar(value: Double(lv.into), total: Double(lv.needed), tint: Theme.teal)
+                NumberBar(value: XPText25.frac(level: lv.level, into: lv.into, needed: lv.needed), total: 1, tint: Theme.teal)
                 if let n = next {
                     Text(ar ? "الرتبة الجاية: \(n.name) · مستوى \(n.level)" : "Next: \(n.name) · Lv \(n.level)")
                         .font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)

@@ -4,6 +4,7 @@ import SwiftUI
 struct RewardsPanel: View {
     @EnvironmentObject var store: ProfileStore
     @State private var message: String?
+    @State private var cacheAsk = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L.t("rewards.daily")).font(Theme.title(16))
@@ -35,7 +36,13 @@ struct RewardsPanel: View {
                 .accessibilityIdentifier("claimDaily")
                 Spacer()
                 Text(L.f("rewards.caches", store.profile.caches)).font(Theme.body(13, .heavy))
-                Button(L.t("rewards.open")) {
+                Button(L.t("rewards.open")) { cacheAsk = true }
+                .font(Theme.body(13, .heavy)).padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Capsule().fill(store.profile.caches > 0 ? Theme.magenta : Color.white.opacity(0.1)))
+                .foregroundStyle(store.profile.caches > 0 ? .black : Theme.dim)
+                .disabled(store.profile.caches == 0)
+                .accessibilityIdentifier("openCache")
+                .cacheOdds($cacheAsk, missingColors: store.missingCacheColors) {
                     if let r = store.openCache() {
                         SFX.shared.play(.cache); Haptics.shared.success()
                         switch r {
@@ -45,11 +52,6 @@ struct RewardsPanel: View {
                         }
                     }
                 }
-                .font(Theme.body(13, .heavy)).padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Capsule().fill(store.profile.caches > 0 ? Theme.magenta : Color.white.opacity(0.1)))
-                .foregroundStyle(store.profile.caches > 0 ? .black : Theme.dim)
-                .disabled(store.profile.caches == 0)
-                .accessibilityIdentifier("openCache")
             }
             Text(L.t("rewards.odds")).font(Theme.body(10)).foregroundStyle(Theme.dim)
             if let message { Text(message).font(Theme.body(13, .heavy)).foregroundStyle(Theme.lime) }
@@ -235,18 +237,11 @@ struct LumoShop: View {
                     card(id, symbol: "sparkles", tint: Theme.amber, detail: ar ? "+\(PurchaseIDs.sparks(for: id)) شرارة" : "+\(PurchaseIDs.sparks(for: id)) Sparks", owned: false)
                 }
             }
-            Text(ar ? "أشكال مميزة (لكل الأسلحة)" : "Premium finishes (every weapon)").font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
-            HStack(spacing: 10) {
-                ForEach([PurchaseIDs.midnight, PurchaseIDs.inferno, PurchaseIDs.founder], id: \.self) { id in
-                    let skins = WeaponSkin.all.filter { $0.product == id }
-                    let names = skins.map(\.name).joined(separator: " · ")
-                    let extra = id == PurchaseIDs.founder ? (ar ? " + 2000 شرارة" : " + 2,000 Sparks") : ""
-                    card(id, symbol: id == PurchaseIDs.founder ? "crown.fill" : "paintpalette.fill", tint: id == PurchaseIDs.founder ? Theme.cyan : Theme.magenta,
-                         detail: names + extra, owned: Entitlements.shared.owns(id), skins: skins)
-                }
-            }
-            Text(ar ? "المشتريات تتم عن طريق Apple ومتأكد منها على جهازك. ما اكو إعلانات، وما اكو صناديق عشوائية للبيع. كل شي باللعبة يتحصّل باللعب؛ المدفوع أشكال واختصارات بس. بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
-                    "Purchases are handled by Apple and verified on this iPhone. No ads, no random boxes for money. Everything in the game can be earned by playing; paid items are looks and shortcuts only. In TestFlight purchases are sandbox tests with no charge.")
+            Text(ar ? "بالفلوس تنشرى حزم الشرارات بس. كل الأطقم والتأثيرات والميداليات (وتشطيبات ليل اللازورد ولهب عشتار) تنشرى بالشرارات من المتجر، أو تكسب الشرارات باللعب، التحديات والعجلة اليومية. ما اكو إعلانات وما اكو جوائز عشوائية مدفوعة. بالأونلاين ولوحات الصدارة الكل يلعب بقوة العتاد الأساسية. المشتريات عن طريق Apple ومتأكد منها على جهازك؛ بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
+                    "Money buys Spark packs only. Every Pro set, effect and medal (and the Lapis Night and Ishtar Flame finishes) is bought with Sparks in the store, and Sparks are earned by playing, challenges and the daily wheel. No ads and no paid random rewards. Online and on leaderboards everyone plays with base gear stats. Purchases are handled by Apple and verified on this device; in TestFlight they are sandbox tests with no charge.")
+                .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            Text(ar ? "«استرجاع المشتريات» يرجّع أي طقم Pro اشتريته بالفلوس قبل. حزم الشرارات تنضاف وقت الشراء وما تحتاج استرجاع." :
+                    "Restore Purchases brings back any Pro item you bought with money before. Spark packs are added when bought and don't need restoring.")
                 .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             Button(ar ? "استرجاع المشتريات" : "Restore Purchases") { Task { await shop.restore() } }
                 .font(Theme.body(12, .heavy)).foregroundStyle(Theme.teal)

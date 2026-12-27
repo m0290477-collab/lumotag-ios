@@ -85,6 +85,13 @@ final class SoloGame: ObservableObject {
         var arenaFracB: Double? = nil
         var pickupName: String? = nil
         var respawnIn: Int? = nil
+        // build 25: name + HP above each enemy, red edge arrows for the ones out of view, labels on pickups
+        var tags25: [EnemyTag25] = []
+        // build 25: carried gadget (nil = none in this mode)
+        var gadget: String? = nil
+        var gadgetCharges = 0
+        var gadgetWait: Double = 0
+        var gadgetOn = false
     }
 
     /// Which solo mode this run plays (Practice has none).
@@ -241,6 +248,8 @@ final class SoloGame: ObservableObject {
     var pickupPool: [Blaster] = []
     /// Build 23: scope step while aiming.
     var zoomStep: Double = 1
+    /// Build 25: this run may go on Game Center leaderboards (base weapon stats, or online).
+    let rankedEligible: Bool
 
     /// Finger down on a FIRE button: the first round leaves at once (no waiting for the next AR frame);
     /// finger up: stop (a tap that has not fired yet still fires one round on the next tick).
@@ -276,6 +285,7 @@ final class SoloGame: ObservableObject {
     var lastGhostT: Float = 0
     var shieldUsed: Double?
     var shieldEnd: Double = 0
+    var gadget25 = GadgetState25()
     var shieldEntity: Entity?
     var heardID = 0
     var lastHeatCheck: Double = 0
@@ -319,20 +329,27 @@ final class SoloGame: ObservableObject {
         default: self.missions = SoloMissions(seed: sd)
         }
         self.xpBefore = store.profile.xp
-        self.loadout = Loadout(primary: store.moddedPrimary, secondary: store.moddedSecondary,
-                               tunes: [store.tune(store.blaster.id), store.tune(store.secondary.id)])
+        // build 25 (audit I5): online everyone plays base weapon stats (no Spark upgrades or attachments, which Sparks
+        // bought with money could buy); solo runs with upgrades still play, but only base-stat runs go on leaderboards
+        let online = kind == .solo && OnlineSession.current != nil
+        let tunes = [store.tune(store.blaster.id), store.tune(store.secondary.id)]
+        let upgraded = !FairPlay25.isBase(tunes: tunes, attachments: store.attachments(for: store.blaster).count + store.attachments(for: store.secondary).count)
+        self.rankedEligible = online || !upgraded
+        self.loadout = online ? Loadout(primary: store.blaster, secondary: store.secondary, tunes: [0, 0])
+                              : Loadout(primary: store.moddedPrimary, secondary: store.moddedSecondary, tunes: tunes)
         self.beamColor = BeamColor.by(store.profile.colorID).ui
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
-        core.proEffect = ProCatalog.ownsContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
+        core.proEffect = store.ownsProContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
         // build 21: the equipped charm hangs on the weapon in matches
         core.weapon.charm = ProCatalog.charm(id: store.profile.charmID).flatMap { store.ownsCharm($0) ? $0 : nil }
         core.impactScale = 1.3   // build 21: hit effects read clearly on drones
         core.weapon.beamColor = beamColor
+        core.weapon.lightTag = false   // build 25: the shared rig may come from a friends match
         // build 16: the effect pools and drone shots are warmed in `prepare` (a step per frame, behind the curtain)
         for w in loadout.weapons { core.weapon.prebuild(w) }
         core.weapon.set(loadout.current, skin: store.skin(for: loadout.current), animated: false)
         core.virtualZoomEnabled = true
-        core.ballistic = true   // build 20: solo vs virtual drones = ballistic look (party stays energy beams)
+        core.ballistic = ShotStyle25.solo == .ballistic   // build 25: energy beams everywhere (no bullet tracers / holes)
         if core.isAR { state = .warmup(5.0) }
         let sh = Build10FX.shield()
         core.camRig.addChild(sh)
@@ -351,7 +368,8 @@ final class SoloGame: ObservableObject {
         core.onTracking = { [weak self] s in
             guard let self else { return }
             let h = TrackingHint(s)
-            self.hud.tracking = h.text(ar: L.lang == .ar)
+            // build 25: small hint at the top before the fight; mid-match only camera stopped / finding your spot
+            self.hud.tracking = TrackingHint25.visible(h, fighting: self.state == .fighting) ? h.text(ar: L.lang == .ar) : nil
             self.trackingHoldsFire = h.holdsEnemyFire
         }
         syncWeaponHUD()
@@ -415,12 +433,15 @@ final class SoloGame: ObservableObject {
 
     func stop() {
         MatchResume.clear()   // build 23: left on purpose (or Play again): nothing to resume
+        gadgetCleanup()
         core.pause()
         core.onFrame = nil
         trigger = false
         VoiceCommander.shared.stop()
         VoiceCommander.shared.onCommand = nil
         if kind == .treasure { core.setRoomOcclusion(false) }
+        // build 25 (audit I6): free the ladder / pickup weapons' maps when the match ends
+        ModelLibrary.leaveMatch(keepingModels: [store.blaster.model, store.secondary.model])
     }
 
     // MARK: Build 23: background / foreground (iOS may end a big AR app left in the background)
@@ -704,6 +725,7 @@ final class SoloGame: ObservableObject {
         }
         }
         build10Frame(dt, pose)
+        gadgetFrame(dt, pose)
         loadout.update(now: now)
         // auto-fire (Settings › Controls): fires while the crosshair is on a target
         // build 23: Settings › Controls › Fire mode = Simple fires by itself while the crosshair is on a drone
@@ -715,7 +737,7 @@ final class SoloGame: ObservableObject {
         // build 23: crosshair bloom recovers slowly while firing, fast once you let go
         spreadHeat = max(0, spreadHeat - Double(dt) * (latch.down ? CrosshairBloom.recoverHeld : CrosshairBloom.recoverReleased))
         updateTargetLock(pose)
-        if now - lastRadar > 0.1 { lastRadar = now; updateRadar(pose) }
+        if now - lastRadar > 0.1 { lastRadar = now; updateRadar(pose); updateTags25(pose) }
         publish()
     }
 
@@ -797,6 +819,35 @@ final class SoloGame: ObservableObject {
         if rounded != hud.blips { hud.blips = rounded }
     }
 
+    /// Build 25: screen tags for the minimal HUD (10 Hz, positions rounded so the HUD only redraws when they move).
+    func updateTags25(_ pose: ArenaCore.Pose) {
+        guard GameConfig.settings.enemyTags || radarRevealing, state != .over else { if !hud.tags25.isEmpty { hud.tags25 = [] }; return }
+        let v = core.view
+        let screen = v.superview?.bounds.size ?? v.bounds.size
+        let o = v.frame.origin
+        func tag(_ id: String, _ kind: EnemyTag25.Kind, _ name: String, _ hp: Double, _ p: SIMD3<Float>) -> EnemyTag25 {
+            let front = simd_dot(p - pose.pos, pose.fwd) > 0.05
+            let pt = core.project(p).map { CGPoint(x: $0.x + o.x, y: $0.y + o.y) }
+            let r = EnemyTagRule.place(point: pt, inFront: front, screen: screen)
+            let m = Int(SpawnRules.flatDistance(p, pose.pos).rounded())
+            return EnemyTag25(id: id, kind: kind, name: name, hp: (hp * 20).rounded() / 20,
+                              x: (r.x / 2).rounded() * 2, y: (r.y / 2).rounded() * 2, onScreen: r.onScreen,
+                              angle: (r.angle * 20).rounded() / 20, metres: m)
+        }
+        var out: [EnemyTag25] = []
+        for d in drones where d.spawnT > 0.3 {
+            let lift: Float = d.parts.grounded ? d.parts.halfHeight * 1.15 + 0.1 : d.parts.radius + 0.12
+            let head = d.position + SIMD3<Float>(0, lift, 0)
+            let hp = Double(max(0, d.hp)) / Double(max(1, d.maxHP))
+            out.append(tag("d\(d.uid)", d.boss != nil ? .boss : .enemy, d.name, hp, head))
+        }
+        for (i, w) in b24.pickups.enumerated() where w.readyAt <= now {
+            let t = tag("p\(i)", .pickup, w.blaster.name, 1, w.pos + SIMD3<Float>(0, 0.55, 0))
+            if t.onScreen { out.append(t) }   // pickups: no edge arrows, only a small label when in view
+        }
+        if out != hud.tags25 { hud.tags25 = out }
+    }
+
     func addFeed(_ left: String, _ right: String, color: UInt32, mine: Bool = true) {
         feedID += 1
         var f = hud.feed
@@ -834,11 +885,10 @@ final class SoloGame: ObservableObject {
 
     func spawn(_ spec: DroneSpec?, _ boss: BossKind?, hp: Int, pose: ArenaCore.Pose) {
         let facing = atan2(pose.fwd.z, pose.fwd.x)
-        var theta = facing + Float.random(in: -1.5...1.5)
-        // build 10: only into open directions of the real room, never behind a near surface
-        // build 15: at least 3.5 m away (2.5 m in a small room), drones hold 3-5 m
-        if let a = arena, let open = a.openAngle(near: theta) { theta = open + Float.random(in: -0.18...0.18) }
-        let small = arena?.isSmall ?? false
+        // build 25: new enemies are spread across the view in front of you (not stacked, not behind you), away from
+        // the ones already there, 8-12 m away (never under 6 m); they hold 3.5 m+ from you (Spawn25)
+        let taken = drones.map { atan2($0.position.z - pose.pos.z, $0.position.x - pose.pos.x) }
+        let theta = Spawn25.angle(facing: facing, existing: taken, pick: Float.random(in: 0...1))
         let d: Drone
         if let boss {
             let parts = DroneFactory.boss(boss)
@@ -864,8 +914,8 @@ final class SoloGame: ObservableObject {
                           height: Float.random(in: 0.9...1.6), omega: Float.random(in: 0.25...0.5) * (Bool.random() ? 1 : -1),
                           fire: spec.kind == .stinger ? spec.kind.fireEvery * Double.random(in: 0.8...1.6) : 999)
             } else {
-                let wanted = SpawnRules.wantedRadius(small: small, unit: Float.random(in: 0...0.85))
-                let radius = arena?.radius(atAngle: theta, wanted: wanted) ?? wanted
+                let roomFree = arena.map { $0.free(atAngle: theta) }
+                let radius = Spawn25.radius(unit: Float.random(in: 0...1), roomFree: roomFree)
                 let w = spec.kind.speed / radius * (Bool.random() ? 1 : -1)
                 // build 24: robot modes use humanoid sci-fi robots (clearly machines) instead of drones
                 let unitParts = arenaMode?.usesRobots == true ? DroneFactory.robot(ally: false) : parts
@@ -884,7 +934,7 @@ final class SoloGame: ObservableObject {
         }
         if d.emerge == nil {
             // no gate / wall: materialise in open space, at least 3.5 m from you (2.5 m in a small room; bosses 4 m)
-            let minD = d.boss != nil ? (arena?.bossMin ?? SpawnRules.bossMin) : (arena?.spawnMin ?? SpawnRules.minDistance)
+            let minD = d.boss != nil ? Spawn25.bossMin : Spawn25.spawnMin
             d.parts.root.position = SpawnRules.pushOut(d.parts.root.position, from: pose.pos, fallbackDir: pose.fwd, minimum: minD)
         }
         d.lastPos = d.parts.root.position
@@ -927,7 +977,10 @@ final class SoloGame: ObservableObject {
     func soloFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
         if waveActive {
             spawnTimer -= Double(dt)
-            if spawnTimer <= 0, !spawnQueue.isEmpty {
+            // build 25: at most 3 enemies at once on Normal (Easy 2, Hard+ 4); the rest wait in the queue
+            if spawnTimer <= 0, !spawnQueue.isEmpty,
+               kind == .defend || Spawn25.mayRelease(alive: drones.count, difficulty: arenaMode?.usesRobots == true ? botDifficulty : nil,
+                                                     bossAlive: drones.contains { $0.boss != nil }) {
                 let s = spawnQueue.removeFirst()
                 spawn(s.0, s.1, hp: s.2, pose: pose)
                 spawnTimer = s.1 != nil ? 1.2 : 0.42
@@ -958,8 +1011,7 @@ final class SoloGame: ObservableObject {
                     if d.hopTimer <= 0 {
                         d.hopTimer = Float.random(in: 0.9...1.5)
                         d.theta += Float.random(in: -0.9...0.9)
-                        let wanted = Float.random(in: SpawnRules.preferredMin...4.6)
-                        d.radius = arena?.radius(atAngle: d.theta, wanted: wanted, floor: SpawnRules.preferredMin) ?? wanted
+                        d.radius = Spawn25.band(unit: Float.random(in: 0...1))
                         d.height = Float.random(in: -0.4...0.7)
                         d.waypoint = orbitPos(d)
                     }
@@ -967,10 +1019,10 @@ final class SoloGame: ObservableObject {
                     d.parts.root.position = p + (d.waypoint - p) * min(1, dt * 3.2 * speedScale)
                 } else if d.kind == .seeker {
                     // build 15: seekers close in only to 2.5 m, then burst there (never in your face)
-                    d.radius = max(SpawnRules.holdMin, d.radius - dt * (d.kind?.speed ?? 0.5) * 0.4 * speedScale)
+                    d.radius = max(Spawn25.holdMin, d.radius - dt * (d.kind?.speed ?? 0.5) * 0.4 * speedScale)
                     d.theta += dt * 0.25
                     d.parts.root.position = orbitPos(d)
-                    if d.spawnT >= 1 && (d.radius <= SpawnRules.holdMin + 0.001 || SpawnRules.flatDistance(d.parts.root.position, pose.pos) <= SpawnRules.holdMin + 0.15) {
+                    if d.spawnT >= 1 && (d.radius <= Spawn25.holdMin + 0.001 || SpawnRules.flatDistance(d.parts.root.position, pose.pos) <= Spawn25.holdMin + 0.15) {
                         engineHurt(12, from: d.position, pose: pose)
                         core.explosion(at: d.position, color: d.color)
                         SFX.shared.play(.explosion)
@@ -1010,10 +1062,13 @@ final class SoloGame: ObservableObject {
             // build 15: hold range from where you are now (you may have walked): never under 2.5 m (bosses 4 m,
             // 3 m in a small room); a drone that would come closer slides back out and keeps strafing
             if kind != .defend || d.boss != nil {
-                let hold = EngageRules.holdDistance(boss: d.boss != nil, arena: arena)
+                let hold = Spawn25.hold(boss: d.boss != nil)
                 let p0 = d.parts.root.position
                 if SpawnRules.flatDistance(p0, pose.pos) < hold {
-                    d.parts.root.position = SpawnRules.pushOut(p0, from: pose.pos, fallbackDir: pose.fwd, minimum: hold)
+                    let out = SpawnRules.pushOut(p0, from: pose.pos, fallbackDir: pose.fwd, minimum: hold)
+                    // build 25: slide back out smoothly (a hard snap every frame read as jitter); never under 2.5 m
+                    let k = SpawnRules.flatDistance(p0, pose.pos) < SpawnRules.holdMin ? 1 : Arena25.holdBlend(dt: dt)
+                    d.parts.root.position = p0 + (out - p0) * k
                 }
             }
             // face the player and bank into turns
@@ -1244,7 +1299,7 @@ final class SoloGame: ObservableObject {
             store.recordOnline(score: engine.score, won: top)
             GameCenter.shared.submitOnline(score: engine.score, seconds: now)
         } else {
-            GameCenter.shared.submit(mode: .waves, score: engine.score, seconds: now, wave: engine.wave)
+            if rankedEligible { GameCenter.shared.submit(mode: .waves, score: engine.score, seconds: now, wave: engine.wave) }
         }
         SFX.shared.play(.lose)
         Music.shared.play(.menu)
@@ -1365,7 +1420,7 @@ final class SoloGame: ObservableObject {
         saveGhost(score: o.rankValue)
         award = store.recordMode(o, drones: engine.dronesCleared, fired: engine.beamsFired, landed: engine.hitsLanded)
         store.addPlayTime(now)
-        GameCenter.shared.submit(mode: m, score: o.score, seconds: now, wave: o.waves, rushClear: m == .bossRush && won ? o.seconds : nil)
+        if rankedEligible { GameCenter.shared.submit(mode: m, score: o.score, seconds: now, wave: o.waves, rushClear: m == .bossRush && won ? o.seconds : nil) }
         SFX.shared.play(won ? .win : .lose)
         Music.shared.play(.menu)
     }
@@ -1493,7 +1548,8 @@ final class SoloGame: ObservableObject {
         engine.fired()
         let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1)
         let muzzle = core.muzzle(pose)
-        let cone = hud.aiming ? b.spread * 0.4 : b.spread + Float(spreadHeat) * 0.004
+        // build 25: aimed shots go exactly down the screen-centre ray (what is in the reticle is what gets hit)
+        let cone = AimRay25.cone(base: b.spread + Float(spreadHeat) * 0.004, aiming: hud.aiming)
         let width: Float = b.cls == .sniper || b.cls == .launcher ? 0.016 : (b.cls == .shotgun ? 0.006 : 0.009)
         for _ in 0..<max(1, b.pellets) {
             let dir = ArenaCore.jitter(pose.fwd, up: pose.up, right: pose.right, cone: b.pellets > 1 ? b.spread : cone)
@@ -1999,7 +2055,7 @@ extension SoloGame {
             if core.perf.isHot && VoiceCommander.shared.listening {
                 VoiceCommander.shared.stop()
                 let ar = L.lang == .ar
-                toast(ar ? "الأوامر الصوتية توقفت" : "VOICE COMMANDS PAUSED", ar ? "الجهاز حار؛ الأزرار شغالة" : "The iPhone is hot; buttons still work")
+                toast(ar ? "الأوامر الصوتية توقفت" : "VOICE COMMANDS PAUSED", ar ? "الجهاز حار؛ الأزرار شغالة" : "The device is hot; buttons still work")
             }
         }
     }

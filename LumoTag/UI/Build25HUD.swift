@@ -1,0 +1,409 @@
+import SwiftUI
+
+// Build 25 minimal match HUD (default ON; Settings › HUD › Minimal HUD off = the build-24 "Detailed" HUD).
+// Owner on build 24: "the screen is confusing / cluttered". Kept: tiny pause top-left, one small score chip
+// top-centre, a thin vertical health bar on the left, a thin segmented ammo bar on the right, two thin ring buttons
+// (AIM left, FIRE right), a small zoom chip above AIM, a small reload ring by the ammo, LOW AMMO near the gun, a small
+// Pick up chip only when a pickup is in reach, and short callouts under the crosshair. No full-screen tints, no big
+// banners, no damage-number spam, no radar unless turned on.
+
+/// Thin outlined ring button (AIM / FIRE). The touch surface is the instant UIKit pad (first round on touch-down).
+struct RingFace: View {
+    var size: CGFloat
+    var label: String
+    var tint: Color
+    var pressed: Bool
+    var active: Bool = false
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.black.opacity(pressed || active ? 0.28 : 0.12))
+            Circle().strokeBorder(tint.opacity(pressed || active ? 1 : 0.8), lineWidth: pressed ? 2.5 : 1.6)
+            Text(label).font(.system(size: max(10, size * 0.17), weight: .heavy, design: .rounded)).italic()
+                .foregroundStyle(tint.opacity(0.95))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.35), radius: 3)
+        .scaleEffect(pressed ? 0.93 : 1)
+        .animation(.spring(response: 0.14, dampingFraction: 0.6), value: pressed)
+    }
+}
+
+/// Thin vertical bar with the number above it (health on the left).
+struct ThinBar: View {
+    var value: Double        // 0...1
+    var number: Int
+    var tint: Color
+    var height: CGFloat
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("\(number)").font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(.white.opacity(0.9))
+                .monospacedDigit().shadow(color: .black.opacity(0.6), radius: 2)
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color.white.opacity(0.18))
+                Capsule().fill(tint).frame(height: max(2, height * CGFloat(max(0, min(1, value)))))
+            }
+            .frame(width: MinimalHUDLayout.barW, height: height)
+            .shadow(color: .black.opacity(0.4), radius: 2)
+        }
+        .fixedSize()
+    }
+}
+
+/// Thin segmented ammo bar with the count above it (yellow when low, red when empty).
+struct SegmentAmmoBar: View {
+    var rounds: Int
+    var mag: Int
+    var height: CGFloat
+    var body: some View {
+        let n = AmmoBar25.segments(mag: mag)
+        let lit = AmmoBar25.lit(rounds: rounds, mag: mag)
+        let st = AmmoBar25.state(rounds: rounds, mag: mag)
+        let c: Color = st == .empty ? Color(hex: 0xFF4A4A) : (st == .low ? Theme.amber : .white)
+        VStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text("\(rounds)").font(.system(size: 12, weight: .heavy, design: .rounded)).foregroundStyle(c).monospacedDigit()
+                Text("/\(mag)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+            }
+            .shadow(color: .black.opacity(0.6), radius: 2)
+            .fixedSize()
+            VStack(spacing: 1.5) {
+                ForEach(0..<n, id: \.self) { i in
+                    Rectangle().fill(n - 1 - i < lit ? c : Color.white.opacity(0.18))
+                }
+            }
+            .frame(width: MinimalHUDLayout.barW, height: height)
+            .shadow(color: .black.opacity(0.4), radius: 2)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Small reload ring (shows progress while reloading).
+struct ReloadRing: View {
+    var size: CGFloat
+    var progress: Double?
+    var empty: Bool
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.black.opacity(0.18))
+            Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1.2)
+            if let p = progress {
+                Circle().trim(from: 0, to: CGFloat(p)).stroke(Theme.amber, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).padding(2)
+            }
+            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: size * 0.38, weight: .bold))
+                .foregroundStyle(empty ? Theme.amber : .white.opacity(0.85))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Name + thin HP bar above each enemy, red triangles at the screen edge for enemies out of view, and small labels
+/// floating over pickups.
+struct EnemyTagLayer: View {
+    var tags: [EnemyTag25]
+    var body: some View {
+        ZStack {
+            ForEach(tags) { t in
+                if t.onScreen {
+                    if t.kind == .pickup {
+                        Text(t.name.uppercased()).font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white).shadow(color: .black.opacity(0.8), radius: 2)
+                            .position(x: t.x, y: t.y)
+                    } else {
+                        VStack(spacing: 2) {
+                            Text(t.name.uppercased()).font(.system(size: t.kind == .boss ? 10.5 : 9, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.92)).lineLimit(1).fixedSize()
+                                .shadow(color: .black.opacity(0.8), radius: 2)
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.black.opacity(0.45))
+                                Capsule().fill(Color(hex: 0xFF3B3B)).frame(width: (t.kind == .boss ? 70 : 42) * CGFloat(t.hp))
+                            }
+                            .frame(width: t.kind == .boss ? 70 : 42, height: 3)
+                        }
+                        .position(x: t.x, y: t.y - 10)
+                    }
+                } else if t.kind != .pickup {
+                    EdgeTriangle()
+                        .fill(Color(hex: 0xFF3B3B))
+                        .frame(width: 14, height: 12)
+                        .rotationEffect(.radians(t.angle + .pi / 2))
+                        .shadow(color: .black.opacity(0.5), radius: 2)
+                        .position(x: t.x, y: t.y)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .environment(\.layoutDirection, .leftToRight)
+        .animation(.linear(duration: 0.1), value: tags)
+    }
+}
+
+struct EdgeTriangle: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// One short line under the crosshair (replaces the big centre banners: TRIPLE TAG, DOWN — back in 3, WAVE 5).
+struct CalloutLine: View {
+    var text: String?
+    var color: Color = .white
+    var body: some View {
+        if let t = text {
+            Text(Callout25.short(t)).font(.system(size: 12, weight: .heavy, design: .rounded)).italic()
+                .foregroundStyle(color)
+                .shadow(color: .black.opacity(0.8), radius: 2)
+                .offset(y: 44)
+                .transition(.opacity)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("callout")
+        }
+    }
+}
+
+/// The controls and readouts of the minimal HUD, placed from MinimalHUDLayout (pure maths, unit-tested).
+struct MinimalHUD25: View {
+    @ObservedObject var game: SoloGame
+    var hud: SoloGame.HUD
+    var lefty: Bool
+    var bars: CGFloat
+    @EnvironmentObject var store: ProfileStore
+
+    var body: some View {
+        GeometryReader { g in
+            let ins = (top: g.safeAreaInsets.top, left: g.safeAreaInsets.leading, bottom: g.safeAreaInsets.bottom, right: g.safeAreaInsets.trailing)
+            let full = CGSize(width: g.size.width + ins.left + ins.right, height: g.size.height + ins.top + ins.bottom)
+            let st = store.profile.settings
+            let l = MinimalHUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: st.minimalLeftFire,
+                                          treasure: game.kind == .treasure, bars: bars, scale: CGFloat(st.hudScale),
+                                          gadget: hud.gadget != nil)
+            let dx = -ins.left, dy = -ins.top
+            let empty = hud.rounds == 0
+            let ammoState = AmmoBar25.state(rounds: hud.rounds, mag: hud.mag)
+            ZStack {
+                // pause
+                Button { Haptics.shared.tap(); game.setPaused(true) } label: {
+                    Image(systemName: "pause.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Color.black.opacity(0.25)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("pauseButton")
+                .accessibilityLabel(L.lang == .ar ? "إيقاف" : "Pause")
+                .position(x: l.pause.midX + dx, y: l.pause.midY + dy)
+
+                // score / mode chip (one line, top centre)
+                Text(scoreLine)
+                    .font(.system(size: 12, weight: .heavy, design: .rounded)).italic()
+                    .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 10).frame(height: 22)
+                    .background(Capsule().fill(Color.black.opacity(0.35)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
+                    .fixedSize()
+                    .environment(\.layoutDirection, .leftToRight)
+                    .position(x: l.score.midX + dx, y: l.score.midY + dy)
+                    .accessibilityIdentifier("scoreChip")
+                if let t = hud.tracking {
+                    Text(t).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Theme.amber)
+                        .padding(.horizontal, 8).frame(height: 18)
+                        .background(Capsule().fill(Color.black.opacity(0.35)))
+                        .fixedSize()
+                        .position(x: l.score.midX + dx, y: l.score.maxY + 14 + dy)
+                }
+                if st.minimalRadar {
+                    RadarView(blips: hud.blips).scaleEffect(0.55).frame(width: 52, height: 52)
+                        .position(x: l.pause.midX + dx + 50, y: l.pause.midY + dy + 22)
+                }
+                // health (left) and ammo (right)
+                ThinBar(value: Double(hud.shield) / Double(max(1, hud.maxShield)), number: hud.shield,
+                        tint: Double(hud.shield) / Double(max(1, hud.maxShield)) > 0.3 ? .white : Color(hex: 0xFF4A4A), height: l.health.height)
+                    .position(x: l.health.midX + dx, y: l.health.midY + dy)
+                    .accessibilityIdentifier("healthBar")
+                SegmentAmmoBar(rounds: hud.rounds, mag: hud.mag, height: l.ammo.height)
+                    .position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
+                    .onTapGesture { game.inspect() }
+                    .accessibilityIdentifier("ammoBar")
+                if ammoState != .normal {
+                    Text(ammoState == .empty ? (L.lang == .ar ? "اشحن" : "RECHARGE") : (L.lang == .ar ? "الشحنة قليلة" : "LOW CHARGE"))
+                        .font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(ammoState == .empty ? Color(hex: 0xFF4A4A) : .white)
+                        .shadow(color: .black.opacity(0.8), radius: 2)
+                        .position(x: l.lowAmmo.x + dx, y: l.lowAmmo.y + dy)
+                        .allowsHitTesting(false)
+                }
+                // reload ring
+                Button { game.reload() } label: { ReloadRing(size: l.reload.width, progress: hud.reload, empty: empty) }
+                    .buttonStyle(.plain)
+                    .frame(width: max(44, l.reload.width), height: max(44, l.reload.height))
+                    .accessibilityIdentifier("reloadButton")
+                    .accessibilityLabel(L.lang == .ar ? "شحن" : "Recharge")
+                    .position(x: l.reload.midX + dx, y: l.reload.midY + dy)
+                // zoom chip above AIM
+                ZoomChip(step: hud.zoomStep, aiming: hud.aiming) { game.cycleZoom() }
+                    .scaleEffect(0.85)
+                    .position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
+                // AIM ring
+                aimRing(size: l.aim.width)
+                    .position(x: l.aim.midX + dx, y: l.aim.midY + dy)
+                // FIRE ring(s)
+                InstantPress(minHit: max(88, l.fire.width), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
+                    RingFace(size: l.fire.width, label: empty ? (L.lang == .ar ? "اشحن" : "CHARGE") : (L.lang == .ar ? "رمي" : "FIRE"),
+                             tint: empty ? Theme.amber : .white, pressed: pressed)
+                }
+                .accessibilityIdentifier("fireButton")
+                .position(x: l.fire.midX + dx, y: l.fire.midY + dy)
+                if let lf = l.fireLeft {
+                    InstantPress(minHit: max(72, lf.width), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
+                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : "FIRE", tint: .white, pressed: pressed)
+                    }
+                    .accessibilityIdentifier("fireLeft")
+                    .position(x: lf.midX + dx, y: lf.midY + dy)
+                }
+                if let sc = l.scan {
+                    Button { game.scanPulse() } label: {
+                        ZStack {
+                            Circle().strokeBorder(Theme.goldHi.opacity(hud.scanWait == 0 ? 0.95 : 0.4), lineWidth: 1.5)
+                            Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.goldHi)
+                        }
+                        .frame(width: sc.width, height: sc.height)
+                        .overlay(CooldownRing(frac: hud.scanWait))
+                    }
+                    .accessibilityIdentifier("scanButton")
+                    .position(x: sc.midX + dx, y: sc.midY + dy)
+                }
+                // build 25: gadget ring (charges left as a small number, cool-down sweep)
+                if let gr = l.gadget, let gid = hud.gadget, let g = Gadget(rawValue: gid) {
+                    Button { game.useGadget() } label: {
+                        GadgetRing(gadget: g, charges: hud.gadgetCharges, wait: hud.gadgetWait, active: hud.gadgetOn, size: gr.width)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: max(48, gr.width), height: max(48, gr.height))
+                    .accessibilityIdentifier("gadgetButton")
+                    .accessibilityLabel(g.name)
+                    .position(x: gr.midX + dx, y: gr.midY + dy)
+                }
+                // pick up: only when a pickup is aimed at / in reach (the game decides), small
+                if let pk = hud.pickupName {
+                    Button { Haptics.shared.tap(); game.pickUpWeapon() } label: {
+                        Label((L.lang == .ar ? "شيل " : "Pick up ") + pk, systemImage: "hand.raised.fill")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(Capsule().fill(Color(hex: 0xFFC13D).opacity(0.92)))
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("pickupButton")
+                    .position(x: l.pickup.midX + dx, y: l.pickup.midY + dy)
+                }
+                // mission / toast: small, top-right, short
+                if let t = hud.toast {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(t.title).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Theme.lime)
+                        Text(t.detail).font(.system(size: 9.5, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.85))
+                    }
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+                    .position(x: full.width - ins.right - 110 + dx, y: l.score.midY + 30 + dy)
+                    .transition(.opacity)
+                    .id(t.id)
+                    .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    /// The one-line chip at the top: what matters in this mode, nothing else.
+    private var scoreLine: String {
+        let ar = L.lang == .ar
+        var parts: [String] = []
+        if game.arenaMode != nil {
+            if let line = hud.arenaLine { parts.append(line) } else if let t = hud.arenaTitle { parts.append(t) }
+            if hud.timeLeft > 0 && hud.timeLeft < 3000 { parts.append(SoloModeMenu.clock(Double(hud.timeLeft))) }
+            if let r = hud.respawnIn { parts.append(ar ? "ترجع بعد \(r)" : "BACK IN \(r)") }
+        } else {
+            switch game.kind {
+            case .solo:
+                parts.append(ar ? "الموجة \(max(1, hud.wave))" : "WAVE \(max(1, hud.wave))")
+                parts.append("\(hud.score)")
+                if let b = hud.bossName { parts.append(b) }
+            case .practice:
+                parts.append("\(hud.timeLeft)s"); parts.append(ar ? "حلقات \(hud.rings)" : "RINGS \(hud.rings)")
+            case .timeAttack:
+                parts.append("\(hud.timeLeft)s"); parts.append(ar ? "تاغ \(hud.tags)" : "TAGS \(hud.tags)")
+            case .defend:
+                parts.append(ar ? "الموجة \(max(1, hud.modeWave))/\(DefendRules.waves)" : "WAVE \(max(1, hud.modeWave))/\(DefendRules.waves)")
+                parts.append((ar ? "النواة " : "CORE ") + "\(Int(((hud.coreFrac ?? 1) * 100).rounded()))%")
+            case .bossRush:
+                parts.append(ar ? "زعيم \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)" : "BOSS \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)")
+                parts.append(SoloModeMenu.clock(Double(hud.elapsed)))
+            case .treasure:
+                parts.append(SoloModeMenu.clock(Double(hud.timeLeft)))
+                parts.append((ar ? "الآثار " : "ARTIFACTS ") + "\(hud.found)/\(game.treasureFound.total)")
+            }
+        }
+        if hud.combo >= 3 { parts.append("x\(hud.mult)") }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    private func aimRing(size: CGFloat) -> some View {
+        let label = L.lang == .ar ? "تنشين" : "AIM"
+        return Group {
+            if store.profile.settings.adsHold {
+                InstantPress(minHit: max(72, size), a11y: label, onChange: { game.setAim($0) }) { pressed in
+                    RingFace(size: size, label: label, tint: Theme.cyan, pressed: pressed, active: hud.aiming)
+                }
+            } else {
+                Button { game.toggleAim() } label: {
+                    RingFace(size: size, label: label, tint: Theme.cyan, pressed: false, active: hud.aiming)
+                        .frame(width: max(72, size), height: max(72, size)).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .accessibilityIdentifier("aimButton")
+    }
+
+    private var lookDrag: ((CGFloat, CGFloat) -> Void)? {
+        guard !game.core.isAR else { return nil }
+        return { dx, dy in game.look(dx: Float(dx), dy: Float(dy)) }
+    }
+}
+
+/// Build 25: the gadget's small ring button.
+struct GadgetRing: View {
+    var gadget: Gadget
+    var charges: Int
+    var wait: Double
+    var active: Bool
+    var size: CGFloat
+    var body: some View {
+        let c = Color(hex: gadget.hex)
+        let ready = charges > 0 && wait == 0
+        ZStack {
+            Circle().fill(Color.black.opacity(active ? 0.32 : 0.18))
+            Circle().strokeBorder(c.opacity(ready ? 0.95 : 0.35), lineWidth: 1.6)
+            if wait > 0 {
+                Circle().trim(from: 0, to: CGFloat(wait)).stroke(c.opacity(0.8), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).padding(2)
+            }
+            Image(systemName: gadget.symbol).font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(c.opacity(ready ? 1 : 0.45))
+        }
+        .frame(width: size, height: size)
+        .overlay(alignment: .topTrailing) {
+            Text("\(charges)").font(.system(size: 9, weight: .heavy, design: .rounded)).monospacedDigit()
+                .foregroundStyle(.black).padding(.horizontal, 4).frame(minWidth: 14, minHeight: 14)
+                .background(Capsule().fill(charges > 0 ? c : Color.gray))
+                .offset(x: 3, y: -3)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 3)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}

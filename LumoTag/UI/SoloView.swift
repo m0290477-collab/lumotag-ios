@@ -52,6 +52,8 @@ struct SoloView: View {
                 pickupPool = Array(Blaster.all.filter { b in !list.contains { $0.id == b.id } }.shuffled().prefix(3))
                 list += pickupPool
             }
+            // build 25: the extra weapons (ladder / floor pickups) load 512 px maps; the two you hold keep full size
+            ModelLibrary.lowResWeapons = WeaponTextureBudget25.lowRes(all: list.map(\.model), equipped: [store.blaster.model, store.secondary.model])
             let weapons = list.map { (model: $0.model, skin: store.skin(for: $0)) }
             // strong iPhones: 2048 maps for the equipped (primary) weapon only, picked before anything loads
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
@@ -107,6 +109,8 @@ private struct SoloStage: View {
     var body: some View {
         let hud = game.hud
         let bars = self.bars
+        // build 25: minimal HUD by default (Settings › HUD › Minimal HUD); off = the build-24 detailed HUD
+        let minimal = store.profile.settings.hudMinimal
         ZStack {
             ARContainer(view: game.core.view)
                 .ignoresSafeArea()
@@ -134,10 +138,13 @@ private struct SoloStage: View {
             if !hud.scope && !hud.over { RangeReadout(text: hud.rangeText) }
             if hud.scope && game.core.isAR { ScopeMarks(step: hud.zoomStep, range: hud.rangeText) }
             DamageIndicatorLayer(marks: hud.damage)
-            if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
+            if minimal {
+                if store.profile.settings.enemyTags && !hud.over { EnemyTagLayer(tags: hud.tags25) }
+            } else if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
             Letterbox(on: hud.letterbox)
 
             // top bar
+            if !minimal {
             VStack(spacing: 6) {
                 HStack(alignment: .top) {
                     if store.profile.settings.minimap && !bars { RadarView(blips: hud.blips) } else { Color.clear.frame(width: 10, height: 10) }
@@ -248,18 +255,23 @@ private struct SoloStage: View {
             .scaleEffect(store.profile.settings.hudScale, anchor: .top)
             .opacity(hud.over ? 0 : store.profile.settings.hudOpacity)   // build 20: nothing of the HUD shows under the results
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hud.combo >= 3)
+            }
 
-            if let t = hud.toast, !hud.over {
+            if minimal && !hud.over {
+                // build 25: big centre banners / streak calls become one short line under the crosshair
+                CalloutLine(text: hud.streak?.title ?? hud.banner, color: hud.streak != nil ? Theme.amber : .white)
+            }
+            if let t = hud.toast, !hud.over, !minimal {
                 VStack { Spacer(); HStack { MissionToastView(toast: t).id(t.id); Spacer() } }
                     .padding(.leading, 120).padding(.bottom, 150)
             }
-            if let s = hud.streak, !hud.over {
+            if let s = hud.streak, !hud.over, !minimal {
                 StreakBannerView(call: s).id(s.id).offset(y: -96)
             }
             CountdownCinematic(value: hud.countdown)
             CaptionsLayer()   // build 17: optional sound captions
 
-            if let b = hud.banner, !hud.over {
+            if let b = hud.banner, !hud.over, !minimal {
                 Text(b).font(Theme.title(34)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.7), radius: 6)
                     .padding(.horizontal, 22).padding(.vertical, 8)
@@ -269,7 +281,10 @@ private struct SoloStage: View {
                     .accessibilityIdentifier("banner")
             }
 
-            if bars && !hud.over {
+            if minimal && !hud.over {
+                MinimalHUD25(game: game, hud: hud, lefty: lefty, bars: bars ? barWidth : 0)
+                    .opacity(max(0.6, store.profile.settings.hudOpacity))
+            } else if bars && !hud.over {
                 barControls(hud, width: barWidth)
                     .opacity(max(0.55, store.profile.settings.hudOpacity))
             } else if !hud.over {
@@ -576,7 +591,7 @@ private struct SoloStage: View {
         let title = m.usesRobots ? (won ? (ar ? "فزت!" : "VICTORY") : (ar ? "خسرت" : "DEFEAT")) : (ar ? "خلص التدريب" : "TRAINING DONE")
         let sub = m == .aimDrills ? "\(m.title) · \(game.drill.name)" : m.title
         let model = ResultModel(title: title, win: won || !m.usesRobots, subtitle: sub, mvpName: nil, mvpLine: nil,
-                                stats: stats, award: game.award, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+                                stats: stats, award: game.award, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
         return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
             .id(game.award?.xp ?? -1)
     }
@@ -610,7 +625,7 @@ private struct SoloStage: View {
         stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
         // solo: no MVP card (there is only one player); MVP is a party-match thing
         let model = ResultModel(title: title, win: o.won || o.medal > 0, subtitle: sub, mvpName: nil,
-                                mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+                                mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
         return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
             .id(a?.xp ?? -1)
     }
@@ -626,7 +641,7 @@ private struct SoloStage: View {
             stats.append((ar ? "النقاط" : "Score", "\(hud.score)"))
             let model = ResultModel(title: t.found >= t.total ? (ar ? "لگيت كل الكنوز!" : "ALL TREASURE FOUND!") : (ar ? "انتهى الصيد" : "HUNT OVER"),
                                     win: t.found >= t.total, subtitle: ar ? "صيد كنوز بابل" : "Babylon treasure hunt",
-                                    mvpName: nil, mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+                                    mvpName: nil, mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
             return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
                 .id(a?.xp ?? -1)
         }
@@ -647,7 +662,7 @@ private struct SoloStage: View {
             subtitle: solo ? L.f("solo.best", store.profile.stats.bestWave) : L.f("practice.score", hud.rings),
             mvpName: nil,
             mvpLine: nil,
-            stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp)
+            stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
         return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
             .id(a?.xp ?? -1)
     }

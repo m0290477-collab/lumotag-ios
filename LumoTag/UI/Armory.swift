@@ -20,6 +20,11 @@ struct ArmoryView: View {
 
     enum Slot: String, CaseIterable { case primary, secondary, kit }
 
+    init(isSheet: Bool, initialSlot: Slot = .primary) {
+        self.isSheet = isSheet
+        _slot = State(initialValue: initialSlot)
+    }
+
     private var weapon: Blaster {
         if Blaster.exists(selected) { return Blaster.by(selected) }
         return slot == .secondary ? store.secondary : store.blaster
@@ -45,6 +50,10 @@ struct ArmoryView: View {
             if slot != .kit { strip }
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
+        // build 25: the Armory never grows taller than the space under the top bar (Field Kit pushed the whole
+        // menu, top bar included, off the top of the screen); panels scroll inside instead
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
         .background(isSheet ? AnyView(ArenaBackdrop()) : AnyView(Color.clear))
         .spendConfirm($spend, balance: store.profile.sparks)
     }
@@ -283,7 +292,16 @@ struct ArmoryView: View {
                 Text(L.f("common.locked", l)).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
             case .shop:
                 if let pr = sk.product {
-                    Button(sk.isPro ? ((ar ? "اشتري " : "Buy ") + shop.price(pr)) : L.t("store.shop")) { Task { await shop.buy(pr) } }
+                    // build 25: premium / Pro finishes cost Sparks (money buys Spark packs only)
+                    let price = SparkStore25.price(product: pr)
+                    Button((ar ? "اشتري ✦" : "Buy ✦") + "\(price)") {
+                        spend = SpendRequest(what: sk.name, cost: price) {
+                            if store.spendSparks(price, grant: { if !$0.ownedPro.contains(pr) { $0.ownedPro.append(pr) } }) {
+                                store.applySkin(sk, to: b); previewSkin = nil; SFX.shared.play(.cache); Haptics.shared.success()
+                            } else { Haptics.shared.warning() }
+                        }
+                    }
+                    .disabled(store.profile.sparks < price)
                         .font(Theme.body(11, .heavy)).foregroundStyle(.black)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(Color(hex: 0xE2B04A)))
@@ -387,6 +405,46 @@ struct ArmoryView: View {
         .accessibilityIdentifier("weapon_\(b.id)")
     }
 
+    // MARK: gadgets (build 25)
+
+    private func gadgetRow(_ g: Gadget) -> some View {
+        let owned = store.ownsGadget(g)
+        let on = owned && store.gadget == g
+        let lvl = GadgetRules.unlockLevel(g)
+        let locked = !owned && store.level < lvl
+        let price = GadgetRules.price(g)
+        let ar = L.lang == .ar
+        return Button {
+            Haptics.shared.tap()
+            if owned { store.equipGadget(g) }
+            else if !locked {
+                spend = SpendRequest(what: g.name, cost: price) { if store.buyGadget(g) { Haptics.shared.success() } }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: g.symbol).font(.title3).foregroundStyle(Color(hex: g.hex).opacity(owned ? 1 : 0.5)).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(g.name).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+                    Text(g.detail).font(Theme.body(11, .medium)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.85)
+                    Text((ar ? "شحنات: " : "Charges: ") + "\(GadgetRules.charges(g))").font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
+                }
+                Spacer()
+                if owned {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Theme.lime : Theme.dim)
+                } else if locked {
+                    Label(L.f("common.locked", lvl), systemImage: "lock.fill").font(Theme.body(11, .heavy)).foregroundStyle(Theme.dim).labelStyle(.titleAndIcon)
+                } else {
+                    Text("✦\(price)").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
+                }
+            }
+            .padding(9)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+        }
+        .buttonStyle(.plain)
+        .disabled(locked)
+        .accessibilityIdentifier("gadget_\(g.rawValue)")
+    }
+
     // MARK: field kit (power cores) + tracer colour
 
     private var fieldKit: some View {
@@ -415,6 +473,14 @@ struct ArmoryView: View {
                             .disabled(!unlocked)
                             .accessibilityIdentifier("core_\(c.rawValue)")
                         }
+                        // build 25: gadgets (one is carried into robot / drone matches)
+                        Text(L.lang == .ar ? "الأدوات" : "Gadgets").font(Theme.title(16))
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                        Text(L.lang == .ar ? "وحدة تنشال للمباراة، بشحنات قليلة. ضوء بس، بدون دم. بأوضاع الروبوتات والدرونات." :
+                                "One goes into each robot / drone match with a few charges. Light effects only.")
+                            .font(Theme.body(11, .medium)).foregroundStyle(Theme.dim)
+                            .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                        ForEach(Gadget.allCases) { g in gadgetRow(g) }
                     }
                 }
             }
@@ -423,8 +489,10 @@ struct ArmoryView: View {
             .background(MenuPanel())
             VStack(alignment: .leading, spacing: 8) {
                 Text(L.t("loadout.colors")).font(Theme.title(16))
+                // build 25: distinct swatches only (near-identical colours removed), scrolling inside the panel
+                ScrollView(showsIndicators: false) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 10) {
-                    ForEach(BeamColor.all + ProCatalog.tracers.filter { store.ownsColor($0.id) }) { c in
+                    ForEach(TracerSwatches.distinct(BeamColor.all + ProCatalog.tracers.filter { store.ownsColor($0.id) }, keep: store.profile.colorID)) { c in
                         let owned = store.ownsColor(c.id)
                         Button { store.selectColor(c.id); Haptics.shared.tap() } label: {
                             ZStack {
@@ -435,9 +503,14 @@ struct ArmoryView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!owned)
+                        .accessibilityIdentifier("tracer_\(c.id)")
                     }
                 }
+                .padding(.vertical, 4)
+                }
+                .frame(maxHeight: .infinity)
                 Text(L.t("armory.colors.hint")).font(Theme.body(11)).foregroundStyle(Theme.dim)
+                    .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .frame(width: 280)

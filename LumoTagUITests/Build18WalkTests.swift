@@ -136,21 +136,24 @@ final class Build18WalkTests: XCTestCase {
         tap(app, "closeSheet")
         alive(app, "settings closed")
 
-        // play: every mode card -> surroundings check -> back
-        tap(app, "playButton")
+        // play (build 25 mode picker): Home hero tile -> tabs -> tile -> START -> surroundings check -> back
+        tap(app, "heroTile")
         shot(app, "\(lang)-11-choose-mode")
-        for m in ["modeFFA", "modeTeams", "modePractice"] {
+        for (tab, m) in [("room", "mode_ffa"), ("room", "mode_teams"), ("training", "mode_practice")] {
+            tap(app, "modeTab_" + tab)
             tap(app, m)
+            tap(app, "modeStart")
             XCTAssertTrue(exists(app, "checkAgree"), "\(m) shows the surroundings check")
             tap(app, "checkBack")
         }
-        tap(app, "modeSolo")
-        for s in ["solo_waves", "solo_defend", "solo_timeAttack", "solo_bossRush", "solo_treasure"] {
+        tap(app, "modeTab_solo")
+        for s in ["mode_waves", "mode_defend", "mode_timeAttack", "mode_bossRush", "mode_treasure"] {
             XCTAssertTrue(exists(app, s, 1), "\(s) card")
         }
         shot(app, "\(lang)-12-solo-modes")
-        tap(app, "soloModesClose")
-        tap(app, "modeOnline")
+        tap(app, "modeTab_online")
+        tap(app, "mode_online")
+        tap(app, "modeStart")
         tap(app, "checkAgree")
         shot(app, "\(lang)-13-online")
         tap(app, "onlineSignIn", required: false)
@@ -158,7 +161,10 @@ final class Build18WalkTests: XCTestCase {
         alive(app, "online back")
 
         // squad lobby: host, team mode, respawn switch, rules line
-        tap(app, "modeTeams")
+        tap(app, "heroTile", required: false)
+        tap(app, "modeTab_room")
+        tap(app, "mode_teams")
+        tap(app, "modeStart")
         tap(app, "checkAgree")
         tap(app, "hostButton")
         XCTAssertTrue(exists(app, "roomCode", 3))

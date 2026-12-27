@@ -138,7 +138,11 @@ enum GameConfig {
     /// Build 11: the LiDAR room mesh only runs when an optional room feature needs it (drones using real cover, or
     /// the treasure hunt). Set by the match before the AR session starts. Off = cheap plane ray casts only.
     static var wantsRoomMesh = false
-    static var frameRate: Int { settings.frameRate }
+    /// Build 25: Auto = 60 fps on A15+ while cool (30 when warm or Battery saver), else the manual choice.
+    static var frameRate: Int {
+        Camera25.frameRate(setting: settings.frameRate, auto: settings.autoFrameRate, capable: DeviceClass25.capable60,
+                           thermalNominal: ProcessInfo.processInfo.thermalState == .nominal, saver: settings.batterySaver)
+    }
 
     /// Pushes the audio / haptics levels into their engines.
     static func apply() {
@@ -146,6 +150,10 @@ enum GameConfig {
         SFX.shared.sfxLevel = Float(s.masterVolume * s.sfxVolume)
         SFX.shared.voiceLevel = Float(s.masterVolume * s.voiceVolume)
         Music.shared.level = Float(s.masterVolume * s.musicVolume)
+        // build 25: turning match music off mid-match stops it at once (on turns back on at the next track change)
+        let wasOn = Music.matchMusic
+        Music.matchMusic = s.matchMusic
+        if wasOn && !s.matchMusic && Music.shared.isMatchTrack { Music.shared.stop() }
         Haptics.shared.strength = Float(s.hapticStrength)
         ArenaCore.occlusionWanted = s.occlusion
         ArenaCore.cameraView = s.cameraView

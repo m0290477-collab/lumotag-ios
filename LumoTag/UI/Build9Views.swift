@@ -98,7 +98,7 @@ struct ProfileCard: View {
             Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.title(15)).foregroundStyle(.white).lineLimit(1)
             Text(rank.name).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal).lineLimit(1)
             ProgressView(value: Double(lv.into), total: Double(max(1, lv.needed))).tint(Theme.teal)
-            Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(10)).foregroundStyle(Theme.dim)
+            Text(XPText25.line(level: lv.level, into: lv.into, needed: lv.needed)).font(Theme.body(10)).foregroundStyle(Theme.dim)
             Divider().overlay(Color.white.opacity(0.15))
             statRow("trophy.fill", L.t("stats.wins"), "\(store.profile.stats.wins)")
             statRow("water.waves", L.t("stats.bestWave"), "\(store.profile.stats.bestWave)")
@@ -321,7 +321,7 @@ struct EntryGate: View {
 
     private var lockedView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(ar ? "هاللعبة لعمر 12 سنة وفوق" : "This game is for ages 12 and up", systemImage: "figure.and.child.holdinghands")
+            Label(ar ? "هاللعبة لعمر 17 سنة وفوق" : "This game is for ages 17 and up", systemImage: "person.fill.checkmark")
                 .font(Theme.title(20)).foregroundStyle(Theme.amber)
             Text(ar ? "اسأل أبوك أو أمك عن ألعاب تناسب عمرك. نشوفك من تكبر!" : "Ask a parent about games that suit your age. See you when you're older!")
                 .font(Theme.body(14, .medium)).foregroundStyle(.white)
@@ -343,26 +343,26 @@ struct EntryGate: View {
                 } label: { pickLabel(month.map { monthName($0) } ?? (ar ? "الشهر" : "Month")) }
                 .accessibilityIdentifier("ageMonth")
             }
-            Text(ar ? "ما نحفظ تاريخ ميلادك، بس فئة العمر على جهازك." : "We don't keep the date, only an age group on this iPhone.")
+            Text(ar ? "ما نحفظ تاريخ ميلادك، بس فئة العمر على جهازك." : "We don't keep the date, only an age group on this device.")
                 .font(Theme.body(11)).foregroundStyle(Theme.dim)
         }
-        ForEach(1...5, id: \.self) { i in
+        ForEach(1...7, id: \.self) { i in
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: ["square.dashed", "figure.stand", "person.2.fill", "light.beacon.max.fill", "clock"][i - 1])
+                Image(systemName: ["square.dashed", "figure.stand", "person.2.fill", "light.beacon.max.fill", "clock", "bolt.trianglebadge.exclamationmark.fill", "car.fill"][i - 1])
                     .frame(width: 22).foregroundStyle(Theme.amber)
                 Text(L.t("safety.\(i)")).font(Theme.body(13, .medium)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         if bracket == .teen {
-            Text(ar ? "لولي الأمر: اللعب أونلاين للأصدقاء والدعوات بس، وماكو دردشة كتابة. المشتريات عن طريق Apple (اطلب للشراء يشتغل)."
-                    : "For parents: online play is friends and invites only, with no text chat. Purchases go through Apple (Ask to Buy applies).")
+            Text(ar ? "لعمر 17: اللعب أونلاين للأصدقاء والدعوات بس، وماكو دردشة كتابة. المشتريات عن طريق Apple."
+                    : "At 17: online play is friends and invites only, with no text chat. Purchases go through Apple.")
                 .font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
         }
         Button { agreed.toggle(); Haptics.shared.tap() } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(agreed ? Theme.teal : Theme.dim)
-                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر 12+)" : "I read the safety tips and accept the Terms of Use (ages 12+)")
+                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر 17+)" : "I read the safety tips and accept the Terms of Use (ages 17+)")
                     .font(Theme.body(13, .heavy)).foregroundStyle(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
         }

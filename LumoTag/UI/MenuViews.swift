@@ -41,6 +41,7 @@ struct StatLine: View {
 struct RewardsView: View {
     @EnvironmentObject var store: ProfileStore
     @State private var message: String?
+    @State private var cacheAsk = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,7 +83,11 @@ struct RewardsView: View {
                         Text(L.f("rewards.caches", store.profile.caches)).font(Theme.title(18))
                     }
                     Text(L.t("rewards.odds")).font(Theme.body(12, .medium)).foregroundStyle(Theme.dim)
-                    Button(L.t("rewards.open")) {
+                    Button(L.t("rewards.open")) { cacheAsk = true }
+                    .buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: store.profile.caches > 0))
+                    .disabled(store.profile.caches == 0)
+                    .accessibilityIdentifier("openCache")
+                    .cacheOdds($cacheAsk, missingColors: store.missingCacheColors) {
                         if let r = store.openCache() {
                             SFX.shared.play(.cache); Haptics.shared.success()
                             switch r {
@@ -92,9 +97,6 @@ struct RewardsView: View {
                             }
                         }
                     }
-                    .buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: store.profile.caches > 0))
-                    .disabled(store.profile.caches == 0)
-                    .accessibilityIdentifier("openCache")
 
                     if let message {
                         Text(message).font(Theme.body(16, .heavy)).foregroundStyle(Theme.lime)

@@ -303,6 +303,8 @@ struct ResultModel {
     var award: ProfileStore.Award?
     var xpBefore: Int
     var xpAfter: Int
+    /// Build 25: the weapon you finished with, rendered on the results card.
+    var weaponModel: String? = nil
 }
 
 /// Victory / defeat screen: letterbox, title slam, MVP card, stats counting in, XP bar filling (level-ups burst),
@@ -355,11 +357,25 @@ struct ResultCinematic: View {
 
     private func hero(_ c: Color, compact: Bool) -> some View {
         VStack(spacing: compact ? 6 : 10) {
-            Image(systemName: model.win ? "trophy.fill" : "flag.checkered")
-                .font(.system(size: compact ? 26 : 34, weight: .bold))
-                .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
-                .shadow(color: c.opacity(0.8), radius: 12)
-                .opacity(phase >= 2 ? 1 : 0)
+            if let w = model.weaponModel, !w.isEmpty, UIImage(named: "gthumb_" + w) != nil {
+                // build 25: clean card with the weapon you finished with
+                WeaponThumb(model: w, height: compact ? 54 : 78)
+                    .padding(.horizontal, 18).padding(.vertical, 8)
+                    .background(
+                        LinearGradient(colors: [c.opacity(0.35), Color(hex: 0x1B3BD6).opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .rotation3DEffect(.degrees(-8), axis: (x: 0, y: 1, z: 0))
+                    )
+                    .shadow(color: c.opacity(0.5), radius: 10)
+                    .opacity(phase >= 2 ? 1 : 0)
+                    .accessibilityIdentifier("resultWeapon")
+            } else {
+                Image(systemName: model.win ? "trophy.fill" : "flag.checkered")
+                    .font(.system(size: compact ? 26 : 34, weight: .bold))
+                    .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: c.opacity(0.8), radius: 12)
+                    .opacity(phase >= 2 ? 1 : 0)
+            }
             Text(model.title)
                 .font(.system(size: compact ? 40 : 50, weight: .black, design: .rounded))
                 .multilineTextAlignment(.center)
@@ -450,7 +466,7 @@ struct ResultCinematic: View {
             HStack {
                 Text(L.f("home.level", lv.level)).font(Theme.body(12, .black)).foregroundStyle(Theme.teal)
                 Spacer()
-                Text("\(lv.into) / \(lv.needed) XP").font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
+                Text(XPText25.line(level: lv.level, into: lv.into, needed: lv.needed)).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {

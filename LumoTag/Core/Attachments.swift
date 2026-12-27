@@ -8,10 +8,10 @@ enum AttachmentSlot: String, Codable, CaseIterable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .optic: return ar ? "منظار" : "Optic"
-        case .muzzle: return ar ? "فوهة" : "Muzzle"
-        case .mag: return ar ? "مخزن" : "Magazine"
-        case .under: return ar ? "تحت السبطانة" : "Underbarrel"
+        case .optic: return ar ? "عدسة" : "Lens"
+        case .muzzle: return ar ? "باعث" : "Emitter"
+        case .mag: return ar ? "خلية طاقة" : "Power cell"
+        case .under: return ar ? "تحت الهيكل" : "Under-rail"
         }
     }
 }
@@ -32,13 +32,13 @@ enum Attachment: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .redDot: return ar ? "نقطة حمراء" : "Red Dot"
-        case .holo: return ar ? "منظار هولو" : "Holo Sight"
-        case .scope4x: return ar ? "منظار 4×" : "4× Scope"
-        case .suppressor: return ar ? "كاتم" : "Suppressor"
-        case .extMag: return ar ? "مخزن ممتد" : "Extended Mag"
-        case .grip: return ar ? "مقبض أمامي" : "Fore Grip"
-        case .laser: return ar ? "ليزر تصويب" : "Laser Sight"
+        case .redDot: return ar ? "نقطة تركيز" : "Focus Dot"
+        case .holo: return ar ? "عدسة هولو" : "Holo Lens"
+        case .scope4x: return ar ? "عدسة 4×" : "4× Lens"
+        case .suppressor: return ar ? "مخمِد الوهج" : "Glow Damper"
+        case .extMag: return ar ? "خلية كبيرة" : "Big Cell"
+        case .grip: return ar ? "مقبض عائم" : "Hover Grip"
+        case .laser: return ar ? "شعاع توجيه" : "Guide Beam"
         }
     }
 
@@ -46,11 +46,11 @@ enum Attachment: String, Codable, CaseIterable, Identifiable {
         let ar = L.lang == .ar
         switch self {
         case .redDot: return ar ? "تصويب أسهل +6٪" : "+6% aim help"
-        case .holo: return ar ? "تصويب +10٪، ارتداد أقل 5٪" : "+10% aim help, -5% recoil"
+        case .holo: return ar ? "تصويب +10٪، هزّة أقل 5٪" : "+10% aim help, -5% kick"
         case .scope4x: return ar ? "عدسة تكبير بالتصويب، دقة أعلى" : "Magnifying lens when aiming, tighter aim"
-        case .suppressor: return ar ? "صوت مكتوم وومضة أصغر، ارتداد أقل 10٪" : "Muffled shot, smaller flash, -10% recoil"
-        case .extMag: return ar ? "مخزن +50٪، تعبئة أبطأ 12٪" : "+50% magazine, 12% slower reload"
-        case .grip: return ar ? "ارتداد أقل 28٪، انتشار أقل 15٪" : "-28% recoil, -15% spread"
+        case .suppressor: return ar ? "طنين أهدأ ووهج أصغر، هزّة أقل 10٪" : "Quieter hum, smaller glow, -10% kick"
+        case .extMag: return ar ? "شحنة +50٪، إعادة شحن أبطأ 12٪" : "+50% charge, 12% slower recharge"
+        case .grip: return ar ? "هزّة أقل 28٪، انتشار أقل 15٪" : "-28% kick, -15% spread"
         case .laser: return ar ? "انتشار أقل 30٪ بدون تصويب، شعاع ظاهر" : "-30% hip spread, visible beam"
         }
     }

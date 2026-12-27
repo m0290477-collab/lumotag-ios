@@ -23,21 +23,60 @@ final class OnlineSession: NSObject, ObservableObject, GKMatchDelegate {
     private var clock0: Double = 0
     var playing: Bool { phase == .playing }
 
+    /// Build 25 (audit I3): the match starts only when every player has joined (expectedPlayerCount == 0) and the
+    /// host has an acknowledgement of the seed from each of them; the seed proposal is re-sent every second until
+    /// then. Nothing after 15 s = a clear message and a way out (no endless "Waiting…").
+    @Published private(set) var failed: String?
+    private var acked = Set<String>()
+    private var waitStarted: Double = 0
+    private var proposal: UInt64?
+    private var ticker: Timer?
+    static let joinTimeout: Double = 15
+
     init(match: GKMatch) {
         self.match = match
         super.init()
         match.delegate = self
         opponents = match.players.map { Opponent(id: $0.gamePlayerID, name: PlayerName.shown($0.displayName), score: PeerScore()) }
-        let ids = match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]
-        if OnlineSeed.host(of: ids) == GKLocalPlayer.local.gamePlayerID {
-            let s = UInt64.random(in: 1...UInt64(1 << 40))
-            seed = s
-            begin(in: 4)
-            // the others may still be setting up their match: send the seed twice (duplicates are ignored)
-            for (delay, left) in [(0.8, 3.2), (1.6, 2.4)] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    self?.send(OnlinePacket(k: .seed, seed: s, startIn: left), reliable: true)
-                }
+        waitStarted = Self.clock()
+        ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.handshakeTick() }
+        handshakeTick()
+    }
+
+    deinit { ticker?.invalidate() }
+
+    private var localID: String { GKLocalPlayer.local.gamePlayerID }
+    private var liveIDs: [String] { opponents.filter { !$0.left }.map(\.id) }
+    private var isHost: Bool { OnlineSeed.host(of: liveIDs + [localID]) == localID }
+
+    /// Every second while waiting: host proposes / starts; everyone checks the timeout.
+    private func handshakeTick() {
+        guard phase == .waiting else { ticker?.invalidate(); ticker = nil; return }
+        if OnlineHandshake25.timedOut(started: waitStarted, now: Self.clock(), limit: Self.joinTimeout) {
+            failed = L.lang == .ar ? "ما كدرنا نجمع كل اللاعبين خلال 15 ثانية. ارجع وجرّب مرة ثانية." : "Couldn't get every player together within 15 seconds. Go back and try again."
+            ticker?.invalidate(); ticker = nil
+            return
+        }
+        guard (match?.expectedPlayerCount ?? 1) == 0, !liveIDs.isEmpty, isHost else { return }
+        let s = proposal ?? UInt64.random(in: 1...UInt64(1 << 40))
+        proposal = s
+        if OnlineHandshake25.allAcked(players: liveIDs, acked: acked) {
+            start(seed: s)
+        } else {
+            send(OnlinePacket(k: .hello, seed: s), reliable: true)
+        }
+    }
+
+    /// Host: everyone has the seed — count down together (sent three times, duplicates are ignored).
+    private func start(seed s: UInt64) {
+        guard phase == .waiting else { return }
+        seed = s
+        let startAt = Self.clock() + 3
+        begin(in: 3)
+        for delay in [0.0, 0.5, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                self.send(OnlinePacket(k: .seed, seed: s, startIn: max(0, startAt - Self.clock())), reliable: true)
             }
         }
     }
@@ -78,6 +117,7 @@ final class OnlineSession: NSObject, ObservableObject, GKMatchDelegate {
     }
 
     func leave() {
+        ticker?.invalidate(); ticker = nil
         match?.disconnect()
         match?.delegate = nil
         match = nil
@@ -100,12 +140,21 @@ final class OnlineSession: NSObject, ObservableObject, GKMatchDelegate {
     private func receive(_ data: Data, from id: String) {
         guard limiter.allow(id, now: Self.clock()), let p = OnlinePacket.decode(data),
               let i = opponents.firstIndex(where: { $0.id == id }) else { return }
+        let hostID = OnlineSeed.host(of: liveIDs + [localID])
         switch p.k {
-        case .hello: break
+        case .hello:
+            guard let s = p.seed else { return }
+            if isHost {
+                // an acknowledgement of our proposal
+                if s == proposal { acked.insert(id) }
+            } else if id == hostID, phase == .waiting {
+                // the host's proposal: keep it and acknowledge (every time, the host may have missed one)
+                proposal = s
+                send(OnlinePacket(k: .hello, seed: s), reliable: true)
+            }
         case .seed:
-            // only the agreed host may set the seed, and only once
-            let ids = opponents.map(\.id) + [GKLocalPlayer.local.gamePlayerID]
-            guard seed == nil, OnlineSeed.host(of: ids) == id, let s = p.seed, let st = p.startIn else { return }
+            // only the agreed host starts the match, once, with the seed it proposed
+            guard phase == .waiting, hostID == id, let s = p.seed, let st = p.startIn, proposal == nil || proposal == s else { return }
             seed = s
             begin(in: st)
         case .score:
@@ -128,9 +177,15 @@ final class OnlineSession: NSObject, ObservableObject, GKMatchDelegate {
 
     func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
         let id = player.gamePlayerID
+        let shownName = player.displayName
         DispatchQueue.main.async { [weak self] in
-            guard let self, let i = self.opponents.firstIndex(where: { $0.id == id }) else { return }
-            if state == .disconnected { self.opponents[i].left = true }
+            guard let self else { return }
+            if let i = self.opponents.firstIndex(where: { $0.id == id }) {
+                if state == .disconnected { self.opponents[i].left = true }
+            } else if state == .connected {
+                // build 25: a player who joined after the match object was made (was ignored before)
+                self.opponents.append(Opponent(id: id, name: PlayerName.shown(shownName), score: PeerScore()))
+            }
         }
     }
 
@@ -255,7 +310,13 @@ private struct OnlineStatus: View {
             ForEach(session.opponents) { o in
                 Text(o.name).font(Theme.body(12, .bold)).foregroundStyle(.white).lineLimit(1)
             }
-            Text(L.lang == .ar ? "ننتظر بدء الساحة…" : "Waiting for the arena to start…").font(Theme.body(11)).foregroundStyle(Theme.dim)
+            if let f = session.failed {
+                Text(f).font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("onlineFailed")
+            } else {
+                Text(L.lang == .ar ? "ننتظر كل اللاعبين…" : "Waiting for every player…").font(Theme.body(11)).foregroundStyle(Theme.dim)
+            }
         }
         .onAppear { if case .starting = session.phase, !started { started = true; onStart() } }
         .onChange(of: session.phase) { _, p in

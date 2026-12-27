@@ -69,7 +69,7 @@ enum CosmeticPreview {
     static func captions(_ it: StoreItem) -> [String] {
         guard case .proSet = it.kind else { return [] }
         let ar = L.lang == .ar
-        return ar ? ["الطلاء", "الطلقة", "الإصابة", "الفوهة", "الميدالية"] : ["Finish", "Tracer", "Hit", "Muzzle", "Charm"]
+        return ar ? ["الطلاء", "الشعاع", "الإصابة", "الباعث", "الميدالية"] : ["Finish", "Beam", "Hit", "Emitter", "Charm"]
     }
 }
 

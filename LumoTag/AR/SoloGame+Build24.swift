@@ -5,6 +5,8 @@ import SwiftUI
 
 /// Build 24 state for the training and robot modes (kept in one value so SoloGame only grows by one property).
 struct Arena24State {
+    /// Build 25: the floor weapon the Pick up button names (aimed at / standing next to).
+    var aimedPickup: Int? = nil
     var start: Double = 0
     var end: Double = 0
     var hits = 0
@@ -80,7 +82,7 @@ extension SoloGame {
         case .zoneControl:
             let fwd = flatFwd(pose)
             let fy = core.floorY ?? (pose.pos.y - 1.35)
-            let d = arena?.radius(atAngle: atan2(fwd.z, fwd.x), wanted: 2.4, floor: 1.6) ?? 2.4
+            let d = Arena25.objectiveDistance   // build 25: ≥ 4 m (was 2.4 m: robots circling it came inside 2.5 m and jittered)
             let z = SIMD3<Float>(pose.pos.x + fwd.x * d, fy, pose.pos.z + fwd.z * d)
             let pad = DroneFactory.floorPad(color: UIColor(hex: 0x7B5CFF), radius: ArenaRules.zoneRadius)
             pad.position = z + SIMD3<Float>(0, 0.01, 0)
@@ -91,7 +93,7 @@ extension SoloGame {
         case .captureCore:
             let fwd = flatFwd(pose)
             let fy = core.floorY ?? (pose.pos.y - 1.35)
-            let d = arena?.radius(atAngle: atan2(fwd.z, fwd.x), wanted: 3.2, floor: 1.8) ?? 3.2
+            let d = Arena25.objectiveDistance + 0.5
             b24.base = SIMD3<Float>(pose.pos.x, fy, pose.pos.z)
             let basePad = DroneFactory.floorPad(color: UIColor(hex: 0x3DF5FF), radius: 0.6)
             basePad.position = b24.base! + SIMD3<Float>(0, 0.01, 0)
@@ -231,12 +233,12 @@ extension SoloGame {
         d.damageOverride = arenaMode == .oneShot ? 1 : botDifficulty.damage
         if arenaMode == .zoneControl, let z = b24.zone {
             d.center = z
-            d.radius = Float.random(in: 1.4...3.0)
+            d.radius = Arena25.orbitRadius(objective: z, player: core.pose().pos, unit: Float.random(in: 0...1))
             d.targetRadius = d.radius
         }
         if arenaMode == .captureCore, let c = b24.corePos {
             d.center = c
-            d.radius = Float.random(in: 1.2...2.4)
+            d.radius = Arena25.orbitRadius(objective: c, player: core.pose().pos, unit: Float.random(in: 0...1))
         }
     }
 
@@ -313,7 +315,9 @@ extension SoloGame {
         let right = simd_normalize(simd_cross(fwd, SIMD3<Float>(0, 1, 0)))
         let fy = core.floorY ?? (pose.pos.y - 1.35)
         let side: Float = i == 0 ? -1 : 1
-        var p = pose.pos + right * (1.6 * side) - fwd * 0.4
+        // build 25: allies stand ≥ 2.5 m away, ~55° to each side and a little ahead (were 1.6 m beside you)
+        let off = Arena25.allyOffset(side: side)
+        var p = pose.pos + right * off.x + fwd * off.y
         p.y = fy + halfHeight
         return p
     }
@@ -373,7 +377,7 @@ extension SoloGame {
         let choices = pickupPool.isEmpty ? Blaster.all.filter { $0.id != loadout.current.id }.shuffled() : pickupPool
         for i in 0..<min(count, choices.count) {
             let ang = facing + Float(i - count / 2) * 0.9 + Float.random(in: -0.2...0.2)
-            let r = arena?.radius(atAngle: ang, wanted: Float.random(in: 1.6...2.4), floor: 1.2) ?? 2.0
+            let r = Arena25.padDistance(roomFree: arena?.free(atAngle: ang), unit: Float.random(in: 0...1))   // build 25: ≥ 2.5 m
             let p = SIMD3<Float>(pose.pos.x + cos(ang) * r, fy, pose.pos.z + sin(ang) * r)
             let root = Entity()
             root.addChild(DroneFactory.floorPad(color: UIColor(hex: 0xFFC13D), radius: 0.32))
@@ -402,26 +406,24 @@ extension SoloGame {
             let flat = SIMD2<Float>(w.pos.x - pose.pos.x, w.pos.z - pose.pos.z)
             let d = simd_length(flat)
             if d < ArenaRules.pickupRadius { pickUp(i); return }
-            // aimed at within 8 m (or standing close): offer the Pick up button
+            // build 25: the Pick up button shows only while you aim right at a pickup (≤ 0.35 m off the centre ray,
+            // ≤ 6 m) or stand next to one (≤ 1.2 m); the button takes exactly that one
             let to = w.pos + SIMD3<Float>(0, 0.2, 0) - pose.pos
             let along = simd_dot(to, pose.fwd)
             let off = simd_length(to - pose.fwd * along)
-            if (along > 0 && along < 8 && off < 0.6) || d < 2.2 {
-                if nearest == nil || d < nearest!.1 { nearest = (i, d) }
+            if Arena25.offersPickup(along: along, off: off, flat: d) {
+                let score = Arena25.pickupScore(off: off, flat: d)
+                if nearest == nil || score < nearest!.1 { nearest = (i, score) }
             }
         }
+        b24.aimedPickup = nearest?.0
         hud.pickupName = nearest.map { b24.pickups[$0.0].blaster.name }
     }
 
     /// HUD "Pick up" button: takes the floor weapon you are looking at / standing near.
     func pickUpWeapon() {
-        let pose = core.pose()
-        var best: (Int, Float)? = nil
-        for i in b24.pickups.indices where b24.pickups[i].readyAt <= now {
-            let d = simd_distance(b24.pickups[i].pos, pose.pos)
-            if d < 9 && (best == nil || d < best!.1) { best = (i, d) }
-        }
-        if let b = best { pickUp(b.0) }
+        // build 25: the one the button names (was: the nearest within 9 m, which could be a different weapon)
+        if let i = b24.aimedPickup, b24.pickups.indices.contains(i), b24.pickups[i].readyAt <= now { pickUp(i) }
     }
 
     func pickUp(_ i: Int) {
@@ -448,7 +450,7 @@ extension SoloGame {
         // robots walk in and out of the zone
         if now >= b24.nextRetarget {
             b24.nextRetarget = now + 3.5
-            for d in drones { d.targetRadius = Float.random(in: 0.2...3.0) }
+            for d in drones { d.targetRadius = Arena25.zoneTarget(objective: z, player: pose.pos, unit: Float.random(in: 0...1)) }
         }
         for d in drones {
             if let t = d.targetRadius { d.radius += (t - d.radius) * min(1, dt * 0.5) }
@@ -519,7 +521,7 @@ extension SoloGame {
         let d = Float.random(in: 50...100)
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         let th = facing + Float.random(in: -0.5...0.5)
-        let size = 0.8 * LongRangeRules.scale(d)
+        let size = Arena25.robotSize * LongRangeRules.scale(d)
         let parts = DroneFactory.robot(ally: false, size: size)
         let unit = Drone(parts: parts, kind: .stinger, boss: nil, uid: nextUID, hp: max(1, botDifficulty.hp / 2), theta: th, radius: d,
                          height: 0, omega: Float.random(in: -0.004...0.004), fire: 999)

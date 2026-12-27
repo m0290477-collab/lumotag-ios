@@ -139,10 +139,13 @@ final class PartyArena: ObservableObject {
         party.onRemoteGear = { [weak self] who, kind, p in self?.gearLanded(kind, at: p, by: who) }
         party.$snapshot.sink { [weak self] s in self?.snapshotChanged(s) }.store(in: &cancellables)
         core.tagEffect = TagEffect(rawValue: store.profile.tagEffect) ?? .spark
-        core.proEffect = ProCatalog.ownsContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
+        core.proEffect = store.ownsProContent(store.profile.tagEffect) ? ProCatalog.effect(store.profile.tagEffect) : nil
         // build 21: the equipped charm hangs on the weapon in matches
         core.weapon.charm = ProCatalog.charm(id: store.profile.charmID).flatMap { store.ownsCharm($0) ? $0 : nil }
         core.weapon.beamColor = myColor
+        // build 25: play-with-friends uses the original light-tag arena gear (no realistic arsenal against people)
+        core.weapon.lightTag = true
+        core.weapon.charm = nil
         core.prewarmFX(colors: [myColor])
         core.weapon.set(loadout.current, skin: fairSkin(loadout.current), animated: false)
         syncHUD()
@@ -167,6 +170,8 @@ final class PartyArena: ObservableObject {
         core.runAR(collaboration: true, images: refs)
         if core.isAR { party.announceARSession(core.sessionID) }
         Music.shared.play(.match)
+        // build 25: short safety reminder before play
+        banner(MatchReminder25.title, sub: MatchReminder25.detail, color: 0x3DF5FF, sound: .tap)
     }
 
     // MARK: controls
@@ -450,7 +455,9 @@ final class PartyArena: ObservableObject {
                 var at = shot.origin + shot.fwd * (shot.target?.dist ?? 3)
                 // build 20: the energy burst never sits on a face: head hits flash at the shoulder line instead
                 if case .body(let h) = sight, h || (shot.target?.head ?? false) { at.y -= 0.28 }
-                self.core.impact(at: at, color: self.myColor)
+                // build 25: a hit on a person is a light flash on the vest area (team colour), never sparks or debris
+                at.y -= ArenaGear25.vestDrop
+                self.core.vestFlash(at: at, color: self.myColor)
                 self.core.sprite("fx_ring", at: at, size: 0.22, color: ShotLook.halo(self.myColor), alpha: 0.8, life: 0.3, grow: 2.6)
                 if shot.launcher {
                     self.core.explosion(at: at, color: self.myColor, big: true, wreck: false)

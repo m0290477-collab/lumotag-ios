@@ -3,9 +3,8 @@ out/
 *.xcodeproj/
 DerivedData/
 .DS_Store
-# Licensed weapon models/textures (RetroFleshed Arsenal 128: no redistribution of the raw assets).
-# They live encrypted in secure/weapons.tgz.enc and are decrypted on CI with the per-run key.
+# Build 25: no third-party weapon art ships any more. The old licensed realistic models/textures (RetroFleshed
+# Arsenal 128) stay out of git and out of the app; Models/w_*.lmsh are now our own fit files (size, muzzle, sight,
+# grip only, no geometry) and Textures/fx_mflame0.png is our own emitter flare.
 LumoTag/Resources/WeaponTex/
-LumoTag/Resources/Models/w_*.lmsh
 LumoTag/Resources/Thumbs/thumb_w_*.png
-LumoTag/Resources/Textures/fx_mflame0.png

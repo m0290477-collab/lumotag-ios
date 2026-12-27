@@ -250,10 +250,10 @@ struct ProPack: Identifiable, Hashable {
         let ar = L.lang == .ar
         switch kind {
         case .set:
-            return ar ? ["شكل متحرك يضوي على كل الأسلحة", "لون طلقة خاص", "تأثير إصابة خاص", "ضوء فوهة بلون الطقم", "حركة تفحّص بريميوم وإضاءة خاصة", "ميدالية الطقم", "إطار PRO"]
-                      : ["Animated glowing finish for every weapon", "Exclusive tracer colour", "Exclusive hit effect", "Muzzle light in the set colour", "Premium inspect motion + studio light", "Set charm", "PRO frame"]
+            return ar ? ["شكل متحرك يضوي على كل العتاد", "لون شعاع خاص", "تأثير إصابة خاص", "ضوء الباعث بلون الطقم", "حركة تفحّص بريميوم وإضاءة خاصة", "ميدالية الطقم", "إطار PRO"]
+                      : ["Animated glowing finish for all gear", "Exclusive beam colour", "Exclusive hit effect", "Emitter light in the set colour", "Premium inspect motion + studio light", "Set charm", "PRO frame"]
         case .fx:
-            return ar ? ["لون طلقة متوهج", "تأثير إصابة متحرك", "يشتغل ويه كل الأسلحة"] : ["Glowing tracer colour", "Animated hit effect", "Works with every weapon"]
+            return ar ? ["لون شعاع متوهج", "تأثير إصابة متحرك", "يشتغل ويه كل العتاد"] : ["Glowing beam colour", "Animated hit effect", "Works with every weapon"]
         case .charm:
             return ar ? ["ميدالية تتعلق على سلاحك", "تبين على بطاقتك وبالترتيب"] : ["A charm that hangs on your weapon", "Shown on your card and in standings"]
         }
@@ -315,7 +315,10 @@ enum ProCatalog {
     }
 
     /// Owned = bought (StoreKit ledger on this iPhone). `owns` is injectable for tests.
-    static var owns: (String) -> Bool = { Entitlements.shared.owns($0) || TesterMode.active }   // build 24: tester mode (TestFlight only) shows every Pro item
+    /// Build 25: Pro items bought with Sparks (synced from the device profile).
+    static var sparkOwned: Set<String> = []
+    /// Owned = bought with money before build 25 (StoreKit ledger, restorable), bought with Sparks, or tester mode.
+    static var owns: (String) -> Bool = { Entitlements.shared.owns($0) || sparkOwned.contains($0) || TesterMode.active }
     static func ownsContent(_ id: String) -> Bool { pack(content: id).map { owns($0.product) } ?? false }
 
     /// Finishes made from the sets (one animated finish each; works on every weapon).

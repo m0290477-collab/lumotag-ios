@@ -131,7 +131,8 @@ struct RootView: View {
             GameConfig.settings = store.profile.settings
             PurchaseStore.shared.start(store: store)
             // build 24: tester mode exists only in TestFlight / sandbox / debug copies (never the App Store one)
-            TesterMode.refreshEnvironment { [store] in if TesterMode.active { TesterMode.apply(to: store) } }
+            TesterMode.autoRestore(store)
+            TesterMode.refreshEnvironment { [store] in if TesterMode.active { TesterMode.apply(to: store) } else { TesterMode.autoRestore(store) } }
             store.rollSeason()
             Music.shared.play(.menu)
         }

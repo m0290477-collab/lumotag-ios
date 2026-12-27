@@ -400,7 +400,8 @@ final class ModelFileTests: XCTestCase {
         for name in ModelLibrary.weaponIDs + ModelLibrary.droneIDs + ModelLibrary.handIDs {
             let m = try LMesh.load(name)
             XCTAssertFalse(m.parts.isEmpty, name)
-            XCTAssertGreaterThan(m.triangleCount, 100, name)
+            // build 25: weapon files are fit data only (one tiny triangle); drones and hands keep full meshes
+            if !ModelLibrary.weaponIDs.contains(name) { XCTAssertGreaterThan(m.triangleCount, 100, name) }
             for p in m.parts {
                 XCTAssertEqual(p.positions.count, p.normals.count, name)
                 XCTAssertEqual(p.positions.count, p.uvs.count, name)
@@ -420,7 +421,7 @@ final class ModelFileTests: XCTestCase {
             XCTAssertEqual(m.kind, "weapon")
             XCTAssertEqual(m.muzzle.z, m.bboxMin.z, accuracy: (m.bboxMax.z - m.bboxMin.z) * 0.02, b.id)    // barrel along -Z
             XCTAssertGreaterThan(m.bboxMax.z - m.bboxMin.z, m.bboxMax.x - m.bboxMin.x, b.id)
-            XCTAssertNotNil(UIImage(named: "thumb_" + b.model), "thumbnail \(b.model)")
+            XCTAssertNotNil(UIImage(named: "gthumb_" + b.model), "thumbnail \(b.model)")
             // the held model stays in front of the camera
             let rear = b.hold.z + m.bboxMax.z * b.hold.scale
             XCTAssertLessThan(rear, -0.05, b.id)
@@ -430,29 +431,17 @@ final class ModelFileTests: XCTestCase {
         }
     }
 
-    /// Round-3 photo-real weapons: PBR maps, moving parts with pivots, sockets and a reload style for every gun.
-    func testWeaponsAreArticulatedWithPBRMaps() throws {
+    /// Build 25: the photo-real weapons are gone; each weapon file keeps only what the energy gear, hands and aim
+    /// line need (reload style, sight, grip, muzzle), and every weapon has an original gear design.
+    func testWeaponFitFilesKeepHoldData() throws {
         for b in Blaster.all {
             let m = try LMesh.load(b.model)
-            let roles = Set(m.parts.map(\.role))
-            XCTAssertTrue(roles.contains("body"), b.id)
-            XCTAssertTrue(roles.contains("trigger"), b.id)
             XCTAssertTrue(["pistol", "mag", "pump", "bolt", "revolver", "cylinder"].contains(m.arch), b.id)
-            let body = try XCTUnwrap(m.parts.first { $0.role == "body" && $0.material.normalMap != nil }, b.id)
-            XCTAssertNotNil(body.material.roughMap, b.id)
-            XCTAssertNotNil(body.material.metalMap, b.id)
-            XCTAssertEqual(body.pivot, .zero, b.id)
             XCTAssertNotNil(m.sight, b.id)
-            switch m.arch {
-            case "pistol": XCTAssertTrue(roles.contains("slide") && roles.contains("magazine"), b.id)
-            case "mag", "bolt": XCTAssertTrue(roles.contains("magazine"), b.id); XCTAssertNotNil(m.eject, b.id)
-            case "pump": XCTAssertTrue(roles.contains("pump"), b.id)
-            default: XCTAssertTrue(roles.contains("cylinder"), b.id)
-            }
-            XCTAssertTrue(m.parts.contains { $0.isAmmo }, "visible rounds \(b.id)")
-            // sights sit above the bore
+            XCTAssertNotNil(m.grip, b.id)
             XCTAssertGreaterThan(m.sight!.y, m.muzzle.y - 0.01, b.id)
-            XCTAssertGreaterThan(m.triangleCount, 4000, "detail \(b.id)")
+            XCTAssertLessThanOrEqual(m.triangleCount, 1, b.id)
+            XCTAssertNotNil(GearCatalog.design(b.model), b.id)
         }
     }
 
@@ -648,7 +637,7 @@ final class JuiceTests: XCTestCase {
         let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
         XCTAssertTrue(again.cinematic)
         XCTAssertTrue(again.occlusion)
-        XCTAssertEqual(again.fxVersion, 23)
+        XCTAssertEqual(again.fxVersion, 25)
     }
 
     func testPerfGuardStepsDownWhenSlowAndBackUpWhenSmooth() {
@@ -694,10 +683,11 @@ final class Round4Tests: XCTestCase {
         XCTAssertEqual(ModelLibrary.tiered("wt_ar_normal"), "wt_ar_normal_2k")
         XCTAssertEqual(ModelLibrary.tiered("wt_ar_rough"), "wt_ar_rough")
         XCTAssertEqual(ModelLibrary.tiered("wt_ak_albedo"), "wt_ak_albedo")
+        // build 25: the realistic weapon textures no longer ship (energy gear has no texture maps)
         for w in ModelLibrary.weaponIDs.map({ String($0.dropFirst(2)) }) {
             for k in ["albedo", "normal"] {
-                XCTAssertNotNil(Bundle.main.url(forResource: "wt_\(w)_\(k)_2k", withExtension: "jpg"), w + k)
-                XCTAssertNotNil(Bundle.main.url(forResource: "wt_\(w)_\(k)", withExtension: "jpg"), w + k)
+                XCTAssertNil(Bundle.main.url(forResource: "wt_\(w)_\(k)_2k", withExtension: "jpg"), w + k)
+                XCTAssertNil(Bundle.main.url(forResource: "wt_\(w)_\(k)", withExtension: "jpg"), w + k)
             }
         }
     }

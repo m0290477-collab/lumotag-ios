@@ -107,7 +107,9 @@ final class Build9LogicTests: XCTestCase {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 23))!
         XCTAssertEqual(AgeGate.bracket(year: 2015, month: 1, now: now, calendar: cal), .under12)   // 11
-        XCTAssertEqual(AgeGate.bracket(year: 2014, month: 12, now: now, calendar: cal), .teen)     // 12 this month
+        XCTAssertEqual(AgeGate.bracket(year: 2014, month: 12, now: now, calendar: cal), .under12)  // 12: build 25 is 17+
+        XCTAssertEqual(AgeGate.bracket(year: 2010, month: 1, now: now, calendar: cal), .under12)   // 16
+        XCTAssertEqual(AgeGate.bracket(year: 2009, month: 12, now: now, calendar: cal), .teen)     // 17 this month
         XCTAssertEqual(AgeGate.bracket(year: 2009, month: 1, now: now, calendar: cal), .teen)      // 17
         XCTAssertEqual(AgeGate.bracket(year: 2008, month: 12, now: now, calendar: cal), .adult)    // 18 this month
         XCTAssertNil(AgeGate.bracket(year: 2030, month: 1, now: now, calendar: cal))

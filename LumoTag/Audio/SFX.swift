@@ -229,7 +229,7 @@ final class Music {
     static let shared = Music()
     var enabled = true { didSet { if !enabled { stop() } else if let t = wanted { play(t) } } }
     /// Settings › Audio: master × music level (applied to the playing track right away).
-    var level: Float = 0.8 { didSet { player?.volume = 0.45 * level } }
+    var level: Float = 0.8 { didSet { player?.volume = (current == .menu ? MusicRule25.menuVolume : 0.45) * level } }
     private var player: AVAudioPlayer?
     private var current: Track?
     private var wanted: Track?
@@ -239,8 +239,18 @@ final class Music {
     private let loadQueue = DispatchQueue(label: "babylon.music.load", qos: .userInitiated)
     private var loading: Track?
 
+    /// Build 25: Settings › Audio › Music during matches (default off). Sound effects are not affected.
+    static var matchMusic = false
+    var isMatchTrack: Bool { current != nil && current != .menu }
+
     func play(_ t: Track, volume: Float = 0.45) {
         wanted = t
+        // build 25: match / boss music only when the player turned it on; otherwise the menu track fades out
+        if !MusicRule25.allowed(matchTrack: t != .menu, matchMusic: Self.matchMusic) {
+            if current != nil { stop() }
+            return
+        }
+        let volume = t == .menu ? min(volume, MusicRule25.menuVolume) : volume
         guard enabled, !AppEnv.uiTest, current != t, loading != t,
               let url = Bundle.main.url(forResource: t.rawValue, withExtension: "m4a") else { return }
         loading = t
