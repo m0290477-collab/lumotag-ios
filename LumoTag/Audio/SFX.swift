@@ -75,6 +75,11 @@ final class SFX {
         }
         nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in self?.recover() }
         nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.recover() }
+        // build 25 (battery): the shot engine stops fully in the background; didBecomeActive → recover() restarts it
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { if self.engine.isRunning { self.engine.pause() } }
+        }
     }
 
     /// Brings audio back after an interruption (cheap when nothing was interrupted).

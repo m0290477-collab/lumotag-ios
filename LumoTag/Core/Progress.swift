@@ -26,9 +26,9 @@ struct Settings: Codable, Equatable {
     var roomDamage = true
     /// Build 16: 30 fps by default (cooler, less battery); 60 = "Performance".
     var frameRate = 30
-    /// Build 16: Battery saver (off by default): no room mesh / people occlusion / blob shadows / HDR / cinematic
-    /// edges, half the particles, lower render scale (0.8), effects capped at the reduced level.
-    var batterySaver = false
+    /// Build 16: Battery saver: no room mesh / people occlusion / blob shadows / HDR / cinematic edges, half the
+    /// particles, effects capped at the reduced level, 30 fps. Build 25: ON by default (off = High performance).
+    var batterySaver = true
     // Controls
     var lookSensitivity: Double = 1
     var adsSensitivity: Double = 0.7
@@ -131,7 +131,8 @@ struct Settings: Codable, Equatable {
         frameRate = v(.frameRate, 30) == 60 ? 60 : 30
         // build 16: the owner's phone got hot at 60 fps: older saves go to 30 fps once (60 stays one tap away)
         if ver < 16 { frameRate = 30 }
-        batterySaver = v(.batterySaver, false)
+        // build 25: owner measured ~30 %/hour on build 24 — Battery saver goes on once for older saves
+        batterySaver = ver < 25 ? true : v(.batterySaver, true)
         // build 23: the owner wants a FIRE button for each thumb (like COD / PUBG): on once for older saves
         leftFire = ver < 23 ? true : v(.leftFire, true)
         lookSensitivity = min(2, max(0.3, v(.lookSensitivity, 1.0)))

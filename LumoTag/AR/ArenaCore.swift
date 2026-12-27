@@ -126,7 +126,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         view.renderOptions.insert(.disableGroundingShadows)
         view.renderOptions.remove(.disableHDR)
         // build 16: Battery saver renders without HDR
-        if GameConfig.settings.batterySaver { view.renderOptions.insert(.disableHDR) }
+        if PowerSaver25.now { view.renderOptions.insert(.disableHDR) }
         stage.addChild(zoomA)
         zoomA.addChild(zoomB)
         zoomB.addChild(root)
@@ -180,11 +180,11 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
         // environment reflections for the metal weapons only while the phone is cool and at full effects; dropped
         // (and kept off for the match) once PerfGuard steps down
-        c.environmentTexturing = perf.level >= 2 && !perf.isHot && GameConfig.caps.reflections && !GameConfig.settings.batterySaver ? .automatic : .none
+        c.environmentTexturing = perf.level >= 2 && !perf.isHot && GameConfig.caps.reflections && !PowerSaver25.now ? .automatic : .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
         // build 16: 30 fps by default (60 = Performance), always 30 when the phone is warm or Battery saver is on
-        let saver = GameConfig.settings.batterySaver
+        let saver = PowerSaver25.now
         let slow = perf.wantsLowPowerCamera || GameConfig.frameRate == 30 || saver
         if let f = Self.bestVideoFormat(lowPower: slow, saver: saver) { c.videoFormat = f; lowPowerVideo = slow }
         perf.expect30 = c.videoFormat.framesPerSecond <= 30
@@ -283,7 +283,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         return Double(dev.videoZoomFactor)
     }
 
-    private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 && !GameConfig.settings.batterySaver }
+    private var occlusionOn: Bool { Self.occlusionWanted && Self.occlusionSupported && perf.level >= 1 && !PowerSaver25.now }
 
     /// Build 16: render resolution. Battery saver 0.8; warm phone 0.9, hot 0.8 (PerfGuard.thermalRenderScale).
     /// Only AR (the preview stage stays native). Never below 0.75 so the camera picture stays clear.
@@ -308,7 +308,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private func levelChanged(_ level: Int) {
         DroneFactory.dynamicLights = level >= 2
         setDecorLights(level >= 2, in: root)
-        if level == 0 || GameConfig.settings.batterySaver { view.renderOptions.insert(.disableHDR) } else if !perf.isHot { view.renderOptions.remove(.disableHDR) }
+        if level == 0 || PowerSaver25.now { view.renderOptions.insert(.disableHDR) } else if !perf.isHot { view.renderOptions.remove(.disableHDR) }
         applyRenderScale()
         guard isAR, running, Self.owner === self, let c = config else { return }
         var changed = false
@@ -329,7 +329,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
         // build 16: warm (fair) already drops a 60 fps Performance camera to 30 fps (same picture shape)
         if perf.wantsLowPowerCamera && !lowPowerVideo,
-           let f = Self.bestVideoFormat(lowPower: true, saver: GameConfig.settings.batterySaver), f.framesPerSecond < c.videoFormat.framesPerSecond {
+           let f = Self.bestVideoFormat(lowPower: true, saver: PowerSaver25.now), f.framesPerSecond < c.videoFormat.framesPerSecond {
             c.videoFormat = f
             lowPowerVideo = true
             perf.expect30 = true
@@ -682,7 +682,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     /// A soft dark disc that follows `target` on the floor (fades out when it flies high).
     func addBlobShadow(under target: Entity, size: Float) {
-        guard !GameConfig.settings.batterySaver, let t = ModelLibrary.texture("fx_glow") else { return }
+        guard !PowerSaver25.now, let t = ModelLibrary.texture("fx_glow") else { return }
         let b = ModelEntity(mesh: FX.planeXZ(), materials: [FX.sprite(t, color: .black, alpha: 0.5)])
         b.scale = SIMD3<Float>(size, 1, size)
         b.isEnabled = false

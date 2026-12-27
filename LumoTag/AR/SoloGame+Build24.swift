@@ -493,7 +493,7 @@ extension SoloGame {
     func nextSurvivalWave() {
         b24.wave += 1
         let cap = ThermalPolicy.make(ThermalLevel(ProcessInfo.processInfo.thermalState), wantedFPS: GameConfig.settings.frameRate,
-                                     batterySaver: GameConfig.settings.batterySaver).farTargetCap >= 3 ? 6 : 4
+                                     batterySaver: PowerSaver25.now).farTargetCap >= 3 ? 6 : 4
         queueRobots(ArenaRules.survivalCount(wave: b24.wave, cap: cap))
         b24.spawnDelay = 2.0
         engine.heal(10)

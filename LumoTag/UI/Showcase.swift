@@ -41,7 +41,8 @@ struct WeaponShowcase: View {
                     .frame(width: min(320, g.size.width), height: min(70, g.size.height * 0.3))
                     .position(x: g.size.width / 2, y: g.size.height * 0.78)
             }
-            if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) {
+            // build 25 (battery): while Battery saver applies, menus show the static picture (Inspect / charm close-up stay 3D)
+            if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) || (PowerSaver25.now && !inspect && !closeUp && charm == nil) {
                 if let sk = skin { FinishThumb(model: blaster.model, skin: sk, height: 110) } else { WeaponThumb(model: blaster.model, height: 110) }
             } else {
                 ShowcaseRepresentable(blaster: blaster, skin: skin, inspect: inspect, charm: charm, closeUp: closeUp, fireTick: fireTick)

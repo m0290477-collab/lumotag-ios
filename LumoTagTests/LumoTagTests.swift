@@ -1030,6 +1030,7 @@ final class Build8Tests: XCTestCase {
         s.quality = .high
         s.effectsDensity = 0.5
         s.hiResTextures = false
+        s.batterySaver = false   // build 25: saver is on by default; this checks High performance caps
         GameConfig.settings = s
         XCTAssertEqual(GameConfig.caps.effects, 0.5, accuracy: 0.001)
         XCTAssertFalse(GameConfig.caps.hiRes)

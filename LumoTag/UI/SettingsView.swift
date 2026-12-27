@@ -231,8 +231,8 @@ struct SettingsView: View {
             note(ar ? "30 يبرّد الجهاز ويوفّر بطارية. 60 أنعم بس يسخّن أسرع، ولما الجهاز يدفى ينزل وحده لـ 30." :
                     "30 keeps the device cooler and saves battery. 60 is smoother but warms up faster; it drops to 30 by itself when the phone gets warm.")
             toggle(ar ? "توفير البطارية" : "Battery saver", \.batterySaver, id: "batterySaverToggle")
-            note(ar ? "يطفي الأشياء الثقيلة: مسح الغرفة، تغطية الأشخاص، الظلال، المؤثرات السينمائية، نص الجزيئات، ودقة رسم 80٪." :
-                    "Turns the heavy parts off: room scan, people occlusion, shadows, cinematic effects, half the particles. The camera stays at full resolution.")
+            note(ar ? "مشغّل افتراضياً: 30 إطار بالجولة ومؤثرات أخف (بدون مسح الغرفة وتغطية الأشخاص والظلال والمؤثرات السينمائية، ونص الجزيئات)، والقوائم ثابتة. الكاميرا تبقى بدقة كاملة. طفّيه = أداء عالي (60 بالأجهزة الحديثة، يصرف بطارية أكثر). يشتغل وحده بوضع الطاقة المنخفضة، أو البطارية تحت 20٪، أو الجهاز حار." :
+                    "On by default: 30 FPS in matches and lighter effects (no room scan, people occlusion, shadows or cinematic effects, half the particles), static menus. The camera stays at full resolution. Off = High performance (60 FPS on newer devices, uses more battery). Turns itself on in Low Power Mode, under 20% battery, or when the device is hot.")
         }
         group(ar ? "الجودة" : "Quality") {
             segmented(ar ? "مستوى الجودة" : "Quality preset", \.quality, id: "qualityPicker") {

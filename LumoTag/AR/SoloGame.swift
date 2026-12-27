@@ -464,7 +464,8 @@ final class SoloGame: ObservableObject {
     func enterForeground() {
         guard backgrounded else { return }
         backgrounded = false
-        if core.onFrame != nil { core.resume() }
+        // build 25 (battery): the camera stays off while the pause card is up; Resume starts it again
+        if core.onFrame != nil && !PauseCamera25.shouldStop(paused: paused, backgrounded: false, online: OnlineSession.current != nil) { core.resume() }
         Music.shared.resumeIfNeeded()
     }
 
@@ -508,6 +509,12 @@ final class SoloGame: ObservableObject {
         paused = p
         hud.paused = p
         if p { trigger = false } else { hud.cameraFailed = false }
+        // build 25 (battery): the pause card stops the camera / AR session; Resume continues the same session
+        if PauseCamera25.shouldStop(paused: p, backgrounded: backgrounded, online: OnlineSession.current != nil) {
+            core.pause()
+        } else if !p, !backgrounded, core.onFrame != nil {
+            core.resume()
+        }
         flushHUD(force: true)
     }
 
@@ -1435,7 +1442,7 @@ final class SoloGame: ObservableObject {
         state = .intro(1.2)
         if longRange {
             // build 23: one rift target at each range (50 / 75 / 100 m) out past the real walls
-            let cap = ThermalPolicy.make(ThermalLevel(ProcessInfo.processInfo.thermalState), wantedFPS: GameConfig.settings.frameRate, batterySaver: GameConfig.settings.batterySaver).farTargetCap
+            let cap = ThermalPolicy.make(ThermalLevel(ProcessInfo.processInfo.thermalState), wantedFPS: GameConfig.settings.frameRate, batterySaver: PowerSaver25.now).farTargetCap
             for i in 0..<min(LongRangeRules.distances.count, cap) { addRing(pose, index: i) }
         } else {
             for i in 0..<5 { addRing(pose, index: i) }

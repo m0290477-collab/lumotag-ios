@@ -124,7 +124,7 @@ enum GameConfig {
         c.effects *= Float(settings.effectsDensity)
         // build 16: Battery saver turns the heavy parts off (room mesh, reflections, 2048 maps), halves the particles
         // and caps effects at the reduced level
-        if settings.batterySaver {
+        if PowerSaver25.now {
             c.maxLevel = min(c.maxLevel, 1)
             c.effects *= 0.5
             c.sceneMesh = false
@@ -141,7 +141,7 @@ enum GameConfig {
     /// Build 25: Auto = 60 fps on A15+ while cool (30 when warm or Battery saver), else the manual choice.
     static var frameRate: Int {
         Camera25.frameRate(setting: settings.frameRate, auto: settings.autoFrameRate, capable: DeviceClass25.capable60,
-                           thermalNominal: ProcessInfo.processInfo.thermalState == .nominal, saver: settings.batterySaver)
+                           thermalNominal: ProcessInfo.processInfo.thermalState == .nominal, saver: PowerSaver25.now)
     }
 
     /// Pushes the audio / haptics levels into their engines.

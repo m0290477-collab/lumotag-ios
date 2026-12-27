@@ -126,6 +126,7 @@ struct RootView: View {
             Haptics.shared.enabled = store.profile.settings.hapticStrength > 0
             Music.shared.enabled = store.profile.settings.musicVolume > 0 && store.profile.settings.masterVolume > 0
             if store.profile.settings.hangWatchdog && AppBuild.isDebug { HangWatchdog.shared.start() }
+            PowerSaver25.start()
             PostFX.enabled = store.profile.settings.cinematic && !store.profile.settings.batterySaver
             ArenaCore.occlusionWanted = store.profile.settings.occlusion
             GameConfig.settings = store.profile.settings
