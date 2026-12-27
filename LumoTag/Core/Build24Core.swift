@@ -642,12 +642,12 @@ enum ArenaMode: String, CaseIterable, Identifiable, Codable {
         case .trainingRange: return ar ? "أهداف ثابتة ومتحركة 5–100 م، دقة وسرعة رد، بدون خسارة" : "Static + moving targets 5–100 m, accuracy and reaction, no fail"
         case .aimDrills: return ar ? "سريع، تتبّع، رد فعل — 60 ثانية وأحسن نتيجة" : "Flick, tracking, reflex — 60 s runs with a personal best"
         case .botsTDM: return ar ? "فريقك من روبوتات ضد فريق روبوتات، أول واحد يوصل 20" : "Your robot squad vs theirs, first to 20"
-        case .weaponLadder: return ar ? "كل قتلة تبدّل سلاحك للي بعده، خلّص السلّم" : "Every kill moves you to the next weapon"
+        case .weaponLadder: return ar ? "كل إسقاط يبدّل سلاحك للي بعده، خلّص السلّم" : "Every takedown moves you to the next weapon"
         case .zoneControl: return ar ? "اوقف بالمنطقة المضيئة على أرضك والروبوتات تحاول تاخذها" : "Hold the glowing zone on your floor"
         case .captureCore: return ar ? "روح خذ نواة العدو وارجعها لقاعدتك، 3 مرات" : "Grab the enemy core and bring it home, 3 times"
         case .survival: return ar ? "موجات روبوتات بلا نهاية، أسلحة على الأرض" : "Endless robot waves, floor weapons"
         case .sniperDuel: return ar ? "روبوتات رماح على 50–100 م، استعمل العدسة" : "Lance robots at 50–100 m, use the lens"
-        case .oneShot: return ar ? "كل إصابة تقتل — بالطرفين" : "Every hit is a kill — both ways"
+        case .oneShot: return ar ? "كل إصابة تُسقط — بالطرفين" : "Every hit is a takedown — both ways"
         }
     }
     /// Short rules for the intro card.
@@ -657,12 +657,12 @@ enum ArenaMode: String, CaseIterable, Identifiable, Codable {
         case .trainingRange: return ar ? ["الأهداف تطلع قريبة وبعيدة، بعضها يتحرك", "الدقة وسرعة الرد هي نتيجتك", "ما تخسر، وما تنحسب خبرة"] : ["Targets near and far, some move", "Your accuracy and reaction are the score", "No fail, no XP"]
         case .aimDrills: return ar ? ["سريع: هدف واحد بكل مرة بمكان جديد", "تتبّع: لاحق هدف متحرك", "رد فعل: الهدف يطلع لثانية وحدة"] : ["Flick: one target at a time, new spot", "Tracking: follow a moving target", "Reflex: the target shows for one second"]
         case .botsTDM: return ar ? ["روبوتات بس (مو ناس)", "فريقك روبوتين يساعدونك", "إذا الدرع خلص ترجع بعد 3 ثواني"] : ["Robots only (never people)", "Two robot allies fight with you", "Shield gone = back in 3 s"]
-        case .weaponLadder: return ar ? ["تبدي بالباعث اليدوي", "كل قتلة = السلاح الجاي", "خلّص كل الأسلحة حتى تفوز"] : ["You start with a hand emitter", "Every kill = the next weapon", "Finish every weapon to win"]
+        case .weaponLadder: return ar ? ["تبدي بالباعث اليدوي", "كل إسقاط = السلاح الجاي", "خلّص كل الأسلحة حتى تفوز"] : ["You start with a hand emitter", "Every kill = the next weapon", "Finish every weapon to win"]
         case .zoneControl: return ar ? ["اوقف داخل الدائرة حتى تزيد سيطرتك", "روبوت داخلها وإنت برّا = يزيدون هم", "أول واحد 100٪ يفوز"] : ["Stand inside the ring to gain control", "A robot inside while you're out = they gain", "First to 100% wins"]
         case .captureCore: return ar ? ["النواة الحمرة بالطرف الثاني من الغرفة", "امشي لها (أقل من متر) حتى تاخذها", "ارجع لقاعدتك، 3 مرات = فوز"] : ["The red core is across the room", "Walk to it (under 1 m) to grab it", "Bring it home, 3 captures wins"]
         case .survival: return ar ? ["الموجات تصعب كل مرة", "أسلحة طاقة على الأرض: امشي لها أو اضغط «شيل»", "إذا الدرع خلص تنتهي"] : ["Waves get harder", "Energy weapons on the floor: walk to one or tap Pick up", "Shield gone = run over"]
         case .sniperDuel: return ar ? ["روبوت يشحن طلقة (يضوي أحمر)", "اقتله قبل ما يرمي", "استعمل 4x و8x"] : ["A robot charges a shot (glows red)", "Take it out before it fires", "Use 4x and 8x"]
-        case .oneShot: return ar ? ["إصابة وحدة تقتل الروبوت", "وإصابة وحدة عليك تخسر الجولة", "5 جولات"] : ["One hit kills a robot", "One hit on you loses the round", "5 rounds"]
+        case .oneShot: return ar ? ["إصابة وحدة تُسقط الروبوت", "وإصابة وحدة عليك تخسر الجولة", "5 جولات"] : ["One hit drops a robot", "One hit on you loses the round", "5 rounds"]
         }
     }
     var defaultSeconds: Double {

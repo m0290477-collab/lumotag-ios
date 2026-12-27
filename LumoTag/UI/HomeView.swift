@@ -258,7 +258,9 @@ struct HomeView: View {
                 }
                 // build 25: the tab content takes exactly the space under the top bar and never pushes it off the
                 // top of the screen (Armory › Field Kit did on build 24); anything taller scrolls inside its panel
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // build 26b: minWidth/minHeight 0 pin it to the proposed size (a taller Store column still pushed the top bar
+                // off the screen on iPhone 16e); any overflow is cut at the bottom, never at the top bar
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .clipped()
             }
             if chooseMode {

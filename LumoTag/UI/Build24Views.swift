@@ -426,7 +426,7 @@ struct HomeProfileCard24: View {
                 }
                 // stats grid
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 4) {
-                    stat("scope", "\(c.kills)", ar ? "قتلات" : "Kills")
+                    stat("scope", "\(c.kills)", ar ? "إسقاطات" : "Takedowns")
                     stat("target", "\(c.weakSpots)", ar ? "نقاط ضعف" : "Weak spots")
                     stat("ruler", "\(Int(c.longestShot))m", ar ? "أبعد رمية" : "Longest")
                     stat("trophy.fill", "\(store.profile.stats.wins + c.botWins)", L.t("stats.wins"))
@@ -572,7 +572,7 @@ struct NameTierPicker: View {
         let ar = L.lang == .ar
         let g = t.goals
         var parts = [ar ? "مستوى \(t.level)" : "Lv \(t.level)"]
-        if g.kills > 0 { parts.append(ar ? "\(g.kills) قتلة" : "\(g.kills) kills") }
+        if g.kills > 0 { parts.append(ar ? "\(g.kills) إسقاط" : "\(g.kills) takedowns") }
         if g.longShots > 0 { parts.append(ar ? "\(g.longShots) رمية ≥75م" : "\(g.longShots) shots ≥75 m") }
         if g.streak > 0 { parts.append(ar ? "سلسلة \(g.streak) فوز" : "\(g.streak) win streak") }
         return parts.joined(separator: " · ")
@@ -597,8 +597,8 @@ struct Build24AccountSection: View {
         VStack(alignment: .leading, spacing: 10) {
             card(ar ? "لون الاسم واللقب" : "Name colour & title") {
                 NameTierPicker()
-                Text(ar ? "الألوان العالية تحتاج سنين لعب: مستوى + قتلات + رميات بعيدة + سلسلة فوز." :
-                        "The top colours take years of play: level + kills + long shots + win streaks.")
+                Text(ar ? "الألوان العالية تحتاج سنين لعب: مستوى + إسقاطات + رميات بعيدة + سلسلة فوز." :
+                        "The top colours take years of play: level + takedowns + long shots + win streaks.")
                     .font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             card(ar ? "تقدّمي" : "My progress") {

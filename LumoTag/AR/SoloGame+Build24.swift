@@ -185,7 +185,7 @@ extension SoloGame {
                 b24.spawnDelay -= Double(dt)
                 if b24.spawnDelay <= 0 { nextSurvivalWave() }
             }
-            hud.arenaLine = (L.lang == .ar ? "الموجة " : "Wave ") + "\(b24.wave) · " + (L.lang == .ar ? "قتلات " : "Kills ") + "\(b24.kills)"
+            hud.arenaLine = (L.lang == .ar ? "الموجة " : "Wave ") + "\(b24.wave) · " + (L.lang == .ar ? "إسقاطات " : "Takedowns ") + "\(b24.kills)"
         case .sniperDuel:
             sniperFrame(pose)
             hud.arenaLine = (L.lang == .ar ? "قنّاصة " : "Snipers ") + "\(b24.kills)/8"

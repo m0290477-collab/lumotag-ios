@@ -34,7 +34,7 @@ enum Attachment: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .redDot: return ar ? "نقطة تركيز" : "Focus Dot"
         case .holo: return ar ? "عدسة هولو" : "Holo Lens"
-        case .scope4x: return ar ? "عدسة 4×" : "4× Lens"
+        case .scope4x: return ar ? "عين النجمة" : "Star Eye"   // build 26b: an imaginary far-sight crystal, not a scope
         case .suppressor: return ar ? "مخمِد الوهج" : "Glow Damper"
         case .extMag: return ar ? "خلية كبيرة" : "Big Cell"
         case .grip: return ar ? "مقبض عائم" : "Hover Grip"
@@ -47,7 +47,7 @@ enum Attachment: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .redDot: return ar ? "تصويب أسهل +6٪" : "+6% aim help"
         case .holo: return ar ? "تصويب +10٪، هزّة أقل 5٪" : "+10% aim help, -5% kick"
-        case .scope4x: return ar ? "عدسة تكبير بالتصويب، دقة أعلى" : "Magnifying lens when aiming, tighter aim"
+        case .scope4x: return ar ? "بلّورة تقرّب البعيد لحد 4 مرات بالتصويب، دقة أعلى" : "Crystal that brings far targets up to 4 times closer when aiming, tighter aim"
         case .suppressor: return ar ? "طنين أهدأ ووهج أصغر، هزّة أقل 10٪" : "Quieter hum, smaller glow, -10% kick"
         case .extMag: return ar ? "شحنة +50٪، إعادة شحن أبطأ 12٪" : "+50% charge, 12% slower recharge"
         case .grip: return ar ? "هزّة أقل 28٪، انتشار أقل 15٪" : "-28% kick, -15% spread"
@@ -59,7 +59,7 @@ enum Attachment: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .redDot: return "smallcircle.filled.circle"
         case .holo: return "viewfinder"
-        case .scope4x: return "scope"
+        case .scope4x: return "eye.circle.fill"
         case .suppressor: return "speaker.wave.1.fill"
         case .extMag: return "rectangle.portrait.bottomhalf.filled"
         case .grip: return "hand.raised.fill"

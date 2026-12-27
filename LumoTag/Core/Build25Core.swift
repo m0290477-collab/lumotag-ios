@@ -384,7 +384,7 @@ enum ModeCatalog25 {
                        enLine: "Your robot squad vs theirs, first to 20", arLine: "فريقك الروبوتي ضد فريقهم، أول 20",
                        reward: ("XP + Sparks", "خبرة + شرارات")))
         a.append(arena(.weaponLadder, players: "1", minutes: "4", en: "Easy–Legend", ar: "سهل–أسطورة",
-                       enLine: "Every kill moves you to the next weapon", arLine: "كل قتلة تنقلك للسلاح الجاي",
+                       enLine: "Every takedown moves you to the next weapon", arLine: "كل إسقاط ينقلك للسلاح الجاي",
                        reward: ("XP + Sparks", "خبرة + شرارات")))
         a.append(arena(.zoneControl, players: "1", minutes: "4", en: "Easy–Legend", ar: "سهل–أسطورة",
                        enLine: "Hold the glowing zone on your floor", arLine: "سيطر على الدائرة المضيئة بأرضك",
@@ -399,7 +399,7 @@ enum ModeCatalog25 {
                        enLine: "Lance robots far away — lens in first", arLine: "روبوتات رماح بعيدة — نشّن بالعدسة أول",
                        reward: ("XP + Sparks", "خبرة + شرارات"), unlock: 4))
         a.append(arena(.oneShot, players: "1", minutes: "3", en: "Hardcore", ar: "صعب جداً",
-                       enLine: "One hit kills — both ways", arLine: "إصابة وحدة تقتل — بالطرفين",
+                       enLine: "One hit drops — both ways", arLine: "إصابة وحدة تُسقط — بالطرفين",
                        reward: ("XP + Sparks", "خبرة + شرارات"), unlock: 6))
         // Same room
         a.append(PlayMode25(id: "ffa", group: .room, hex: 0xFF4F7B, symbol: "person.3.fill",

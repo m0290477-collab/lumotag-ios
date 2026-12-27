@@ -301,7 +301,7 @@ struct SettingsView: View {
             }
         }
         group(ar ? "السلاح بالإيد" : "Weapon in hand") {
-            slider(ar ? "حجم السلاح" : "Weapon size", \.weaponSize, 0.6...1.2, id: "weaponSize")
+            slider(ar ? "حجم السلاح" : "Weapon size", \.weaponSize, 0.6...ViewmodelFit.defaultSize, id: "weaponSize")
             slider(ar ? "بُعد السلاح (مجال الرؤية)" : "Weapon distance (FOV)", \.weaponReach, 0.9...1.4, percent: false, id: "weaponReach")
             note(ar ? "صغّر الحجم أو زيد البُعد إذا السلاح يغطي الشاشة." : "Lower the size or raise the distance if the gear covers too much of the screen.")
         }
@@ -504,17 +504,19 @@ struct SettingsView: View {
                 ForEach(Lang.allCases, id: \.self) { l in
                     let on = store.profile.settings.lang == l
                     Button { store.setLang(l); Haptics.shared.tap() } label: {
-                        HStack(spacing: 8) {
+                        // build 26b: one size for every name and room for the longest ("Bahasa Indonesia" was shrunk)
+                        HStack(spacing: 6) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: l.label).font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(.white)
-                                    .lineLimit(1).minimumScaleFactor(0.7)
-                                Text(verbatim: l.englishName).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                                Text(verbatim: l.label).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                                    .lineLimit(1).minimumScaleFactor(0.9)
+                                Text(verbatim: l.englishName).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.85)
                             }
+                            .layoutPriority(1)
                             Spacer(minLength: 0)
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 15, weight: .bold))
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(on ? Theme.teal : .white.opacity(0.3))
                         }
-                        .padding(.horizontal, 10).frame(height: 46)
+                        .padding(.horizontal, 8).frame(height: 46)
                         .glass26(radius: 10, tint: Theme.teal, selected: on)
                         .environment(\.layoutDirection, l.isRTL ? .rightToLeft : .leftToRight)
                     }

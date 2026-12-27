@@ -574,7 +574,7 @@ private struct SoloStage: View {
         let won = game.b24.won
         var stats: [(String, String)] = []
         stats.append((ar ? "النتيجة" : "Score", "\(game.arenaScore)"))
-        if m.usesRobots { stats.append((ar ? "قتلات" : "Kills", "\(game.b24.kills)")) } else { stats.append((ar ? "إصابات" : "Hits", "\(game.b24.hits)")) }
+        if m.usesRobots { stats.append((ar ? "إسقاطات" : "Takedowns", "\(game.b24.kills)")) } else { stats.append((ar ? "إصابات" : "Hits", "\(game.b24.hits)")) }
         stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
         if game.b24.longest > 0 { stats.append((ar ? "أبعد رمية" : "Longest shot", "\(Int(game.b24.longest)) m")) }
         if !game.b24.reactions.isEmpty {

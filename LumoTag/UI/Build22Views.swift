@@ -135,7 +135,7 @@ struct TryFinishedCard: View {
                     HStack(spacing: 12) {
                         stat(ar ? "طلقات" : "Shots", "\(stats.shots)", Theme.dim)
                         stat(ar ? "إصابات" : "Hits", "\(stats.hits)", Theme.cyan)
-                        stat(ar ? "طفّيت" : "Kills", "\(stats.kills)", Color(hex: 0xFF5A4F))
+                        stat(ar ? "طفّيت" : "Takedowns", "\(stats.kills)", Color(hex: 0xFF5A4F))
                         stat(ar ? "الدقة" : "Accuracy", "\(stats.accuracy)%", Theme.amber)
                     }
                     .accessibilityIdentifier("tryStats")

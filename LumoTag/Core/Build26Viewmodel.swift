@@ -5,7 +5,8 @@ import UIKit
 
 // Build 26 (owner's screen recording 2026-12-27: ladder weapons drew huge across the screen, a giant block over the
 // crosshair, and aiming put the camera inside the gear): every weapon is placed by the SAME screen-space rule.
-// Its emitter tip goes to a fixed point low-right of the crosshair and its back to the bottom-right corner, at fixed
+// Its emitter tip goes to a fixed point low-right of the crosshair and its back stays left of FIRE, the whole gear
+// on screen (build 26b, owner: the pistol fin and the launcher touched FIRE, the HUD weapon was cut off), at fixed
 // depths, so every weapon reads at a consistent size, never covers the crosshair or the targets, and aiming only
 // slides it a little inward (aiming = zoom + steadier shots, never "look down the gear").
 // Rule values live in Resources/viewmodel26.json, which /gear/fp26.py also reads to render the first-person
@@ -26,9 +27,9 @@ struct Viewmodel26Config: Decodable {
 
     static let fallback = Viewmodel26Config(
         hfov: 62,
-        classes: ["short": Cls(tip: [0.70, 0.66], tipDepth: 0.40, back: [0.93, 0.88], backDepth: 0.29, roll: -0.3),
-                  "mid": Cls(tip: [0.67, 0.64], tipDepth: 0.50, back: [1.0, 0.96], backDepth: 0.30, roll: -0.35),
-                  "long": Cls(tip: [0.655, 0.625], tipDepth: 0.60, back: [1.04, 0.99], backDepth: 0.3, roll: -0.35)],
+        classes: ["short": Cls(tip: [0.5347, 0.6259], tipDepth: 0.3892, back: [0.74, 0.75], backDepth: 0.31, roll: -0.3),
+                  "mid": Cls(tip: [0.5435, 0.6416], tipDepth: 0.4422, back: [0.755, 0.81], backDepth: 0.33, roll: -0.35),
+                  "long": Cls(tip: [0.5276, 0.653], tipDepth: 0.4752, back: [0.71, 0.87], backDepth: 0.34, roll: -0.35)],
         adsShift: [-0.02, -0.012],
         classOf: ["pistol": "short", "smg": "mid", "scatter": "mid", "nova": "mid", "rifle": "long", "vortex": "long", "hail": "long", "lance": "long"])
 }
@@ -98,8 +99,9 @@ enum Viewmodel26 {
         let a = max(0, min(1, ads))
         let sx = config.adsShift.count == 2 ? config.adsShift[0] * a : 0
         let sy = config.adsShift.count == 2 ? config.adsShift[1] * a : 0
-        // a bigger weapon setting pulls the back closer (longer on screen), the tip stays put
-        let backDepth = c.backDepth / max(0.7, min(1.4, size))
+        // a smaller weapon setting pushes the back away (shorter on screen), the tip stays put. Build 26b: the
+        // default is the largest size that keeps every weapon fully on screen and clear of FIRE, so it never grows past it
+        let backDepth = c.backDepth / max(0.7, min(1.0, size))
         let tip = ray(c.tip[0] + sx, c.tip[1] + sy, aspect: aspect) * c.tipDepth
         let back = ray(c.back[0] + sx, c.back[1] + sy, aspect: aspect) * backDepth
         let mz = SIMD3<Float>(d.muzzle?[0] ?? 0, d.muzzle?[1] ?? 0, d.muzzle?[2] ?? -0.2)

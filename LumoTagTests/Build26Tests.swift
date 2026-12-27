@@ -28,7 +28,7 @@ final class Build26Tests: XCTestCase {
     }
 
     func testEveryWeaponSitsLowRightAndNeverCoversTheCrosshair() {
-        let crosshair = CGRect(x: 0.42, y: 0.38, width: 0.16, height: 0.24)
+        let crosshair = CGRect(x: 0.44, y: 0.40, width: 0.12, height: 0.20)   // build 26b: the clear zone around the crosshair
         for b in Blaster.all {
             guard let d = GearCatalog.design(b.gearKey) else { continue }
             for a in aspects {
@@ -36,8 +36,11 @@ final class Build26Tests: XCTestCase {
                     let r = Viewmodel26.screenBox(d, aspect: a, ads: ads)
                     let tag = "\(b.id) aspect \(a) ads \(ads) box \(r)"
                     XCTAssertFalse(r.intersects(crosshair), "covers the crosshair: " + tag)
-                    XCTAssertGreaterThan(r.minX, 0.55, "too far left: " + tag)
+                    XCTAssertGreaterThan(r.minX, 0.45, "too far left: " + tag)
                     XCTAssertGreaterThan(r.minY, 0.45, "too high: " + tag)
+                    // build 26b: the whole gear is on screen and stays left of the FIRE ring
+                    XCTAssertLessThan(r.maxY, 1.0, "cut off at the bottom: " + tag)
+                    XCTAssertLessThan(r.maxX, 0.83, "runs into FIRE: " + tag)
                     // on-screen part of the box: never more than about a fifth of the screen
                     let vis = r.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
                     XCTAssertLessThan(vis.width * vis.height, 0.21, "too big: " + tag)
@@ -57,6 +60,29 @@ final class Build26Tests: XCTestCase {
             XCTAssertEqual(Double(tip.x), Double(c.tip[0]), accuracy: 0.01, b.id)
             XCTAssertEqual(Double(tip.y), Double(c.tip[1]), accuracy: 0.01, b.id)
         }
+    }
+
+    func testGearStaysClearOfFireOnRealPhones() {
+        // iPhone 16e and 17 Pro Max landscape, real safe areas: the FIRE ring's left edge is right of every gear box
+        for (w, h, side) in [(CGFloat(844), CGFloat(390), CGFloat(47)), (956, 440, 62)] {
+            let l = MinimalHUDLayout.make(screen: CGSize(width: w, height: h), insets: (top: 0, left: side, bottom: 21, right: side))
+            let fireLeft = l.fire.minX / w
+            for b in Blaster.all {
+                guard let d = GearCatalog.design(b.gearKey) else { continue }
+                for ads: Float in [0, 1] {
+                    let r = Viewmodel26.screenBox(d, aspect: Float(w / h), ads: ads)
+                    XCTAssertLessThan(r.maxX, fireLeft, "\(b.id) touches FIRE on \(w)x\(h)")
+                }
+            }
+        }
+    }
+
+    func testWeaponSizeSettingNeverGrowsPastTheDefault() {
+        guard let d = GearCatalog.design("w_launcher") else { return XCTFail("launcher") }
+        let a = Viewmodel26.screenBox(d, aspect: 2.164)
+        let b = Viewmodel26.place(d, aspect: 2.164, size: 1.4).scale
+        XCTAssertEqual(Viewmodel26.place(d, aspect: 2.164, size: 1).scale, b, accuracy: 0.0001)
+        XCTAssertLessThan(a.maxY, 1.0)
     }
 
     func testAimingOnlySlidesInward() {

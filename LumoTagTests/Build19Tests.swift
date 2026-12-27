@@ -33,7 +33,8 @@ final class Build19Tests: XCTestCase {
         XCTAssertEqual(ArabicText.westernDigits("منظار ٤× و ١٢٠"), "منظار 4× و 120")
         XCTAssertEqual(ArabicText.tracking(5, for: "حفلة الضوء"), 0)
         XCTAssertEqual(ArabicText.tracking(5, for: "BABYLON AR"), 5)
-        XCTAssertTrue(Attachment.scope4x.name.contains("4"))
+        // build 26b: the far-sight add-on has an imaginary name (no scope / 4x wording)
+        XCTAssertFalse(Attachment.scope4x.name.lowercased().contains("scope") || Attachment.scope4x.name.contains("4"))
     }
 
     // MARK: daily + weekly challenges

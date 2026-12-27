@@ -536,8 +536,7 @@ struct StoreView: View {
                 LivePreview(item: it).id(it.id)
             }
             // build 21: the preview fills the panel (it was a small dark strip with empty space under the text)
-            .frame(minHeight: 56, maxHeight: .infinity).frame(maxWidth: .infinity).clipped()
-            .layoutPriority(1)
+            .frame(minHeight: 40, maxHeight: .infinity).frame(maxWidth: .infinity).clipped()
             .accessibilityIdentifier("storePreview")
             // build 20: the PRO badge sits on its own line (it overlapped long titles)
             Text(it.name.uppercased()).font(Theme.display(MenuMetrics.heading)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
@@ -580,12 +579,14 @@ struct StoreView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             // build 26: every line fits (a 7-line Pro set list was cut mid-line); the preview gives up the room
-            .frame(height: min(CGFloat(ls.count) * 13 + 2, 106))
+            // build 26b: the list takes the room it needs first; the preview shrinks (to 40 pt) before a line is cut
+            .frame(minHeight: 28, maxHeight: min(CGFloat(ls.count) * 13 + 2, 106))
+            .layoutPriority(1)
             action(it, st)
             needMore(st)
         }
         .padding(10)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(MenuPanel(tint: it.isPro ? Color(hex: 0xE2B04A) : r.color))
     }
 
