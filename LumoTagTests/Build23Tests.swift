@@ -242,4 +242,54 @@ final class Build23Tests: XCTestCase {
         XCTAssertEqual(PlayerName.shown("sh1t lord"), PlayerName.fallback)
         XCTAssertEqual(PlayerName.shown("Ali"), "Ali")
     }
+
+    // MARK: Leaving and coming back
+
+    private func defaults() -> UserDefaults {
+        let n = "b23.\(UUID().uuidString)"
+        return UserDefaults(suiteName: n)!
+    }
+
+    func testSnapshotSaveRestore() {
+        let d = defaults()
+        let snap = SoloSnapshot(kind: "solo", longRange: false, wave: 4, score: 1200, shield: 64, elapsed: 151, rounds: 17, savedAt: 1_000_000)
+        MatchResume.save(snap, defaults: d)
+        XCTAssertEqual(MatchResume.load(now: 1_000_000 + 300, defaults: d), snap, "5 minutes later the run is still there")
+        XCTAssertTrue(snap.resumable)
+        XCTAssertNil(MatchResume.load(now: 1_000_000 + 31 * 60, defaults: d), "too old: dropped")
+        XCTAssertNil(MatchResume.load(now: 1_000_000, defaults: d), "dropped means cleared")
+        var bad = snap; bad.score = -5
+        MatchResume.save(bad, defaults: d)
+        XCTAssertNil(MatchResume.load(now: 1_000_000, defaults: d), "tampered values are never trusted")
+        var other = snap; other.kind = "defend"
+        XCTAssertFalse(other.resumable)
+        d.set(Data("junk".utf8), forKey: MatchResume.key)
+        XCTAssertNil(MatchResume.load(now: 1_000_000, defaults: d))
+    }
+
+    func testRestoredEngineCarriesOnTheSameWave() {
+        var e = SoloEngine(seed: 3)
+        e.restore(wave: 4, score: 1200, shield: 64)
+        XCTAssertEqual(e.score, 1200)
+        XCTAssertEqual(e.shield, 64)
+        _ = e.nextWave()
+        XCTAssertEqual(e.wave, 4, "the next wave is the saved one, not wave 1")
+        var f = SoloEngine(seed: 3)
+        f.restore(wave: 1, score: 0, shield: 5000)
+        XCTAssertEqual(f.shield, f.maxShield)
+    }
+
+    func testIntroOnlyFirstTimeThenOncePerDay() {
+        XCTAssertTrue(IntroRule.shouldShow(seenEver: false, introSetting: false, lastDay: nil, today: "2026-12-27"))
+        XCTAssertTrue(IntroRule.shouldShow(seenEver: true, introSetting: true, lastDay: "2026-12-26", today: "2026-12-27"))
+        XCTAssertFalse(IntroRule.shouldShow(seenEver: true, introSetting: true, lastDay: "2026-12-27", today: "2026-12-27"), "coming back the same day: straight in")
+        XCTAssertFalse(IntroRule.shouldShow(seenEver: true, introSetting: false, lastDay: nil, today: "2026-12-27"))
+    }
+
+    func testTabIsRemembered() {
+        let d = defaults()
+        XCTAssertEqual(TabMemory.last(defaults: d), .home)
+        TabMemory.save(.store, defaults: d)
+        XCTAssertEqual(TabMemory.last(defaults: d), .store)
+    }
 }

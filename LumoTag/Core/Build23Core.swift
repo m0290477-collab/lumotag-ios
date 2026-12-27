@@ -249,3 +249,55 @@ enum AppBuild {
     static let isDebug = false
     #endif
 }
+
+// MARK: - Build 23: leaving the app and coming back (owner: "it restarts after 1-5 minutes")
+
+/// A solo run saved every time the app goes to the background. iOS may end a backgrounded app to free memory;
+/// if that happened, Home offers "Resume match" (Waves) instead of losing the run.
+struct SoloSnapshot: Codable, Equatable {
+    var kind: String          // SoloGame.Kind name
+    var longRange: Bool
+    var wave: Int
+    var score: Int
+    var shield: Int
+    var elapsed: Double
+    var rounds: Int
+    var savedAt: Double       // seconds since 1970
+
+    /// Only Waves can carry on mid-run (same wave, score and shield); other modes start fresh.
+    var resumable: Bool { kind == "solo" && wave >= 1 }
+}
+
+enum MatchResume {
+    static let key = "lumo.matchSnapshot.v23"
+    /// Older than this, the run is not offered again.
+    static let maxAge: Double = 30 * 60
+
+    static func save(_ s: SoloSnapshot, defaults: UserDefaults = .standard) {
+        if let d = try? JSONEncoder().encode(s) { defaults.set(d, forKey: key) }
+    }
+    static func clear(defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+
+    /// A valid, recent snapshot (bad or tampered values are dropped, never trusted).
+    static func load(now: Double = Date().timeIntervalSince1970, defaults: UserDefaults = .standard) -> SoloSnapshot? {
+        guard let d = defaults.data(forKey: key), let s = try? JSONDecoder().decode(SoloSnapshot.self, from: d) else { return nil }
+        guard s.savedAt <= now + 60, now - s.savedAt <= maxAge,
+              (0...200).contains(s.wave), (0...5_000_000).contains(s.score), (1...1000).contains(s.shield),
+              s.elapsed.isFinite, s.elapsed >= 0, (0...500).contains(s.rounds) else {
+            clear(defaults: defaults); return nil
+        }
+        return s
+    }
+}
+
+/// The opening film: long only the very first time, short once a day after that, otherwise straight to Home.
+enum IntroRule {
+    static func dayKey(_ d: Date = Date(), calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: d)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+    static func shouldShow(seenEver: Bool, introSetting: Bool, lastDay: String?, today: String) -> Bool {
+        if !seenEver { return true }
+        return introSetting && lastDay != today
+    }
+}

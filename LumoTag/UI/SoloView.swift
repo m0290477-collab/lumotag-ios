@@ -5,6 +5,9 @@ struct SoloView: View {
     let kind: SoloGame.Kind
     /// Build 23: Long Range challenge (practice variant).
     var longRange = false
+    /// Build 23: carry on an interrupted Waves run (used once; Play again starts fresh).
+    var restore: SoloSnapshot? = nil
+    @State private var restoreUsed = false
     @EnvironmentObject var store: ProfileStore
     @Environment(\.dismiss) var dismiss
     @StateObject private var game: SoloGameBox = SoloGameBox()
@@ -54,6 +57,7 @@ struct SoloView: View {
         loading = true
         let g = SoloGame(kind: kind, store: store)
         g.longRange = longRange
+        if let r = restore, !restoreUsed { restoreUsed = true; g.applyRestore(r) }
         game.game = g
         g.prepare { [weak g] in
             // a newer match (Play again) owns the curtain now
@@ -282,7 +286,15 @@ private struct SoloStage: View {
                 .preferredColorScheme(.dark)
         }
         // build 14: a call, Control Centre or a home swipe pauses the run (drones no longer shoot while you are away)
-        .onChange(of: phase) { _, p in if p != .active { game.autoPause() } }
+        .onChange(of: phase) { _, p in
+            // build 23: background = pause + stop the camera + free caches + save the run; foreground = same match
+            switch p {
+            case .background: game.enterBackground()
+            case .active: game.enterForeground()
+            default: game.autoPause()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in game.memoryWarning() }
     }
 
     /// Minimal FPS layout: fire on both sides, aim under the left fire, reload / switch / ammo on the right.

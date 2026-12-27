@@ -393,12 +393,64 @@ final class SoloGame: ObservableObject {
     }
 
     func stop() {
+        MatchResume.clear()   // build 23: left on purpose (or Play again): nothing to resume
         core.pause()
         core.onFrame = nil
         trigger = false
         VoiceCommander.shared.stop()
         VoiceCommander.shared.onCommand = nil
         if kind == .treasure { core.setRoomOcclusion(false) }
+    }
+
+    // MARK: Build 23: background / foreground (iOS may end a big AR app left in the background)
+
+    private var backgrounded = false
+
+    /// The app went to the background: pause the run, stop the camera session (frees the camera buffers), drop
+    /// cached textures nothing uses, and save the run so it survives if iOS ends the app.
+    func enterBackground() {
+        autoPause()
+        saveSnapshot()
+        guard !backgrounded else { return }
+        backgrounded = true
+        core.pause()
+        ModelLibrary.trimTextures()
+    }
+
+    /// Back on screen: the same match carries on (never reset). ARKit relocalizes against the same session; the
+    /// pause card stays up until the player taps Resume.
+    func enterForeground() {
+        guard backgrounded else { return }
+        backgrounded = false
+        if core.onFrame != nil { core.resume() }
+        Music.shared.resumeIfNeeded()
+    }
+
+    /// iOS memory warning while playing: drop what can be rebuilt.
+    func memoryWarning() { ModelLibrary.trimTextures() }
+
+    func saveSnapshot() {
+        guard state != .over, OnlineSession.current == nil else { return }
+        if case .warmup = state { return }
+        if state == .roomCheck { return }
+        let name: String
+        switch kind {
+        case .solo: name = "solo"
+        case .practice: name = "practice"
+        case .defend: name = "defend"
+        case .timeAttack: name = "timeAttack"
+        case .bossRush: name = "bossRush"
+        case .treasure: name = "treasure"
+        }
+        MatchResume.save(SoloSnapshot(kind: name, longRange: longRange, wave: engine.wave, score: engine.score, shield: engine.shield,
+                                      elapsed: now, rounds: loadout.rounds, savedAt: Date().timeIntervalSince1970))
+    }
+
+    /// Carry on a run from a snapshot (Waves only): the next wave is the saved one, same score and shield.
+    func applyRestore(_ s: SoloSnapshot) {
+        guard kind == .solo, s.resumable else { return }
+        engine.restore(wave: s.wave, score: s.score, shield: s.shield)
+        MatchResume.clear()
     }
 
     /// The screen came back after `stop()` (it was covered): pick the same match up again.

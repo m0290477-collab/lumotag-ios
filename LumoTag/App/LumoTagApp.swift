@@ -44,7 +44,7 @@ struct LumoTagApp: App {
 }
 
 enum Screen: Identifiable, Equatable {
-    case solo, practice, party(GameMode), defend, timeAttack, bossRush, treasure, longRange
+    case solo, practice, party(GameMode), defend, timeAttack, bossRush, treasure, longRange, resume(SoloSnapshot)
     var id: String {
         switch self {
         case .solo: return "solo"
@@ -54,6 +54,7 @@ enum Screen: Identifiable, Equatable {
         case .bossRush: return "bossRush"
         case .treasure: return "treasure"
         case .longRange: return "longRange"
+        case .resume: return "resume"
         case .party(let m): return "party-" + m.rawValue
         }
     }
@@ -65,6 +66,9 @@ struct RootView: View {
     @State private var showIntro = true
     @State private var iris = false
     @AppStorage("lumo.introSeen") private var introSeen = false
+    @AppStorage("lumo.introDay") private var introDay = ""
+    /// Build 23: a Waves run iOS ended in the background, offered once on the way back in.
+    @State private var resumeOffer: SoloSnapshot?
     @State private var gatePassed = false
 
     /// Age answered (12+), safety ticked and the current terms accepted: the gate is skipped and Game Center signs in quietly.
@@ -83,22 +87,38 @@ struct RootView: View {
                     iris = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + (AppEnv.uiTest ? 0.05 : 0.55)) { screen = s }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { iris = false }
-                })
+                }, initialTab: TabMemory.last())
             } else {
                 EntryGate { withAnimation(.easeOut(duration: 0.3)) { gatePassed = true } }
             }
-            if showIntro && (store.profile.settings.intro || !introSeen) {
+            // build 23: the long film only the first time, the short one once a day, otherwise straight in
+            if showIntro && IntroRule.shouldShow(seenEver: introSeen, introSetting: store.profile.settings.intro, lastDay: introDay, today: IntroRule.dayKey()) {
                 IntroView(long: !introSeen) {
                     introSeen = true
+                    introDay = IntroRule.dayKey()
                     withAnimation(.easeOut(duration: 0.45)) { showIntro = false }
                 }
                 .transition(.opacity)
                 .zIndex(10)
             }
             if iris { PortalIris().zIndex(20) }
+            if let r = resumeOffer, gatePassed, screen == nil {
+                ResumeMatchCard(snap: r, resume: {
+                    resumeOffer = nil
+                    screen = .resume(r)
+                }, lobby: {
+                    resumeOffer = nil
+                    MatchResume.clear()
+                })
+                .zIndex(15)
+            }
         }
         .onAppear {
             if gateSatisfied() { gatePassed = true; GameCenter.shared.authenticate() }
+            // build 23: a run that iOS ended in the background (Waves carries on; other modes just clear)
+            if let snap = MatchResume.load() {
+                if snap.resumable { resumeOffer = snap } else { MatchResume.clear() }
+            }
             SFX.shared.enabled = store.profile.settings.sfxVolume + store.profile.settings.voiceVolume > 0 && store.profile.settings.masterVolume > 0
             Haptics.shared.enabled = store.profile.settings.hapticStrength > 0
             Music.shared.enabled = store.profile.settings.musicVolume > 0 && store.profile.settings.masterVolume > 0
@@ -129,6 +149,7 @@ struct RootView: View {
                 case .bossRush: SoloView(kind: .bossRush)
                 case .treasure: SoloView(kind: .treasure)
                 case .longRange: SoloView(kind: .practice, longRange: true)
+                case .resume(let snap): SoloView(kind: .solo, restore: snap)
                 case .party(let m): PartyView(store: store, mode: m)
                 }
             }

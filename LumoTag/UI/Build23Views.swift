@@ -171,3 +171,55 @@ struct ScopeMarks: View {
         .allowsHitTesting(false)
     }
 }
+
+// MARK: - Build 23: come back where you were
+
+enum TabMemory {
+    private static let key = "lumo.lastTab.v23"
+    static func save(_ t: ShellTab, defaults: UserDefaults = .standard) { defaults.set(t.rawValue, forKey: key) }
+    static func last(defaults: UserDefaults = .standard) -> ShellTab {
+        defaults.string(forKey: key).flatMap(ShellTab.init(rawValue:)) ?? .home
+    }
+}
+
+/// "Your match was interrupted" card (like a reconnect prompt): carry on the Waves run or go back to the lobby.
+struct ResumeMatchCard: View {
+    var snap: SoloSnapshot
+    var resume: () -> Void
+    var lobby: () -> Void
+    var body: some View {
+        let ar = L.lang == .ar
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(spacing: 12) {
+                Image(systemName: "arrow.clockwise.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.cyan)
+                Text(ar ? "جولتك انقطعت" : "Your match was interrupted").font(Theme.title(20)).foregroundStyle(.white)
+                Text(ar ? "الأمواج · الموجة \(snap.wave) · \(snap.score) نقطة" : "Waves · wave \(snap.wave) · \(snap.score) points")
+                    .font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
+                    .environment(\.layoutDirection, .leftToRight)
+                Text(ar ? "تكمل من نفس الموجة بنفس النقاط والدرع." : "Carry on from the same wave with the same score and shield.")
+                    .font(Theme.body(12)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
+                HStack(spacing: 12) {
+                    Button(action: lobby) {
+                        Text(ar ? "رجوع للقائمة" : "Back to lobby").font(Theme.body(14, .heavy))
+                            .frame(minWidth: 130, minHeight: 44)
+                            .background(Capsule().fill(Color.white.opacity(0.14)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("resumeLobby")
+                    Button(action: resume) {
+                        Text(ar ? "كمّل الجولة" : "Resume match").font(Theme.body(14, .heavy))
+                            .frame(minWidth: 130, minHeight: 44)
+                            .background(Capsule().fill(Theme.lime))
+                    }
+                    .foregroundStyle(.black)
+                    .accessibilityIdentifier("resumeMatch")
+                }
+            }
+            .padding(22)
+            .frame(maxWidth: 420)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.15)))
+        }
+    }
+}

@@ -99,6 +99,13 @@ struct SoloEngine {
         bossOrder = BossKind.allCases.shuffled(using: &g)
     }
 
+    /// Build 23: carry on a run iOS ended in the background: the next wave is the saved one, with its score and shield.
+    mutating func restore(wave w: Int, score sc: Int, shield sh: Int) {
+        wave = max(0, w - 1)
+        score = max(0, sc)
+        shield = min(maxShield, max(1, sh))
+    }
+
     static func isBossWave(_ n: Int) -> Bool { n > 0 && n % 5 == 0 }
 
     func plan(for n: Int) -> WavePlan {

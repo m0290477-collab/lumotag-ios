@@ -261,6 +261,7 @@ struct HomeView: View {
             store.refreshDaily()
             store.payRanks()
         }
+        .onChange(of: tab) { _, t in TabMemory.save(t) }   // build 23: come back to the same tab
         .sheet(item: $sheet) { s in
             Group {
                 switch s {

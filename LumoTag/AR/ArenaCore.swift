@@ -389,6 +389,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     func sessionWasInterrupted(_ session: ARSession) {
         DispatchQueue.main.async { self.onTracking?(.notAvailable); self.onInterrupted?() }
     }
+    /// Build 23: after the app was away, ARKit tries to find the same room again instead of starting a new world.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
     func sessionInterruptionEnded(_ session: ARSession) {
         // the same session carries on by itself; the player resumes from the pause card when ready
         DispatchQueue.main.async { self.failRetries = 0 }
