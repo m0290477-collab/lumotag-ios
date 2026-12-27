@@ -16,7 +16,7 @@ struct Settings: Codable, Equatable {
     /// Small FPS meter in matches.
     var showFPS = false
     /// Settings schema version (5 = build 5 performance defaults, 11 = build 11 light defaults, 16 = 30 fps default).
-    var fxVersion = 16
+    var fxVersion = 23
 
     // Build 8: advanced settings (all persisted; tolerant decoding keeps older saves working)
     // Graphics
@@ -73,7 +73,7 @@ struct Settings: Codable, Equatable {
     /// Build 15: how much of the camera picture the match shows (Wide by default; Fill was the old crop).
     var cameraView: CameraView = .wide
     /// Build 16: a second fire button on the left (off by default; the left side has the aim button only).
-    var leftFire = false
+    var leftFire = true
     // Build 17 (Settings redesign): new options, all saved, older saves get the defaults
     /// Aim help (hit-test generosity): Standard = exactly as before. Online/party always use Standard.
     var aimAssist: AimAssistLevel = .standard
@@ -81,6 +81,18 @@ struct Settings: Codable, Equatable {
     var reduceMotion = false
     /// Text captions for the sounds that matter (hit, boss, incoming fire...). Off by default.
     var captions = false
+    // Build 23 (COD / PUBG-style controls)
+    /// AIM: tap toggles (default) or hold to aim.
+    var adsHold = false
+    /// Preview stage only (in AR you aim by moving the iPhone): invert the vertical drag.
+    var invertLook = false
+    /// Crosshair size (0.7...1.5).
+    var crosshairSize: Double = 1
+    /// Fire mode: Simple = auto-fire on target (stored in `autoFire` so older saves keep their choice).
+    var fireMode: FireMode {
+        get { autoFire ? .simple : .advanced }
+        set { autoFire = newValue == .simple }
+    }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -97,7 +109,7 @@ struct Settings: Codable, Equatable {
         intro = v(.intro, true)
         occlusion = v(.occlusion, false)
         showFPS = v(.showFPS, false)
-        fxVersion = 16
+        fxVersion = 23
         quality = v(.quality, QualityPreset.auto)
         hiResTextures = v(.hiResTextures, true)
         effectsDensity = min(1, max(0.3, v(.effectsDensity, 1.0)))
@@ -106,7 +118,8 @@ struct Settings: Codable, Equatable {
         // build 16: the owner's phone got hot at 60 fps: older saves go to 30 fps once (60 stays one tap away)
         if ver < 16 { frameRate = 30 }
         batterySaver = v(.batterySaver, false)
-        leftFire = v(.leftFire, false)
+        // build 23: the owner wants a FIRE button for each thumb (like COD / PUBG): on once for older saves
+        leftFire = ver < 23 ? true : v(.leftFire, true)
         lookSensitivity = min(2, max(0.3, v(.lookSensitivity, 1.0)))
         adsSensitivity = min(1.5, max(0.2, v(.adsSensitivity, 0.7)))
         fireScale = min(1.4, max(0.7, v(.fireScale, 1.0)))
@@ -143,6 +156,9 @@ struct Settings: Codable, Equatable {
         aimAssist = v(.aimAssist, AimAssistLevel.standard)
         reduceMotion = v(.reduceMotion, false)
         captions = v(.captions, false)
+        adsHold = v(.adsHold, false)
+        invertLook = v(.invertLook, false)
+        crosshairSize = min(1.5, max(0.7, v(.crosshairSize, 1.0)))
         // build 11: the heavy build 9/10 extras go back to off once for older saves (the owner wants a light match)
         if ver < 11 {
             ghost = false
@@ -764,6 +780,17 @@ final class ProfileStore: ObservableObject {
         let a = Award(xp: min(rings * 4, 80), sparks: min(rings, 30), caches: 0)
         var p = profile
         p.stats.practiceBest = max(p.stats.practiceBest, rings)
+        p.xp += a.xp; p.sparks += a.sparks
+        profile = p
+        checkAchievements()
+        return a
+    }
+
+    /// Build 23: Long Range challenge finished (hits at 50 / 75 / 100 m, points include long-shot bonuses).
+    @discardableResult
+    func recordLongRange(hits: Int, points: Int) -> Award {
+        let a = Award(xp: min(max(0, points) / 5, 120), sparks: min(max(0, hits) * 2, 40), caches: 0)
+        var p = profile
         p.xp += a.xp; p.sparks += a.sparks
         profile = p
         checkAchievements()

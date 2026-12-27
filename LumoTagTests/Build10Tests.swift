@@ -320,7 +320,7 @@ final class Build10Tests: XCTestCase {
         let b10 = Data(#"{"fxVersion":5,"ghost":true,"voiceCommands":true,"treasureHunt":true,"roomCover":true}"#.utf8)
         var s = try JSONDecoder().decode(Settings.self, from: b10)
         XCTAssertFalse(s.ghost); XCTAssertFalse(s.voiceCommands); XCTAssertFalse(s.treasureHunt); XCTAssertFalse(s.roomCover)
-        XCTAssertEqual(s.fxVersion, 16)
+        XCTAssertEqual(s.fxVersion, 23)
         s.ghost = true
         s.roomCover = true
         let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))

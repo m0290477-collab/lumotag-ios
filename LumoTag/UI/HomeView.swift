@@ -454,6 +454,14 @@ struct ChooseModeView: View {
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("modePractice")
+                    // build 23: Long Range challenge — rift targets at 50 / 75 / 100 m, use the zoom
+                    Button { pending = .longRange } label: {
+                        Label(L.lang == .ar ? "المدى البعيد" : "Long Range", systemImage: "scope").font(Theme.body(MenuMetrics.body, .heavy))
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Capsule().fill(Color.white.opacity(0.14)))
+                    }
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("modeLongRange")
                     Spacer()
                     Text(L.t("rewards.free")).font(Theme.body(11)).foregroundStyle(.white.opacity(0.7))
                 }

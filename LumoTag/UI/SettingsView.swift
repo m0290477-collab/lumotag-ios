@@ -265,7 +265,20 @@ struct SettingsView: View {
             }
             note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون، فالحساسية هي قوة التثبيت: أقوى = أنعم وأبطأ شوية." :
                     "In AR you aim by moving the iPhone, so sensitivity here is the steadiness: stronger is smoother and slightly slower.")
-            toggle(ar ? "رمي تلقائي لما يكون الهدف بالنص" : "Auto-fire when the crosshair is on a target", \.autoFire, id: "autoFireToggle")
+            // build 23: Fire mode like COD Mobile (Simple = auto-fire on target, Advanced = manual)
+            segmented(ar ? "طريقة الرمي" : "Fire mode", \.fireMode, id: "fireModePicker") {
+                ForEach(FireMode.allCases) { Text($0.name).tag($0) }
+            }
+            note(ar ? "«بسيط»: يرمي وحده لما علامة التصويب تكون على درون. «متقدّم»: إنت تضغط رمي. باللعب الجماعي وأونلاين دائماً يدوي." :
+                    "Simple fires by itself while the crosshair is on a drone. Advanced: you press FIRE. Party and online are always manual.")
+            toggle(ar ? "اضغط وثبّت للتنشين (بدل ضغطة)" : "Hold to aim (instead of tap)", \.adsHold, id: "adsHoldToggle")
+        }
+        group(ar ? "النظر بالسحب (المعاينة بدون كاميرا)" : "Drag to look (preview without camera)") {
+            slider(ar ? "حساسية النظر" : "Look sensitivity", \.lookSensitivity, 0.3...2, percent: false, id: "lookSens")
+            slider(ar ? "حساسية التنشين" : "Aim (ADS) sensitivity", \.adsSensitivity, 0.2...1.5, percent: false, id: "adsSens")
+            toggle(ar ? "اعكس السحب العمودي" : "Invert vertical drag", \.invertLook, id: "invertLookToggle")
+            note(ar ? "بالواقع المعزز تصوّب بتحريك الآيفون نفسه (مثل الجايرو بببجي، دائماً شغّال). هذي للمعاينة بدون كاميرا وللسحب على زر الرمي." :
+                    "In AR you aim by moving the iPhone itself (like gyro aim, always on). These apply to the no-camera preview and to sliding on FIRE.")
         }
         group(ar ? "الأزرار" : "Buttons") {
             toggle(ar ? "وضع اليد اليسرى (اعكس الأزرار)" : "Left-handed (swap the controls)", \.lefty, id: "leftyToggle")
@@ -324,6 +337,7 @@ struct SettingsView: View {
                         store.profile.settings.hitMarker = HitMarkerStyle.allCases[i]
                     }
                     .accessibilityIdentifier("hitMarkerPicker")
+                    slider(ar ? "حجم علامة التصويب" : "Crosshair size", \.crosshairSize, 0.7...1.5, percent: false, id: "crosshairSize")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 4) {
@@ -409,6 +423,9 @@ struct SettingsView: View {
             note(ar ? "المشتريات تتم عن طريق Apple. ما نجمع أي بيانات ولا عندنا سيرفر." : "Purchases are handled by Apple. We collect no data and run no server.")
         }
         group(ar ? "إعادة الضبط" : "Reset") {
+            // build 23: players blocked in party lobbies live only on this phone
+            actionRow(ar ? "امسح قائمة اللاعبين المحظورين (\(BlockList.all.count))" : "Clear blocked players (\(BlockList.all.count))",
+                      symbol: "hand.raised.slash", id: "clearBlocked") { BlockList.clear(); Haptics.shared.tap(); store.objectWillChange.send() }
             actionRow(ar ? "رجّع الإعدادات الافتراضية" : "Restore default settings", symbol: "arrow.uturn.backward", tint: Theme.amber, id: "resetSettings") { confirmSettingsReset = true }
             actionRow(L.t("settings.reset"), symbol: "trash", tint: Color(hex: 0xFF5A5A), id: "resetProgress") { confirmReset = true }
             note(ar ? "كل وحدة تسألك قبل ما تصير." : "Each one asks you first.")

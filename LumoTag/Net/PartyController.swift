@@ -58,8 +58,10 @@ final class PartyController: ObservableObject {
         state.players[0].team = 0
         lobby = state
         phase = .lobby
-        l.shouldAccept = { [weak self] in
-            guard let s = self?.lobby else { return false }
+        l.shouldAccept = { [weak self] peer in
+            guard let self, let s = self.lobby else { return false }
+            // build 23: a kicked or blocked player cannot come back into this room
+            if self.kicked.contains(peer.displayName) { return false }
             return !s.started && s.canAdd()
         }
         advertise()
@@ -123,6 +125,35 @@ final class PartyController: ObservableObject {
     }
 
     private(set) var amReady = false
+    // MARK: Build 23: kick / block (local only, nothing leaves the phone)
+
+    /// Peer names the host removed from this room (refused if they try to join again).
+    private var kicked: Set<String> = []
+
+    /// Host only: remove a player from the room.
+    func kick(_ id: String) {
+        guard isHost, id != myID else { return }
+        if let peer = peerToPlayer.first(where: { $0.value == id })?.key {
+            kicked.insert(peer.displayName)
+            link?.session.cancelConnectPeer(peer)
+        }
+        lobby?.players.removeAll { $0.id == id }
+        if var e = engine { e.remove(id); engine = e; publish() }
+        pushLobby()
+        advertise()
+    }
+
+    /// Anyone: block a player on this phone. Host: they are removed and refused; guest: blocking the host leaves.
+    func block(_ id: String) {
+        guard id != myID else { return }
+        BlockList.block(id)
+        if isHost { kick(id) }
+        else if lobby?.players.first(where: { $0.isHost })?.id == id {
+            notice = L.lang == .ar ? "حظرت صاحب الغرفة، فطلعت منها." : "You blocked the host, so you left the room."
+            leave()
+        }
+    }
+
     func toggleReady() { amReady.toggle(); refreshMyCard() }
 
     /// Re-send my card after a loadout change.
@@ -382,6 +413,8 @@ final class PartyController: ObservableObject {
             card.name = NameFilter.sanitised(card.name) ?? (L.lang == .ar ? "لاعب" : "Player")
             wireGuard.forget(card.id)
             peerToPlayer[peer] = card.id
+            // build 23: a player this phone blocked is refused (host) — nothing is sent about it
+            if isHost && BlockList.isBlocked(card.id) { kicked.insert(peer.displayName); link?.session.cancelConnectPeer(peer); return }
             if isHost, var s = lobby {
                 if !s.players.contains(where: { $0.id == card.id }) && !s.canAdd() { return }
                 s.upsert(card)
@@ -391,6 +424,11 @@ final class PartyController: ObservableObject {
             }
         case .lobby(let s):
             guard role == .guest else { return }
+            if let host = s.players.first(where: { $0.isHost }), BlockList.isBlocked(host.id) {
+                notice = L.lang == .ar ? "هذي غرفة لاعب حظرته." : "This room belongs to a player you blocked."
+                leave()
+                return
+            }
             lobby = s
             if let host = s.players.first(where: { $0.isHost }) { peerToPlayer[peer] = peerToPlayer[peer] ?? host.id }
             if phase == .browsing { phase = .lobby }

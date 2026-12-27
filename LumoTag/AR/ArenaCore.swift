@@ -488,9 +488,12 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Drag-to-look for preview mode.
     func look(dx: Float, dy: Float) {
         guard !isAR else { return }
-        let sens: Float = aimingDownSights ? 0.6 : 1
+        // build 23: Settings › Controls look / ADS sensitivity and invert now apply (preview stage drag)
+        let st = GameConfig.settings
+        let sens: Float = Float(st.lookSensitivity) * (aimingDownSights ? Float(st.adsSensitivity) : 1)
+        let inv: Float = st.invertLook ? -1 : 1
         yaw -= dx * 0.005 * sens
-        pitch = max(-1.1, min(1.1, pitch - dy * 0.005 * sens))
+        pitch = max(-1.1, min(1.1, pitch - dy * 0.005 * sens * inv))
         camEntity?.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0))
     }
 

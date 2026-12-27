@@ -648,7 +648,7 @@ final class JuiceTests: XCTestCase {
         let again = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
         XCTAssertTrue(again.cinematic)
         XCTAssertTrue(again.occlusion)
-        XCTAssertEqual(again.fxVersion, 16)
+        XCTAssertEqual(again.fxVersion, 23)
     }
 
     func testPerfGuardStepsDownWhenSlowAndBackUpWhenSmooth() {

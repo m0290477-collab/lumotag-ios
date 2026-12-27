@@ -199,7 +199,21 @@ private struct LobbyScreen: View {
                     HStack(spacing: 10) {
                         ForEach(0..<slots, id: \.self) { i in
                             if i < lobby.players.count {
-                                SlotCard(index: i, card: lobby.players[i], mode: lobby.rules.mode, isMe: lobby.players[i].id == party.myID)
+                                let card = lobby.players[i]
+                                SlotCard(index: i, card: card, mode: lobby.rules.mode, isMe: card.id == party.myID)
+                                    // build 23: host can remove a player; anyone can block (kept on this phone only)
+                                    .contextMenu {
+                                        if card.id != party.myID {
+                                            if party.isHost {
+                                                Button(role: .destructive) { party.kick(card.id) } label: {
+                                                    Label(L.lang == .ar ? "طلّعه من الغرفة" : "Remove from room", systemImage: "person.fill.xmark")
+                                                }
+                                            }
+                                            Button(role: .destructive) { party.block(card.id) } label: {
+                                                Label(L.lang == .ar ? "احظر هذا اللاعب" : "Block this player", systemImage: "hand.raised.fill")
+                                            }
+                                        }
+                                    }
                             } else {
                                 EmptySlot(index: i, code: lobby.code)
                             }
@@ -479,6 +493,8 @@ private struct MatchStage: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { withAnimation(.easeIn(duration: 0.4)) { glare = false } }
         }
         .onDisappear { arena.trigger = false }
+        .defersSystemGestures(on: .all)   // build 23: edge swipes never delay a corner control
+        .persistentSystemOverlays(.hidden)
     }
 
     private var countdownValue: Int? {
@@ -559,7 +575,7 @@ private struct MatchStage: View {
                 }
                 .disabled(used)
             }
-            FireButton(size: 70, empty: empty) { arena.trigger = $0 }
+            FireButton(size: 70, empty: empty) { arena.setTrigger($0) }
             Button { arena.toggleAim() } label: {
                 HUDRound(size: 54, tint: Theme.cyan, active: hud.aiming) {
                     Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: 20, weight: .bold))
@@ -572,7 +588,7 @@ private struct MatchStage: View {
                 Button { arena.reload() } label: {
                     HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
                 }
-                FireButton(size: 86, empty: empty) { arena.trigger = $0 }
+                FireButton(size: 86, empty: empty) { arena.setTrigger($0) }
             }
             AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
             Button { arena.switchWeapon() } label: {

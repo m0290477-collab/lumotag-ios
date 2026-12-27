@@ -7,7 +7,7 @@ final class Build16Tests: XCTestCase {
     func testThirtyFPSIsTheDefaultAndOldSavesMoveOnce() throws {
         XCTAssertEqual(Settings().frameRate, 30)
         XCTAssertFalse(Settings().batterySaver)
-        XCTAssertFalse(Settings().leftFire)
+        XCTAssertTrue(Settings().leftFire)   // build 23: a FIRE button for each thumb by default
         let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"fxVersion":11,"frameRate":60}"#.utf8))
         XCTAssertEqual(old.frameRate, 30)
         var s = Settings(); s.frameRate = 60; s.batterySaver = true; s.leftFire = true

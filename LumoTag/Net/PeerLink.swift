@@ -23,7 +23,8 @@ final class PeerLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
     var onData: ((Data, MCPeerID) -> Void)?
     var onState: ((MCPeerID, MCSessionState) -> Void)?
     var onRooms: (([FoundRoom]) -> Void)?
-    var shouldAccept: (() -> Bool)?
+    /// Build 23: the inviting peer is passed so the host can refuse kicked / blocked players.
+    var shouldAccept: ((MCPeerID) -> Bool)?
 
     init(displayName: String) {
         let clean = String(displayName.prefix(40))
@@ -101,7 +102,7 @@ final class PeerLink: NSObject, MCSessionDelegate, MCNearbyServiceAdvertiserDele
     // MARK: Advertiser
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
         DispatchQueue.main.async {
-            let ok = self.shouldAccept?() ?? false
+            let ok = self.shouldAccept?(peerID) ?? false
             invitationHandler(ok, ok ? self.session : nil)
         }
     }

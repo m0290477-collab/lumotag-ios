@@ -169,6 +169,7 @@ struct Crosshair: View {
                 }
             }
         }
+        .scaleEffect(style == nil ? st.crosshairSize : 1)   // build 23: Settings › HUD › Crosshair size
         .animation(.easeOut(duration: 0.08), value: spread)
         .onChange(of: hitPulse) { _, _ in
             guard live.value.hitMarker != .off else { return }
@@ -471,9 +472,12 @@ struct HUDRound<Content: View>: View {
 struct FireButton: View {
     var size: CGFloat
     var empty: Bool
+    /// Build 23: slide on the button while firing = look (preview stage); nil = ignore the slide.
+    var onDrag: ((CGFloat, CGFloat) -> Void)? = nil
     var onChange: (Bool) -> Void
     var body: some View {
-        HoldButton(onChange: onChange) { pressed in
+        // build 23: instant UIKit touch surface (first round on touch-down, ≥ 88 pt round hit area, multi-touch)
+        InstantPress(minHit: max(88, size), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: onChange, onDrag: onDrag) { pressed in
             HUDRound(size: size, tint: empty ? Theme.amber : Color(hex: 0xFF4A4A), active: pressed) {
                 Image(systemName: empty ? "arrow.triangle.2.circlepath" : "scope")
                     .font(.system(size: size * 0.36, weight: .bold))

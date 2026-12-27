@@ -20,6 +20,11 @@ final class SoloGame: ObservableObject {
         var otherModel = ""
         var aiming = false
         var zoom: Double = 1
+        /// Build 23: scope step while aiming (1x red dot, 2x, 4x, 8x) and the range-finder text under the crosshair.
+        var zoomStep: Double = 1
+        var rangeText: String? = nil
+        var longRange = false
+    private var longRangePoints = 0
         var scope = false
         var spread: Double = 0
         var onTarget = false
@@ -137,7 +142,7 @@ final class SoloGame: ObservableObject {
 
     private struct Orb { let entity: Entity; var vel: SIMD3<Float>; var life: Float; let damage: Int; var stopAt: Float? = nil; var traveled: Float = 0 }
     private struct Pickup { let entity: Entity; let kind: PowerUp; var life: Float; var t: Float }
-    private struct Ring { let entity: Entity; var phase: Float }
+    private struct Ring { let entity: Entity; var phase: Float; var size: Float = 1; var distance: Float = 0 }
 
     private enum State: Equatable { case warmup(Double), intro(Double), fighting, between(Double), perk, over, roomCheck }
 
@@ -203,8 +208,31 @@ final class SoloGame: ObservableObject {
     let xpBefore: Int
     var bestCombo: Int { combo.best }
 
-    var trigger = false { didSet { if !trigger { pressConsumed = false } } }
+    /// Build 23: the fire button is an edge-triggered latch (see TriggerLatch). `trigger = false` from game code
+    /// cancels everything (pause, results, safety); the button itself uses `setTrigger(_:)`.
+    private(set) var latch = TriggerLatch()
+    var trigger: Bool {
+        get { latch.down }
+        set { if newValue { setTrigger(true) } else { latch.cancel(); pressConsumed = false } }
+    }
     private var pressConsumed = false
+    /// Build 23: Long Range challenge (practice variant: rift targets at 50 / 75 / 100 m).
+    var longRange = false
+    /// Build 23: scope step while aiming.
+    private var zoomStep: Double = 1
+
+    /// Finger down on a FIRE button: the first round leaves at once (no waiting for the next AR frame);
+    /// finger up: stop (a tap that has not fired yet still fires one round on the next tick).
+    func setTrigger(_ down: Bool) {
+        if down {
+            guard latch.press() else { return }
+            pressConsumed = false
+            tryFire(core.aimPose())
+        } else {
+            latch.release()
+            if !latch.pending { pressConsumed = false }
+        }
+    }
     /// Burst weapons: rounds still to fire from the current trigger pull.
     private var burstLeft = 0
     private var portalOpened = false
@@ -425,21 +453,49 @@ final class SoloGame: ObservableObject {
 
     // MARK: - Controls
 
-    func toggleAim() {
-        hud.aiming.toggle()
+    func toggleAim() { setAim(!hud.aiming) }
+
+    /// Build 23: ADS on/off (AIM tap toggles; Settings › Controls › Hold to aim uses press / release).
+    func setAim(_ on: Bool) {
+        guard on != hud.aiming else { return }
+        hud.aiming = on
+        if on { let b = loadout.current; zoomStep = ScopeZoom.defaultStep(sniper: b.cls == .sniper, scope4x: b.attachments.contains(.scope4x)) }
         core.weapon.aiming = hud.aiming
         core.aimingDownSights = hud.aiming
         applyZoom()
         Haptics.shared.tap()
     }
 
+    /// Build 23: zoom chip while aiming: 1x → 2x → 4x → 8x (sniper; 4x scope up to 4x, others up to 2x).
+    func cycleZoom() {
+        guard hud.aiming else { setAim(true); return }
+        let b = loadout.current
+        zoomStep = ScopeZoom.next(after: zoomStep, sniper: b.cls == .sniper, scope4x: b.attachments.contains(.scope4x))
+        applyZoom()
+        Haptics.shared.tap()
+    }
+
+    /// Pinch on the scope: any value inside the weapon's range.
+    func setZoomStep(_ z: Double) {
+        guard hud.aiming else { return }
+        let b = loadout.current
+        let c = ScopeZoom.clamp(z, sniper: b.cls == .sniper, scope4x: b.attachments.contains(.scope4x))
+        guard abs(c - zoomStep) > 0.05 else { return }
+        zoomStep = c
+        applyZoom()
+    }
+
     private func applyZoom() {
         let b = loadout.current
-        hud.zoom = hud.aiming ? b.zoom : 1
-        hud.scope = hud.aiming && b.usesScopeLens
+        let sniper = b.cls == .sniper, s4 = b.attachments.contains(.scope4x)
+        if hud.aiming { zoomStep = ScopeZoom.clamp(zoomStep, sniper: sniper, scope4x: s4) } else { zoomStep = 1 }
+        hud.zoomStep = zoomStep
+        hud.zoom = hud.aiming ? max(b.zoom, zoomStep) : 1
+        // build 23: 2x and up use the lens (magnified camera crop inside the lens + the virtual scene by the same
+        // factor, so drones stay aligned); 1x is the plain red-dot sight. Outside the lens the feed is untouched.
+        hud.scope = hud.aiming && zoomStep >= 2
         core.weapon.hidden = hud.scope
-        // sniper: magnified lens (camera crop inside the lens only + virtual content); other weapons never zoom
-        core.setScope(hud.scope, zoom: b.zoom)
+        core.setScope(hud.scope, zoom: zoomStep)
     }
 
     /// Tilt the weapon to look it over (Inspect button); ignored while reloading / switching.
@@ -572,10 +628,14 @@ final class SoloGame: ObservableObject {
         build10Frame(dt, pose)
         loadout.update(now: now)
         // auto-fire (Settings › Controls): fires while the crosshair is on a target
-        let auto = GameConfig.settings.autoFire && hud.onTarget && state == .fighting
-        if trigger || burstLeft > 0 || auto { tryFire(core.aimPose(), auto: auto && !trigger) }
+        // build 23: Settings › Controls › Fire mode = Simple fires by itself while the crosshair is on a drone
+        let auto = SimpleFireRule.shouldFire(mode: GameConfig.settings.fireMode, onTarget: hud.onTarget, fighting: state == .fighting,
+                                             safetyBlocked: CACurrentMediaTime() < safetyBlockUntil, competitive: OnlineSession.current != nil)
+        let wants = latch.wantsShot(isAuto: loadout.current.isAuto)
+        if wants || burstLeft > 0 || auto { tryFire(core.aimPose(), auto: auto && !wants) }
         core.weapon.setLoaded(loadout.rounds > 0 || loadout.isReloading)
-        spreadHeat = max(0, spreadHeat - Double(dt) * 3)
+        // build 23: crosshair bloom recovers slowly while firing, fast once you let go
+        spreadHeat = max(0, spreadHeat - Double(dt) * (latch.down ? CrosshairBloom.recoverHeld : CrosshairBloom.recoverReleased))
         updateTargetLock(pose)
         if now - lastRadar > 0.1 { lastRadar = now; updateRadar(pose) }
         publish()
@@ -1228,14 +1288,22 @@ final class SoloGame: ObservableObject {
 
     private func beginPractice(_ pose: ArenaCore.Pose) {
         core.portal.close()
-        practiceEnd = now + 60
-        hud.banner = L.t("home.practice")
+        practiceEnd = now + (longRange ? LongRangeRules.seconds : 60)
+        hud.longRange = longRange
+        hud.banner = longRange ? (L.lang == .ar ? "المدى البعيد" : "LONG RANGE") : L.t("home.practice")
         state = .intro(1.2)
-        for i in 0..<5 { addRing(pose, index: i) }
+        if longRange {
+            // build 23: one rift target at each range (50 / 75 / 100 m) out past the real walls
+            let cap = ThermalPolicy.make(ThermalLevel(ProcessInfo.processInfo.thermalState), wantedFPS: GameConfig.settings.frameRate, batterySaver: GameConfig.settings.batterySaver).farTargetCap
+            for i in 0..<min(LongRangeRules.distances.count, cap) { addRing(pose, index: i) }
+        } else {
+            for i in 0..<5 { addRing(pose, index: i) }
+        }
         SFX.shared.play(.go)
     }
 
     private func addRing(_ pose: ArenaCore.Pose, index: Int) {
+        if longRange { addFarRing(pose, index: index); return }
         let facing = atan2(pose.fwd.z, pose.fwd.x)
         var th = facing + Float.random(in: -1.3...1.3)
         if let a = arena, let open = a.openAngle(near: th) { th = open + Float.random(in: -0.2...0.2) }
@@ -1249,12 +1317,26 @@ final class SoloGame: ObservableObject {
         rings.append(Ring(entity: e, phase: 0))
     }
 
+    /// Build 23: a far rift target (virtual, beyond the real walls; nothing occludes it by default, so it reads as
+    /// seen through the rift). Bigger with distance so 100 m is small at 1x and clear at 4x / 8x.
+    private func addFarRing(_ pose: ArenaCore.Pose, index: Int) {
+        let d = LongRangeRules.distance(forHit: index)
+        let facing = atan2(pose.fwd.z, pose.fwd.x)
+        let th = facing + Float.random(in: -0.45...0.45)
+        let colors = BeamColor.all
+        let e = DroneFactory.ring(color: colors[index % colors.count].ui)
+        e.position = SIMD3<Float>(origin.x + cos(th) * d, origin.y + d * Float.random(in: 0.02...0.08), origin.z + sin(th) * d)
+        e.scale = SIMD3<Float>(repeating: 0.01)
+        core.root.addChild(e)
+        rings.append(Ring(entity: e, phase: 0, size: LongRangeRules.scale(d), distance: d))
+    }
+
     private func practiceFrame(_ dt: Float, _ pose: ArenaCore.Pose) {
         if case .warmup = state { return }
         for i in rings.indices {
             rings[i].phase = min(1, rings[i].phase + dt * 3)
             let e = rings[i].entity
-            e.scale = SIMD3<Float>(repeating: max(0.01, rings[i].phase))
+            e.scale = SIMD3<Float>(repeating: max(0.01, rings[i].phase) * rings[i].size)
             e.look(at: pose.pos, from: e.position, relativeTo: core.root)
             e.position.y += sin(Float(now) * 1.5 + Float(i)) * 0.0015
         }
@@ -1267,7 +1349,7 @@ final class SoloGame: ObservableObject {
         hud.over = true
         hud.aiming = false
         applyZoom()
-        award = store.recordPractice(rings: hud.rings)
+        award = longRange ? store.recordLongRange(hits: hud.rings, points: longRangePoints) : store.recordPractice(rings: hud.rings)
         SFX.shared.play(.win)
         Music.shared.play(.menu)
     }
@@ -1300,13 +1382,14 @@ final class SoloGame: ObservableObject {
         }
         let b = loadout.current
         // auto-fire holds like a trigger for automatics and taps semi-autos at their own fire rate
-        if !b.isAuto && pressConsumed && burstLeft == 0 && !auto { return }
+        if !b.isAuto && !latch.pending && burstLeft == 0 && !auto { return }
         let wasReloading = loadout.isReloading
         switch loadout.fire(now: now, rateMultiplier: engine.fireRateMultiplier * (active(.rapid) ? 0.55 : 1)) {
         case .busy:
             return
         case .empty:
             pressConsumed = true
+            latch.consumed()
             burstLeft = 0
             SFX.shared.play(.empty, volume: 0.8)
             Haptics.shared.dryFire()
@@ -1318,6 +1401,7 @@ final class SoloGame: ObservableObject {
             break
         }
         pressConsumed = true
+        latch.consumed()
         if b.isBurst { burstLeft = burstLeft > 0 ? burstLeft - 1 : Blaster.burstCount - 1 }
         engine.fired()
         let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1)
@@ -1329,7 +1413,7 @@ final class SoloGame: ObservableObject {
             castBeam(origin: pose.pos, dir: dir, muzzle: muzzle, power: base, pose: pose, width: width, splash: b.splash)
         }
         core.weapon.fire()
-        spreadHeat = min(4, spreadHeat + Double(b.recoil))
+        spreadHeat = min(CrosshairBloom.maxValue, spreadHeat + Double(b.recoil))
         if b.suppressed { SFX.shared.playMuffled(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
         else { SFX.shared.play(named: b.sound, volume: b.isAuto ? 0.75 : 1); SFX.shared.playTail(named: b.sound, volume: b.isAuto ? 0.75 : 1) }
         Haptics.shared.fire(b.cls, recoil: b.recoil)
@@ -1353,7 +1437,7 @@ final class SoloGame: ObservableObject {
         if kind == .practice {
             var best: (Int, Float)? = nil
             for (i, r) in rings.enumerated() where r.phase >= 1 {
-                if let t = ArenaCore.rayHit(origin: o, dir: d, center: r.entity.position, radius: 0.27 * assist * EngageRules.aimScale(o, r.entity.position)), t < (best?.1 ?? .infinity) { best = (i, t) }
+                if let t = ArenaCore.rayHit(origin: o, dir: d, center: r.entity.position + SIMD3<Float>(0, Float(Ballistics.drop(Double(r.distance), loadout.current.cls)), 0), radius: 0.27 * r.size * assist * EngageRules.aimScale(o, r.entity.position)), t < (best?.1 ?? .infinity) { best = (i, t) }
             }
             if let b = best {
                 let i = b.0
@@ -1365,6 +1449,12 @@ final class SoloGame: ObservableObject {
                 hud.hitPulse += 1
                 engine.droneHit()
                 SFX.shared.play(.ring)
+                SFX.shared.play(.hitmark, volume: 0.55)
+                if r.distance >= LongShotRule.minDistance, let text = LongShotRule.banner(r.distance) {
+                    // build 23: "LONG SHOT 87 m" + bonus points
+                    longRangePoints += LongRangeRules.points(r.distance) + LongShotRule.bonus(r.distance)
+                    popup(text, at: r.entity.position, color: 0xFFD45A, big: true)
+                }
                 Haptics.shared.hit()
                 addRing(pose, index: hud.rings)
             } else if let w = roomHit(o, d) {
@@ -1395,8 +1485,12 @@ final class SoloGame: ObservableObject {
         }
         // reused buffer: no per-shot array allocation
         hitBuf.removeAll(keepingCapacity: true)
+        let cls = loadout.current.cls
         for dr in drones where dr.spawnT >= 0.6 {
-            if let t = ArenaCore.rayHit(origin: o, dir: d, center: dr.position, radius: dr.hitRadius * assist * EngageRules.aimScale(o, dr.position)) { hitBuf.append((t, dr)) }
+            // build 23: the round drops a little over distance (raising the target = the round falling)
+            var c = dr.position
+            c.y += Float(Ballistics.drop(Double(simd_distance(o, c)), cls))
+            if let t = ArenaCore.rayHit(origin: o, dir: d, center: c, radius: dr.hitRadius * assist * EngageRules.aimScale(o, dr.position)) { hitBuf.append((t, dr)) }
         }
         if hitBuf.count > 1 { hitBuf.sort { $0.0 < $1.0 } }
         // the real room blocks the shot: anything behind the wall it hit is out of reach
@@ -1442,7 +1536,7 @@ final class SoloGame: ObservableObject {
         for (n, h) in hits.prefix(1 + pierce).enumerated() {
             let t = h.0, dr = h.1
             if n == 0 { endDist = t }
-            var amount = dmg
+            var amount = dmg * Ballistics.falloff(Double(simd_distance(o, dr.position)), loadout.current.cls)
             let eye = dr.parts.eye.position(relativeTo: core.root)
             var isCore = false
             if ArenaCore.rayHit(origin: o, dir: d, center: eye, radius: (dr.boss != nil ? 0.15 : 0.07) * assist * EngageRules.aimScale(o, eye)) != nil {
@@ -1705,12 +1799,24 @@ final class SoloGame: ObservableObject {
 
     private func updateTargetLock(_ pose: ArenaCore.Pose) {
         var lock = false
+        var range: Float? = nil
         if kind == .practice {
-            lock = rings.contains { ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: $0.entity.position, radius: 0.27 * assist * EngageRules.aimScale(pose.pos, $0.entity.position)) != nil }
+            for r in rings where ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: r.entity.position, radius: 0.27 * r.size * assist * EngageRules.aimScale(pose.pos, r.entity.position)) != nil {
+                lock = true
+                let d = RangeFinder.distance(pose.pos, r.entity.position)
+                range = min(range ?? .infinity, d)
+            }
         } else {
-            lock = drones.contains { ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: $0.position, radius: $0.hitRadius * assist * EngageRules.aimScale(pose.pos, $0.position)) != nil }
+            for dr in drones where ArenaCore.rayHit(origin: pose.pos, dir: pose.fwd, center: dr.position, radius: dr.hitRadius * assist * EngageRules.aimScale(pose.pos, dr.position)) != nil {
+                lock = true
+                let d = RangeFinder.distance(pose.pos, dr.position)
+                range = min(range ?? .infinity, d)
+            }
         }
         if lock != hud.onTarget { hud.onTarget = lock }
+        // build 23: range finder (half-metre steps so the HUD is not republished every frame)
+        let text = RangeFinder.readout(range.map { ($0 * 2).rounded() / 2 })
+        if text != hud.rangeText { hud.rangeText = text }
     }
 }
 

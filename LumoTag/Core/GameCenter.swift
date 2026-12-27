@@ -142,7 +142,7 @@ final class GameCenter: ObservableObject {
             }
             let (_, entries, _) = try await lb.loadEntries(for: playerScope, timeScope: .allTime, range: range)
             return entries.map { e in
-                Row(id: e.player.gamePlayerID + "\(e.rank)", rank: e.rank, name: e.player.displayName,
+                Row(id: e.player.gamePlayerID + "\(e.rank)", rank: e.rank, name: PlayerName.shown(e.player.displayName),
                     score: board == .bossRush ? SoloModeMenu.clock(Double(e.score) / 100) : e.formattedScore,
                     me: e.player.gamePlayerID == me)
             }

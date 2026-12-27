@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SoloView: View {
     let kind: SoloGame.Kind
+    /// Build 23: Long Range challenge (practice variant).
+    var longRange = false
     @EnvironmentObject var store: ProfileStore
     @Environment(\.dismiss) var dismiss
     @StateObject private var game: SoloGameBox = SoloGameBox()
@@ -51,6 +53,7 @@ struct SoloView: View {
         game.game?.stop()
         loading = true
         let g = SoloGame(kind: kind, store: store)
+        g.longRange = longRange
         game.game = g
         g.prepare { [weak g] in
             // a newer match (Play again) owns the curtain now
@@ -107,6 +110,8 @@ private struct SoloStage: View {
                     .padding(.leading, bars ? 0 : 8).padding(.bottom, 4)
             }
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope || hud.over, killPulse: hud.killPulse)
+            if !hud.scope && !hud.over { RangeReadout(text: hud.rangeText) }
+            if hud.scope && game.core.isAR { ScopeMarks(step: hud.zoomStep, range: hud.rangeText) }
             DamageIndicatorLayer(marks: hud.damage)
             if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
             Letterbox(on: hud.letterbox)
@@ -265,6 +270,10 @@ private struct SoloStage: View {
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: hud.banner)
         .onDisappear { game.trigger = false }
+        // build 23: screen-edge swipes (home indicator, Control Centre) wait for a second swipe so they never
+        // delay or steal a touch on the corner controls
+        .defersSystemGestures(on: .all)
+        .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(store)
@@ -282,7 +291,7 @@ private struct SoloStage: View {
         // build 16: one clear button on the left (aim). The second fire button is a Settings › Controls option.
         let left = VStack(spacing: 14) {
             if store.profile.settings.leftFire {
-                FireButton(size: 70, empty: empty) { game.trigger = $0 }
+                FireButton(size: 70, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
                     .accessibilityIdentifier("fireLeft")
             }
             aimButton(hud, size: 60)
@@ -303,7 +312,7 @@ private struct SoloStage: View {
                     HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
                 }
                 .accessibilityIdentifier("reloadButton")
-                FireButton(size: 86 * store.profile.settings.fireScale, empty: empty) { game.trigger = $0 }
+                FireButton(size: 86 * store.profile.settings.fireScale, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
                     .offset(x: store.profile.settings.fireOffsetX * 110 * (lefty ? -1 : 1), y: store.profile.settings.fireOffsetY * 70)
                     .accessibilityIdentifier("fireButton")
             }
@@ -346,15 +355,30 @@ private struct SoloStage: View {
 
     /// Aim-down-sights toggle: cyan, with a word under the icon so it never reads as a second fire button.
     private func aimButton(_ hud: SoloGame.HUD, size: CGFloat) -> some View {
-        Button { game.toggleAim() } label: {
-            HUDRound(size: size, tint: Theme.cyan, active: hud.aiming) {
-                VStack(spacing: 1) {
-                    Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: size * 0.33, weight: .bold))
-                    Text(L.lang == .ar ? "تنشين" : "AIM").font(.system(size: max(8, size * 0.15), weight: .heavy, design: .rounded))
-                }
+        let face = HUDRound(size: size, tint: Theme.cyan, active: hud.aiming) {
+            VStack(spacing: 1) {
+                Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: size * 0.33, weight: .bold))
+                Text(L.lang == .ar ? "تنشين" : "AIM").font(.system(size: max(8, size * 0.15), weight: .heavy, design: .rounded))
             }
         }
-        .accessibilityIdentifier("aimButton")
+        return VStack(spacing: 6) {
+            // build 23: zoom chip (1x / 2x / 4x / 8x) while aiming
+            if hud.aiming { ZoomChip(step: hud.zoomStep, aiming: true) { game.cycleZoom() } }
+            if store.profile.settings.adsHold {
+                // Settings › Controls › Hold to aim: aim while the finger is down
+                InstantPress(minHit: max(60, size), a11y: L.lang == .ar ? "تنشين" : "Aim", onChange: { game.setAim($0) }) { _ in face }
+                    .accessibilityIdentifier("aimButton")
+            } else {
+                Button { game.toggleAim() } label: { face }
+                    .accessibilityIdentifier("aimButton")
+            }
+        }
+    }
+
+    /// Build 23: a finger sliding on FIRE also looks around (preview stage; in AR you aim with the iPhone).
+    private var lookDrag: ((CGFloat, CGFloat) -> Void)? {
+        guard !game.core.isAR else { return nil }
+        return { dx, dy in game.look(dx: Float(dx), dy: Float(dy)) }
     }
 
     /// Build 16 (Wide / Whole picture): the side controls live in the dark bars left and right of the camera
@@ -382,7 +406,7 @@ private struct SoloStage: View {
             }
             Spacer(minLength: 0)
             if store.profile.settings.leftFire {
-                FireButton(size: HUDBars.fit(66, bar: w), empty: empty) { game.trigger = $0 }
+                FireButton(size: HUDBars.fit(66, bar: w), empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
                     .accessibilityIdentifier("fireLeft")
             }
             aimButton(hud, size: HUDBars.fit(60, bar: w))
@@ -409,7 +433,7 @@ private struct SoloStage: View {
                 HUDRound(size: small, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16, weight: .bold)) }
             }
             .accessibilityIdentifier("reloadButton")
-            FireButton(size: fireSize, empty: empty) { game.trigger = $0 }
+            FireButton(size: fireSize, empty: empty, onDrag: lookDrag) { game.setTrigger($0) }
                 .accessibilityIdentifier("fireButton")
         }
         return HStack(spacing: 0) {

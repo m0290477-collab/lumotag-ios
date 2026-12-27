@@ -27,7 +27,7 @@ final class OnlineSession: NSObject, ObservableObject, GKMatchDelegate {
         self.match = match
         super.init()
         match.delegate = self
-        opponents = match.players.map { Opponent(id: $0.gamePlayerID, name: $0.displayName, score: PeerScore()) }
+        opponents = match.players.map { Opponent(id: $0.gamePlayerID, name: PlayerName.shown($0.displayName), score: PeerScore()) }
         let ids = match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]
         if OnlineSeed.host(of: ids) == GKLocalPlayer.local.gamePlayerID {
             let s = UInt64.random(in: 1...UInt64(1 << 40))

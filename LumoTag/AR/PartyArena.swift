@@ -95,7 +95,22 @@ final class PartyArena: ObservableObject {
     /// XP before this match (results XP bar / unlock reveal).
     let xpBefore: Int
 
-    var trigger = false { didSet { if !trigger { pressConsumed = false } } }
+    /// Build 23: edge-triggered fire (see TriggerLatch): first beam on touch-down, a quick tap always fires once.
+    private(set) var latch = TriggerLatch()
+    var trigger: Bool {
+        get { latch.down }
+        set { if newValue { setTrigger(true) } else { latch.cancel(); pressConsumed = false } }
+    }
+    func setTrigger(_ down: Bool) {
+        if down {
+            guard latch.press() else { return }
+            pressConsumed = false
+            if party.phase == .playing { tryFire(core.pose()) }
+        } else {
+            latch.release()
+            if !latch.pending { pressConsumed = false }
+        }
+    }
 
     init(party: PartyController, store: ProfileStore) {
         self.party = party
@@ -280,8 +295,8 @@ final class PartyArena: ObservableObject {
     private func frame(_ dt: Float) {
         let pose = core.pose()
         loadout.update(now: now)
-        if party.phase == .playing && trigger { tryFire(pose) }
-        spreadHeat = max(0, spreadHeat - Double(dt) * 3)
+        if party.phase == .playing && latch.wantsShot(isAuto: blaster.isAuto) { tryFire(pose) }
+        spreadHeat = max(0, spreadHeat - Double(dt) * (latch.down ? CrosshairBloom.recoverHeld : CrosshairBloom.recoverReleased))
         var h = hud
         h.rounds = loadout.rounds
         h.mag = blaster.mag
@@ -379,12 +394,13 @@ final class PartyArena: ObservableObject {
     private func tryFire(_ pose: ArenaCore.Pose) {
         guard canAct else { return }
         let b = blaster
-        if !b.isAuto && pressConsumed { return }
+        if !b.isAuto && !latch.pending { return }
         let wasRel = loadout.isReloading
         switch loadout.fire(now: now) {
         case .busy: return
         case .empty:
             pressConsumed = true
+            latch.consumed()
             SFX.shared.play(.empty, volume: 0.8)
             Haptics.shared.dryFire()
             if !wasRel && loadout.isReloading {
@@ -394,6 +410,7 @@ final class PartyArena: ObservableObject {
         case .fired: break
         }
         pressConsumed = true
+        latch.consumed()
         var dmg = Double(b.damage(tune: loadout.currentTune))
         if hud.overchargeLeft > 0 { dmg *= 1.5; hud.overchargeLeft -= 1 }
         let muzzle = core.muzzle(pose)
