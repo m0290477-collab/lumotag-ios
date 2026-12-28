@@ -36,14 +36,15 @@ final class Build26Tests: XCTestCase {
                     let r = Viewmodel26.screenBox(d, aspect: a, ads: ads)
                     let tag = "\(b.id) aspect \(a) ads \(ads) box \(r)"
                     XCTAssertFalse(r.intersects(crosshair), "covers the crosshair: " + tag)
-                    XCTAssertGreaterThan(r.minX, 0.45, "too far left: " + tag)
-                    XCTAssertGreaterThan(r.minY, 0.45, "too high: " + tag)
-                    // build 26b: the whole gear is on screen and stays left of the FIRE ring
-                    XCTAssertLessThan(r.maxY, 1.0, "cut off at the bottom: " + tag)
+                    XCTAssertGreaterThan(r.minX, 0.5, "too far left: " + tag)
+                    XCTAssertGreaterThan(r.minY, 0.52, "too high: " + tag)
+                    // build 27: held in the hand from below, so the grip may dip at most ~4% under the bottom edge; stays left of FIRE
+                    XCTAssertLessThan(r.maxY, 1.046, "cut off at the bottom: " + tag)
                     XCTAssertLessThan(r.maxX, 0.83, "runs into FIRE: " + tag)
                     // on-screen part of the box: never more than about a fifth of the screen
                     let vis = r.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-                    XCTAssertLessThan(vis.width * vis.height, 0.21, "too big: " + tag)
+                    XCTAssertLessThan(vis.width * vis.height, 0.12, "too big: " + tag)
+                    XCTAssertLessThan(min(1, r.maxY) - r.minY, 0.43, "too tall: " + tag)
                     XCTAssertGreaterThan(vis.width * vis.height, 0.02, "too small to read: " + tag)
                 }
             }
@@ -82,7 +83,7 @@ final class Build26Tests: XCTestCase {
         let a = Viewmodel26.screenBox(d, aspect: 2.164)
         let b = Viewmodel26.place(d, aspect: 2.164, size: 1.4).scale
         XCTAssertEqual(Viewmodel26.place(d, aspect: 2.164, size: 1).scale, b, accuracy: 0.0001)
-        XCTAssertLessThan(a.maxY, 1.0)
+        XCTAssertLessThan(a.maxY, 1.046)
     }
 
     func testAimingOnlySlidesInward() {
