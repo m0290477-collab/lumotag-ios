@@ -351,7 +351,7 @@ struct ResultCinematic: View {
                 }
             }
         }
-        .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
+        .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
         .task { await run() }
         .accessibilityIdentifier("overCard")
     }

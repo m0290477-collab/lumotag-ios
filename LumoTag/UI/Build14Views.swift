@@ -28,7 +28,7 @@ struct HowToPlayCard: View {
                     .padding(.top, 4)
                     .accessibilityIdentifier("howToDone")
             }
-            .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
+            .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
             .padding(20)
             .frame(maxWidth: 520)
             .background(RoundedRectangle(cornerRadius: 22).fill(Theme.panel))
