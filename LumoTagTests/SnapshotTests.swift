@@ -480,6 +480,7 @@ final class SnapshotTests: XCTestCase {
             }
             let fresh = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap.\(UUID().uuidString)")!)
             fresh.profile.settings.lang = lang
+            fresh.profile.settings.langChosen = true   // build 27: the language picker comes first; the gate shows after it
             shoot("65_age_gate", lang: lang, store: fresh) { EntryGate(onDone: {}) }
             shoot("66_armory", lang: lang, store: st) { HomeView(open: { _ in }, initialTab: .armory) }
             for (i, w) in ["w_p9", "w_ar", "w_launcher"].enumerated() {
@@ -509,6 +510,50 @@ final class SnapshotTests: XCTestCase {
                     // the game hides the held gear while the lens is up (WeaponRig.hidden = hud.scope), so the room only
                     if let pic = snapAsset("snap26_room") ?? snapAsset("snap26_w_ar") { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() }
                     ScopeOverlay(lens: true)
+                }
+            }
+        }
+    }
+
+    /// Build 27: first-launch language picker, five added languages on the 16e, and the new arsenal in a match.
+    func testSnapshotBuild27() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let e16 = SnapshotTests.devices24.filter { $0.name == "16e" }
+        for lang in [Lang.en, Lang.ja, Lang.ur] {
+            let fresh = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap27.\(UUID().uuidString)")!)
+            fresh.profile.settings.lang = lang
+            shoot("70_lang_picker", lang: lang, store: fresh, devices: e16) { FirstLanguagePicker(onDone: {}) }
+        }
+        for lang in [Lang.ja, Lang.de, Lang.ru, Lang.ur, Lang.ko] {
+            let st = richStore(lang)
+            shoot("71_home", lang: lang, store: st, devices: e16) { HomeView(open: { _ in }, initialTab: .home) }
+            shoot("72_store", lang: lang, store: st, devices: e16) { HomeView(open: { _ in }, initialTab: .store, storeSection: .featured) }
+            shoot("73_modes", lang: lang, store: st, devices: e16) { ChooseModeView(close: {}, open: { _ in }) }
+            if let t = SettingsTab.allCases.first {
+                shoot("74_settings", lang: lang, store: st, devices: e16) { SettingsView(initialTab: t) }
+            }
+        }
+        for lang in [Lang.en, Lang.ar] {
+            let st = richStore(lang)
+            shoot("75_armory", lang: lang, store: st, devices: e16) { HomeView(open: { _ in }, initialTab: .armory) }
+            for (i, id) in ["shotgun", "tempest", "maul", "blade", "gravity", "sniper"].enumerated() {
+                let b = Blaster.by(id)
+                var h = SoloGame.HUD()
+                h.shield = 100 - i * 10; h.maxShield = 100
+                h.mag = b.mag; h.rounds = max(1, b.mag * 7 / 10)
+                h.wave = 2 + i; h.score = 900 + i * 1_100
+                h.weaponName = lang == .ar ? b.ar : b.en; h.weaponModel = b.model
+                h.tags25 = [EnemyTag25(id: "a", kind: .enemy, name: "BOT-07", hp: 0.6, x: 300, y: 150, onScreen: true)]
+                let game = HUDStandIn26()
+                let pic = snapAsset("snap27_\(b.gearKey)")
+                shoot("76_match_\(i)_\(id)", lang: lang, store: st, devices: e16) {
+                    ZStack {
+                        if let pic { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() } else { Color(hex: 0x6B6660) }
+                        Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: false, killPulse: 0)
+                        MinimalHUD25(game: game, hud: h, lefty: false, bars: 0)
+                    }
                 }
             }
         }
