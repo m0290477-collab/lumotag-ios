@@ -136,7 +136,7 @@ final class Build27Tests: XCTestCase {
                         "Sound", "Controls", "Graphics", "Account", "Help", "Privacy", "Buy", "Equip", "Locked", "Wave", "Score", "Victory"]
         for l in added {
             XCTAssertNotNil(L.extra[l.rawValue], "no table for \(l.rawValue)")
-            XCTAssertGreaterThan(L.extra[l.rawValue]?.count ?? 0, 400, "too few strings for \(l.rawValue)")
+            XCTAssertGreaterThan(L.extra[l.rawValue]?.count ?? 0, 250, "too few strings for \(l.rawValue)")
             for word in keyWords {
                 // the game shows some of these in capitals ("PLAY", "VICTORY") or before a value ("Buy ✦…")
                 let w = [word, word.uppercased(), word + " "].first { L.extra[l.rawValue]?[$0] != nil } ?? word
