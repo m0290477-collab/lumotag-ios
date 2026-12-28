@@ -314,11 +314,11 @@ struct PlayMode25: Identifiable, Equatable {
 
     static func == (a: PlayMode25, b: PlayMode25) -> Bool { a.id == b.id }
 
-    var title: String { L.lang == .ar ? ar.title : en.title }
-    var line: String { L.lang == .ar ? ar.line : en.line }
-    var rules: [String] { L.lang == .ar ? ar.rules : en.rules }
-    var reward: String { L.lang == .ar ? ar.reward : en.reward }
-    var difficulty: String { L.lang == .ar ? arDiff : enDiff }
+    var title: String { L.lang == .ar ? ar.title : L.tr(en.title) }
+    var line: String { L.lang == .ar ? ar.line : L.tr(en.line) }
+    var rules: [String] { L.lang == .ar ? ar.rules : en.rules.map(L.tr) }
+    var reward: String { L.lang == .ar ? ar.reward : L.tr(en.reward) }
+    var difficulty: String { L.lang == .ar ? arDiff : L.tr(enDiff) }
 
     func locked(level: Int, tester: Bool = TesterMode.active) -> Bool { !tester && level < unlockLevel }
     var unlockText: String {
