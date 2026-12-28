@@ -77,7 +77,7 @@ struct FinishesPanel: View {
         HStack(alignment: .top, spacing: 10) {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(ar ? "على سلاحك: \(weapon.name)" : "On your \(weapon.name)").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                    Text(ar ? "على سلاحك: \(weapon.name)" : L.trf("On your {0}", "\(weapon.name)")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(WeaponSkin.all) { sk in card(sk) }
                     }
@@ -116,10 +116,10 @@ struct FinishesPanel: View {
         let ar = L.lang == .ar
         switch st {
         case .equipped: Label(L.t("common.equipped"), systemImage: "checkmark").foregroundStyle(Theme.teal)
-        case .owned: Text(ar ? "عندك" : "Owned").foregroundStyle(.white.opacity(0.8))
+        case .owned: Text(ar ? "عندك" : L.tr("Owned")).foregroundStyle(.white.opacity(0.8))
         case .buy(let p): Text("✦ \(p)").foregroundStyle(store.profile.sparks >= p ? Theme.amber : Theme.dim)
         case .locked(let l): Label(L.f("home.level", l), systemImage: "lock.fill").foregroundStyle(Theme.dim)
-        case .shop: Label(ar ? "متجر بابل" : "Babylon Shop", systemImage: "bag.fill").foregroundStyle(Theme.gold)
+        case .shop: Label(ar ? "متجر بابل" : L.tr("Babylon Shop"), systemImage: "bag.fill").foregroundStyle(Theme.gold)
         }
     }
 
@@ -144,7 +144,7 @@ struct FinishesPanel: View {
                         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.3)))
                 }
                 Spacer()
-                if sk.metallic > 0.5 { Text(ar ? "معدني" : "Metallic").font(Theme.body(9, .heavy)).foregroundStyle(Theme.dim) }
+                if sk.metallic > 0.5 { Text(ar ? "معدني" : L.tr("Metallic")).font(Theme.body(9, .heavy)).foregroundStyle(Theme.dim) }
             }
             Spacer(minLength: 0)
             action(sk, st)
@@ -163,9 +163,9 @@ struct FinishesPanel: View {
         switch st {
         case .equipped: title = L.t("common.equipped"); enabled = false
         case .owned: title = L.t("common.equip")
-        case .buy(let p): title = (ar ? "اشتري " : "Buy ") + "✦ \(p)"; tint = Theme.amber; enabled = store.profile.sparks >= p
+        case .buy(let p): title = (ar ? "اشتري " : L.tr("Buy ")) + "✦ \(p)"; tint = Theme.amber; enabled = store.profile.sparks >= p
         case .locked(let l): title = L.f("common.locked", l); enabled = false
-        case .shop: title = ar ? "بمتجر بابل" : "In the Babylon Shop"; tint = Theme.gold
+        case .shop: title = ar ? "بمتجر بابل" : L.tr("In the Babylon Shop"); tint = Theme.gold
         }
         return Button {
             switch st {

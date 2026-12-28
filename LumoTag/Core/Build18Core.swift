@@ -37,11 +37,11 @@ enum TrackingHint: Equatable {
     func text(ar: Bool) -> String? {
         switch self {
         case .ok: return nil
-        case .initializing: return ar ? "تحرك على مهل — التتبع دا يجهز" : "Move slowly — tracking is warming up"
-        case .moveSlower: return ar ? "هدّي الحركة شوية" : "Slow down a little"
-        case .moreDetail: return ar ? "وجّه الكاميرا على مكان مضوي فيه أثاث أو تفاصيل" : "Point at a lit spot with furniture or detail"
-        case .relocalizing: return ar ? "ثبّت الجهاز، دا نرجع مكانك" : "Hold still — finding your spot again"
-        case .cameraPaused: return ar ? "الكاميرا واكفة" : "Camera paused"
+        case .initializing: return ar ? "تحرك على مهل — التتبع دا يجهز" : L.tr("Move slowly — tracking is warming up")
+        case .moveSlower: return ar ? "هدّي الحركة شوية" : L.tr("Slow down a little")
+        case .moreDetail: return ar ? "وجّه الكاميرا على مكان مضوي فيه أثاث أو تفاصيل" : L.tr("Point at a lit spot with furniture or detail")
+        case .relocalizing: return ar ? "ثبّت الجهاز، دا نرجع مكانك" : L.tr("Hold still — finding your spot again")
+        case .cameraPaused: return ar ? "الكاميرا واكفة" : L.tr("Camera paused")
         }
     }
 
@@ -63,7 +63,7 @@ enum GCSignInRule {
     }
     static func hint(ar: Bool) -> String {
         ar ? "افتح تطبيق الإعدادات › Game Center وسجّل دخولك، وبعدين ارجع للعبة." :
-             "Open the Settings app › Game Center and sign in, then come back to the game."
+             L.tr("Open the Settings app › Game Center and sign in, then come back to the game.")
     }
 }
 
@@ -98,9 +98,9 @@ enum GearKind: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .grenade: return ar ? "قنبلة ضوء" : "Light grenade"
-        case .flash: return ar ? "وميض" : "Flash"
-        case .smoke: return ar ? "دخان" : "Smoke"
+        case .grenade: return ar ? "قنبلة ضوء" : L.tr("Light grenade")
+        case .flash: return ar ? "وميض" : L.tr("Flash")
+        case .smoke: return ar ? "دخان" : L.tr("Smoke")
         }
     }
 }

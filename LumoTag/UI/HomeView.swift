@@ -21,10 +21,10 @@ enum Rarity: Int {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .common: return ar ? "عادي" : "Common"
-        case .rare: return ar ? "نادر" : "Rare"
-        case .epic: return ar ? "ملحمي" : "Epic"
-        case .legendary: return ar ? "أسطوري" : "Legendary"
+        case .common: return ar ? "عادي" : L.tr("Common")
+        case .rare: return ar ? "نادر" : L.tr("Rare")
+        case .epic: return ar ? "ملحمي" : L.tr("Epic")
+        case .legendary: return ar ? "أسطوري" : L.tr("Legendary")
         }
     }
 }
@@ -32,9 +32,9 @@ enum Rarity: Int {
 extension Blaster {
     var rarity: Rarity {
         switch id {
-        case "smg", "shotgun": return .rare
-        case "magnum", "ak": return .epic
-        case "sniper", "launcher": return .legendary
+        case "smg", "shotgun", "blade", "stun": return .rare
+        case "magnum", "ak", "tempest", "maul": return .epic
+        case "sniper", "launcher", "lmg", "gravity": return .legendary
         default: return .common
         }
     }
@@ -370,7 +370,7 @@ private struct HomeTab: View {
                         GearArt(blaster: b)
                         LinearGradient(colors: [.clear, Color.black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(b.cls.name.uppercased()).font(Theme.body(9, .black)).foregroundStyle(b.rarity.color)
+                            ArchetypeTag27(blaster: b)
                             HStack(spacing: 6) {
                                 Text(b.name.uppercased()).font(Theme.display(20)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                                     .shadow(color: .black.opacity(0.7), radius: 3)
@@ -392,7 +392,7 @@ private struct HomeTab: View {
                 .accessibilityIdentifier("homeWeaponCard")
                 HStack(spacing: 8) {
                     HStack(spacing: 6) {
-                        WeaponThumb(model: store.secondary.model, height: 20)
+                        WeaponThumb(model: store.secondary.gearKey, height: 20)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(L.t("home.secondary")).font(Theme.body(9.5, .bold)).foregroundStyle(Theme.dim)
                             Text(store.secondary.name).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(.white).lineLimit(1)
@@ -404,8 +404,8 @@ private struct HomeTab: View {
                     Button { Haptics.shared.tap(); armory() } label: {
                         // build 26: on narrow phones (16e) the long label would end in "…", so fall back to the short one
                         ViewThatFits(in: .horizontal) {
-                            Label(ar ? "تخصيص السلاح" : "Customise weapon", systemImage: "slider.horizontal.3").fixedSize()
-                            Label(ar ? "تخصيص" : "Customise", systemImage: "slider.horizontal.3").fixedSize()
+                            Label(ar ? "تخصيص السلاح" : L.tr("Customise weapon"), systemImage: "slider.horizontal.3").fixedSize()
+                            Label(ar ? "تخصيص" : L.tr("Customise"), systemImage: "slider.horizontal.3").fixedSize()
                         }
                             .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1)
                             .padding(.horizontal, 14).frame(height: 34)
@@ -510,7 +510,7 @@ struct SoloModeMenu: View {
             Color.black.opacity(0.72).ignoresSafeArea().onTapGesture { close() }
             VStack(spacing: 12) {
                 HStack {
-                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : "CHOOSE A SOLO MODE").font(Theme.display(MenuMetrics.title))
+                    Text(L.lang == .ar ? "اختار نمط اللعب الفردي" : L.tr("CHOOSE A SOLO MODE")).font(Theme.display(MenuMetrics.title))
                         .foregroundStyle(.white)
                     Spacer()
                     CircleIconButton(symbol: "xmark") { close() }
@@ -535,16 +535,16 @@ struct SoloModeMenu: View {
         switch m {
         case .waves:
             let w = store.profile.stats.bestWave
-            return w > 0 ? (ar ? "أفضل موجة \(w)" : "Best wave \(w)") : (ar ? "ما لعبتها بعد" : "Not played yet")
+            return w > 0 ? (ar ? "أفضل موجة \(w)" : L.trf("Best wave {0}", "\(w)")) : (ar ? "ما لعبتها بعد" : L.tr("Not played yet"))
         case .bossRush:
             guard let r = store.profile.runs.filter({ $0.modeKind == .bossRush }).max(by: { ProfileStore.rushRank($0) < ProfileStore.rushRank($1) }) else {
-                return ar ? "ما لعبتها بعد" : "Not played yet"
+                return ar ? "ما لعبتها بعد" : L.tr("Not played yet")
             }
-            if r.won == true, let s = r.seconds { return (ar ? "أسرع تصفية " : "Best clear ") + SoloModeMenu.clock(s) }
-            return ar ? "أبعد زعيم \(r.wave)/5" : "Reached boss \(r.wave)/5"
+            if r.won == true, let s = r.seconds { return (ar ? "أسرع تصفية " : L.tr("Best clear ")) + SoloModeMenu.clock(s) }
+            return ar ? "أبعد زعيم \(r.wave)/5" : L.trf("Reached boss {0}/5", "\(r.wave)")
         default:
-            guard let b = store.profile.modeBest[m.rawValue] else { return ar ? "ما لعبتها بعد" : "Not played yet" }
-            return (ar ? "أفضل نقاط " : "Best score ") + "\(b)"
+            guard let b = store.profile.modeBest[m.rawValue] else { return ar ? "ما لعبتها بعد" : L.tr("Not played yet") }
+            return (ar ? "أفضل نقاط " : L.tr("Best score ")) + "\(b)"
         }
     }
 
@@ -564,13 +564,13 @@ struct SoloModeMenu: View {
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
                 .frame(height: 58)
-                Text(ar ? "كنوز بابل" : "BABYLON TREASURE").font(Theme.display(13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                Text(ar ? "6 آثار مخفية ورا وجوّه أثاث غرفتك. السكان يكشفها. 3 دقايق" : "6 artifacts hidden behind and under your real furniture. Scan to find them. 3 min")
+                Text(ar ? "كنوز بابل" : L.tr("BABYLON TREASURE")).font(Theme.display(13)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Text(ar ? "6 آثار مخفية ورا وجوّه أثاث غرفتك. السكان يكشفها. 3 دقايق" : L.tr("6 artifacts hidden behind and under your real furniture. Scan to find them. 3 min"))
                     .font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.8)).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Label(ar ? "خبرة + شرارات، كلها = صندوق" : "XP + Sparks, all 6 = a cache", systemImage: "gift.fill").font(Theme.body(9, .bold)).foregroundStyle(Theme.amber).lineLimit(2)
-                Text(store.profile.modeBest["treasure"].map { (ar ? "أفضل نقاط " : "Best score ") + "\($0)" } ?? (ar ? "جديد" : "New"))
+                Label(ar ? "خبرة + شرارات، كلها = صندوق" : L.tr("XP + Sparks, all 6 = a cache"), systemImage: "gift.fill").font(Theme.body(9, .bold)).foregroundStyle(Theme.amber).lineLimit(2)
+                Text(store.profile.modeBest["treasure"].map { (ar ? "أفضل نقاط " : L.tr("Best score ")) + "\($0)" } ?? (ar ? "جديد" : L.tr("New")))
                     .font(Theme.body(10, .heavy)).foregroundStyle(Color(hex: c)).lineLimit(1)
             }
             .padding(10)

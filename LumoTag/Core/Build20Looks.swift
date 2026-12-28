@@ -25,13 +25,13 @@ enum LookReq: Equatable {
     var text: String {
         let ar = L.lang == .ar
         switch self {
-        case .none: return ar ? "متاح للكل" : "Open to everyone"
-        case .level(let g): return ar ? "وصل المستوى \(g)" : "Reach level \(g)"
-        case .drones(let g): return ar ? "طفّي \(g) درون" : "Clear \(g) drones"
-        case .wave(let g): return ar ? "وصل الموجة \(g)" : "Reach wave \(g)"
-        case .bosses(let g): return ar ? "اهزم \(g) زعيم" : "Beat \(g) bosses"
-        case .streak(let g): return ar ? "سلسلة تحديات \(g) أيام" : "\(g)-day challenge streak"
-        case .wins(let g): return ar ? "افز \(g) مباراة جماعية" : "Win \(g) party matches"
+        case .none: return ar ? "متاح للكل" : L.tr("Open to everyone")
+        case .level(let g): return ar ? "وصل المستوى \(g)" : L.trf("Reach level {0}", "\(g)")
+        case .drones(let g): return ar ? "طفّي \(g) درون" : L.trf("Clear {0} drones", "\(g)")
+        case .wave(let g): return ar ? "وصل الموجة \(g)" : L.trf("Reach wave {0}", "\(g)")
+        case .bosses(let g): return ar ? "اهزم \(g) زعيم" : L.trf("Beat {0} bosses", "\(g)")
+        case .streak(let g): return ar ? "سلسلة تحديات \(g) أيام" : L.trf("{0}-day challenge streak", "\(g)")
+        case .wins(let g): return ar ? "افز \(g) مباراة جماعية" : L.trf("Win {0} party matches", "\(g)")
         }
     }
 }
@@ -51,7 +51,7 @@ struct ProfileLook: Identifiable, Hashable {
     /// Pro: the existing Pro set product that includes it.
     var product: String? = nil
     var symbol: String = "person.fill"
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     var isPro: Bool { product != nil }
     static func == (l: ProfileLook, r: ProfileLook) -> Bool { l.id == r.id }
     func hash(into h: inout Hasher) { h.combine(id) }

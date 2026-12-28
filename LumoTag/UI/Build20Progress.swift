@@ -175,7 +175,7 @@ struct ProgressSheet: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text((ar ? "التحديات والرتب" : "Challenges & ranks").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
+            Text((ar ? "التحديات والرتب" : L.tr("Challenges & ranks")).uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.7)
             Spacer()
             if let m = streakMsg {
@@ -211,24 +211,24 @@ struct ProgressSheet: View {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { flies.removeAll { $0.id == id } }
         if let s = r.streak {
-            let msg = (ar ? "مكافأة السلسلة: +\(s.sparks) شرارة" : "Streak reward: +\(s.sparks) Sparks") + (s.cache > 0 ? " +📦" : "")
+            let msg = (ar ? "مكافأة السلسلة: +\(s.sparks) شرارة" : L.trf("Streak reward: +{0} Sparks", "\(s.sparks)")) + (s.cache > 0 ? " +📦" : "")
             withAnimation { streakMsg = msg }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { streakMsg = nil } }
         }
     }
 
     private var dailyColumn: some View {
-        column(title: ar ? "تحديات اليوم" : "TODAY", weekly: false) {
+        column(title: ar ? "تحديات اليوم" : L.tr("TODAY"), weekly: false) {
             ForEach(store.dailyChallenges) { c in
                 ChallengeCard(c: c, onClaim: { p in claim(c, from: p) }, onReroll: store.canReroll ? { _ = withAnimation { store.reroll(c) } } : nil)
             }
-            Text(store.canReroll ? (ar ? "↻ تبديل تحدي واحد مجاناً كل يوم" : "↻ One free reroll a day") : (ar ? "استعملت تبديل اليوم" : "Today's reroll used"))
+            Text(store.canReroll ? (ar ? "↻ تبديل تحدي واحد مجاناً كل يوم" : L.tr("↻ One free reroll a day")) : (ar ? "استعملت تبديل اليوم" : L.tr("Today's reroll used")))
                 .font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).padding(.top, 2)
         }
     }
 
     private var weeklyColumn: some View {
-        column(title: ar ? "تحديات الأسبوع" : "THIS WEEK", weekly: true) {
+        column(title: ar ? "تحديات الأسبوع" : L.tr("THIS WEEK"), weekly: true) {
             ForEach(store.weeklyChallenges) { c in
                 ChallengeCard(c: c, onClaim: { p in claim(c, from: p) }, onReroll: nil)
             }
@@ -279,8 +279,8 @@ struct StreakChip: View {
         HStack(spacing: 4) {
             Image(systemName: "flame.fill").font(.system(size: 12, weight: .black))
                 .foregroundStyle(days > 0 ? Theme.amber : Theme.dim)
-            Text(ar ? "سلسلة \(days)" : "Streak \(days)").font(Theme.body(11, .heavy)).foregroundStyle(.white)
-            Text(ar ? "· الجائزة باليوم \(next)" : "· reward on day \(next)").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
+            Text(ar ? "سلسلة \(days)" : L.trf("Streak {0}", "\(days)")).font(Theme.body(11, .heavy)).foregroundStyle(.white)
+            Text(ar ? "· الجائزة باليوم \(next)" : L.trf("· reward on day {0}", "\(next)")).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
                 .lineLimit(1)
         }
         .padding(.horizontal, 10).frame(height: 30)
@@ -348,9 +348,9 @@ struct ChallengeCard: View {
                 } label: {
                     Group {
                         if claimed {
-                            Label(ar ? "تم" : "Done", systemImage: "checkmark.seal.fill").font(Theme.body(10, .heavy))
+                            Label(ar ? "تم" : L.tr("Done"), systemImage: "checkmark.seal.fill").font(Theme.body(10, .heavy))
                         } else if done {
-                            Text(ar ? "استلم" : "Claim").font(Theme.body(11, .black))
+                            Text(ar ? "استلم" : L.tr("Claim")).font(Theme.body(11, .black))
                         } else {
                             ChallengeRewardChips(c: c)
                         }
@@ -363,7 +363,7 @@ struct ChallengeCard: View {
                 .disabled(!done || claimed)
                 .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("progress")) }
                     .onChange(of: g.frame(in: .named("progress"))) { _, v in frame = v } })
-                .accessibilityLabel(claimed ? (ar ? "تم الاستلام" : "Claimed") : (done ? (ar ? "استلم" : "Claim") : (ar ? "مو مكتمل" : "Not done")))
+                .accessibilityLabel(claimed ? (ar ? "تم الاستلام" : L.tr("Claimed")) : (done ? (ar ? "استلم" : L.tr("Claim")) : (ar ? "مو مكتمل" : L.tr("Not done"))))
                 .accessibilityIdentifier("daily_\(c.kind.rawValue)\(c.weekly ? "_w" : "")")
                 if done && !claimed { ChallengeRewardChips(c: c).scaleEffect(0.85) }
                 if let onReroll, !done, !claimed {
@@ -372,7 +372,7 @@ struct ChallengeCard: View {
                             .frame(width: 26, height: 20).background(Capsule().fill(Theme.cyan.opacity(0.12)))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(ar ? "بدّل التحدي" : "Reroll challenge")
+                    .accessibilityLabel(ar ? "بدّل التحدي" : L.tr("Reroll challenge"))
                     .accessibilityIdentifier("reroll_\(c.kind.rawValue)")
                 }
             }
@@ -413,9 +413,9 @@ struct WeeklySummaryCard: View {
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 3) {
-                Text(ar ? "تقدّم الأسبوع" : "Week progress").font(Theme.body(11, .heavy)).foregroundStyle(.white)
-                Label(ar ? "اليوم: \(dailyDone)/5 مستلمة" : "Today: \(dailyDone)/5 claimed", systemImage: "sun.max.fill").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
-                Label(ar ? "باقي \(WeeklySummary.sparksLeft(store)) شرارة تنتظرك" : "\(WeeklySummary.sparksLeft(store)) Sparks still to win", systemImage: "sparkles").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.amber)
+                Text(ar ? "تقدّم الأسبوع" : L.tr("Week progress")).font(Theme.body(11, .heavy)).foregroundStyle(.white)
+                Label(ar ? "اليوم: \(dailyDone)/5 مستلمة" : L.trf("Today: {0}/5 claimed", "\(dailyDone)"), systemImage: "sun.max.fill").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
+                Label(ar ? "باقي \(WeeklySummary.sparksLeft(store)) شرارة تنتظرك" : L.trf("{0} Sparks still to win", "\(WeeklySummary.sparksLeft(store))"), systemImage: "sparkles").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.amber)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
@@ -437,10 +437,10 @@ struct EliteChestCard: View {
             HStack(spacing: 10) {
                 ChestArt(open: claimed, glow: ready && glow).frame(width: 62, height: 50)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(ar ? "صندوق النخبة" : "Elite chest").font(Theme.body(12, .heavy)).foregroundStyle(.white)
-                    Text(claimed ? (ar ? "انفتح هالأسبوع ✓" : "Opened this week ✓") : (ready ? (ar ? "جاهز! استلم تحدي النخبة" : "Ready! Claim the elite challenge") : (ar ? "خلّص تحدي النخبة حتى تفتحه" : "Finish the elite challenge to open it")))
+                    Text(ar ? "صندوق النخبة" : L.tr("Elite chest")).font(Theme.body(12, .heavy)).foregroundStyle(.white)
+                    Text(claimed ? (ar ? "انفتح هالأسبوع ✓" : L.tr("Opened this week ✓")) : (ready ? (ar ? "جاهز! استلم تحدي النخبة" : L.tr("Ready! Claim the elite challenge")) : (ar ? "خلّص تحدي النخبة حتى تفتحه" : L.tr("Finish the elite challenge to open it"))))
                         .font(Theme.body(9.5, .semibold)).foregroundStyle(ready ? Theme.lime : Theme.dim).lineLimit(2)
-                    Text(ar ? "اضغط تشوف شنو بداخله" : "Tap to see what's inside").font(Theme.body(9, .bold)).foregroundStyle(Theme.cyan)
+                    Text(ar ? "اضغط تشوف شنو بداخله" : L.tr("Tap to see what's inside")).font(Theme.body(9, .bold)).foregroundStyle(Theme.cyan)
                 }
                 Spacer(minLength: 0)
             }
@@ -498,15 +498,15 @@ struct ChestContentsCard: View {
             Color.black.opacity(0.6).ignoresSafeArea().onTapGesture(perform: close)
             VStack(spacing: 10) {
                 ChestArt(open: true, glow: true).frame(width: 110, height: 86)
-                Text(ar ? "صندوق النخبة" : "ELITE CHEST").font(Theme.display(18)).foregroundStyle(.white)
+                Text(ar ? "صندوق النخبة" : L.tr("ELITE CHEST")).font(Theme.display(18)).foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 6) {
-                    row("sparkles", ar ? "\(elite?.reward ?? 1100) شرارة مضمونة" : "\(elite?.reward ?? 1100) Sparks guaranteed", Theme.amber)
-                    row("shippingbox.fill", ar ? "صندوق الموشور ×1، بداخله:" : "1 Prism Cache, which holds:", Theme.magenta)
-                    row("circle.fill", ar ? "٦٠٪: ٦٠–١٨٠ شرارة" : "60%: 60–180 Sparks", Theme.dim)
-                    row("circle.fill", ar ? "٢٥٪: لون طلقة جديد" : "25%: a new tracer colour", Theme.dim)
-                    row("circle.fill", ar ? "١٥٪: ١٥٠ XP" : "15%: 150 XP", Theme.dim)
+                    row("sparkles", ar ? "\(elite?.reward ?? 1100) شرارة مضمونة" : L.trf("{0} Sparks guaranteed", "\(elite?.reward ?? 1100)"), Theme.amber)
+                    row("shippingbox.fill", ar ? "صندوق الموشور ×1، بداخله:" : L.tr("1 Prism Cache, which holds:"), Theme.magenta)
+                    row("circle.fill", ar ? "٦٠٪: ٦٠–١٨٠ شرارة" : L.tr("60%: 60–180 Sparks"), Theme.dim)
+                    row("circle.fill", ar ? "٢٥٪: لون طلقة جديد" : L.tr("25%: a new tracer colour"), Theme.dim)
+                    row("circle.fill", ar ? "١٥٪: ١٥٠ XP" : L.tr("15%: 150 XP"), Theme.dim)
                 }
-                Button(ar ? "تمام" : "OK", action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+                Button(ar ? "تمام" : L.tr("OK"), action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
                     .accessibilityIdentifier("chestClose")
             }
             .padding(18)
@@ -533,7 +533,7 @@ private struct RanksPanel: View {
         let next = RankStep.next(level: lv.level)
         let ar = L.lang == .ar
         VStack(alignment: .leading, spacing: 6) {
-            Text(ar ? "الرتب" : "RANKS").font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
+            Text(ar ? "الرتب" : L.tr("RANKS")).font(Theme.body(11, .heavy)).foregroundStyle(Theme.teal)
             RankHero(cur: cur, next: next, xp: store.profile.xp, level: lv.level) { info = cur }
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
@@ -596,10 +596,10 @@ private struct RankHero: View {
                     Text(L.f("home.level", level) + " · " + cur.tierName).font(Theme.body(9.5, .bold)).foregroundStyle(cur.tierColor)
                     if let n = next {
                         let need = Progression.xpToReach(level: n.level, from: xp)
-                        Text(ar ? "باقي \(need) XP لـ \(n.name)" : "\(need) XP to \(n.name)").font(Theme.body(9, .semibold)).foregroundStyle(Theme.dim)
+                        Text(ar ? "باقي \(need) XP لـ \(n.name)" : L.trf("{0} XP to {1}", "\(need)", "\(n.name)")).font(Theme.body(9, .semibold)).foregroundStyle(Theme.dim)
                             .lineLimit(2).minimumScaleFactor(0.85)
                     } else {
-                        Text(ar ? "أعلى رتبة!" : "Top rank!").font(Theme.body(10, .heavy)).foregroundStyle(Theme.amber)
+                        Text(ar ? "أعلى رتبة!" : L.tr("Top rank!")).font(Theme.body(10, .heavy)).foregroundStyle(Theme.amber)
                     }
                 }
                 Spacer(minLength: 0)
@@ -627,12 +627,12 @@ struct RankRewardCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(step.name).font(Theme.display(18)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
                     Text(L.f("home.level", step.level) + " · " + step.tierName).font(Theme.body(11, .heavy)).foregroundStyle(step.tierColor)
-                    Text(reached ? (ar ? "وصلتها ✓" : "Reached ✓") : (ar ? "مقفولة: توصلها بالمستوى \(step.level)" : "Locked: reach level \(step.level)"))
+                    Text(reached ? (ar ? "وصلتها ✓" : L.tr("Reached ✓")) : (ar ? "مقفولة: توصلها بالمستوى \(step.level)" : L.trf("Locked: reach level {0}", "\(step.level)")))
                         .font(Theme.body(10, .bold)).foregroundStyle(reached ? Theme.lime : Theme.dim)
                     ForEach(step.rewards, id: \.self) { r in
                         Label(r.text, systemImage: Self.symbol(r.kind)).font(Theme.body(11, .semibold)).foregroundStyle(.white.opacity(0.9))
                     }
-                    Button(ar ? "تمام" : "OK", action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false)).padding(.top, 4)
+                    Button(ar ? "تمام" : L.tr("OK"), action: close).buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false)).padding(.top, 4)
                         .accessibilityIdentifier("rankRewardClose")
                 }
             }
@@ -668,11 +668,11 @@ struct RankUpCelebration: View {
                     .rotationEffect(.degrees(Double(i) * 30))
             }
             VStack(spacing: 8) {
-                Text(ar ? "رتبة جديدة!" : "RANK UP!").font(Theme.body(15, .black)).foregroundStyle(step.tierColor)
+                Text(ar ? "رتبة جديدة!" : L.tr("RANK UP!")).font(Theme.body(15, .black)).foregroundStyle(step.tierColor)
                 RankMedal(step: step, size: 110).scaleEffect(t ? 1 : 0.3).rotationEffect(.degrees(t ? 0 : -40))
                 Text(step.name).font(Theme.display(24)).foregroundStyle(.white)
-                if step.reward > 0 { RewardChip(symbol: "sparkles", value: step.reward, unit: ar ? "شرارة" : "Sparks", color: Theme.amber) }
-                Button(ar ? "يلا" : "Nice!", action: done).buttonStyle(NeonButtonStyle(color: Theme.lime)).padding(.top, 6)
+                if step.reward > 0 { RewardChip(symbol: "sparkles", value: step.reward, unit: ar ? "شرارة" : L.tr("Sparks"), color: Theme.amber) }
+                Button(ar ? "يلا" : L.tr("Nice!"), action: done).buttonStyle(NeonButtonStyle(color: Theme.lime)).padding(.top, 6)
                     .accessibilityIdentifier("rankUpDone")
             }
         }

@@ -48,15 +48,15 @@ extension RankStep {
     var rewards: [RankReward] {
         let ar = L.lang == .ar
         var out: [RankReward] = []
-        if reward > 0 { out.append(RankReward(kind: .sparks, text: ar ? "\(reward) شرارة" : "\(reward) Sparks")) }
-        out.append(RankReward(kind: .title, text: (ar ? "لقب: " : "Title: ") + name))
-        out.append(RankReward(kind: .frame, text: ar ? "إطار \(tierName) على بطاقتك" : "\(tierName) medal frame on your card"))
+        if reward > 0 { out.append(RankReward(kind: .sparks, text: ar ? "\(reward) شرارة" : L.trf("{0} Sparks", "\(reward)"))) }
+        out.append(RankReward(kind: .title, text: (ar ? "لقب: " : L.tr("Title: ")) + name))
+        out.append(RankReward(kind: .frame, text: ar ? "إطار \(tierName) على بطاقتك" : L.trf("{0} medal frame on your card", "\(tierName)")))
         let prev = RankStep.ladder.last { $0.level < level }?.level ?? 0
         for b in Blaster.all where b.unlockLevel > prev && b.unlockLevel <= level && b.unlockLevel > 1 {
-            out.append(RankReward(kind: .weapon, text: (ar ? "سلاح: " : "Weapon: ") + b.name))
+            out.append(RankReward(kind: .weapon, text: (ar ? "سلاح: " : L.tr("Weapon: ")) + b.name))
         }
         for s in WeaponSkin.all where s.product == nil && s.unlockLevel > prev && s.unlockLevel <= level && s.unlockLevel > 1 {
-            out.append(RankReward(kind: .finish, text: (ar ? "طلاء: " : "Finish: ") + s.name))
+            out.append(RankReward(kind: .finish, text: (ar ? "طلاء: " : L.tr("Finish: ")) + s.name))
         }
         return out
     }
@@ -66,11 +66,11 @@ extension RankStep {
     var tierName: String {
         let ar = L.lang == .ar
         switch tier {
-        case 0: return ar ? "برونزي" : "Bronze"
-        case 1: return ar ? "فضي" : "Silver"
-        case 2: return ar ? "ذهبي" : "Gold"
-        case 3: return ar ? "لازوردي" : "Lapis"
-        default: return ar ? "ملكي" : "Royal"
+        case 0: return ar ? "برونزي" : L.tr("Bronze")
+        case 1: return ar ? "فضي" : L.tr("Silver")
+        case 2: return ar ? "ذهبي" : L.tr("Gold")
+        case 3: return ar ? "لازوردي" : L.tr("Lapis")
+        default: return ar ? "ملكي" : L.tr("Royal")
         }
     }
 }

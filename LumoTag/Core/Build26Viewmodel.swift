@@ -55,22 +55,37 @@ enum Viewmodel26 {
         func apply(_ p: SIMD3<Float>) -> SIMD3<Float> { translation + rotation.act(p * scale) }
     }
 
-    /// Conservative gear-space box of a design (same rule as fp26.py `bounds`).
+    /// Gear-space box of a design: every part's rotated box corners (same rule as gear27/vm27.py `bounds`).
     static func bounds(_ d: GearDesign) -> (SIMD3<Float>, SIMD3<Float>) {
         var mn = SIMD3<Float>(repeating: .greatestFiniteMagnitude), mx = -mn
-        for p in d.parts where p.p.count == 3 && p.s.count == 3 {
-            let c = SIMD3<Float>(p.p[0], p.p[1], p.p[2])
-            let e: Float
-            switch p.t {
-            case "torus", "ring": e = p.s[0] + p.s[1]
-            case "hull": e = max(p.s[0], p.s[1], p.s[2]) / 2
-            case "ellip", "sphere": e = max(p.s[0], p.s[1], p.s[2])
-            default: e = max(p.s[0], p.s[1], p.s[2]) / 2
-            }
-            mn = simd_min(mn, c - e); mx = simd_max(mx, c + e)
+        for p in d.parts {
+            for c in corners(p) { mn = simd_min(mn, c); mx = simd_max(mx, c) }
         }
         if mn.x > mx.x { return (SIMD3(-0.02, -0.02, -0.2), SIMD3(0.02, 0.02, 0.2)) }
         return (mn, mx)
+    }
+
+    /// The 8 corners of a part's box in gear space (rotation applied; a slab uses its profile's extent).
+    static func corners(_ p: GearDesign.Part) -> [SIMD3<Float>] {
+        guard p.p.count == 3, p.s.count == 3 else { return [] }
+        let c = SIMD3<Float>(p.p[0], p.p[1], p.p[2])
+        let r = p.r.count == 3 ? p.r : [0, 0, 0]
+        let q = simd_quatf(angle: r[1], axis: [0, 1, 0]) * simd_quatf(angle: r[0], axis: [1, 0, 0]) * simd_quatf(angle: r[2], axis: [0, 0, 1])
+        var lo: SIMD3<Float>, hi: SIMD3<Float>
+        if p.t == "slab", let pr = p.q, pr.count >= 6 {
+            let ys = stride(from: 0, to: pr.count - 1, by: 2).map { pr[$0] }
+            let zs = stride(from: 1, to: pr.count, by: 2).map { pr[$0] }
+            lo = SIMD3(-p.s[0] / 2, ys.min() ?? 0, zs.min() ?? 0)
+            hi = SIMD3(p.s[0] / 2, ys.max() ?? 0, zs.max() ?? 0)
+        } else {
+            let e = extents(p); lo = -e; hi = e
+        }
+        var out: [SIMD3<Float>] = []
+        for i in 0..<8 {
+            let o = SIMD3<Float>(i & 1 == 0 ? lo.x : hi.x, i & 2 == 0 ? lo.y : hi.y, i & 4 == 0 ? lo.z : hi.z)
+            out.append(c + q.act(o))
+        }
+        return out
     }
 
     static func cls(_ d: GearDesign) -> Viewmodel26Config.Cls {
@@ -141,14 +156,9 @@ enum Viewmodel26 {
     static func screenBox(_ d: GearDesign, aspect: Float, ads: Float = 0) -> CGRect {
         let pl = place(d, aspect: aspect, ads: ads)
         var minX = CGFloat.greatestFiniteMagnitude, minY = minX, maxX = -minX, maxY = -minX
-        for p in d.parts where p.p.count == 3 && p.s.count == 3 {
-            let c = SIMD3<Float>(p.p[0], p.p[1], p.p[2])
-            let e = extents(p)
-            let r = p.r.count == 3 ? p.r : [0, 0, 0]
-            let q = simd_quatf(angle: r[1], axis: [0, 1, 0]) * simd_quatf(angle: r[0], axis: [1, 0, 0]) * simd_quatf(angle: r[2], axis: [0, 0, 1])
-            for i in 0..<8 {
-                let o = SIMD3<Float>(i & 1 == 0 ? -e.x : e.x, i & 2 == 0 ? -e.y : e.y, i & 4 == 0 ? -e.z : e.z)
-                guard let sp = project(pl.apply(c + q.act(o)), aspect: aspect) else { continue }
+        for p in d.parts {
+            for c in corners(p) {
+                guard let sp = project(pl.apply(c), aspect: aspect) else { continue }
                 minX = min(minX, sp.x); maxX = max(maxX, sp.x); minY = min(minY, sp.y); maxY = max(maxY, sp.y)
             }
         }

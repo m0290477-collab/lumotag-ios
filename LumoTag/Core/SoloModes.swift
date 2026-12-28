@@ -8,20 +8,20 @@ enum SoloModeKind: String, Codable, CaseIterable, Identifiable {
     var title: String {
         let ar = L.lang == .ar
         switch self {
-        case .waves: return ar ? "أمواج بابل" : "Waves of Babylon"
-        case .defend: return ar ? "احمِ الزقورة" : "Defend the Ziggurat"
-        case .timeAttack: return ar ? "سباق الوقت" : "Time Attack"
-        case .bossRush: return ar ? "حراس البوابة" : "Gate Guardians"
+        case .waves: return ar ? "أمواج بابل" : L.tr("Waves of Babylon")
+        case .defend: return ar ? "احمِ الزقورة" : L.tr("Defend the Ziggurat")
+        case .timeAttack: return ar ? "سباق الوقت" : L.tr("Time Attack")
+        case .bossRush: return ar ? "حراس البوابة" : L.tr("Gate Guardians")
         }
     }
 
     var subtitle: String {
         let ar = L.lang == .ar
         switch self {
-        case .waves: return ar ? "موجات بلا نهاية وزعيم كل 5 موجات" : "Endless waves, a boss every 5"
-        case .defend: return ar ? "الدرونات تهجم على نواة بالأرض. احميها 6 موجات" : "Drones dive at a core on your floor. Hold 6 waves"
-        case .timeAttack: return ar ? "اطفي أكثر عدد بـ 90 ثانية" : "Tag as many as you can in 90 s"
-        case .bossRush: return ar ? "5 زعماء ورا بعض، أسرع وقت" : "5 bosses back to back, best time wins"
+        case .waves: return ar ? "موجات بلا نهاية وزعيم كل 5 موجات" : L.tr("Endless waves, a boss every 5")
+        case .defend: return ar ? "الدرونات تهجم على نواة بالأرض. احميها 6 موجات" : L.tr("Drones dive at a core on your floor. Hold 6 waves")
+        case .timeAttack: return ar ? "اطفي أكثر عدد بـ 90 ثانية" : L.tr("Tag as many as you can in 90 s")
+        case .bossRush: return ar ? "5 زعماء ورا بعض، أسرع وقت" : L.tr("5 bosses back to back, best time wins")
         }
     }
 
@@ -47,10 +47,10 @@ enum SoloModeKind: String, Codable, CaseIterable, Identifiable {
     var rewardLine: String {
         let ar = L.lang == .ar
         switch self {
-        case .waves: return ar ? "خبرة + شرارات + صندوق لكل زعيم" : "XP + Sparks + a cache per boss"
-        case .defend: return ar ? "فوز = 150 خبرة + 60 شرارة + صندوق" : "Win: +150 XP, +60 Sparks, a cache"
-        case .timeAttack: return ar ? "ميدالية ذهبية = 100 شرارة + صندوق" : "Gold medal: +100 Sparks, a cache"
-        case .bossRush: return ar ? "كل زعيم 70 خبرة، الفوز صندوقين" : "70 XP per boss, 2 caches for a clear"
+        case .waves: return ar ? "خبرة + شرارات + صندوق لكل زعيم" : L.tr("XP + Sparks + a cache per boss")
+        case .defend: return ar ? "فوز = 150 خبرة + 60 شرارة + صندوق" : L.tr("Win: +150 XP, +60 Sparks, a cache")
+        case .timeAttack: return ar ? "ميدالية ذهبية = 100 شرارة + صندوق" : L.tr("Gold medal: +100 Sparks, a cache")
+        case .bossRush: return ar ? "كل زعيم 70 خبرة، الفوز صندوقين" : L.tr("70 XP per boss, 2 caches for a clear")
         }
     }
 }

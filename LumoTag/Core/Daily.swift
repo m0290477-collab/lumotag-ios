@@ -16,18 +16,18 @@ struct DailyChallenge: Identifiable, Equatable {
 
     var title: String {
         let ar = L.lang == .ar
-        let when = weekly ? (ar ? " هالأسبوع" : " this week") : ""
+        let when = weekly ? (ar ? " هالأسبوع" : L.tr(" this week")) : ""
         switch kind {
-        case .drones: return ar ? "طفّي \(goal) درون\(when)" : "Clear \(goal) drones\(when)"
-        case .wave: return ar ? "وصل الموجة \(goal) بالأمواج" : "Reach wave \(goal) in Waves"
-        case .boss: return ar ? "اهزم \(goal) زعيم\(when)" : "Beat \(goal) boss\(goal > 1 ? "es" : "")\(when)"
-        case .hits: return ar ? "صيب \(goal) إصابة\(when)" : "Land \(goal) hits\(when)"
-        case .matches: return ar ? "العب \(goal) مباراة جماعية أو أونلاين\(when)" : "Play \(goal) party or online match\(goal > 1 ? "es" : "")\(when)"
-        case .modeWin: return ar ? "افز \(goal) مرة بنمط فردي خاص (النواة، الوقت، الزعماء)" : "Win a special solo mode \(goal)× (Core, Time, Rush)"
+        case .drones: return ar ? "طفّي \(goal) درون\(when)" : L.trf("Clear {0} drones{1}", "\(goal)", "\(when)")
+        case .wave: return ar ? "وصل الموجة \(goal) بالأمواج" : L.trf("Reach wave {0} in Waves", "\(goal)")
+        case .boss: return ar ? "اهزم \(goal) زعيم\(when)" : L.trf("Beat {0} boss{1}{2}", "\(goal)", "\(goal > 1 ? "es" : "")", "\(when)")
+        case .hits: return ar ? "صيب \(goal) إصابة\(when)" : L.trf("Land {0} hits{1}", "\(goal)", "\(when)")
+        case .matches: return ar ? "العب \(goal) مباراة جماعية أو أونلاين\(when)" : L.trf("Play {0} party or online match{1}{2}", "\(goal)", "\(goal > 1 ? "es" : "")", "\(when)")
+        case .modeWin: return ar ? "افز \(goal) مرة بنمط فردي خاص (النواة، الوقت، الزعماء)" : L.trf("Win a special solo mode {0}× (Core, Time, Rush)", "\(goal)")
         case .accuracy:
             let n = weekly ? ChallengeRules.weeklyAccuracyShots : ChallengeRules.dailyAccuracyShots
-            return ar ? "دقة \(goal)٪ أو أكثر (على الأقل \(n) طلقة)" : "Hit \(goal)% or better (at least \(n) shots)"
-        case .score: return ar ? "سجّل \(goal) نقطة بجولة أمواج وحدة" : "Score \(goal) in one Waves run"
+            return ar ? "دقة \(goal)٪ أو أكثر (على الأقل \(n) طلقة)" : L.trf("Hit {0}% or better (at least {1} shots)", "\(goal)", "\(n)")
+        case .score: return ar ? "سجّل \(goal) نقطة بجولة أمواج وحدة" : L.trf("Score {0} in one Waves run", "\(goal)")
         }
     }
     /// Shown next to the bar: "92/150", "58%/62%".

@@ -26,6 +26,12 @@ struct GearDesign: Decodable {
     var muzzle: [Float]?
     var len: Float?
     var cls: String?
+    /// Build 27 Babylon arsenal: body colour (the "pearl" shell), trim colour (gold / bronze / dark accents), how metallic
+    /// the body is, and the old model whose size / grip metadata it borrows (`base`).
+    var body: UInt32?
+    var trim: UInt32?
+    var metal: Float?
+    var base: String?
 }
 
 enum GearCatalog {
@@ -68,7 +74,7 @@ enum ArenaGearFactory {
         // a finish recolours the shell (its tint) and the light (its glow, else its second colour)
         let skinGlow = skin.flatMap { $0.glow ?? ($0.colorB != 0 ? $0.colorB : nil) }
         let accent = team ?? UIColor(hex: skinGlow ?? d.accent)
-        var mats = materials(accent)
+        var mats = materials(accent, body: d.body.map { UIColor(hex: $0) }, trim: d.trim.map { UIColor(hex: $0) }, metal: d.metal ?? 0.05)
         if let t = skin?.tint {
             var m = PhysicallyBasedMaterial()
             let c = UIColor(hex: t)
@@ -111,6 +117,8 @@ enum ArenaGearFactory {
                 holder.addChild(ModelEntity(mesh: GearMesh.cached("c", p.s, nil) { GearMesh.cone(p.s) }, materials: [mat]))
             case "blade":
                 holder.addChild(ModelEntity(mesh: GearMesh.cached("b", p.s, p.q) { GearMesh.blade(p.s, p.q ?? []) }, materials: [mat]))
+            case "slab":
+                holder.addChild(ModelEntity(mesh: GearMesh.cached("s", p.s, p.q) { GearMesh.slab(p.s, p.q ?? []) }, materials: [mat]))
             case "ring":
                 let n = max(4, Int(p.s[2]))
                 let bead = MeshResource.generateSphere(radius: p.s[1])
@@ -138,7 +146,7 @@ enum ArenaGearFactory {
         return (root, anim)
     }
 
-    static func materials(_ accent: UIColor) -> [String: RealityKit.Material] {
+    static func materials(_ accent: UIColor, body: UIColor? = nil, trim: UIColor? = nil, metal: Float = 0.05) -> [String: RealityKit.Material] {
         func pbr(_ c: UIColor, metal: Float, rough: Float) -> PhysicallyBasedMaterial {
             var m = PhysicallyBasedMaterial()
             m.baseColor = .init(tint: c)
@@ -164,8 +172,17 @@ enum ArenaGearFactory {
             "tip": UnlitMaterial(color: UIColor(red: 1, green: 0.45, blue: 0.05, alpha: 1)),
             "dome": dome,
             // build 26: pearl ceramic shell + graphite inner parts (reads clearly over any room, never a black blob)
-            "pearl": { var m = pbr(UIColor(red: 0.84, green: 0.86, blue: 0.9, alpha: 1), metal: 0.05, rough: 0.32); m.clearcoat = .init(floatLiteral: 0.6); return m }(),
-            "graphite": pbr(UIColor(red: 0.13, green: 0.14, blue: 0.17, alpha: 1), metal: 0.5, rough: 0.3),
+            // build 27: the body takes the weapon's own colour (lapis glaze, bronze, obsidian ...), clear-coated
+            "pearl": { var m = pbr(body ?? UIColor(red: 0.86, green: 0.85, blue: 0.82, alpha: 1), metal: metal, rough: 0.42 - 0.12 * metal); m.clearcoat = .init(floatLiteral: 0.5); return m }(),
+            "graphite": pbr(UIColor(red: 0.12, green: 0.13, blue: 0.155, alpha: 1), metal: 0.55, rough: 0.36),
+            "trim": pbr(trim ?? UIColor(red: 0.98, green: 0.78, blue: 0.4, alpha: 1), metal: 1.0, rough: 0.28),
+            "paint": { () -> RealityKit.Material in
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                accent.getRed(&r, green: &g, blue: &b, alpha: &a)
+                return pbr(UIColor(red: min(1, r * 0.78 + 0.04), green: min(1, g * 0.78 + 0.04), blue: min(1, b * 0.78 + 0.04), alpha: 1), metal: 0.25, rough: 0.36)
+            }(),
+            "steel": pbr(UIColor(red: 0.72, green: 0.74, blue: 0.77, alpha: 1), metal: 1.0, rough: 0.26),
+            "dark": pbr(UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1), metal: 0.2, rough: 0.55),
         ]
     }
 
@@ -349,6 +366,81 @@ enum GearMesh {
         b.cap((0..<cols).map { pt(0, $0) }, center: SIMD3<Float>(0, -h / 2, 0), normal: SIMD3<Float>(0, -1, 0))
         b.cap((0..<cols).map { pt(1, $0) }, center: SIMD3<Float>(0, h / 2, 0), normal: SIMD3<Float>(0, 1, 0))
         return b.mesh("gearCyl")
+    }
+
+    /// Build 27 hard-surface slab: side-profile polygon q = (y0, z0, y1, z1, ...) extruded across x, width s0, bevel s1.
+    /// Flat-shaded faces with chamfered edges (same maths as gear/gearmesh.py `slab`).
+    static func slab(_ s: [Float], _ q: [Float]) -> MeshResource? {
+        guard s.count >= 2, q.count >= 6 else { return nil }
+        var P: [SIMD2<Float>] = stride(from: 0, to: q.count - 1, by: 2).map { SIMD2<Float>(q[$0 + 1], q[$0]) }   // (u = z, v = y)
+        var area: Float = 0
+        for i in 0..<P.count { let a = P[i], b = P[(i + 1) % P.count]; area += a.x * b.y - b.x * a.y }
+        if area < 0 { P.reverse() }
+        let w = s[0], bev = min(s[1], s[0] * 0.45)
+        func en(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> SIMD2<Float> {
+            let d = b - a, l = max(1e-6, simd_length(d)); return SIMD2<Float>(d.y / l, -d.x / l)
+        }
+        let n = P.count
+        var I = P
+        if bev > 0 {
+            for i in 0..<n {
+                let p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n]
+                let n1 = en(p0, p1), n2 = en(p1, p2)
+                let d = 1 + simd_dot(n1, n2)
+                I[i] = p1 - (n1 + n2) * (bev / max(d, 0.25))
+            }
+        }
+        let hw = w / 2, xi = hw - bev
+        var b = Builder()
+        let tris = earclip(I)
+        for sx: Float in [1, -1] {
+            let base = UInt32(b.pos.count)
+            for p in I { b.pos.append(SIMD3<Float>(sx * hw, p.y, p.x)); b.nrm.append(SIMD3<Float>(sx, 0, 0)) }
+            for t in tris { b.idx += sx < 0 ? [base + t.0, base + t.2, base + t.1] : [base + t.0, base + t.1, base + t.2] }
+        }
+        for i in 0..<n {
+            let j = (i + 1) % n
+            let e = en(P[i], P[j])
+            let e3 = SIMD3<Float>(0, e.y, e.x)
+            b.quad(SIMD3<Float>(xi, P[i].y, P[i].x), SIMD3<Float>(xi, P[j].y, P[j].x), SIMD3<Float>(-xi, P[j].y, P[j].x), SIMD3<Float>(-xi, P[i].y, P[i].x), e3)
+            if bev > 0 {
+                for sx: Float in [1, -1] {
+                    let nb = simd_normalize(SIMD3<Float>(sx * 0.75, e.y, e.x))
+                    b.quad(SIMD3<Float>(sx * hw, I[i].y, I[i].x), SIMD3<Float>(sx * hw, I[j].y, I[j].x), SIMD3<Float>(sx * xi, P[j].y, P[j].x), SIMD3<Float>(sx * xi, P[i].y, P[i].x), nb)
+                }
+            }
+        }
+        return b.mesh("gearSlab")
+    }
+
+    /// Ear-clipping triangulation of a simple counter-clockwise polygon (indices).
+    static func earclip(_ pts: [SIMD2<Float>]) -> [(UInt32, UInt32, UInt32)] {
+        var idx = Array(0..<pts.count)
+        var out: [(UInt32, UInt32, UInt32)] = []
+        func cross(_ o: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+        func inside(_ p: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>) -> Bool {
+            cross(a, b, p) >= -1e-12 && cross(b, c, p) >= -1e-12 && cross(c, a, p) >= -1e-12
+        }
+        var guardN = 0
+        while idx.count > 3 && guardN < 10_000 {
+            guardN += 1
+            var done = false
+            for k in 0..<idx.count {
+                let i0 = idx[(k - 1 + idx.count) % idx.count], i1 = idx[k], i2 = idx[(k + 1) % idx.count]
+                let a = pts[i0], bb = pts[i1], c = pts[i2]
+                if cross(a, bb, c) <= 1e-12 { continue }
+                var blocked = false
+                for j in idx where j != i0 && j != i1 && j != i2 { if inside(pts[j], a, bb, c) { blocked = true; break } }
+                if blocked { continue }
+                out.append((UInt32(i0), UInt32(i1), UInt32(i2)))
+                idx.remove(at: k)
+                done = true
+                break
+            }
+            if !done { break }
+        }
+        if idx.count == 3 { out.append((UInt32(idx[0]), UInt32(idx[1]), UInt32(idx[2]))) }
+        return out
     }
 
     /// Thin trapezoid fin in the y-z plane: s = (thickness, height, base length); q = (top length fraction, sweep).

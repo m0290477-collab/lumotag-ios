@@ -53,7 +53,7 @@ final class OnlineSession: NSObject, ObservableObject, GKMatchDelegate {
     private func handshakeTick() {
         guard phase == .waiting else { ticker?.invalidate(); ticker = nil; return }
         if OnlineHandshake25.timedOut(started: waitStarted, now: Self.clock(), limit: Self.joinTimeout) {
-            failed = L.lang == .ar ? "ما كدرنا نجمع كل اللاعبين خلال 15 ثانية. ارجع وجرّب مرة ثانية." : "Couldn't get every player together within 15 seconds. Go back and try again."
+            failed = L.lang == .ar ? "ما كدرنا نجمع كل اللاعبين خلال 15 ثانية. ارجع وجرّب مرة ثانية." : L.tr("Couldn't get every player together within 15 seconds. Go back and try again.")
             ticker?.invalidate(); ticker = nil
             return
         }
@@ -207,7 +207,7 @@ struct MatchmakerSheet: UIViewControllerRepresentable {
         let r = GKMatchRequest()
         r.minPlayers = 2
         r.maxPlayers = 6
-        r.inviteMessage = L.lang == .ar ? "تعال نلعب بساحة بابل أونلاين!" : "Join me in the Babylon AR online arena!"
+        r.inviteMessage = L.lang == .ar ? "تعال نلعب بساحة بابل أونلاين!" : L.tr("Join me in the Babylon AR online arena!")
         guard let vc = GKMatchmakerViewController(matchRequest: r) else { return UIViewController() }
         vc.matchmakingMode = allowAutoMatch ? .default : .inviteOnly
         vc.matchmakerDelegate = context.coordinator
@@ -239,15 +239,15 @@ struct OnlineArenaView: View {
         ZStack {
             HeritageBackdrop()
             VStack(alignment: .leading, spacing: 12) {
-                MenuHeader(title: ar ? "ساحة بابل أونلاين" : "Babylon Online Arena", back: { session?.leave(); close() })
+                MenuHeader(title: ar ? "ساحة بابل أونلاين" : L.tr("Babylon Online Arena"), back: { session?.leave(); close() })
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        rule("globe.asia.australia.fill", ar ? "2 إلى 6 لاعبين حقيقيين عن طريق Game Center. كل واحد يلعب بغرفته." : "2–6 real players through Game Center. Everyone plays in their own room.")
-                        rule("dice.fill", ar ? "نفس الموجات بالضبط للكل (نفس البذرة)، سباق نقاط 5 دقايق." : "Exactly the same waves for everyone (shared seed), a 5-minute score race.")
-                        rule("list.number", ar ? "لوحة نقاط حية بنقاط الخصوم الحقيقية. ماكو بوتات." : "Live board with the others' real scores. No bots.")
-                        rule("face.smiling", ar ? "تواصل بالإيموجي الجاهزة بس، ماكو دردشة كتابة." : "Preset emotes only, no text chat.")
+                        rule("globe.asia.australia.fill", ar ? "2 إلى 6 لاعبين حقيقيين عن طريق Game Center. كل واحد يلعب بغرفته." : L.tr("2–6 real players through Game Center. Everyone plays in their own room."))
+                        rule("dice.fill", ar ? "نفس الموجات بالضبط للكل (نفس البذرة)، سباق نقاط 5 دقايق." : L.tr("Exactly the same waves for everyone (shared seed), a 5-minute score race."))
+                        rule("list.number", ar ? "لوحة نقاط حية بنقاط الخصوم الحقيقية. ماكو بوتات." : L.tr("Live board with the others' real scores. No bots."))
+                        rule("face.smiling", ar ? "تواصل بالإيموجي الجاهزة بس، ماكو دردشة كتابة." : L.tr("Preset emotes only, no text chat."))
                         if bracket == .teen || gc.underage {
-                            rule("figure.and.child.holdinghands", ar ? "لعمرك: اللعب ويا الأصدقاء والدعوات بس. ولي الأمر يقدر يتحكم من إعدادات Screen Time." : "For your age: friends and invites only. A parent can manage this in Screen Time.")
+                            rule("figure.and.child.holdinghands", ar ? "لعمرك: اللعب ويا الأصدقاء والدعوات بس. ولي الأمر يقدر يتحكم من إعدادات Screen Time." : L.tr("For your age: friends and invites only. A parent can manage this in Screen Time."))
                         }
                     }
                     .padding(14)
@@ -255,22 +255,22 @@ struct OnlineArenaView: View {
                     .background(HeritagePanel())
                     VStack(spacing: 10) {
                         PlayerAvatar(size: 56)
-                        Text(gc.isSignedIn ? gc.alias : (ar ? "مو مسجّل بـ Game Center" : "Not signed in to Game Center"))
+                        Text(gc.isSignedIn ? gc.alias : (ar ? "مو مسجّل بـ Game Center" : L.tr("Not signed in to Game Center")))
                             .font(Theme.body(13, .heavy)).foregroundStyle(.white).lineLimit(1)
                         if let s = session {
                             OnlineStatus(session: s, onStart: play)
                         } else if !gc.isSignedIn {
                             // build 18: a real Sign in button (before: text only, nothing to tap)
-                            Button(ar ? "سجّل بـ Game Center" : "Sign in to Game Center") { gc.signIn() }
+                            Button(ar ? "سجّل بـ Game Center" : L.tr("Sign in to Game Center")) { gc.signIn() }
                                 .buttonStyle(PlayButtonStyle())
                                 .accessibilityIdentifier("onlineSignIn")
-                            Text(gc.hint ?? (ar ? "تحتاج Game Center حتى تلعب أونلاين." : "Online play needs Game Center."))
+                            Text(gc.hint ?? (ar ? "تحتاج Game Center حتى تلعب أونلاين." : L.tr("Online play needs Game Center.")))
                                 .font(Theme.body(11)).foregroundStyle(gc.hint == nil ? Theme.dim : Theme.amber).multilineTextAlignment(.center)
                         } else if gc.multiplayerRestricted {
-                            Text(ar ? "اللعب الجماعي مقيّد بإعدادات Screen Time." : "Multiplayer is restricted by Screen Time.")
+                            Text(ar ? "اللعب الجماعي مقيّد بإعدادات Screen Time." : L.tr("Multiplayer is restricted by Screen Time."))
                                 .font(Theme.body(11)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
                         } else {
-                            Button(ar ? "ابحث عن ساحة" : "Find an arena") { showMatchmaker = true }
+                            Button(ar ? "ابحث عن ساحة" : L.tr("Find an arena")) { showMatchmaker = true }
                                 .buttonStyle(PlayButtonStyle())
                                 .accessibilityIdentifier("onlineFind")
                         }
@@ -315,7 +315,7 @@ private struct OnlineStatus: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("onlineFailed")
             } else {
-                Text(L.lang == .ar ? "ننتظر كل اللاعبين…" : "Waiting for every player…").font(Theme.body(11)).foregroundStyle(Theme.dim)
+                Text(L.lang == .ar ? "ننتظر كل اللاعبين…" : L.tr("Waiting for every player…")).font(Theme.body(11)).foregroundStyle(Theme.dim)
             }
         }
         .onAppear { if case .starting = session.phase, !started { started = true; onStart() } }
@@ -329,7 +329,7 @@ private struct OnlineStatus: View {
 struct OnlineScoreboard: View {
     @ObservedObject var session: OnlineSession
     var body: some View {
-        let rows = ([("me", L.lang == .ar ? "إنت" : "You", session.myScore, true, nil as Int?, false)] +
+        let rows = ([("me", L.lang == .ar ? "إنت" : L.tr("You"), session.myScore, true, nil as Int?, false)] +
                     session.opponents.map { ($0.id, $0.name, $0.score.score, false, $0.emote, $0.left) })
             .sorted { $0.2 > $1.2 }
         VStack(alignment: .leading, spacing: 2) {

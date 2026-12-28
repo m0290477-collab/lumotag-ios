@@ -10,7 +10,7 @@ struct RankStep: Identifiable {
     let ar: String
     let reward: Int
     let symbol: String
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     /// Bronze, silver, gold, lapis, then legendary.
     var tierColor: Color {
         switch id {
@@ -107,7 +107,7 @@ struct ProfileCard: View {
             Button { Haptics.shared.tap(); progress() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "checklist")
-                    Text(ar ? "تحديات اليوم والرتب" : "Challenges & ranks").lineLimit(1).minimumScaleFactor(0.75)
+                    Text(ar ? "تحديات اليوم والرتب" : L.tr("Challenges & ranks")).lineLimit(1).minimumScaleFactor(0.75)
                     Spacer(minLength: 0)
                     if ready > 0 { Text("\(ready)").font(Theme.body(11, .black)).foregroundStyle(.black).frame(width: 18, height: 18).background(Circle().fill(Theme.amber)) }
                 }
@@ -151,16 +151,16 @@ struct GameCenterRow: View {
             PlayerAvatar(size: 34)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Game Center").font(Theme.body(13, .heavy))
-                Text(gc.isSignedIn ? gc.alias : (L.lang == .ar ? "ضيف (بدون Game Center)" : "Guest (no Game Center)"))
+                Text(gc.isSignedIn ? gc.alias : (L.lang == .ar ? "ضيف (بدون Game Center)" : L.tr("Guest (no Game Center)")))
                     .font(Theme.body(11)).foregroundStyle(Theme.dim)
             }
             Spacer()
             if gc.isSignedIn {
-                Button(L.lang == .ar ? "لوحة Game Center" : "Game Center") { gc.showDashboard(nil) }
+                Button(L.lang == .ar ? "لوحة Game Center" : L.tr("Game Center")) { gc.showDashboard(nil) }
                     .font(Theme.body(12, .heavy)).foregroundStyle(Theme.gold)
             } else {
                 // build 18: always offered; when Apple will not show its sheet again, a hint says where to sign in
-                Button(L.lang == .ar ? "تسجيل الدخول" : "Sign in") { gc.signIn() }
+                Button(L.lang == .ar ? "تسجيل الدخول" : L.tr("Sign in")) { gc.signIn() }
                     .font(Theme.body(12, .heavy)).foregroundStyle(Theme.gold)
                     .accessibilityIdentifier("gcSignIn")
             }
@@ -276,6 +276,8 @@ struct EntryGate: View {
     /// Build 26 (owner: "you must pick your age, year and month"): step 1 = birth month + year on two wheels,
     /// step 2 = safety + terms. Month and year stay on this device only (Settings), never sent anywhere.
     @State private var step = 0
+    /// Build 27: the language picker comes first on the first launch.
+    @State private var pickLang = false
 
     private var ar: Bool { L.lang == .ar }
     private let gate = AgeGate()
@@ -284,6 +286,20 @@ struct EntryGate: View {
     private var canGo: Bool { agreed && (known?.canPlay == true || bracket?.canPlay == true) }
 
     var body: some View {
+        if pickLang {
+            FirstLanguagePicker {
+                withAnimation(.easeOut(duration: 0.25)) { pickLang = false }
+                // older installs that already passed the age check and safety go straight in
+                if let b = gate.stored, b.canPlay, store.profile.settings.birthYear > 0, store.profile.settings.safetyAccepted,
+                   store.profile.termsVersion >= TermsInfo.version { onDone() }
+            }
+        } else {
+            gateBody
+                .onAppear { if FirstLanguagePicker.needed(store.profile.settings) { pickLang = true } }
+        }
+    }
+
+    private var gateBody: some View {
         HStack(alignment: .center, spacing: 18) {
             VStack(spacing: 10) {
                 LumoMark(size: 84)
@@ -330,19 +346,19 @@ struct EntryGate: View {
 
     private var ageStep: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Caption26(text: ar ? "الخطوة 1 من 2" : "Step 1 of 2", tint: Theme.amber)
-            Text(ar ? "شنو تاريخ ميلادك؟" : "When were you born?").font(Theme.display(20)).foregroundStyle(.white)
-            Text(ar ? "اختار الشهر والسنة. اللعبة لعمر 17 سنة وفوق." : "Pick your birth month and year. This game is for ages 17 and up.")
+            Caption26(text: ar ? "الخطوة 1 من 2" : L.tr("Step 1 of 2"), tint: Theme.amber)
+            Text(ar ? "شنو تاريخ ميلادك؟" : L.tr("When were you born?")).font(Theme.display(20)).foregroundStyle(.white)
+            Text(ar ? "اختار الشهر والسنة. اللعبة لعمر 17 سنة وفوق." : L.tr("Pick your birth month and year. This game is for ages 17 and up."))
                 .font(Theme.body(12, .semibold)).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Picker(ar ? "الشهر" : "Month", selection: $month) {
+                Picker(ar ? "الشهر" : L.tr("Month"), selection: $month) {
                     ForEach(1...12, id: \.self) { m in Text(AgeWheel.monthName(m)).tag(m) }
                 }
                 .pickerStyle(.wheel)
                 .frame(maxWidth: .infinity).frame(height: 120).clipped()
                 .glass26(radius: 12)
                 .accessibilityIdentifier("ageMonthWheel")
-                Picker(ar ? "السنة" : "Year", selection: $year) {
+                Picker(ar ? "السنة" : L.tr("Year"), selection: $year) {
                     ForEach(AgeWheel.years(), id: \.self) { y in Text(verbatim: String(y)).tag(y) }
                 }
                 .pickerStyle(.wheel)
@@ -351,9 +367,9 @@ struct EntryGate: View {
                 .accessibilityIdentifier("ageYearWheel")
             }
             .environment(\.layoutDirection, .leftToRight)
-            Text(ar ? "يبقى على جهازك بس، وما ينرسل لأي مكان." : "Stays on this device only. Never sent anywhere.")
+            Text(ar ? "يبقى على جهازك بس، وما ينرسل لأي مكان." : L.tr("Stays on this device only. Never sent anywhere."))
                 .font(Theme.body(10.5)).foregroundStyle(Theme.dim)
-            Button(ar ? "استمر" : "Continue") { confirmAge() }
+            Button(ar ? "استمر" : L.tr("Continue")) { confirmAge() }
                 .buttonStyle(PlayButtonStyle(enabled: true))
                 .accessibilityIdentifier("ageContinue")
         }
@@ -373,15 +389,15 @@ struct EntryGate: View {
 
     private var lockedView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(ar ? "هاللعبة لعمر 17 سنة وفوق" : "This game is for ages 17 and up", systemImage: "person.fill.checkmark")
+            Label(ar ? "هاللعبة لعمر 17 سنة وفوق" : L.tr("This game is for ages 17 and up"), systemImage: "person.fill.checkmark")
                 .font(Theme.title(20)).foregroundStyle(Theme.amber)
-            Text(ar ? "اسأل أبوك أو أمك عن ألعاب تناسب عمرك. نشوفك من تكبر!" : "Ask a parent about games that suit your age. See you when you're older!")
+            Text(ar ? "اسأل أبوك أو أمك عن ألعاب تناسب عمرك. نشوفك من تكبر!" : L.tr("Ask a parent about games that suit your age. See you when you're older!"))
                 .font(Theme.body(14, .medium)).foregroundStyle(.white)
         }
     }
 
     @ViewBuilder private var form: some View {
-        Caption26(text: ar ? "الخطوة 2 من 2" : "Step 2 of 2", tint: Theme.amber)
+        Caption26(text: ar ? "الخطوة 2 من 2" : L.tr("Step 2 of 2"), tint: Theme.amber)
         Label(L.t("safety.title"), systemImage: "figure.stand").font(Theme.title(20)).foregroundStyle(Theme.amber)
         ForEach(1...7, id: \.self) { i in
             HStack(alignment: .top, spacing: 10) {
@@ -393,21 +409,21 @@ struct EntryGate: View {
         }
         if (known ?? bracket) == .teen {
             Text(ar ? "لعمر 17: اللعب أونلاين للأصدقاء والدعوات بس، وماكو دردشة كتابة. المشتريات عن طريق Apple."
-                    : "At 17: online play is friends and invites only, with no text chat. Purchases go through Apple.")
+                    : L.tr("At 17: online play is friends and invites only, with no text chat. Purchases go through Apple."))
                 .font(Theme.body(11, .medium)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
         }
         Button { agreed.toggle(); Haptics.shared.tap() } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square").font(.system(size: 20)).foregroundStyle(agreed ? Theme.teal : Theme.dim)
-                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر 17+)" : "I read the safety tips and accept the Terms of Use (ages 17+)")
+                Text(ar ? "قريت نصائح السلامة ووافقت على شروط الاستخدام (لعمر 17+)" : L.tr("I read the safety tips and accept the Terms of Use (ages 17+)"))
                     .font(Theme.body(13, .heavy)).foregroundStyle(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("safetyTick0")
         HStack(spacing: 14) {
-            if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : "Terms of Use", destination: u) }
-            if let u = Brand.privacyURL { Link(ar ? "الخصوصية" : "Privacy", destination: u) }
+            if let u = Brand.termsURL { Link(ar ? "شروط الاستخدام" : L.tr("Terms of Use"), destination: u) }
+            if let u = Brand.privacyURL { Link(ar ? "الخصوصية" : L.tr("Privacy"), destination: u) }
         }
         .font(Theme.body(12, .heavy)).tint(Theme.teal)
         Button(L.t("safety.agree")) { submit() }
@@ -543,7 +559,7 @@ struct CallingCard: View {
         HStack(spacing: 10) {
             if let c = card, c.avatarID != nil || c.frameID != nil { CardBadge(card: c, size: 30) } else { Rosette().fill(Theme.gold).frame(width: 26, height: 26) }
             VStack(alignment: .leading, spacing: 0) {
-                Text(L.lang == .ar ? "سقطت بيد" : "Brought down by").font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
+                Text(L.lang == .ar ? "سقطت بيد" : L.tr("Brought down by")).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
                 Text(name).font(Theme.display(20)).foregroundStyle(Theme.goldHi).lineLimit(1)
             }
         }

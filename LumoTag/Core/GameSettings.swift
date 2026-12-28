@@ -11,11 +11,11 @@ enum QualityPreset: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .auto: return ar ? "تلقائي" : "Auto"
-        case .low: return ar ? "منخفض" : "Low"
-        case .medium: return ar ? "متوسط" : "Medium"
-        case .high: return ar ? "عالي" : "High"
-        case .ultra: return ar ? "فائق" : "Ultra"
+        case .auto: return ar ? "تلقائي" : L.tr("Auto")
+        case .low: return ar ? "منخفض" : L.tr("Low")
+        case .medium: return ar ? "متوسط" : L.tr("Medium")
+        case .high: return ar ? "عالي" : L.tr("High")
+        case .ultra: return ar ? "فائق" : L.tr("Ultra")
         }
     }
 
@@ -54,10 +54,10 @@ enum CrosshairStyle: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .cross: return ar ? "صليب" : "Cross"
-        case .dot: return ar ? "نقطة" : "Dot"
-        case .circle: return ar ? "دائرة" : "Circle"
-        case .chevron: return ar ? "سهم" : "Chevron"
+        case .cross: return ar ? "صليب" : L.tr("Cross")
+        case .dot: return ar ? "نقطة" : L.tr("Dot")
+        case .circle: return ar ? "دائرة" : L.tr("Circle")
+        case .chevron: return ar ? "سهم" : L.tr("Chevron")
         }
     }
 }
@@ -68,9 +68,9 @@ enum HitMarkerStyle: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .cross: return ar ? "علامة X" : "X marker"
-        case .ring: return ar ? "حلقة" : "Ring"
-        case .off: return ar ? "بدون" : "Off"
+        case .cross: return ar ? "علامة X" : L.tr("X marker")
+        case .ring: return ar ? "حلقة" : L.tr("Ring")
+        case .off: return ar ? "بدون" : L.tr("Off")
         }
     }
 }
@@ -83,10 +83,10 @@ enum ColorBlindMode: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .off: return ar ? "عادي" : "Off"
-        case .protanopia: return ar ? "عمى الأحمر" : "Protanopia"
-        case .deuteranopia: return ar ? "عمى الأخضر" : "Deuteranopia"
-        case .tritanopia: return ar ? "عمى الأزرق" : "Tritanopia"
+        case .off: return ar ? "عادي" : L.tr("Off")
+        case .protanopia: return ar ? "عمى الأحمر" : L.tr("Protanopia")
+        case .deuteranopia: return ar ? "عمى الأخضر" : L.tr("Deuteranopia")
+        case .tritanopia: return ar ? "عمى الأزرق" : L.tr("Tritanopia")
         }
     }
     /// Crosshair colour when it is on a target.

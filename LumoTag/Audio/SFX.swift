@@ -9,6 +9,8 @@ final class SFX {
         case beam, beamHeavy = "beam_heavy", hit, tag, tagged, count, go, win, lose, wave, boss, perk, pop, orb, hurt, tap, glare, cache, overheat, ring
         case shotPistol = "shot_pistol", shotMagnum = "shot_magnum", shotSMG = "shot_smg", shotRifle = "shot_rifle"
         case shotShotgun = "shot_shotgun", shotSniper = "shot_sniper", shotLauncher = "shot_launcher", shotAK = "shot_ak"
+        // build 27: the new archetypes' own voices
+        case shotBow = "shot_bow", shotCryo = "shot_cryo", shotBlade = "shot_blade", shotMaul = "shot_maul", shotStun = "shot_stun", shotGravity = "shot_gravity"
         case pump = "foley_pump", empty, impact
         case explosion, explosionBig = "explosion_big", droneShot = "drone_shot", taggedHit = "tagged_hit"
         // real weapon foley (CC0 field recordings)
@@ -160,7 +162,7 @@ final class SFX {
     }
 
     /// Gunshots and casings get a tiny random pitch so bursts never sound like a loop.
-    private static let varied: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .casing, .impact, .hitmark]
+    private static let varied: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotBow, .shotCryo, .shotBlade, .shotMaul, .shotStun, .shotGravity, .casing, .impact, .hitmark]
 
     func play(named name: String, volume: Float = 1) {
         if let s = Sound(rawValue: name) { play(s, volume: volume) }

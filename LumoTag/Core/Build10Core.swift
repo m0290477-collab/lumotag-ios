@@ -510,13 +510,13 @@ enum VoiceCommand: String, CaseIterable, Equatable {
     var label: String {
         let ar = L.lang == .ar
         switch self {
-        case .reload: return ar ? "ريلود" : "Reload"
-        case .swap: return ar ? "بدّل" : "Swap"
-        case .shield: return ar ? "درع" : "Shield"
-        case .pause: return ar ? "وكف" : "Stop"
-        case .resume: return ar ? "كمّل" : "Go on"
-        case .aim: return ar ? "نيشان" : "Aim"
-        case .scan: return ar ? "سكان" : "Scan"
+        case .reload: return ar ? "ريلود" : L.tr("Reload")
+        case .swap: return ar ? "بدّل" : L.tr("Swap")
+        case .shield: return ar ? "درع" : L.tr("Shield")
+        case .pause: return ar ? "وكف" : L.tr("Stop")
+        case .resume: return ar ? "كمّل" : L.tr("Go on")
+        case .aim: return ar ? "نيشان" : L.tr("Aim")
+        case .scan: return ar ? "سكان" : L.tr("Scan")
         }
     }
 

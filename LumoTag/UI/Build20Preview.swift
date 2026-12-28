@@ -69,7 +69,7 @@ enum CosmeticPreview {
     static func captions(_ it: StoreItem) -> [String] {
         guard case .proSet = it.kind else { return [] }
         let ar = L.lang == .ar
-        return ar ? ["الطلاء", "الشعاع", "الإصابة", "الباعث", "الميدالية"] : ["Finish", "Beam", "Hit", "Emitter", "Charm"]
+        return ar ? ["الطلاء", "الشعاع", "الإصابة", "الباعث", "الميدالية"] : ["Finish", "Beam", "Hit", "Emitter", "Charm"].map(L.tr)
     }
 }
 
@@ -353,7 +353,7 @@ struct TryItView: View {
             }
             VStack {
                 HStack {
-                    Label(ar ? "تجربة مجانية: \(item.name)" : "Free try: \(item.name)", systemImage: "scope")
+                    Label(ar ? "تجربة مجانية: \(item.name)" : L.trf("Free try: {0}", "\(item.name)"), systemImage: "scope")
                         .font(Theme.body(13, .heavy)).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 6).background(Capsule().fill(Color.black.opacity(0.4)))
                     Spacer()
@@ -373,7 +373,7 @@ struct TryItView: View {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(hint(c.mode, ar: ar)).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.9))
-                        Text(ar ? "التجربة ما تعطيك الغرض. تشتريه من المتجر." : "Trying never gives you the item. Buy it in the Store.")
+                        Text(ar ? "التجربة ما تعطيك الغرض. تشتريه من المتجر." : L.tr("Trying never gives you the item. Buy it in the Store."))
                             .font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
                     }
                     .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
@@ -457,10 +457,10 @@ struct TryItView: View {
 
     private func hint(_ m: TryMode, ar: Bool) -> String {
         switch m {
-        case .range: return ar ? "يرمي تلقائياً على الدرونات بلون الطلقة وتأثير الإصابة" : "Auto-fire at the drones with this tracer and hit effect"
-        case .inspect: return ar ? "اسحب حتى تدوّر السلاح · اضغط للرمي" : "Drag to turn the weapon · tap to fire"
-        case .closeUp: return ar ? "الميدالية على سلاحك · اسحب للتدوير · اضغط للرمي وشوفها تتمرجح" : "The charm on your weapon · drag to turn · tap to fire and watch it swing"
-        case .card: return ar ? "هيج تبين بطاقتك والقوائم" : "How your card and menus will look"
+        case .range: return ar ? "يرمي تلقائياً على الدرونات بلون الطلقة وتأثير الإصابة" : L.tr("Auto-fire at the drones with this tracer and hit effect")
+        case .inspect: return ar ? "اسحب حتى تدوّر السلاح · اضغط للرمي" : L.tr("Drag to turn the weapon · tap to fire")
+        case .closeUp: return ar ? "الميدالية على سلاحك · اسحب للتدوير · اضغط للرمي وشوفها تتمرجح" : L.tr("The charm on your weapon · drag to turn · tap to fire and watch it swing")
+        case .card: return ar ? "هيج تبين بطاقتك والقوائم" : L.tr("How your card and menus will look")
         }
     }
 

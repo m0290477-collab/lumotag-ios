@@ -23,7 +23,7 @@ struct CoveredBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "shield.checkered").font(.system(size: 11, weight: .bold))
-            Text(L.lang == .ar ? "محمي" : "COVERED").font(Theme.body(12, .heavy))
+            Text(L.lang == .ar ? "محمي" : L.tr("COVERED")).font(Theme.body(12, .heavy))
         }
         .foregroundStyle(Theme.teal)
         .padding(.horizontal, 10).padding(.vertical, 4)
@@ -77,16 +77,16 @@ struct SmallRoomCard: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 30)).foregroundStyle(Theme.amber)
-                Text(ar ? "المكان ضيّق" : "NOT ENOUGH SPACE").font(Theme.title(24)).foregroundStyle(.white)
+                Text(ar ? "المكان ضيّق" : L.tr("NOT ENOUGH SPACE")).font(Theme.title(24)).foregroundStyle(.white)
                 Text(ar ? "روح لغرفة أوسع: تحتاج تقريباً 3 متر فاضية قدامك. لا تلعب بالسيارة أو وانت سايق، وابتعد عن الدرج والزجاج." :
-                        "Move to a bigger room: you need about 3 m of clear space in front of you. Never play in a car or while driving; keep away from stairs and glass.")
+                        L.tr("Move to a bigger room: you need about 3 m of clear space in front of you. Never play in a car or while driving; keep away from stairs and glass."))
                     .font(Theme.body(14, .semibold)).foregroundStyle(.white.opacity(0.9))
                     .multilineTextAlignment(.center).frame(maxWidth: 440)
                 HStack(spacing: 10) {
-                    Button(ar ? "افحص من جديد" : "Check again") { recheck() }
+                    Button(ar ? "افحص من جديد" : L.tr("Check again")) { recheck() }
                         .buttonStyle(NeonButtonStyle(color: Theme.lime))
                         .accessibilityIdentifier("roomRecheck")
-                    Button(ar ? "العب على مسؤوليتي" : "Play anyway") { anyway() }
+                    Button(ar ? "العب على مسؤوليتي" : L.tr("Play anyway")) { anyway() }
                         .buttonStyle(NeonButtonStyle(color: Theme.amber, filled: false))
                         .accessibilityIdentifier("roomAnyway")
                     Button(L.t("common.leave")) { leave() }

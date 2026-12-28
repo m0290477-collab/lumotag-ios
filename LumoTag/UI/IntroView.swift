@@ -82,7 +82,7 @@ struct IntroView: View {
 
     /// Build 19: the current brand (was the old "LUMO TAG").
     private var title: String { L.lang == .ar ? Brand.nameAR : Brand.shortEN.uppercased() }
-    private var subtitle: String { L.lang == .ar ? "لعبة ضوء بالواقع المعزز" : "LIGHT STRIKE · AR" }
+    private var subtitle: String { L.lang == .ar ? "لعبة ضوء بالواقع المعزز" : L.tr("LIGHT STRIKE · AR") }
 
     private func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 

@@ -67,7 +67,7 @@ struct ModeRibbon: View {
     var ribbon: PlayMode25.Ribbon
     var body: some View {
         let ar = L.lang == .ar
-        let (t, c): (String, Color) = ribbon == .new ? (ar ? "جديد" : "NEW", Theme.lime) : (ar ? "لفترة محدودة" : "LIMITED", Theme.amber)
+        let (t, c): (String, Color) = ribbon == .new ? (ar ? "جديد" : L.tr("NEW"), Theme.lime) : (ar ? "لفترة محدودة" : L.tr("LIMITED"), Theme.amber)
         Text(t).font(Theme.body(9, .black)).foregroundStyle(.black)
             .padding(.horizontal, 8).frame(height: 16)
             .background(Parallelogram().fill(c))
@@ -82,7 +82,7 @@ enum ModeInfo25 {
         var v: Int? = nil
         switch m.id {
         case "waves": v = p.stats.bestWave > 0 ? p.stats.bestWave : nil
-            if let w = v { return ar ? "أحسن موجة \(w)" : "Best wave \(w)" }
+            if let w = v { return ar ? "أحسن موجة \(w)" : L.trf("Best wave {0}", "\(w)") }
         case "practice": v = p.stats.practiceBest > 0 ? p.stats.practiceBest : nil
         case "defend", "timeAttack", "bossRush", "treasure": v = p.modeBest[m.id]
         case "ffa", "teams", "online": v = nil
@@ -92,9 +92,9 @@ enum ModeInfo25 {
                 v = keys.compactMap { p.career.arenaBest[$0] }.max()
             }
         }
-        return v.map { (ar ? "أحسن " : "Best ") + "\($0)" }
+        return v.map { (ar ? "أحسن " : L.tr("Best ")) + "\($0)" }
     }
-    static func minutes(_ m: PlayMode25) -> String { m.minutes + (L.lang == .ar ? " د" : " min") }
+    static func minutes(_ m: PlayMode25) -> String { m.minutes + (L.lang == .ar ? " د" : L.tr(" min")) }
 }
 
 // MARK: - Home hero tile
@@ -111,7 +111,7 @@ struct HomeHeroTile25: View {
         let locked = m.locked(level: store.level)
         let ar = L.lang == .ar
         VStack(alignment: .leading, spacing: 7) {
-            Text(ar ? "العب" : "PLAY").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
+            Text(ar ? "العب" : L.tr("PLAY")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             Button { Haptics.shared.tap(); SFX.shared.play(.tap); choose(m.group) } label: {
                 ZStack(alignment: .bottomLeading) {
                     ModeArt(mode: m)
@@ -132,7 +132,7 @@ struct HomeHeroTile25: View {
                     }
                     .padding(9)
                     if let r = m.ribbon { ModeRibbon(ribbon: r).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(7) }
-                    Label(ar ? "غيّر النمط" : "Change mode", systemImage: "square.grid.2x2.fill")
+                    Label(ar ? "غيّر النمط" : L.tr("Change mode"), systemImage: "square.grid.2x2.fill")
                         .font(Theme.body(9.5, .heavy)).foregroundStyle(.white)
                         .padding(.horizontal, 8).frame(height: 22)
                         .background(Capsule().fill(Color.black.opacity(0.5)))
@@ -163,7 +163,7 @@ struct HomeHeroTile25: View {
                     .accessibilityIdentifier("playGroup_\(g.rawValue)")
                 }
             }
-            Button(locked ? m.unlockText : (ar ? "ابدأ" : "START")) {
+            Button(locked ? m.unlockText : (ar ? "ابدأ" : L.tr("START"))) {
                 Haptics.shared.heavy(); SFX.shared.play(.go); start(m.id)
             }
             .buttonStyle(PlayButtonStyle(enabled: !locked))
@@ -367,7 +367,7 @@ struct ModePicker25: View {
                         Label(r, systemImage: "checkmark.circle.fill").font(Theme.body(10.5, .semibold)).foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Label((ar ? "المكافأة: " : "Rewards: ") + m.reward, systemImage: "gift.fill")
+                    Label((ar ? "المكافأة: " : L.tr("Rewards: ")) + m.reward, systemImage: "gift.fill")
                         .font(Theme.body(10.5, .heavy)).foregroundStyle(Theme.amber)
                         .fixedSize(horizontal: false, vertical: true)
                     if let b = ModeInfo25.best(m, store: store) {
@@ -376,7 +376,7 @@ struct ModePicker25: View {
                 }
             }
             Spacer(minLength: 2)
-            Button(locked ? m.unlockText : (ar ? "ابدأ" : "START")) {
+            Button(locked ? m.unlockText : (ar ? "ابدأ" : L.tr("START"))) {
                 Haptics.shared.heavy(); SFX.shared.play(.go)
                 ModeSelection25.current = m.id
                 launch(m)

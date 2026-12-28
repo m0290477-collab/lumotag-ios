@@ -158,7 +158,7 @@ struct StudioRange2D: View {
                 StudioBackdrop(tint: Color(uiColor: spec.tracer.ui))
                 WeaponThumb(model: "d_quad", height: h * (effectRun ? 0.34 : 0.26)).position(droneC)
                 Group {
-                    if let f = spec.finish { FinishThumb(model: blaster.model, skin: f, height: gunH) } else { WeaponThumb(model: blaster.model, height: gunH) }
+                    if let f = spec.finish { FinishThumb(model: blaster.gearKey, skin: f, height: gunH) } else { WeaponThumb(model: blaster.gearKey, height: gunH) }
                 }
                 .position(gunC)
                 if let c = charm { SwingingCharm(charm: c, size: gunH * 0.42).position(x: gunC.x - gunW * 0.05, y: gunC.y + gunH * 0.35) }
@@ -189,7 +189,7 @@ struct CharmCloseUp2D: View {
             let gunH = min(h * 0.44, w * 0.2)
             ZStack {
                 Group {
-                    if let s = skin { FinishThumb(model: blaster.model, skin: s, height: gunH) } else { WeaponThumb(model: blaster.model, height: gunH) }
+                    if let s = skin { FinishThumb(model: blaster.gearKey, skin: s, height: gunH) } else { WeaponThumb(model: blaster.gearKey, height: gunH) }
                 }
                 .position(x: w * 0.52, y: h * 0.36)
                 if let c = charm {
@@ -215,7 +215,7 @@ struct MenuPreviewMock: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     LumoMark(size: 24)
-                    ForEach(ar ? ["الرئيسية", "الأسلحة", "المتجر", "الترتيب"] : ["HOME", "ARMORY", "STORE", "STANDINGS"], id: \.self) { t in
+                    ForEach(ar ? ["الرئيسية", "الأسلحة", "المتجر", "الترتيب"] : ["HOME", "ARMORY", "STORE", "STANDINGS"].map(L.tr), id: \.self) { t in
                         Text(t).font(Theme.body(12, .heavy)).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer()
@@ -226,9 +226,9 @@ struct MenuPreviewMock: View {
                 HStack(alignment: .center, spacing: 20) {
                     PlayerCardPreview(preview: look).frame(width: 220).padding(10).background(MenuPanel())
                     Spacer()
-                    WeaponThumb(model: store.blaster.model, height: 90)
+                    WeaponThumb(model: store.blaster.gearKey, height: 90)
                     Spacer()
-                    Text(ar ? "العب" : "PLAY").font(Theme.display(26)).foregroundStyle(.black)
+                    Text(ar ? "العب" : L.tr("PLAY")).font(Theme.display(26)).foregroundStyle(.black)
                         .frame(width: 150, height: 64).background(RoundedRectangle(cornerRadius: 14).fill(Theme.lime))
                 }
                 .padding(.horizontal, 60)
@@ -525,7 +525,7 @@ struct TryRange2D: View {
                 StudioBackdrop(tint: Color(uiColor: spec.tracer.ui))
                 ForEach(0..<3, id: \.self) { i in WeaponThumb(model: "d_quad", height: h * 0.16).position(drones[i]) }
                 Group {
-                    if let f = spec.finish { FinishThumb(model: blaster.model, skin: f, height: gunH) } else { WeaponThumb(model: blaster.model, height: gunH) }
+                    if let f = spec.finish { FinishThumb(model: blaster.gearKey, skin: f, height: gunH) } else { WeaponThumb(model: blaster.gearKey, height: gunH) }
                 }
                 .scaleEffect(x: -1, y: 1)
                 .rotationEffect(.degrees(-12))

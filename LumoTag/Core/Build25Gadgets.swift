@@ -19,24 +19,24 @@ enum Gadget: String, CaseIterable, Codable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .pulse: return ar ? "قنبلة النبض" : "Pulse Orb"
-        case .shieldDisc: return ar ? "قرص الدرع" : "Shield Disc"
-        case .trap: return ar ? "منارة الفخ" : "Trap Beacon"
-        case .radar: return ar ? "رادار المعصم" : "Wrist Radar"
-        case .canister: return ar ? "علبة الشحن" : "Recharge Canister"
-        case .sentry: return ar ? "درون الحارس" : "Sentry Drone"
+        case .pulse: return ar ? "قنبلة النبض" : L.tr("Pulse Orb")
+        case .shieldDisc: return ar ? "قرص الدرع" : L.tr("Shield Disc")
+        case .trap: return ar ? "منارة الفخ" : L.tr("Trap Beacon")
+        case .radar: return ar ? "رادار المعصم" : L.tr("Wrist Radar")
+        case .canister: return ar ? "علبة الشحن" : L.tr("Recharge Canister")
+        case .sentry: return ar ? "درون الحارس" : L.tr("Sentry Drone")
         }
     }
 
     var detail: String {
         let ar = L.lang == .ar
         switch self {
-        case .pulse: return ar ? "ترميها قدّامك وتطلق حلقة ضوء تضرب الروبوتات القريبة منها" : "Thrown ahead, bursts into a light ring that hits robots near it"
-        case .shieldDisc: return ar ? "حاجز ضوء قدّامك 5 ثواني يصد الطلقات" : "A light barrier in front of you that stops shots for 5 s"
-        case .trap: return ar ? "تحطها عالأرض، تبطّئ وتضرب اللي يقرب منها 8 ثواني" : "Placed on the floor: slows and zaps anything close for 8 s"
-        case .radar: return ar ? "يكشف كل الأعداء وأماكنهم 8 ثواني" : "Shows every enemy and where it is for 8 s"
-        case .canister: return ar ? "يرجّع 40 صحة ويشحن العتاد كله" : "Restores 40 health and recharges your gear"
-        case .sentry: return ar ? "درون صغير يدور حولك ويرمي على الأقرب 12 ثانية" : "A small drone that orbits you and zaps the nearest enemy for 12 s"
+        case .pulse: return ar ? "ترميها قدّامك وتطلق حلقة ضوء تضرب الروبوتات القريبة منها" : L.tr("Thrown ahead, bursts into a light ring that hits robots near it")
+        case .shieldDisc: return ar ? "حاجز ضوء قدّامك 5 ثواني يصد الطلقات" : L.tr("A light barrier in front of you that stops shots for 5 s")
+        case .trap: return ar ? "تحطها عالأرض، تبطّئ وتضرب اللي يقرب منها 8 ثواني" : L.tr("Placed on the floor: slows and zaps anything close for 8 s")
+        case .radar: return ar ? "يكشف كل الأعداء وأماكنهم 8 ثواني" : L.tr("Shows every enemy and where it is for 8 s")
+        case .canister: return ar ? "يرجّع 40 صحة ويشحن العتاد كله" : L.tr("Restores 40 health and recharges your gear")
+        case .sentry: return ar ? "درون صغير يدور حولك ويرمي على الأقرب 12 ثانية" : L.tr("A small drone that orbits you and zaps the nearest enemy for 12 s")
         }
     }
 
@@ -195,6 +195,6 @@ enum CacheOdds25 {
 // MARK: - Pre-match reminder
 
 enum MatchReminder25 {
-    static var title: String { L.lang == .ar ? "ابقى بمكانك" : "Stay in place" }
-    static var detail: String { L.lang == .ar ? "خلي المكان حواليك فاضي" : "Keep the area around you clear" }
+    static var title: String { L.lang == .ar ? "ابقى بمكانك" : L.tr("Stay in place") }
+    static var detail: String { L.lang == .ar ? "خلي المكان حواليك فاضي" : L.tr("Keep the area around you clear") }
 }

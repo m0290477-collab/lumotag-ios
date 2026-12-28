@@ -39,20 +39,20 @@ final class VoiceCommander {
         let ar = L.lang == .ar
         SFSpeechRecognizer.requestAuthorization { st in
             guard st == .authorized else {
-                DispatchQueue.main.async { done(false, ar ? "ما عندنا إذن التعرف على الكلام. فعّله من تطبيق الإعدادات › الخصوصية." : "Speech recognition permission is off. Turn it on in the Settings app › Privacy.") }
+                DispatchQueue.main.async { done(false, ar ? "ما عندنا إذن التعرف على الكلام. فعّله من تطبيق الإعدادات › الخصوصية." : L.tr("Speech recognition permission is off. Turn it on in the Settings app › Privacy.")) }
                 return
             }
             AVAudioApplication.requestRecordPermission { granted in
                 DispatchQueue.main.async {
                     guard granted else {
-                        done(false, ar ? "ما عندنا إذن المايك. فعّله من تطبيق الإعدادات › الخصوصية." : "Microphone permission is off. Turn it on in the Settings app › Privacy.")
+                        done(false, ar ? "ما عندنا إذن المايك. فعّله من تطبيق الإعدادات › الخصوصية." : L.tr("Microphone permission is off. Turn it on in the Settings app › Privacy."))
                         return
                     }
                     guard makeRecognizer() != nil else {
-                        done(false, ar ? "جهازك ما يدعم التعرف على العربي بدون إنترنت، فالأوامر الصوتية تبقى مطفية (نستعمل الأزرار)." : "This device can't recognise Arabic offline, so voice commands stay off (use the buttons).")
+                        done(false, ar ? "جهازك ما يدعم التعرف على العربي بدون إنترنت، فالأوامر الصوتية تبقى مطفية (نستعمل الأزرار)." : L.tr("This device can't recognise Arabic offline, so voice commands stay off (use the buttons)."))
                         return
                     }
-                    done(true, ar ? "شغّالة: كول «ريلود»، «بدّل»، «درع»، «وكف»، «كمّل»، «نيشان»، «سكان»." : "On: say “reload”, “swap”, “shield”, “stop”, “go on”, “aim”, “scan” (Arabic or English).")
+                    done(true, ar ? "شغّالة: كول «ريلود»، «بدّل»، «درع»، «وكف»، «كمّل»، «نيشان»، «سكان»." : L.tr("On: say “reload”, “swap”, “shield”, “stop”, “go on”, “aim”, “scan” (Arabic or English)."))
                 }
             }
         }

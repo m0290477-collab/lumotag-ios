@@ -287,7 +287,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
                 kick?.light.color = UIColor(hex: 0xFFF4E8); kick?.light.intensity = 900
                 if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)] }
             }
-            guard let built = ModelLibrary.entity(b.model, skin: skin) else { return }
+            guard let built = ModelLibrary.entity(b.gearKey, skin: skin) else { return }
             let m = built.1
             // build 21: the charm on its slot; a close-up centres the view on it (the gun turns around the charm)
             charmPivot = nil

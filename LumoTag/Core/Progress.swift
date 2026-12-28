@@ -107,6 +107,8 @@ struct Settings: Codable, Equatable {
     /// Build 26: birth month / year from the age check (kept on this device only, never sent anywhere; 0 = not set).
     var birthYear = 0
     var birthMonth = 0
+    /// Build 27: the first-launch language picker was answered (shown before the age check).
+    var langChosen = false
     /// Fire mode: Simple = auto-fire on target (stored in `autoFire` so older saves keep their choice).
     var fireMode: FireMode {
         get { autoFire ? .simple : .advanced }
@@ -182,6 +184,7 @@ struct Settings: Codable, Equatable {
         dailyReminder = v(.dailyReminder, false)
         birthYear = v(.birthYear, 0)
         birthMonth = v(.birthMonth, 0)
+        langChosen = v(.langChosen, false)
         aimAssist = v(.aimAssist, AimAssistLevel.standard)
         reduceMotion = v(.reduceMotion, false)
         captions = v(.captions, false)
@@ -375,10 +378,10 @@ enum TagEffect: String, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .spark: return ar ? "شرارة عشتار" : "Ishtar Spark"
-        case .prism: return ar ? "ضوء القمر" : "Moonlight"
-        case .nova: return ar ? "رمال الصحراء" : "Desert Sands"
-        case .star: return ar ? "نجمة بابل" : "Star of Babylon"
+        case .spark: return ar ? "شرارة عشتار" : L.tr("Ishtar Spark")
+        case .prism: return ar ? "ضوء القمر" : L.tr("Moonlight")
+        case .nova: return ar ? "رمال الصحراء" : L.tr("Desert Sands")
+        case .star: return ar ? "نجمة بابل" : L.tr("Star of Babylon")
         }
     }
 }
@@ -409,7 +412,7 @@ enum Progression {
 struct Achievement: Identifiable {
     let id: String, en: String, ar: String, symbol: String
     let test: (Profile) -> Bool
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     static let all: [Achievement] = [
         Achievement(id: "first_match", en: "First party match", ar: "أول مباراة جماعية", symbol: "person.3.fill") { $0.stats.matches >= 1 },
         Achievement(id: "first_win", en: "First win", ar: "أول فوز", symbol: "trophy.fill") { $0.stats.wins >= 1 },
@@ -638,7 +641,7 @@ final class ProfileStore: ObservableObject {
         case .tracer:
             if let c = BeamColor.all.filter({ !p.ownedColors.contains($0.id) }).randomElement(using: &g) {
                 p.ownedColors.append(c.id)
-                return ar ? "لون شعاع: \(c.name)" : "Beam: \(c.name)"
+                return ar ? "لون شعاع: \(c.name)" : L.trf("Beam: {0}", "\(c.name)")
             }
         case .look:
             let skins = WeaponSkin.all.filter { !$0.isPremium && $0.price > 0 && !p.ownedSkins.contains($0.id) }
@@ -646,23 +649,23 @@ final class ProfileStore: ObservableObject {
             let charms = Charm.free.filter { !p.ownedCharms.contains($0.id) }
             let roll = Int.random(in: 0..<3, using: &g)
             if roll == 0, let sk = skins.randomElement(using: &g) {
-                p.ownedSkins.append(sk.id); return ar ? "شكل سلاح: \(sk.name)" : "Finish: \(sk.name)"
+                p.ownedSkins.append(sk.id); return ar ? "شكل سلاح: \(sk.name)" : L.trf("Finish: {0}", "\(sk.name)")
             }
             if roll <= 1, let e = effects.randomElement(using: &g) {
-                p.ownedEffects.append(e.rawValue); return ar ? "تأثير إصابة: \(e.name)" : "Hit effect: \(e.name)"
+                p.ownedEffects.append(e.rawValue); return ar ? "تأثير إصابة: \(e.name)" : L.trf("Hit effect: {0}", "\(e.name)")
             }
             if let c = charms.randomElement(using: &g) {
-                p.ownedCharms.append(c.id); return ar ? "ميدالية: \(c.name)" : "Charm: \(c.name)"
+                p.ownedCharms.append(c.id); return ar ? "ميدالية: \(c.name)" : L.trf("Charm: {0}", "\(c.name)")
             }
             if let sk = skins.randomElement(using: &g) {
-                p.ownedSkins.append(sk.id); return ar ? "شكل سلاح: \(sk.name)" : "Finish: \(sk.name)"
+                p.ownedSkins.append(sk.id); return ar ? "شكل سلاح: \(sk.name)" : L.trf("Finish: {0}", "\(sk.name)")
             }
             if let e = effects.randomElement(using: &g) {
-                p.ownedEffects.append(e.rawValue); return ar ? "تأثير إصابة: \(e.name)" : "Hit effect: \(e.name)"
+                p.ownedEffects.append(e.rawValue); return ar ? "تأثير إصابة: \(e.name)" : L.trf("Hit effect: {0}", "\(e.name)")
             }
         }
         p.sparks += 200
-        return ar ? "عندك كلشي! ✦200 بدالها" : "You own them all! ✦200 instead"
+        return ar ? "عندك كلشي! ✦200 بدالها" : L.tr("You own them all! ✦200 instead")
     }
 
     // MARK: cosmetics bought with Sparks (earned only)

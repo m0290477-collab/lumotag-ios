@@ -284,7 +284,7 @@ enum OnlineSeed {
 struct PlayerTitle: Identifiable, Equatable {
     let id: String, en: String, ar: String
     let need: (Profile) -> Bool
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     static func == (a: PlayerTitle, b: PlayerTitle) -> Bool { a.id == b.id }
     /// Build 20: every rank's name is also a title (listed first so the default title stays as before).
     static let all: [PlayerTitle] = RankStep.ladder.map { r in

@@ -80,11 +80,13 @@ struct ArmoryView: View {
                                     Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white)
                                     if shownSkin.isPro { ProBadge() }
                                 }
-                                Text("\(b.cls.name) · \(b.rarity.name)").font(Theme.body(11, .heavy)).foregroundStyle(b.rarity.color)
+                                Text(b.rarity.name).font(Theme.body(10, .heavy)).foregroundStyle(b.rarity.color)
+                                // build 27: archetype + how it fires, so every weapon reads differently at a glance
+                                ArchetypeTag27(blaster: b, showLine: true).frame(maxWidth: 230, alignment: .leading)
                             }
                         }
                     Button { inspect.toggle(); Haptics.shared.tap(); SFX.shared.play(.whoosh, volume: 0.4) } label: {
-                        Label(inspect ? (L.lang == .ar ? "رجوع" : "Back") : (L.lang == .ar ? "تفحّص" : "Inspect"), systemImage: inspect ? "arrow.uturn.backward" : "eye.fill")
+                        Label(inspect ? (L.lang == .ar ? "رجوع" : L.tr("Back")) : (L.lang == .ar ? "تفحّص" : L.tr("Inspect")), systemImage: inspect ? "arrow.uturn.backward" : "eye.fill")
                             .font(Theme.body(11, .heavy)).padding(.horizontal, 10).padding(.vertical, 6)
                             .background(Capsule().fill(Color.black.opacity(0.45)))
                             .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.7)))
@@ -102,7 +104,7 @@ struct ArmoryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 4) {
-                    Text((L.lang == .ar ? "المستوى " : "LEVEL ") + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
+                    Text((L.lang == .ar ? "المستوى " : L.tr("LEVEL ")) + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
                     Spacer()
                     ForEach(1...5, id: \.self) { i in
                         RoundedRectangle(cornerRadius: 2).fill(i <= Blaster.level(tune: tune) ? Theme.amber : Color.white.opacity(0.15)).frame(width: 18, height: 6)
@@ -119,11 +121,11 @@ struct ArmoryView: View {
                     let cost = Blaster.tuneCost(next: tune + 1)
                     Button {
                         // build 19: spending Sparks always asks first (one tap used to spend it straight away)
-                        spend = SpendRequest(what: L.lang == .ar ? "تطوير \(b.name) للمستوى \(Blaster.level(tune: tune) + 1)" : "Upgrade \(b.name) to Lv \(Blaster.level(tune: tune) + 1)", cost: cost) {
+                        spend = SpendRequest(what: L.lang == .ar ? "تطوير \(b.name) للمستوى \(Blaster.level(tune: tune) + 1)" : L.trf("Upgrade {0} to Lv {1}", "\(b.name)", "\(Blaster.level(tune: tune) + 1)"), cost: cost) {
                             if store.tuneUp(base) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
                         }
                     } label: {
-                        Text(tune >= Blaster.maxTune ? L.t("loadout.tune.max") : (L.lang == .ar ? "طوّر للمستوى \(Blaster.level(tune: tune) + 1) · ✦\(cost)" : "Upgrade to Lv \(Blaster.level(tune: tune) + 1) · ✦\(cost)"))
+                        Text(tune >= Blaster.maxTune ? L.t("loadout.tune.max") : (L.lang == .ar ? "طوّر للمستوى \(Blaster.level(tune: tune) + 1) · ✦\(cost)" : L.trf("Upgrade to Lv {0} · ✦{1}", "\(Blaster.level(tune: tune) + 1)", "\(cost)")))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.amber.opacity(0.7)))
                             .foregroundStyle(tune >= Blaster.maxTune || store.profile.sparks < cost ? Theme.dim : Theme.amber)
@@ -165,7 +167,7 @@ struct ArmoryView: View {
                         VStack(spacing: 2) {
                             Image(systemName: a.symbol).font(.system(size: 14, weight: .bold))
                             Text(a.name).font(Theme.body(9, .heavy)).lineLimit(1)
-                            Text(builtIn ? (L.lang == .ar ? "مدمج" : "Built-in") : (owned ? (on ? (L.lang == .ar ? "مركّب" : "Fitted") : (L.lang == .ar ? "ركّب" : "Fit"))
+                            Text(builtIn ? (L.lang == .ar ? "مدمج" : L.tr("Built-in")) : (owned ? (on ? (L.lang == .ar ? "مركّب" : L.tr("Fitted")) : (L.lang == .ar ? "ركّب" : L.tr("Fit")))
                                  : (lvOK ? "✦\(a.price)" : L.f("common.lv", a.needsLevel))))
                                 .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : (lvOK || owned ? Theme.amber : Theme.dim))
                         }
@@ -189,10 +191,10 @@ struct ArmoryView: View {
         let lvOK = Blaster.level(tune: store.tune(b.id)) >= a.needsLevel
         return HStack(spacing: 10) {
             Image(systemName: "eye.fill").foregroundStyle(Theme.gold)
-            Text(L.lang == .ar ? "معاينة: \(a.name)" : "Preview: \(a.name)").font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1)
+            Text(L.lang == .ar ? "معاينة: \(a.name)" : L.trf("Preview: {0}", "\(a.name)")).font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1)
             Spacer()
             if !lvOK { Text(L.f("common.lv", a.needsLevel)).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim) }
-            Button(L.lang == .ar ? "اشتري ✦\(a.price)" : "Buy ✦\(a.price)") {
+            Button(L.lang == .ar ? "اشتري ✦\(a.price)" : L.trf("Buy ✦{0}", "\(a.price)")) {
                 spend = SpendRequest(what: "\(a.name) · \(b.name)", cost: a.price) {
                     if store.buyAttachment(a, for: b) { preview = nil; SFX.shared.play(.cache); Haptics.shared.success() } else { Haptics.shared.warning() }
                 }
@@ -274,12 +276,12 @@ struct ArmoryView: View {
         let st = FinishState.of(sk, owned: store.ownsSkin(sk), equipped: false, level: store.level)
         return HStack(spacing: 8) {
             Image(systemName: "eye.fill").foregroundStyle(Theme.gold)
-            Text(sk.isPro ? (ar ? "طقم برو: \(sk.name) (شكل + طلقة + إصابة + ميدالية)" : "Pro set: \(sk.name) (finish + tracer + hit + charm)") : (ar ? "معاينة: \(sk.name)" : "Preview: \(sk.name)"))
+            Text(sk.isPro ? (ar ? "طقم برو: \(sk.name) (شكل + طلقة + إصابة + ميدالية)" : L.trf("Pro set: {0} (finish + tracer + hit + charm)", "\(sk.name)")) : (ar ? "معاينة: \(sk.name)" : L.trf("Preview: {0}", "\(sk.name)")))
                 .font(Theme.body(11, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 4)
             switch st {
             case .buy(let p):
-                Button(ar ? "اشتري ✦\(p)" : "Buy ✦\(p)") {
+                Button(ar ? "اشتري ✦\(p)" : L.trf("Buy ✦{0}", "\(p)")) {
                     spend = SpendRequest(what: sk.name, cost: p) {
                         if store.buySkin(sk) { store.applySkin(sk, to: b); previewSkin = nil; SFX.shared.play(.cache); Haptics.shared.success() } else { Haptics.shared.warning() }
                     }
@@ -294,7 +296,7 @@ struct ArmoryView: View {
                 if let pr = sk.product {
                     // build 25: premium / Pro finishes cost Sparks (money buys Spark packs only)
                     let price = SparkStore25.price(product: pr)
-                    Button((ar ? "اشتري ✦" : "Buy ✦") + "\(price)") {
+                    Button((ar ? "اشتري ✦" : L.tr("Buy ✦")) + "\(price)") {
                         spend = SpendRequest(what: sk.name, cost: price) {
                             if store.spendSparks(price, grant: { if !$0.ownedPro.contains(pr) { $0.ownedPro.append(pr) } }) {
                                 store.applySkin(sk, to: b); previewSkin = nil; SFX.shared.play(.cache); Haptics.shared.success()
@@ -363,9 +365,9 @@ struct ArmoryView: View {
                 .frame(width: avail)
                 stripArrow("chevron.forward", enabled: first < maxFirst) { withAnimation(.easeOut(duration: 0.25)) { stripPos = min(maxFirst, first + n) } }
             }
-            .frame(width: g.size.width, height: 56)
+            .frame(width: g.size.width, height: 66)
         }
-        .frame(height: 56)
+        .frame(height: 66)
         .accessibilityIdentifier("weaponStrip")
     }
 
@@ -373,7 +375,7 @@ struct ArmoryView: View {
         Button(action: { if enabled { Haptics.shared.tap(); action() } }) {
             Image(systemName: symbol).font(.system(size: 12, weight: .heavy))
                 .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.25))
-                .frame(width: 26, height: 52)
+                .frame(width: 26, height: 62)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(enabled ? 0.1 : 0.03)))
         }
         .buttonStyle(.plain)
@@ -386,18 +388,21 @@ struct ArmoryView: View {
         let eqP = store.profile.blasterID == b.id, eqS = store.profile.secondaryID == b.id
         return Button { selected = b.id; preview = nil; previewSkin = nil; Haptics.shared.tap() } label: {
             VStack(alignment: .leading, spacing: 2) {
-                WeaponThumb(model: b.model, height: 34).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
+                WeaponThumb(model: b.gearKey, height: 30).frame(maxWidth: .infinity).opacity(unlocked ? 1 : 0.35)
                 HStack(spacing: 3) {
-                    Text(b.name.uppercased()).font(Theme.display(9)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(b.name.uppercased()).font(Theme.display(9)).lineLimit(1).minimumScaleFactor(0.6)
                     Spacer(minLength: 0)
                     if !unlocked { Image(systemName: "lock.fill").font(.system(size: 8)) }
                     if eqP { Text("1").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.lime) }
                     if eqS { Text("2").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.cyan) }
                 }
                 .foregroundStyle(.white)
+                // build 27: the archetype under every name (no two weapons are the same kind)
+                Text(b.arch.label).font(Theme.body(7.5, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF))
             }
             .padding(5)
-            .frame(width: width, height: 52)
+            .frame(width: width, height: 62)
             .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
         }
@@ -426,7 +431,7 @@ struct ArmoryView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(g.name).font(Theme.body(14, .heavy)).foregroundStyle(.white)
                     Text(g.detail).font(Theme.body(11, .medium)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.85)
-                    Text((ar ? "شحنات: " : "Charges: ") + "\(GadgetRules.charges(g))").font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
+                    Text((ar ? "شحنات: " : L.tr("Charges: ")) + "\(GadgetRules.charges(g))").font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
                 }
                 Spacer()
                 if owned {
@@ -474,10 +479,10 @@ struct ArmoryView: View {
                             .accessibilityIdentifier("core_\(c.rawValue)")
                         }
                         // build 25: gadgets (one is carried into robot / drone matches)
-                        Text(L.lang == .ar ? "الأدوات" : "Gadgets").font(Theme.title(16))
+                        Text(L.lang == .ar ? "الأدوات" : L.tr("Gadgets")).font(Theme.title(16))
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
                         Text(L.lang == .ar ? "وحدة تنشال للمباراة، بشحنات قليلة. ضوء بس، بدون دم. بأوضاع الروبوتات والدرونات." :
-                                "One goes into each robot / drone match with a few charges. Light effects only.")
+                                L.tr("One goes into each robot / drone match with a few charges. Light effects only."))
                             .font(Theme.body(11, .medium)).foregroundStyle(Theme.dim)
                             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                         ForEach(Gadget.allCases) { g in gadgetRow(g) }

@@ -224,17 +224,17 @@ struct StoreView: View {
 
     private func title(_ s: Section) -> String {
         switch s {
-        case .featured: return ar ? "عروض اليوم" : "Featured"
-        case .pro: return ar ? "أطقم برو" : "Pro sets"
+        case .featured: return ar ? "عروض اليوم" : L.tr("Featured")
+        case .pro: return ar ? "أطقم برو" : L.tr("Pro sets")
         case .finishes: return L.t("store.finishes")
         case .tracers: return L.t("store.tracers")
         case .effects: return L.t("store.effects")
-        case .charms: return ar ? "الميداليات" : "Charms"
-        case .frames: return ar ? "الإطارات" : "Frames"
-        case .backgrounds: return ar ? "الخلفيات" : "Backgrounds"
-        case .avatars: return ar ? "الصور الشخصية" : "Avatars"
+        case .charms: return ar ? "الميداليات" : L.tr("Charms")
+        case .frames: return ar ? "الإطارات" : L.tr("Frames")
+        case .backgrounds: return ar ? "الخلفيات" : L.tr("Backgrounds")
+        case .avatars: return ar ? "الصور الشخصية" : L.tr("Avatars")
         case .rewards: return L.t("store.rewards")
-        case .shop: return ar ? "شحن الشرارات" : "Get Sparks"
+        case .shop: return ar ? "شحن الشرارات" : L.tr("Get Sparks")
         }
     }
     private func symbol(_ s: Section) -> String {
@@ -399,7 +399,7 @@ struct StoreView: View {
         case .featured:
             HStack {
                 let n = max(0, items.count - 1)
-                Text(ar ? "عروض اليوم: طقم برو + \(n) اختيارات تقدر تشتريها هسه، خصم 10–40%" : "Today: a Pro set + \(n) picks you can buy now, 10–40% off").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+                Text(ar ? "عروض اليوم: طقم برو + \(n) اختيارات تقدر تشتريها هسه، خصم 10–40%" : L.trf("Today: a Pro set + {0} picks you can buy now, 10–40% off", "\(n)")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -412,7 +412,7 @@ struct StoreView: View {
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { i in
                     // build 26: Pro items are bought with Sparks (build 25); the tabs showed old dollar prices
-                    let names = ar ? ["أطقم ✦3500", "تأثيرات ✦1800", "ميداليات ✦1200"] : ["Sets ✦3,500", "Effects ✦1,800", "Charms ✦1,200"]
+                    let names = ar ? ["أطقم ✦3500", "تأثيرات ✦1800", "ميداليات ✦1200"] : ["Sets ✦3,500", "Effects ✦1,800", "Charms ✦1,200"].map(L.tr)
                     Button { proTab = i; Haptics.shared.tap() } label: {
                         Text(names[i]).font(Theme.body(10.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(proTab == i ? .black : .white)
@@ -424,17 +424,17 @@ struct StoreView: View {
                     .accessibilityIdentifier("proTab_\(i)")
                 }
             }
-            Text(ar ? "برو = أشكال بس، ما تعطي أي قوة. تنشرى بالشرارات." : "Pro is looks only, never power. Bought with Sparks.")
+            Text(ar ? "برو = أشكال بس، ما تعطي أي قوة. تنشرى بالشرارات." : L.tr("Pro is looks only, never power. Bought with Sparks."))
                 .font(Theme.body(9.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 2)
                 .accessibilityIdentifier("proNote")
         case .finishes:
-            Text(ar ? "على سلاحك: \(store.blaster.name)" : "On your weapon: \(store.blaster.name)").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+            Text(ar ? "على سلاحك: \(store.blaster.name)" : L.trf("On your weapon: {0}", "\(store.blaster.name)")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
         case .frames, .backgrounds, .avatars:
-            Text(ar ? "تنكسب باللعب (شرط + شرارات) · البرو تجي ويه أطقم برو" : "Earned by playing (a goal + Sparks) · Pro ones come with Pro sets")
+            Text(ar ? "تنكسب باللعب (شرط + شرارات) · البرو تجي ويه أطقم برو" : L.tr("Earned by playing (a goal + Sparks) · Pro ones come with Pro sets"))
                 .font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
         default:
-            Text(ar ? "مجاني: تحصّله بالشرارات من اللعب" : "Free: earned with Sparks from playing").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
+            Text(ar ? "مجاني: تحصّله بالشرارات من اللعب" : L.tr("Free: earned with Sparks from playing")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
         }
     }
 
@@ -486,12 +486,12 @@ struct StoreView: View {
     @ViewBuilder private func stateLabel(_ st: ItemState) -> some View {
         switch st {
         case .equipped: Label(L.t("common.equipped"), systemImage: "checkmark").foregroundStyle(Theme.teal)
-        case .owned: Text(ar ? "عندك" : "Owned").foregroundStyle(.white.opacity(0.8))
+        case .owned: Text(ar ? "عندك" : L.tr("Owned")).foregroundStyle(.white.opacity(0.8))
         case .buy(let p): Text("✦ \(p)").foregroundStyle(store.profile.sparks >= p ? Theme.amber : Theme.dim)
         case .locked(let l): Label(L.f("home.level", l), systemImage: "lock.fill").foregroundStyle(Theme.dim)
         case .pro(let id): Text("✦ \(SparkStore25.price(product: id))").foregroundStyle(Color(hex: 0xFFE7A0))
         case .shop: Label(L.t("store.shop"), systemImage: "bag.fill").foregroundStyle(Theme.gold)
-        case .needs: Label(ar ? "مقفول" : "Locked", systemImage: "lock.fill").foregroundStyle(Theme.dim)
+        case .needs: Label(ar ? "مقفول" : L.tr("Locked"), systemImage: "lock.fill").foregroundStyle(Theme.dim)
         }
     }
 
@@ -550,11 +550,11 @@ struct StoreView: View {
                 .accessibilityIdentifier("detailTitle")
             HStack(spacing: 5) {
                 if it.isPro { ProBadge().fixedSize() }
-                Text(it.isPro ? (ar ? "برو · أشكال بس" : "Pro · looks only") : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
+                Text(it.isPro ? (ar ? "برو · أشكال بس" : L.tr("Pro · looks only")) : r.name).font(Theme.body(9.5, .heavy)).foregroundStyle(it.isPro ? Color(hex: 0xFFE7A0) : r.color)
                 Spacer(minLength: 0)
                 if CosmeticPreview.renderer(it) != nil, !(st == .owned || st == .equipped) {
                     Button { tryItem = it } label: {
-                        Label(ar ? "جرّبه" : "Try it", systemImage: "play.fill").font(Theme.body(9.5, .heavy))
+                        Label(ar ? "جرّبه" : L.tr("Try it"), systemImage: "play.fill").font(Theme.body(9.5, .heavy))
                             .padding(.horizontal, 7).frame(height: 20)
                             .background(Capsule().fill(Theme.cyan.opacity(0.18))).foregroundStyle(Theme.cyan)
                     }
@@ -598,20 +598,20 @@ struct StoreView: View {
 
     private func lines(_ it: StoreItem) -> [String] {
         switch it.kind {
-        case .finish(let sk): return [sk.look, ar ? "يتركب على سلاحك المجهّز" : "Goes on your equipped weapon"]
-        case .tracer: return [ar ? "لون شعاع طلقاتك" : "The colour of your shots", ar ? "يبين لأصدقائك باللعب الجماعي" : "Your friends see it in party matches"]
-        case .effect: return [ar ? "شكل الضوء لما تصيب" : "The light burst when you land a hit"]
-        case .charm(let c): return c.isPro ? (ProCatalog.pack(product: c.product ?? "")?.contents ?? []) : [ar ? "ميدالية تتعلق على سلاحك وتبين على بطاقتك" : "A charm on your weapon, shown on your card"]
+        case .finish(let sk): return [sk.look, ar ? "يتركب على سلاحك المجهّز" : L.tr("Goes on your equipped weapon")]
+        case .tracer: return [ar ? "لون شعاع طلقاتك" : L.tr("The colour of your shots"), ar ? "يبين لأصدقائك باللعب الجماعي" : L.tr("Your friends see it in party matches")]
+        case .effect: return [ar ? "شكل الضوء لما تصيب" : L.tr("The light burst when you land a hit")]
+        case .charm(let c): return c.isPro ? (ProCatalog.pack(product: c.product ?? "")?.contents ?? []) : [ar ? "ميدالية تتعلق على سلاحك وتبين على بطاقتك" : L.tr("A charm on your weapon, shown on your card")]
         case .look(let l):
             let what: String
             switch l.kind {
-            case .frame: what = ar ? "إطار يبين حول صورتك ببطاقة اللاعب" : "A frame around your picture on your player card"
-            case .background: what = ar ? "خلفية بطاقة اللاعب" : "Your player card background"
-            case .avatar: what = ar ? "صورتك الشخصية ببطاقة اللاعب" : "Your picture on your player card"
+            case .frame: what = ar ? "إطار يبين حول صورتك ببطاقة اللاعب" : L.tr("A frame around your picture on your player card")
+            case .background: what = ar ? "خلفية بطاقة اللاعب" : L.tr("Your player card background")
+            case .avatar: what = ar ? "صورتك الشخصية ببطاقة اللاعب" : L.tr("Your picture on your player card")
             }
             var out = [what]
-            if l.animated { out.append(ar ? "متحركة" : "Animated") }
-            if l.isPro { out.append(ar ? "تجي ويه طقم برو: \(l.name)" : "Comes with the Pro set: \(l.name)") }
+            if l.animated { out.append(ar ? "متحركة" : L.tr("Animated")) }
+            if l.isPro { out.append(ar ? "تجي ويه طقم برو: \(l.name)" : L.trf("Comes with the Pro set: {0}", "\(l.name)")) }
             return out
         case .proEffect(let p), .proSet(let p): return p.contents
         }
@@ -625,7 +625,7 @@ struct StoreView: View {
                     .accessibilityIdentifier("needMore")
                 Spacer(minLength: 0)
                 Button { section = .rewards; Haptics.shared.tap() } label: {
-                    Label(ar ? "اكسب ✦" : "Earn ✦", systemImage: "sparkles").font(Theme.body(9.5, .heavy))
+                    Label(ar ? "اكسب ✦" : L.tr("Earn ✦"), systemImage: "sparkles").font(Theme.body(9.5, .heavy))
                         .padding(.horizontal, 7).frame(height: 20)
                         .background(Capsule().fill(Theme.amber.opacity(0.18))).foregroundStyle(Theme.amber)
                 }
@@ -642,14 +642,14 @@ struct StoreView: View {
         switch st {
         case .equipped: title = L.t("common.equipped"); enabled = false
         case .owned: title = L.t("common.equip")
-        case .buy(let p): title = (ar ? "اشتري " : "Buy ") + "✦ \(p)"; tint = Theme.amber; enabled = store.profile.sparks >= p
+        case .buy(let p): title = (ar ? "اشتري " : L.tr("Buy ")) + "✦ \(p)"; tint = Theme.amber; enabled = store.profile.sparks >= p
         case .locked(let l): title = L.f("common.locked", l); enabled = false
         case .pro(let id):
             // build 20: a Pro look is bought through its Pro set (no new purchases)
-            title = (ar ? "يجي ويه طقم برو ✦" : "Comes with a Pro set ✦") + "\(SparkStore25.price(product: id))"
+            title = (ar ? "يجي ويه طقم برو ✦" : L.tr("Comes with a Pro set ✦")) + "\(SparkStore25.price(product: id))"
             tint = Color(hex: 0xE2B04A)
-        case .shop: title = ar ? "بسوق بابل" : "In the Babylon Shop"; tint = Theme.gold
-        case .needs: title = ar ? "خلّص الشرط أول" : "Meet the goal first"; enabled = false
+        case .shop: title = ar ? "بسوق بابل" : L.tr("In the Babylon Shop"); tint = Theme.gold
+        case .needs: title = ar ? "خلّص الشرط أول" : L.tr("Meet the goal first"); enabled = false
         }
         return Button {
             switch st {

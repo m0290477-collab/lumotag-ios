@@ -211,7 +211,7 @@ final class PartyArena: ObservableObject {
         hud.rounds = loadout.rounds
         hud.mag = blaster.mag
         hud.weaponName = blaster.name
-        hud.weaponModel = blaster.model
+        hud.weaponModel = blaster.gearKey
         hud.otherModel = loadout.other.model
     }
 
@@ -464,7 +464,7 @@ final class PartyArena: ObservableObject {
                     SFX.shared.play(.explosionBig)
                 }
                 self.hud.hitPulse += 1
-                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×1.5" : "HEADSHOT ×1.5", color: 0xFFE066, y: 0.7) }
+                if case .body(let h) = sight, h || (shot.target?.head ?? false) { self.hud.headshotPulse += 1; self.popup(L.lang == .ar ? "راس! ×1.5" : L.tr("HEADSHOT ×1.5"), color: 0xFFE066, y: 0.7) }
                 if GameConfig.settings.damageNumbers, damage > 0 {
                     var head = false
                     if case .body(let h) = sight, h || (shot.target?.head ?? false) { head = true }
@@ -594,7 +594,7 @@ final class PartyArena: ObservableObject {
             guard parts.count == 2 else { continue }
             if parts[0] == party.myID {
                 let t = combo.tag(now: now)
-                popup("+1 " + (L.lang == .ar ? "تاغ" : "TAG") + " · " + (party.card(parts[1])?.name ?? ""), color: 0xB6FF3B)
+                popup("+1 " + (L.lang == .ar ? "تاغ" : L.tr("TAG")) + " · " + (party.card(parts[1])?.name ?? ""), color: 0xB6FF3B)
                 SFX.shared.play(.tagConfirm, volume: 0.8)
                 if let n = ComboTracker.multiName(t.multi) { banner(n, color: t.multi >= 3 ? 0xFF4FD8 : 0xFFB547); hud.shake += 1 }
                 else if let st = ComboTracker.streakName(t.streak) { banner(st, color: 0x3DF5FF) }
@@ -607,7 +607,7 @@ final class PartyArena: ObservableObject {
         lastFeed = lines
         if s.over, !finalShown, let last = lines.last, last.hasPrefix(party.myID + ">") {
             finalShown = true
-            banner(L.lang == .ar ? "التاغ الأخير!" : "FINAL TAG", sub: party.card(String(last.split(separator: ">").last ?? ""))?.name, color: 0xFF4FD8, sound: .slowmo)
+            banner(L.lang == .ar ? "التاغ الأخير!" : L.tr("FINAL TAG"), sub: party.card(String(last.split(separator: ">").last ?? ""))?.name, color: 0xFF4FD8, sound: .slowmo)
             core.timeScale = 0.3
             core.post.slowmo = 1
             hud.letterbox = true

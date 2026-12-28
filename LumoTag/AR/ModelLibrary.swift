@@ -304,7 +304,8 @@ enum ModelLibrary {
     /// A model as an entity tree: one child entity per moving part ("slide", "magazine", "pump", ...) placed at the
     /// part's pivot, holding that part's meshes. Visible rounds sit in an "ammo" child of their magazine/cylinder.
     static func entity(_ name: String, skin: WeaponSkin? = nil, shader: Bool = true) -> (Entity, LMesh)? {
-        guard let built = mesh(name) else { return nil }
+        // build 27: a gear key with no model file of its own (w_tempest, w_blade ...) borrows its base model's size data
+        guard let built = mesh(name) ?? GearCatalog.design(name)?.base.flatMap({ mesh($0) }) else { return nil }
         // build 25: weapons are always shown as the original sci-fi gear (never the realistic models), in every
         // menu, pedestal, hologram and preview; the model file only supplies its size / muzzle / grip
         if name.hasPrefix("w_"), let g = ArenaGearFactory.build(model: name, skin: skin) {

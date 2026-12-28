@@ -123,15 +123,15 @@ struct HomeProfileCard: View {
                 }
                 NumberBar(value: XPText25.frac(level: lv.level, into: lv.into, needed: lv.needed), total: 1, tint: Theme.teal)
                 if let n = next {
-                    Text(ar ? "الرتبة الجاية: \(n.name) · مستوى \(n.level)" : "Next: \(n.name) · Lv \(n.level)")
+                    Text(ar ? "الرتبة الجاية: \(n.name) · مستوى \(n.level)" : L.trf("Next: {0} · Lv {1}", "\(n.name)", "\(n.level)"))
                         .font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
             Divider().overlay(Color.white.opacity(0.12))
             // today at a glance
             VStack(alignment: .leading, spacing: 4) {
-                row(ar ? "تحديات اليوم" : "Today", "\(dDone)/\(daily.count)", Double(dDone), Double(daily.count), Theme.amber)
-                row(ar ? "تحديات الأسبوع" : "This week", "\(wDone)/\(weekly.count)", Double(wDone), Double(weekly.count), Theme.magenta)
+                row(ar ? "تحديات اليوم" : L.tr("Today"), "\(dDone)/\(daily.count)", Double(dDone), Double(daily.count), Theme.amber)
+                row(ar ? "تحديات الأسبوع" : L.tr("This week"), "\(wDone)/\(weekly.count)", Double(wDone), Double(weekly.count), Theme.magenta)
             }
             HStack(spacing: 5) {
                 stat("trophy.fill", "\(store.profile.stats.wins)", L.t("stats.wins"))
@@ -142,7 +142,7 @@ struct HomeProfileCard: View {
             Button { Haptics.shared.tap(); progress() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "checklist")
-                    Text(ar ? "التحديات والرتب" : "Challenges & ranks").lineLimit(1).minimumScaleFactor(0.75)
+                    Text(ar ? "التحديات والرتب" : L.tr("Challenges & ranks")).lineLimit(1).minimumScaleFactor(0.75)
                     Spacer(minLength: 0)
                     if ready > 0 { Text("\(ready)").font(Theme.body(11, .black)).foregroundStyle(.black).frame(width: 18, height: 18).background(Circle().fill(Theme.amber)) }
                 }
@@ -252,7 +252,7 @@ struct DailySpinView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L.t("spin.title").uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
-                    Text(ar ? "لفة مجانية وحدة كل يوم. الجوائز الكبيرة نادرة، والهدايا أشياء حقيقية من اللعبة." : "One free spin a day. Big prizes are rare; gifts are real items from the game.")
+                    Text(ar ? "لفة مجانية وحدة كل يوم. الجوائز الكبيرة نادرة، والهدايا أشياء حقيقية من اللعبة." : L.tr("One free spin a day. Big prizes are rare; gifts are real items from the game."))
                         .font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     oddsTable
                     if let r = result {
@@ -272,7 +272,7 @@ struct DailySpinView: View {
                             let left = ResetClock.nextDaily(after: ctx.date).timeIntervalSince(ctx.date)
                             HStack(spacing: 6) {
                                 Image(systemName: "clock")
-                                Text((ar ? "اللفة الجاية بعد " : "Next spin in ") + ResetClock.format(left, ar: ar)).environment(\.layoutDirection, .leftToRight)
+                                Text((ar ? "اللفة الجاية بعد " : L.tr("Next spin in ")) + ResetClock.format(left, ar: ar)).environment(\.layoutDirection, .leftToRight)
                             }
                             .font(Theme.body(14, .heavy)).foregroundStyle(.white.opacity(0.8))
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -292,7 +292,7 @@ struct DailySpinView: View {
     private var oddsTable: some View {
         let ar = L.lang == .ar
         return VStack(alignment: .leading, spacing: 3) {
-            Text(ar ? "الاحتمالات" : "Odds").font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
+            Text(ar ? "الاحتمالات" : L.tr("Odds")).font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 3) {
                 ForEach(0..<SpinReward.wheel.count, id: \.self) { i in
                     let r = SpinReward.wheel[i]
@@ -314,10 +314,10 @@ struct DailySpinView: View {
     private func oddsName(_ r: SpinReward) -> String {
         let ar = L.lang == .ar
         switch r {
-        case .sparks(let n): return ar ? "\(n) شرارة" : "\(n) Sparks"
+        case .sparks(let n): return ar ? "\(n) شرارة" : L.trf("{0} Sparks", "\(n)")
         case .xp(let n): return "\(n) XP"
-        case .cache: return ar ? "صندوق" : "Cache"
-        case .gift(let k): return k == .tracer ? (ar ? "هدية: لون طلقة" : "Gift: tracer") : (ar ? "هدية: شكل/تأثير" : "Gift: finish / effect")
+        case .cache: return ar ? "صندوق" : L.tr("Cache")
+        case .gift(let k): return k == .tracer ? (ar ? "هدية: لون طلقة" : L.tr("Gift: tracer")) : (ar ? "هدية: شكل/تأثير" : L.tr("Gift: finish / effect"))
         }
     }
 
@@ -333,8 +333,8 @@ struct DailySpinView: View {
         switch r {
         case .sparks(let n): return "\(n)"
         case .xp(let n): return "\(n)"
-        case .cache: return L.lang == .ar ? "صندوق" : "BOX"
-        case .gift: return L.lang == .ar ? "هدية" : "GIFT"
+        case .cache: return L.lang == .ar ? "صندوق" : L.tr("BOX")
+        case .gift: return L.lang == .ar ? "هدية" : L.tr("GIFT")
         }
     }
 
@@ -391,11 +391,11 @@ struct RankingsView: View {
         var name: String {
             let ar = L.lang == .ar
             switch self {
-            case .waves: return ar ? "الأمواج" : "Waves"
-            case .defend: return ar ? "احمِ الزقورة" : "Defend"
-            case .timeAttack: return ar ? "سباق الوقت" : "Time Attack"
-            case .bossRush: return ar ? "تحدي الزعماء" : "Boss Rush"
-            case .online: return ar ? "أونلاين" : "Online"
+            case .waves: return ar ? "الأمواج" : L.tr("Waves")
+            case .defend: return ar ? "احمِ الزقورة" : L.tr("Defend")
+            case .timeAttack: return ar ? "سباق الوقت" : L.tr("Time Attack")
+            case .bossRush: return ar ? "تحدي الزعماء" : L.tr("Boss Rush")
+            case .online: return ar ? "أونلاين" : L.tr("Online")
             }
         }
         var symbol: String {
@@ -439,15 +439,15 @@ struct RankingsView: View {
                     }
                     .accessibilityIdentifier("rankModeMenu")
                     if mode == .waves {
-                        toggle(ar ? "كل الوقت" : "All time", !weekly) { weekly = false }
-                        toggle(ar ? "الأسبوع" : "Week", weekly) { weekly = true }
+                        toggle(ar ? "كل الوقت" : L.tr("All time"), !weekly) { weekly = false }
+                        toggle(ar ? "الأسبوع" : L.tr("Week"), weekly) { weekly = true }
                     }
                     Spacer()
                     if gc.isSignedIn {
                         Menu {
-                            Button(ar ? "العالم" : "Global") { scope = .global }
-                            Button(ar ? "الأصدقاء" : "Friends") { scope = .friends }
-                            Button(ar ? "حولي" : "Around me") { scope = .aroundMe }
+                            Button(ar ? "العالم" : L.tr("Global")) { scope = .global }
+                            Button(ar ? "الأصدقاء" : L.tr("Friends")) { scope = .friends }
+                            Button(ar ? "حولي" : L.tr("Around me")) { scope = .aroundMe }
                         } label: {
                             Label(scopeName, systemImage: "person.2.fill").font(Theme.body(11, .heavy)).foregroundStyle(.white)
                                 .padding(.horizontal, 10).frame(height: 28)
@@ -470,9 +470,9 @@ struct RankingsView: View {
 
     private var scopeName: String {
         switch scope {
-        case .global: return ar ? "العالم" : "Global"
-        case .friends: return ar ? "الأصدقاء" : "Friends"
-        case .aroundMe: return ar ? "حولي" : "Around me"
+        case .global: return ar ? "العالم" : L.tr("Global")
+        case .friends: return ar ? "الأصدقاء" : L.tr("Friends")
+        case .aroundMe: return ar ? "حولي" : L.tr("Around me")
         }
     }
 
@@ -493,9 +493,9 @@ struct RankingsView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("#").frame(width: 32)
-                Text(ar ? "اللاعب" : "PLAYER")
+                Text(ar ? "اللاعب" : L.tr("PLAYER"))
                 Spacer()
-                Text(ar ? "النتيجة" : "SCORE")
+                Text(ar ? "النتيجة" : L.tr("SCORE"))
             }
             .font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.dim).padding(.horizontal, 10).padding(.bottom, 4)
             if loading {
@@ -515,8 +515,8 @@ struct RankingsView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: mode.symbol).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.teal)
-            Text(ar ? "ماكو نتايج بعد بهذا النمط" : "No scores in this mode yet").font(Theme.body(14, .heavy)).foregroundStyle(.white)
-            Text(ar ? "العب جولة وخلي اسمك أول واحد بالقائمة." : "Play a round and put your name at the top.").font(Theme.body(11)).foregroundStyle(Theme.dim)
+            Text(ar ? "ماكو نتايج بعد بهذا النمط" : L.tr("No scores in this mode yet")).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+            Text(ar ? "العب جولة وخلي اسمك أول واحد بالقائمة." : L.tr("Play a round and put your name at the top.")).font(Theme.body(11)).foregroundStyle(Theme.dim)
             Button(L.t("home.play")) { play() }.buttonStyle(PlayButtonStyle()).frame(width: 180)
                 .accessibilityIdentifier("standingsPlay")
             if !gc.isSignedIn { signInStrip.frame(maxWidth: 360) }
@@ -527,10 +527,10 @@ struct RankingsView: View {
     private var signInStrip: some View {
         HStack(spacing: 8) {
             Image(systemName: "gamecontroller.fill").foregroundStyle(Theme.teal)
-            Text(ar ? "سجّل بـ Game Center حتى تشوف الترتيب العالمي" : "Sign in to Game Center for world rankings").font(Theme.body(10.5, .semibold)).foregroundStyle(.white)
+            Text(ar ? "سجّل بـ Game Center حتى تشوف الترتيب العالمي" : L.tr("Sign in to Game Center for world rankings")).font(Theme.body(10.5, .semibold)).foregroundStyle(.white)
                 .lineLimit(2).minimumScaleFactor(0.8)
             Spacer(minLength: 4)
-            Button(ar ? "تسجيل الدخول" : "Sign in") { gc.signIn() }
+            Button(ar ? "تسجيل الدخول" : L.tr("Sign in")) { gc.signIn() }
                 .font(Theme.body(11, .heavy)).foregroundStyle(.black)
                 .padding(.horizontal, 10).frame(height: 26).background(Capsule().fill(Theme.teal))
                 .accessibilityIdentifier("gcSignInRankings")
@@ -552,11 +552,11 @@ struct RankingsView: View {
                     Text(rank.name).font(Theme.body(10, .heavy)).foregroundStyle(rank.tierColor).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
-            Text(ar ? "أفضل نتايجك" : "Your bests").font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
+            Text(ar ? "أفضل نتايجك" : L.tr("Your bests")).font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
             best("water.waves", L.t("stats.bestWave"), "\(st.bestWave)")
-            best("star.fill", ar ? "أعلى نقاط" : "Best score", "\(st.bestScore)")
-            best("shield.lefthalf.filled", ar ? "احمِ الزقورة" : "Defend", store.profile.modeBest["defend"].map { "\($0)" } ?? "—")
-            best("timer", ar ? "سباق الوقت" : "Time Attack", store.profile.modeBest["timeAttack"].map { "\($0)" } ?? "—")
+            best("star.fill", ar ? "أعلى نقاط" : L.tr("Best score"), "\(st.bestScore)")
+            best("shield.lefthalf.filled", ar ? "احمِ الزقورة" : L.tr("Defend"), store.profile.modeBest["defend"].map { "\($0)" } ?? "—")
+            best("timer", ar ? "سباق الوقت" : L.tr("Time Attack"), store.profile.modeBest["timeAttack"].map { "\($0)" } ?? "—")
             best("trophy.fill", L.t("stats.wins"), "\(st.wins)")
             Spacer(minLength: 0)
             Button {
@@ -564,7 +564,7 @@ struct RankingsView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "rosette")
-                    Text(ar ? "الإنجازات" : "Achievements")
+                    Text(ar ? "الإنجازات" : L.tr("Achievements"))
                     Spacer(minLength: 0)
                     Text("\(got)/\(Achievement.all.count)").font(Theme.num(11)).environment(\.layoutDirection, .leftToRight)
                 }
@@ -602,7 +602,7 @@ struct RankingsView: View {
         case .defend: m = .defend
         case .timeAttack: m = .timeAttack
         case .bossRush: m = .bossRush
-        case .online: return store.profile.modeWins["_online"].map { [ar ? "\($0) ساحة" : "\($0) arenas"] } ?? []
+        case .online: return store.profile.modeWins["_online"].map { [ar ? "\($0) ساحة" : L.trf("{0} arenas", "\($0)")] } ?? []
         case .waves: m = .waves
         }
         var runs = store.profile.runs.filter { $0.modeKind == m }

@@ -8,10 +8,10 @@ enum AttachmentSlot: String, Codable, CaseIterable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .optic: return ar ? "عدسة" : "Lens"
-        case .muzzle: return ar ? "باعث" : "Emitter"
-        case .mag: return ar ? "خلية طاقة" : "Power cell"
-        case .under: return ar ? "تحت الهيكل" : "Under-rail"
+        case .optic: return ar ? "عدسة" : L.tr("Lens")
+        case .muzzle: return ar ? "باعث" : L.tr("Emitter")
+        case .mag: return ar ? "خلية طاقة" : L.tr("Power cell")
+        case .under: return ar ? "تحت الهيكل" : L.tr("Under-rail")
         }
     }
 }
@@ -32,26 +32,26 @@ enum Attachment: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .redDot: return ar ? "نقطة تركيز" : "Focus Dot"
-        case .holo: return ar ? "عدسة هولو" : "Holo Lens"
-        case .scope4x: return ar ? "عين النجمة" : "Star Eye"   // build 26b: an imaginary far-sight crystal, not a scope
-        case .suppressor: return ar ? "مخمِد الوهج" : "Glow Damper"
-        case .extMag: return ar ? "خلية كبيرة" : "Big Cell"
-        case .grip: return ar ? "مقبض عائم" : "Hover Grip"
-        case .laser: return ar ? "شعاع توجيه" : "Guide Beam"
+        case .redDot: return ar ? "نقطة تركيز" : L.tr("Focus Dot")
+        case .holo: return ar ? "عدسة هولو" : L.tr("Holo Lens")
+        case .scope4x: return ar ? "عين النجمة" : L.tr("Star Eye")   // build 26b: an imaginary far-sight crystal, not a scope
+        case .suppressor: return ar ? "مخمِد الوهج" : L.tr("Glow Damper")
+        case .extMag: return ar ? "خلية كبيرة" : L.tr("Big Cell")
+        case .grip: return ar ? "مقبض عائم" : L.tr("Hover Grip")
+        case .laser: return ar ? "شعاع توجيه" : L.tr("Guide Beam")
         }
     }
 
     var detail: String {
         let ar = L.lang == .ar
         switch self {
-        case .redDot: return ar ? "تصويب أسهل +6٪" : "+6% aim help"
-        case .holo: return ar ? "تصويب +10٪، هزّة أقل 5٪" : "+10% aim help, -5% kick"
-        case .scope4x: return ar ? "بلّورة تقرّب البعيد لحد 4 مرات بالتصويب، دقة أعلى" : "Crystal that brings far targets up to 4 times closer when aiming, tighter aim"
-        case .suppressor: return ar ? "طنين أهدأ ووهج أصغر، هزّة أقل 10٪" : "Quieter hum, smaller glow, -10% kick"
-        case .extMag: return ar ? "شحنة +50٪، إعادة شحن أبطأ 12٪" : "+50% charge, 12% slower recharge"
-        case .grip: return ar ? "هزّة أقل 28٪، انتشار أقل 15٪" : "-28% kick, -15% spread"
-        case .laser: return ar ? "انتشار أقل 30٪ بدون تصويب، شعاع ظاهر" : "-30% hip spread, visible beam"
+        case .redDot: return ar ? "تصويب أسهل +6٪" : L.tr("+6% aim help")
+        case .holo: return ar ? "تصويب +10٪، هزّة أقل 5٪" : L.tr("+10% aim help, -5% kick")
+        case .scope4x: return ar ? "بلّورة تقرّب البعيد لحد 4 مرات بالتصويب، دقة أعلى" : L.tr("Crystal that brings far targets up to 4 times closer when aiming, tighter aim")
+        case .suppressor: return ar ? "طنين أهدأ ووهج أصغر، هزّة أقل 10٪" : L.tr("Quieter hum, smaller glow, -10% kick")
+        case .extMag: return ar ? "شحنة +50٪، إعادة شحن أبطأ 12٪" : L.tr("+50% charge, 12% slower recharge")
+        case .grip: return ar ? "هزّة أقل 28٪، انتشار أقل 15٪" : L.tr("-28% kick, -15% spread")
+        case .laser: return ar ? "انتشار أقل 30٪ بدون تصويب، شعاع ظاهر" : L.tr("-30% hip spread, visible beam")
         }
     }
 

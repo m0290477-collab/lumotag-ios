@@ -136,6 +136,7 @@ private struct SoloStage: View {
             }
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope || hud.over, killPulse: hud.killPulse)
             if !hud.scope && !hud.over { RangeReadout(text: hud.rangeText) }
+            if hud.charge27 > 0 && !hud.over { ChargeRing27(value: hud.charge27) }
             if hud.scope && game.core.isAR { ScopeMarks(step: hud.zoomStep, range: hud.rangeText) }
             DamageIndicatorLayer(marks: hud.damage)
             if minimal {
@@ -167,14 +168,14 @@ private struct SoloStage: View {
                             Label("\(hud.timeLeft)s", systemImage: "timer").font(Theme.title(19))
                                 .foregroundStyle(hud.timeLeft <= 10 ? Theme.magenta : .white)
                                 .accessibilityIdentifier("timeAttackTimer")
-                            Text((L.lang == .ar ? "تاغ \(hud.tags) · " : "Tags \(hud.tags) · ") + L.f("solo.score", hud.score))
+                            Text((L.lang == .ar ? "تاغ \(hud.tags) · " : L.trf("Tags {0} · ", "\(hud.tags)")) + L.f("solo.score", hud.score))
                                 .font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
                         case .defend:
-                            Text(L.lang == .ar ? "الموجة \(max(1, hud.modeWave))/\(DefendRules.waves)" : "Wave \(max(1, hud.modeWave))/\(DefendRules.waves)")
+                            Text(L.lang == .ar ? "الموجة \(max(1, hud.modeWave))/\(DefendRules.waves)" : L.trf("Wave {0}/{1}", "\(max(1, hud.modeWave))", "\(DefendRules.waves)"))
                                 .font(Theme.title(17)).foregroundStyle(.white)
                                 .accessibilityIdentifier("defendWave")
                             VStack(spacing: 3) {
-                                Text(L.lang == .ar ? "النواة" : "CORE").font(Theme.body(10, .heavy)).foregroundStyle(Theme.cyan)
+                                Text(L.lang == .ar ? "النواة" : L.tr("CORE")).font(Theme.body(10, .heavy)).foregroundStyle(Theme.cyan)
                                 GeometryReader { g in
                                     ZStack(alignment: .leading) {
                                         Capsule().fill(Color.white.opacity(0.15))
@@ -185,7 +186,7 @@ private struct SoloStage: View {
                             }
                             .accessibilityIdentifier("coreBar")
                         case .bossRush:
-                            Text(L.lang == .ar ? "زعيم \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)" : "Boss \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)")
+                            Text(L.lang == .ar ? "زعيم \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)" : L.trf("Boss {0}/{1}", "\(min(BossRushRules.order.count, hud.rushIndex + 1))", "\(BossRushRules.order.count)"))
                                 .font(Theme.title(17)).foregroundStyle(.white)
                                 .accessibilityIdentifier("rushLabel")
                             Label(SoloModeMenu.clock(Double(hud.elapsed)), systemImage: "stopwatch").font(Theme.body(12, .heavy)).foregroundStyle(Theme.amber)
@@ -193,13 +194,13 @@ private struct SoloStage: View {
                             Label(SoloModeMenu.clock(Double(hud.timeLeft)), systemImage: "hourglass").font(Theme.title(17))
                                 .foregroundStyle(hud.timeLeft <= 20 ? Theme.magenta : .white)
                                 .accessibilityIdentifier("treasureTimer")
-                            Text((L.lang == .ar ? "الآثار " : "Artifacts ") + Bidi.num("\(hud.found)/\(game.treasureFound.total)"))
+                            Text((L.lang == .ar ? "الآثار " : L.tr("Artifacts ")) + Bidi.num("\(hud.found)/\(game.treasureFound.total)"))
                                 .font(Theme.body(12, .heavy)).foregroundStyle(Theme.goldHi)
                                 .accessibilityIdentifier("treasureFound")
                         }
                         }
                         if let gs = hud.ghostScore {
-                            Text((L.lang == .ar ? "الشبح " : "Ghost ") + Bidi.num(gs))
+                            Text((L.lang == .ar ? "الشبح " : L.tr("Ghost ")) + Bidi.num(gs))
                                 .font(Theme.body(10, .heavy)).foregroundStyle(Theme.goldHi.opacity(0.85))
                                 .accessibilityIdentifier("ghostScore")
                         }
@@ -418,7 +419,7 @@ private struct SoloStage: View {
         let face = HUDRound(size: size, tint: Theme.cyan, active: hud.aiming) {
             VStack(spacing: 1) {
                 Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: size * 0.33, weight: .bold))
-                Text(L.lang == .ar ? "تنشين" : "AIM").font(.system(size: max(8, size * 0.15), weight: .heavy, design: .rounded))
+                Text(L.lang == .ar ? "تنشين" : L.tr("AIM")).font(.system(size: max(8, size * 0.15), weight: .heavy, design: .rounded))
             }
         }
         return VStack(spacing: 6) {
@@ -427,7 +428,7 @@ private struct SoloStage: View {
             if withZoom { ZoomChip(step: hud.zoomStep, aiming: hud.aiming) { game.cycleZoom() } }
             if store.profile.settings.adsHold {
                 // Settings › Controls › Hold to aim: aim while the finger is down
-                InstantPress(minHit: max(60, size), a11y: L.lang == .ar ? "تنشين" : "Aim", onChange: { game.setAim($0) }) { _ in face }
+                InstantPress(minHit: max(60, size), a11y: L.lang == .ar ? "تنشين" : L.tr("Aim"), onChange: { game.setAim($0) }) { _ in face }
                     .accessibilityIdentifier("aimButton")
             } else {
                 Button { game.toggleAim() } label: { face }
@@ -539,14 +540,14 @@ private struct SoloStage: View {
         VStack(spacing: 14) {
             Text(L.t("solo.pause")).font(Theme.title(28))
             if game.hud.cameraFailed {
-                Text(L.lang == .ar ? "الكاميرا وكفت. إذا ما رجعت بعد «كمّل»، اطلع وارجع للعبة." : "The camera stopped. If it does not come back after Resume, leave and start again.")
+                Text(L.lang == .ar ? "الكاميرا وكفت. إذا ما رجعت بعد «كمّل»، اطلع وارجع للعبة." : L.tr("The camera stopped. If it does not come back after Resume, leave and start again."))
                     .font(Theme.body(13, .semibold)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
             }
             Button(L.t("solo.resume")) { game.setPaused(false) }.buttonStyle(NeonButtonStyle(color: Theme.lime))
                 .accessibilityIdentifier("resumeButton")
             // build 18: restart the run and open Settings without leaving the match
             if PauseRule.canRestart(online: OnlineSession.current != nil, over: game.hud.over) {
-                Button(L.lang == .ar ? "إعادة من البداية" : "Restart") { game.setPaused(false); onAgain() }
+                Button(L.lang == .ar ? "إعادة من البداية" : L.tr("Restart")) { game.setPaused(false); onAgain() }
                     .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
                     .accessibilityIdentifier("restartButton")
             }
@@ -573,22 +574,22 @@ private struct SoloStage: View {
         let m = game.arenaMode ?? .trainingRange
         let won = game.b24.won
         var stats: [(String, String)] = []
-        stats.append((ar ? "النتيجة" : "Score", "\(game.arenaScore)"))
-        if m.usesRobots { stats.append((ar ? "إسقاطات" : "Takedowns", "\(game.b24.kills)")) } else { stats.append((ar ? "إصابات" : "Hits", "\(game.b24.hits)")) }
-        stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
-        if game.b24.longest > 0 { stats.append((ar ? "أبعد رمية" : "Longest shot", "\(Int(game.b24.longest)) m")) }
+        stats.append((ar ? "النتيجة" : L.tr("Score"), "\(game.arenaScore)"))
+        if m.usesRobots { stats.append((ar ? "إسقاطات" : L.tr("Takedowns"), "\(game.b24.kills)")) } else { stats.append((ar ? "إصابات" : L.tr("Hits"), "\(game.b24.hits)")) }
+        stats.append((ar ? "الدقة" : L.tr("Accuracy"), "\(Int((game.engine.accuracy * 100).rounded()))%"))
+        if game.b24.longest > 0 { stats.append((ar ? "أبعد رمية" : L.tr("Longest shot"), "\(Int(game.b24.longest)) m")) }
         if !game.b24.reactions.isEmpty {
             let avg = game.b24.reactions.reduce(0, +) / Double(game.b24.reactions.count)
-            stats.append((ar ? "سرعة الرد" : "Reaction", String(format: "%.2fs", avg)))
+            stats.append((ar ? "سرعة الرد" : L.tr("Reaction"), String(format: "%.2fs", avg)))
         }
         let best = store.profile.career.arenaBest[game.arenaBestKey] ?? 0
-        stats.append((ar ? "أحسن نتيجة" : "Personal best", "\(best)"))
-        if m.usesRobots { stats.append((ar ? "الصعوبة" : "Difficulty", game.botDifficulty.name)) }
+        stats.append((ar ? "أحسن نتيجة" : L.tr("Personal best"), "\(best)"))
+        if m.usesRobots { stats.append((ar ? "الصعوبة" : L.tr("Difficulty"), game.botDifficulty.name)) }
         if let mk = game.b24.weaponKills.keys.first, let k = store.profile.career.weaponKills[mk] {
             let ms = Mastery.of(kills: k)
-            stats.append((ar ? "إتقان السلاح" : "Weapon mastery", ms.name + (ms.next.map { " · \(k)/\($0)" } ?? "")))
+            stats.append((ar ? "إتقان السلاح" : L.tr("Weapon mastery"), ms.name + (ms.next.map { " · \(k)/\($0)" } ?? "")))
         }
-        let title = m.usesRobots ? (won ? (ar ? "فزت!" : "VICTORY") : (ar ? "خسرت" : "DEFEAT")) : (ar ? "خلص التدريب" : "TRAINING DONE")
+        let title = m.usesRobots ? (won ? (ar ? "فزت!" : L.tr("VICTORY")) : (ar ? "خسرت" : L.tr("DEFEAT"))) : (ar ? "خلص التدريب" : L.tr("TRAINING DONE"))
         let sub = m == .aimDrills ? "\(m.title) · \(game.drill.name)" : m.title
         let model = ResultModel(title: title, win: won || !m.usesRobots, subtitle: sub, mvpName: nil, mvpLine: nil,
                                 stats: stats, award: game.award, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
@@ -604,25 +605,25 @@ private struct SoloStage: View {
         var title = "", sub = ""
         switch o.mode {
         case .defend:
-            title = o.won ? (ar ? "النواة صمدت!" : "CORE HELD!") : (ar ? "النواة طفت" : "CORE LOST")
-            sub = ar ? "صمدت \(o.waves)/\(DefendRules.waves) موجات" : "Held \(o.waves)/\(DefendRules.waves) waves"
-            stats.append((ar ? "النواة" : "Core", "\(o.coreLeft)%"))
+            title = o.won ? (ar ? "النواة صمدت!" : L.tr("CORE HELD!")) : (ar ? "النواة طفت" : L.tr("CORE LOST"))
+            sub = ar ? "صمدت \(o.waves)/\(DefendRules.waves) موجات" : L.trf("Held {0}/{1} waves", "\(o.waves)", "\(DefendRules.waves)")
+            stats.append((ar ? "النواة" : L.tr("Core"), "\(o.coreLeft)%"))
         case .timeAttack:
-            let medals = ar ? ["بدون ميدالية", "برونزية", "فضية", "ذهبية"] : ["No medal", "Bronze", "Silver", "Gold"]
-            title = ar ? "انتهى الوقت!" : "TIME!"
-            sub = (ar ? "ميدالية: " : "Medal: ") + medals[o.medal]
-            stats.append((ar ? "تاغ" : "Tags", "\(o.tags)"))
+            let medals = ar ? ["بدون ميدالية", "برونزية", "فضية", "ذهبية"] : ["No medal", "Bronze", "Silver", "Gold"].map(L.tr)
+            title = ar ? "انتهى الوقت!" : L.tr("TIME!")
+            sub = (ar ? "ميدالية: " : L.tr("Medal: ")) + medals[o.medal]
+            stats.append((ar ? "تاغ" : L.tr("Tags"), "\(o.tags)"))
         case .bossRush:
-            title = o.won ? (ar ? "خلّصت الزعماء!" : "RUSH CLEARED!") : (ar ? "انتهى التحدي" : "RUSH OVER")
-            sub = o.won ? (ar ? "الوقت " : "Time ") + SoloModeMenu.clock(o.seconds) : (ar ? "هزمت \(o.bosses)/5 زعماء" : "Beat \(o.bosses)/5 bosses")
-            stats.append((ar ? "زعماء" : "Bosses", "\(o.bosses)/5"))
-            stats.append((ar ? "الوقت" : "Time", SoloModeMenu.clock(o.seconds)))
+            title = o.won ? (ar ? "خلّصت الزعماء!" : L.tr("RUSH CLEARED!")) : (ar ? "انتهى التحدي" : L.tr("RUSH OVER"))
+            sub = o.won ? (ar ? "الوقت " : L.tr("Time ")) + SoloModeMenu.clock(o.seconds) : (ar ? "هزمت \(o.bosses)/5 زعماء" : L.trf("Beat {0}/5 bosses", "\(o.bosses)"))
+            stats.append((ar ? "زعماء" : L.tr("Bosses"), "\(o.bosses)/5"))
+            stats.append((ar ? "الوقت" : L.tr("Time"), SoloModeMenu.clock(o.seconds)))
         case .waves: break
         }
-        stats.append((ar ? "النقاط" : "Score", "\(o.score)"))
-        stats.append((ar ? "أعلى كومبو" : "Best combo", "\(game.bestCombo)"))
-        stats.append((ar ? "المهمات" : "Missions", "\(game.missions.completed)/\(game.missions.list.count)"))
-        stats.append((ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
+        stats.append((ar ? "النقاط" : L.tr("Score"), "\(o.score)"))
+        stats.append((ar ? "أعلى كومبو" : L.tr("Best combo"), "\(game.bestCombo)"))
+        stats.append((ar ? "المهمات" : L.tr("Missions"), "\(game.missions.completed)/\(game.missions.list.count)"))
+        stats.append((ar ? "الدقة" : L.tr("Accuracy"), "\(Int((game.engine.accuracy * 100).rounded()))%"))
         // solo: no MVP card (there is only one player); MVP is a party-match thing
         let model = ResultModel(title: title, win: o.won || o.medal > 0, subtitle: sub, mvpName: nil,
                                 mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
@@ -637,27 +638,27 @@ private struct SoloStage: View {
         if game.kind == .treasure {
             let ar = L.lang == .ar
             let t = game.treasureFound
-            stats.append((ar ? "الآثار" : "Artifacts", "\(t.found)/\(t.total)"))
-            stats.append((ar ? "النقاط" : "Score", "\(hud.score)"))
-            let model = ResultModel(title: t.found >= t.total ? (ar ? "لگيت كل الكنوز!" : "ALL TREASURE FOUND!") : (ar ? "انتهى الصيد" : "HUNT OVER"),
-                                    win: t.found >= t.total, subtitle: ar ? "صيد كنوز بابل" : "Babylon treasure hunt",
+            stats.append((ar ? "الآثار" : L.tr("Artifacts"), "\(t.found)/\(t.total)"))
+            stats.append((ar ? "النقاط" : L.tr("Score"), "\(hud.score)"))
+            let model = ResultModel(title: t.found >= t.total ? (ar ? "لگيت كل الكنوز!" : L.tr("ALL TREASURE FOUND!")) : (ar ? "انتهى الصيد" : L.tr("HUNT OVER")),
+                                    win: t.found >= t.total, subtitle: ar ? "صيد كنوز بابل" : L.tr("Babylon treasure hunt"),
                                     mvpName: nil, mvpLine: nil, stats: stats, award: a, xpBefore: game.xpBefore, xpAfter: store.profile.xp, weaponModel: game.hud.weaponModel)
             return ResultCinematic(model: model, primary: (L.t("solo.again"), onAgain), secondary: (L.t("solo.home"), onExit))
                 .id(a?.xp ?? -1)
         }
         if solo {
-            stats.append((L.lang == .ar ? "الموجة" : "Wave", "\(hud.wave)"))
-            stats.append((L.lang == .ar ? "النقاط" : "Score", "\(hud.score)"))
-            stats.append((L.lang == .ar ? "درونات" : "Drones", "\(game.engine.dronesCleared)"))
-            stats.append((L.lang == .ar ? "أعلى كومبو" : "Best combo", "\(game.bestCombo)"))
-            stats.append((L.lang == .ar ? "المهمات" : "Missions", "\(game.missions.completed)/\(game.missions.list.count)"))
-            stats.append((L.lang == .ar ? "الدقة" : "Accuracy", "\(Int((game.engine.accuracy * 100).rounded()))%"))
+            stats.append((L.lang == .ar ? "الموجة" : L.tr("Wave"), "\(hud.wave)"))
+            stats.append((L.lang == .ar ? "النقاط" : L.tr("Score"), "\(hud.score)"))
+            stats.append((L.lang == .ar ? "درونات" : L.tr("Drones"), "\(game.engine.dronesCleared)"))
+            stats.append((L.lang == .ar ? "أعلى كومبو" : L.tr("Best combo"), "\(game.bestCombo)"))
+            stats.append((L.lang == .ar ? "المهمات" : L.tr("Missions"), "\(game.missions.completed)/\(game.missions.list.count)"))
+            stats.append((L.lang == .ar ? "الدقة" : L.tr("Accuracy"), "\(Int((game.engine.accuracy * 100).rounded()))%"))
         } else {
-            stats.append((L.lang == .ar ? "الحلقات" : "Rings", "\(hud.rings)"))
+            stats.append((L.lang == .ar ? "الحلقات" : L.tr("Rings"), "\(hud.rings)"))
         }
         let best = solo && hud.wave >= store.profile.stats.bestWave && hud.wave > 1
         let model = ResultModel(
-            title: solo ? (best ? (L.lang == .ar ? "رقم قياسي!" : "NEW RECORD!") : L.t("solo.over").uppercased()) : L.t("home.practice").uppercased(),
+            title: solo ? (best ? (L.lang == .ar ? "رقم قياسي!" : L.tr("NEW RECORD!")) : L.t("solo.over").uppercased()) : L.t("home.practice").uppercased(),
             win: best || !solo,
             subtitle: solo ? L.f("solo.best", store.profile.stats.bestWave) : L.f("practice.score", hud.rings),
             mvpName: nil,

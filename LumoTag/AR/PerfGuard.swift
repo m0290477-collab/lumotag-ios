@@ -192,7 +192,7 @@ struct LoadingCurtain: View {
                     .frame(width: 42, height: 42)
                     .rotationEffect(.degrees(spin ? 360 : 0))
                     .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
-                Text(L.lang == .ar ? "جاري التجهيز…" : "Getting ready…")
+                Text(L.lang == .ar ? "جاري التجهيز…" : L.tr("Getting ready…"))
                     .font(.system(size: 16, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
             }

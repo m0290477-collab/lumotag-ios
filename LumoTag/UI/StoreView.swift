@@ -153,9 +153,9 @@ struct StandingsView: View {
         let ar = L.lang == .ar
         switch m {
         case .waves: return L.t("stats.bestWave")
-        case .defend: return ar ? "موجات" : "Waves"
-        case .timeAttack: return ar ? "تاغ" : "Tags"
-        case .bossRush: return ar ? "الوقت" : "Time"
+        case .defend: return ar ? "موجات" : L.tr("Waves")
+        case .timeAttack: return ar ? "تاغ" : L.tr("Tags")
+        case .bossRush: return ar ? "الوقت" : L.tr("Time")
         }
     }
 
@@ -227,7 +227,7 @@ struct LumoShop: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(ar ? "شحن الشرارات" : "GET SPARKS").font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
+                Text(ar ? "شحن الشرارات" : L.tr("GET SPARKS")).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
                 Spacer()
                 TopChip(symbol: "sparkles", text: "\(store.profile.sparks)", tint: Theme.amber)
             }
@@ -239,17 +239,17 @@ struct LumoShop: View {
             }
             .frame(minHeight: 150)
             Text(ar ? "بالفلوس تنشرى الشرارات بس. كل الأطقم والتأثيرات والميداليات تنشرى بالشرارات أو تنكسب باللعب. ماكو إعلانات وماكو جوائز عشوائية مدفوعة. الدفع عن طريق Apple؛ بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
-                    "Money buys Sparks only. Every set, effect and medal is bought with Sparks or earned by playing. No ads, no paid random rewards. Payment is handled by Apple; in TestFlight purchases are free sandbox tests.")
+                    L.tr("Money buys Sparks only. Every set, effect and medal is bought with Sparks or earned by playing. No ads, no paid random rewards. Payment is handled by Apple; in TestFlight purchases are free sandbox tests."))
                 .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button { Task { await shop.restore() } } label: {
-                    Label(ar ? "استرجاع المشتريات" : "Restore Purchases", systemImage: "arrow.clockwise")
+                    Label(ar ? "استرجاع المشتريات" : L.tr("Restore Purchases"), systemImage: "arrow.clockwise")
                         .font(Theme.body(11, .heavy)).padding(.horizontal, 12).frame(height: 28)
                         .glass26(radius: 14)
                 }
                 .foregroundStyle(Theme.teal)
                 .accessibilityIdentifier("shopRestore")
-                Text(ar ? "يرجّع أي شي Pro اشتريته بالفلوس قبل." : "Brings back any Pro item you bought with money before.")
+                Text(ar ? "يرجّع أي شي Pro اشتريته بالفلوس قبل." : L.tr("Brings back any Pro item you bought with money before."))
                     .font(Theme.body(9.5)).foregroundStyle(Theme.dim).lineLimit(2)
             }
         }
@@ -263,7 +263,7 @@ struct LumoShop: View {
                 RadialGradient(colors: [Theme.amber.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 60)
                 SparkCluster(count: tier + 1).frame(width: 70, height: 52)
                 if tier == 2 {
-                    Text(ar ? "أفضل قيمة" : "BEST VALUE").font(Theme.body(8.5, .black)).foregroundStyle(.black)
+                    Text(ar ? "أفضل قيمة" : L.tr("BEST VALUE")).font(Theme.body(8.5, .black)).foregroundStyle(.black)
                         .padding(.horizontal, 7).frame(height: 15)
                         .background(Parallelogram().fill(Theme.lime))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -271,7 +271,7 @@ struct LumoShop: View {
             }
             .frame(height: 64)
             Text("\(n)").font(Theme.display(22)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
-            Text(ar ? "شرارة" : "SPARKS").font(Theme.body(9.5, .black)).foregroundStyle(Theme.amber)
+            Text(ar ? "شرارة" : L.tr("SPARKS")).font(Theme.body(9.5, .black)).foregroundStyle(Theme.amber)
             Button { Task { await shop.buy(id) } } label: {
                 Text(busy ? "…" : shop.price(id))
                     .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)

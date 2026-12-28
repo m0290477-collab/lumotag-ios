@@ -10,7 +10,7 @@ struct BeamColor: Identifiable, Codable, Hashable {
     let hex: UInt32
     /// Build 19: Pro tracer (App Store product); nil = earned with Sparks.
     var product: String? = nil
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     var isPro: Bool { product != nil }
     var color: Color { Color(hex: hex) }
     var ui: UIColor { UIColor(hex: hex) }
@@ -58,12 +58,12 @@ enum WeaponClass: String, Codable, CaseIterable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .pistol: return ar ? "باعث يدوي" : "Hand emitter"
-        case .smg: return ar ? "مكرّر التدفّق" : "Flux repeater"
-        case .rifle: return ar ? "كاربين النبض" : "Pulse carbine"
-        case .shotgun: return ar ? "باعث التشتّت" : "Scatter emitter"
-        case .sniper: return ar ? "رمح الضوء" : "Light lance"
-        case .launcher: return ar ? "مدفع النوفا" : "Nova cannon"
+        case .pistol: return ar ? "باعث يدوي" : L.tr("Hand emitter")
+        case .smg: return ar ? "مكرّر التدفّق" : L.tr("Flux repeater")
+        case .rifle: return ar ? "كاربين النبض" : L.tr("Pulse carbine")
+        case .shotgun: return ar ? "باعث التشتّت" : L.tr("Scatter emitter")
+        case .sniper: return ar ? "رمح الضوء" : L.tr("Light lance")
+        case .launcher: return ar ? "مدفع النوفا" : L.tr("Nova cannon")
         }
     }
 }
@@ -101,6 +101,8 @@ struct Blaster: Identifiable, Hashable {
     var attachments: [Attachment] = []
     /// Attachments every copy of this weapon carries (part of its look, not bought).
     var builtIn: [Attachment] = []
+    /// Build 27: the weapon's archetype (how it fires, sounds and feels).
+    var arch: Archetype27 = .blaster
     var name: String { L.lang == .ar ? ar : en }
     var isAuto: Bool { style == .auto }
     var isBurst: Bool { style == .burst }
@@ -108,39 +110,49 @@ struct Blaster: Identifiable, Hashable {
     static let burstCount = 3
 
     static let all: [Blaster] = [
-        Blaster(id: "ar", en: "Saqr", ar: "صقر", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
-                pellets: 1, spread: 0.004, assist: 1.0, style: .auto, zoom: 1.35, splash: 0, recoil: 0.55, unlockLevel: 1,
-                symbol: "scope", sound: "shot_rifle", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36)),
-        Blaster(id: "p9", en: "Najm", ar: "نجم", cls: .pistol, model: "w_p9", damage: 16, interval: 0.22, mag: 12, reload: 1.3,
-                pellets: 1, spread: 0.003, assist: 1.05, style: .single, zoom: 1.25, splash: 0, recoil: 0.7, unlockLevel: 1,
-                symbol: "smallcircle.filled.circle", sound: "shot_pistol", reloadSound: "foley_slide", hold: WeaponHold(scale: 0.74, x: 0.074, y: -0.076, z: -0.49)),
-        Blaster(id: "smg", en: "Afaa", ar: "أفعى", cls: .smg, model: "w_smg", damage: 9, interval: 0.075, mag: 32, reload: 1.6,
-                pellets: 1, spread: 0.008, assist: 1.1, style: .auto, zoom: 1.25, splash: 0, recoil: 0.4, unlockLevel: 3,
-                symbol: "bolt.horizontal.fill", sound: "shot_smg", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.7, x: 0.085, y: -0.08, z: -0.33)),
-        Blaster(id: "shotgun", en: "Zilzal", ar: "زلزال", cls: .shotgun, model: "w_shotgun", damage: 11, interval: 0.85, mag: 6, reload: 2.4,
-                pellets: 6, spread: 0.06, assist: 1.3, style: .spread, zoom: 1.2, splash: 0, recoil: 1.4, unlockLevel: 5,
-                symbol: "circle.grid.cross.fill", sound: "shot_shotgun", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.55, x: 0.095, y: -0.085, z: -0.37)),
-        Blaster(id: "magnum", en: "Raad", ar: "رعد", cls: .pistol, model: "w_magnum", damage: 34, interval: 0.55, mag: 6, reload: 2.0,
-                pellets: 1, spread: 0.003, assist: 0.95, style: .single, zoom: 1.3, splash: 0, recoil: 1.3, unlockLevel: 7,
-                symbol: "bolt.circle.fill", sound: "shot_magnum", reloadSound: "foley_close", hold: WeaponHold(scale: 0.72, x: 0.075, y: -0.068, z: -0.52)),
-        Blaster(id: "ak", en: "Asifa", ar: "عاصفة", cls: .rifle, model: "w_ak", damage: 17, interval: 0.13, mag: 30, reload: 2.1,
-                pellets: 1, spread: 0.006, assist: 0.92, style: .auto, zoom: 1.35, splash: 0, recoil: 0.75, unlockLevel: 9,
-                symbol: "flame.fill", sound: "shot_ak", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36)),
-        Blaster(id: "sniper", en: "Nisr", ar: "نسر", cls: .sniper, model: "w_sniper", damage: 70, interval: 1.3, mag: 5, reload: 2.6,
-                pellets: 1, spread: 0.0, assist: 0.7, style: .single, zoom: 2.6, splash: 0, recoil: 1.6, unlockLevel: 12,
-                symbol: "scope", sound: "shot_sniper", reloadSound: "foley_bolt", hold: WeaponHold(scale: 0.5, x: 0.095, y: -0.085, z: -0.37)),
-        Blaster(id: "launcher", en: "Shihab", ar: "شهاب", cls: .launcher, model: "w_launcher", damage: 60, interval: 1.8, mag: 1, reload: 2.6,
-                pellets: 1, spread: 0.0, assist: 1.4, style: .charge, zoom: 1.2, splash: 0.7, recoil: 2.0, unlockLevel: 16,
-                symbol: "burst.fill", sound: "shot_launcher", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.32, x: 0.11, y: -0.095, z: -0.48)),
-        // Build 8: two new variants on existing licensed bodies (new fire behaviour, built-in fittings, own finish)
-        Blaster(id: "tempest", en: "Zawbaa", ar: "زوبعة", cls: .rifle, model: "w_ar", damage: 15, interval: 0.075, mag: 30, reload: 2.0,
-                pellets: 1, spread: 0.003, assist: 1.02, style: .burst, zoom: 1.4, splash: 0, recoil: 0.5, unlockLevel: 6,
-                symbol: "dot.squareshape.split.2x2", sound: "shot_rifle", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36),
-                builtIn: [.holo]),
-        Blaster(id: "lmg", en: "Barad", ar: "برد", cls: .rifle, model: "w_ak", damage: 14, interval: 0.09, mag: 75, reload: 3.4,
-                pellets: 1, spread: 0.011, assist: 1.05, style: .auto, zoom: 1.3, splash: 0, recoil: 0.62, unlockLevel: 14,
-                symbol: "square.stack.3d.down.forward.fill", sound: "shot_ak", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36),
-                builtIn: [.extMag, .grip]),
+        // Build 27 Babylon arsenal: 14 archetypes (ids kept so saves, upgrades and loadouts carry over)
+        Blaster(id: "ar", en: "Marduk Storm", ar: "عاصفة مردوخ", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
+                pellets: 1, spread: 0.005, assist: 1.0, style: .auto, zoom: 1.35, splash: 0, recoil: 0.55, unlockLevel: 1,
+                symbol: "bolt.horizontal.fill", sound: "shot_rifle", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36), arch: .heavyBlaster),
+        Blaster(id: "p9", en: "Nabu Spark", ar: "شرارة نابو", cls: .pistol, model: "w_p9", damage: 16, interval: 0.2, mag: 14, reload: 1.2,
+                pellets: 1, spread: 0.003, assist: 1.05, style: .single, zoom: 1.25, splash: 0, recoil: 0.6, unlockLevel: 1,
+                symbol: "bolt.fill", sound: "shot_pistol", reloadSound: "foley_slide", hold: WeaponHold(scale: 0.74, x: 0.074, y: -0.076, z: -0.49), arch: .blaster),
+        Blaster(id: "smg", en: "Euphrates Stream", ar: "تيار الفرات", cls: .smg, model: "w_smg", damage: 5, interval: 0.05, mag: 80, reload: 2.0,
+                pellets: 1, spread: 0.002, assist: 1.15, style: .auto, zoom: 1.2, splash: 0, recoil: 0.15, unlockLevel: 3,
+                symbol: "water.waves", sound: "shot_smg", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.7, x: 0.085, y: -0.08, z: -0.33), arch: .beam),
+        Blaster(id: "shotgun", en: "Gilgamesh Fist", ar: "قبضة كلكامش", cls: .shotgun, model: "w_shotgun", damage: 10, interval: 0.8, mag: 6, reload: 2.2,
+                pellets: 7, spread: 0.07, assist: 1.3, style: .spread, zoom: 1.15, splash: 0, recoil: 1.3, unlockLevel: 5,
+                symbol: "hand.raised.fill", sound: "shot_shotgun", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.55, x: 0.095, y: -0.085, z: -0.37), arch: .gauntlet),
+        Blaster(id: "magnum", en: "Crescent of Sin", ar: "هلال سين", cls: .pistol, model: "w_magnum", damage: 30, interval: 0.6, mag: 6, reload: 1.8,
+                pellets: 1, spread: 0.002, assist: 1.1, style: .single, zoom: 1.25, splash: 0, recoil: 1.0, unlockLevel: 7,
+                symbol: "moon.fill", sound: "shot_magnum", reloadSound: "foley_close", hold: WeaponHold(scale: 0.72, x: 0.075, y: -0.068, z: -0.52), arch: .disc),
+        Blaster(id: "ak", en: "Lamassu Swarm", ar: "سرب لاماسو", cls: .launcher, model: "w_ak", damage: 22, interval: 1.4, mag: 4, reload: 2.4,
+                pellets: 1, spread: 0.0, assist: 1.3, style: .single, zoom: 1.2, splash: 0.35, recoil: 1.4, unlockLevel: 9,
+                symbol: "paperplane.fill", sound: "shot_ak", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36), arch: .smart),
+        Blaster(id: "sniper", en: "Shamash Ray", ar: "شعاع شمش", cls: .sniper, model: "w_sniper", damage: 75, interval: 1.1, mag: 5, reload: 2.4,
+                pellets: 1, spread: 0.0, assist: 0.75, style: .charge, zoom: 2.4, splash: 0, recoil: 1.6, unlockLevel: 12,
+                symbol: "sun.max.fill", sound: "shot_sniper", reloadSound: "foley_bolt", hold: WeaponHold(scale: 0.5, x: 0.095, y: -0.085, z: -0.37), arch: .railgun),
+        Blaster(id: "launcher", en: "Nergal Furnace", ar: "أتون نركال", cls: .launcher, model: "w_launcher", damage: 55, interval: 1.5, mag: 3, reload: 2.6,
+                pellets: 1, spread: 0.0, assist: 1.4, style: .single, zoom: 1.2, splash: 0.9, recoil: 1.8, unlockLevel: 16,
+                symbol: "flame.fill", sound: "shot_launcher", reloadSound: "foley_shell", hold: WeaponHold(scale: 0.32, x: 0.11, y: -0.095, z: -0.48), arch: .plasma),
+        Blaster(id: "tempest", en: "Ishtar Bow", ar: "قوس عشتار", cls: .sniper, model: "w_ar", damage: 60, interval: 0.9, mag: 8, reload: 1.6,
+                pellets: 1, spread: 0.0, assist: 0.9, style: .charge, zoom: 1.6, splash: 0, recoil: 0.8, unlockLevel: 6,
+                symbol: "star.fill", sound: "shot_bow", reloadSound: "foley_draw", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36), arch: .bow),
+        Blaster(id: "lmg", en: "Enki Frost", ar: "صقيع إنكي", cls: .smg, model: "w_ak", damage: 7, interval: 0.07, mag: 60, reload: 2.6,
+                pellets: 1, spread: 0.004, assist: 1.1, style: .auto, zoom: 1.25, splash: 0, recoil: 0.2, unlockLevel: 14,
+                symbol: "snowflake", sound: "shot_cryo", reloadSound: "foley_mag_in", hold: WeaponHold(scale: 0.6, x: 0.095, y: -0.09, z: -0.36), arch: .cryo),
+        Blaster(id: "blade", en: "Enlil Edge", ar: "نصل إنليل", cls: .shotgun, model: "w_p9", damage: 38, interval: 0.5, mag: 12, reload: 0.8,
+                pellets: 1, spread: 0.0, assist: 1.6, style: .single, zoom: 1.1, splash: 0, recoil: 0.5, unlockLevel: 4,
+                symbol: "wind", sound: "shot_blade", reloadSound: "foley_draw", hold: WeaponHold(scale: 0.74, x: 0.074, y: -0.076, z: -0.49), arch: .blade),
+        Blaster(id: "stun", en: "Ninurta Pulse", ar: "نبض ننورتا", cls: .pistol, model: "w_p9", damage: 12, interval: 0.3, mag: 10, reload: 1.4,
+                pellets: 1, spread: 0.003, assist: 1.1, style: .single, zoom: 1.25, splash: 0, recoil: 0.5, unlockLevel: 8,
+                symbol: "bolt.circle.fill", sound: "shot_stun", reloadSound: "foley_slide", hold: WeaponHold(scale: 0.74, x: 0.074, y: -0.076, z: -0.49), arch: .stun),
+        Blaster(id: "maul", en: "Adad Thunder", ar: "مطرقة أدد", cls: .launcher, model: "w_magnum", damage: 45, interval: 1.1, mag: 1, reload: 1.0,
+                pellets: 1, spread: 0.0, assist: 1.4, style: .single, zoom: 1.15, splash: 0, recoil: 1.2, unlockLevel: 11,
+                symbol: "hammer.fill", sound: "shot_maul", reloadSound: "foley_close", hold: WeaponHold(scale: 0.72, x: 0.075, y: -0.068, z: -0.52), arch: .maul),
+        Blaster(id: "gravity", en: "Ereshkigal Grip", ar: "قبضة إريشكيكال", cls: .launcher, model: "w_shotgun", damage: 24, interval: 1.2, mag: 4, reload: 2.2,
+                pellets: 1, spread: 0.0, assist: 1.3, style: .single, zoom: 1.15, splash: 1.6, recoil: 1.0, unlockLevel: 18,
+                symbol: "tornado", sound: "shot_gravity", reloadSound: "foley_charge", hold: WeaponHold(scale: 0.55, x: 0.095, y: -0.085, z: -0.37), arch: .gravity),
     ]
     static func by(_ id: String) -> Blaster { all.first { $0.id == id } ?? all[0] }
     static func exists(_ id: String) -> Bool { all.contains { $0.id == id } }
@@ -185,7 +197,7 @@ struct WeaponSkin: Identifiable, Hashable {
     var pattern: SkinPattern = .solid
     var colorB: UInt32 = 0
     var colorC: UInt32 = 0
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     var color: Color { Color(hex: tint ?? 0x3A3D45) }
     var isPremium: Bool { product != nil }
 
@@ -248,20 +260,20 @@ enum PowerCore: String, Codable, CaseIterable, Identifiable {
     }
     var name: String {
         switch self {
-        case .coolant: return L.lang == .ar ? "شحن سريع" : "Quick Recharge"
-        case .aegis: return L.lang == .ar ? "حصن" : "Aegis"
-        case .overcharge: return L.lang == .ar ? "شحنة زايدة" : "Overcharge"
-        case .mend: return L.lang == .ar ? "ترميم" : "Mend"
-        case .glare: return L.lang == .ar ? "وهج" : "Glare"
+        case .coolant: return L.lang == .ar ? "شحن سريع" : L.tr("Quick Recharge")
+        case .aegis: return L.lang == .ar ? "حصن" : L.tr("Aegis")
+        case .overcharge: return L.lang == .ar ? "شحنة زايدة" : L.tr("Overcharge")
+        case .mend: return L.lang == .ar ? "ترميم" : L.tr("Mend")
+        case .glare: return L.lang == .ar ? "وهج" : L.tr("Glare")
         }
     }
     var detail: String {
         switch self {
-        case .coolant: return L.lang == .ar ? "يشحن خلية الطاقة فوراً" : "Instantly recharges your power cell"
-        case .aegis: return L.lang == .ar ? "4 ثواني ما ينحسب عليك أي إصابة" : "4 s where hits don't count"
-        case .overcharge: return L.lang == .ar ? "الخمس أشعة الجاية +50٪ قوة" : "Next 5 beams +50% power"
-        case .mend: return L.lang == .ar ? "يرجّع 40 من الدرع" : "Restores 40 shield"
-        case .glare: return L.lang == .ar ? "يوهّج شاشات الخصوم ثانية ونص" : "Glares rivals' screens for 1.5 s"
+        case .coolant: return L.lang == .ar ? "يشحن خلية الطاقة فوراً" : L.tr("Instantly recharges your power cell")
+        case .aegis: return L.lang == .ar ? "4 ثواني ما ينحسب عليك أي إصابة" : L.tr("4 s where hits don't count")
+        case .overcharge: return L.lang == .ar ? "الخمس أشعة الجاية +50٪ قوة" : L.tr("Next 5 beams +50% power")
+        case .mend: return L.lang == .ar ? "يرجّع 40 من الدرع" : L.tr("Restores 40 shield")
+        case .glare: return L.lang == .ar ? "يوهّج شاشات الخصوم ثانية ونص" : L.tr("Glares rivals' screens for 1.5 s")
         }
     }
     var unlockLevel: Int {

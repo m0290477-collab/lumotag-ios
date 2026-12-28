@@ -9,20 +9,20 @@ struct HowToPlayCard: View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
-                Text(ar ? "شلون تلعب" : "HOW TO PLAY").font(Theme.title(22)).foregroundStyle(Theme.cyan)
+                Text(ar ? "شلون تلعب" : L.tr("HOW TO PLAY")).font(Theme.title(22)).foregroundStyle(Theme.cyan)
                     .frame(maxWidth: .infinity)
                 ForEach(HowToPlay.tips) { t in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: t.symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.cyan)
                             .frame(width: 24)
                             .accessibilityHidden(true)
-                        Text(ar ? t.ar : t.en).font(Theme.body(13, .semibold)).foregroundStyle(.white.opacity(0.92))
+                        Text(ar ? t.ar : L.tr(t.en)).font(Theme.body(13, .semibold)).foregroundStyle(.white.opacity(0.92))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Button(ar ? "فهمت، يلا" : "Got it") { done() }
+                Button(ar ? "فهمت، يلا" : L.tr("Got it")) { done() }
                     .buttonStyle(NeonButtonStyle(color: Theme.lime))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -52,12 +52,12 @@ struct CameraProblemCard: View {
                     .foregroundStyle(denied ? .white : Theme.amber)
                 Text(denied ? L.t("ar.camera.denied")
                             : (ar ? "الكاميرا ما اشتغلت. اطلع وارجع للعبة، وإذا بقت هيج سكّر التطبيق وافتحه من جديد."
-                                  : "The camera could not start. Leave and come back to the match; if it keeps happening, close the app and open it again."))
+                                  : L.tr("The camera could not start. Leave and come back to the match; if it keeps happening, close the app and open it again.")))
                     .multilineTextAlignment(.center).font(Theme.body(15, .semibold)).foregroundStyle(.white)
                     .frame(maxWidth: 440)
                 HStack(spacing: 10) {
                     if denied, let u = URL(string: UIApplication.openSettingsURLString) {
-                        Button(ar ? "افتح الإعدادات" : "Open Settings") { UIApplication.shared.open(u) }
+                        Button(ar ? "افتح الإعدادات" : L.tr("Open Settings")) { UIApplication.shared.open(u) }
                             .buttonStyle(NeonButtonStyle(color: Theme.lime))
                     }
                     Button(L.t("common.back")) { leave() }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))

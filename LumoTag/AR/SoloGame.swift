@@ -17,6 +17,8 @@ final class SoloGame: ObservableObject {
         var reload: Double? = nil
         var weaponName = ""
         var weaponModel = ""
+        /// Build 27: charge of a hold-to-charge weapon (Shamash Ray, Ishtar Bow), 0...1.
+        var charge27: Double = 0
         var otherModel = ""
         var aiming = false
         var zoom: Double = 1
@@ -121,6 +123,8 @@ final class SoloGame: ObservableObject {
         var hopTimer: Float = 0
         var fireTimer: Double
         var stunUntil: Double = 0
+        /// Build 27: Enki Frost slows a drone until this time.
+        var slowUntil: Double = 0
         var hits = 0
         var flashTimer: Float = 0
         var spawnT: Float = 0
@@ -265,6 +269,10 @@ final class SoloGame: ObservableObject {
     }
     /// Burst weapons: rounds still to fire from the current trigger pull.
     var burstLeft = 0
+    /// Build 27 hold-to-charge: current charge 0...1, the power of the shot being released, and the release flag.
+    var chargeT: Double = 0
+    var chargeShot: Double = 1
+    var chargeRelease = false
     var portalOpened = false
     var aiming: Bool { hud.aiming }
 
@@ -627,7 +635,7 @@ final class SoloGame: ObservableObject {
         hud.rounds = loadout.rounds
         hud.mag = loadout.current.mag
         hud.weaponName = loadout.current.name
-        hud.weaponModel = loadout.current.model
+        hud.weaponModel = loadout.current.gearKey
         hud.otherModel = loadout.other.model
         hud.reload = loadout.reloadProgress(now: now)
     }
@@ -673,7 +681,7 @@ final class SoloGame: ObservableObject {
                     return
                 }
                 if kind != .practice && kind != .treasure, core.openPortal(pose, arena: a) != nil {
-                    hud.banner = L.lang == .ar ? "البوابة تنفتح…" : "PORTAL OPENING…"
+                    hud.banner = L.lang == .ar ? "البوابة تنفتح…" : L.tr("PORTAL OPENING…")
                 }
             }
             // cinematic 3 · 2 · 1 · GO over the last seconds of warm-up (gives tracking time to settle too)
@@ -689,7 +697,7 @@ final class SoloGame: ObservableObject {
                 hud.letterbox = false
                 SFX.shared.play(.go)
                 Haptics.shared.heavy()
-                if hud.banner == (L.lang == .ar ? "البوابة تنفتح…" : "PORTAL OPENING…") { hud.banner = nil }
+                if hud.banner == (L.lang == .ar ? "البوابة تنفتح…" : L.tr("PORTAL OPENING…")) { hud.banner = nil }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.hud.countdown = nil }
                 origin = pose.pos
                 if kind != .treasure {
@@ -738,8 +746,13 @@ final class SoloGame: ObservableObject {
         // build 23: Settings › Controls › Fire mode = Simple fires by itself while the crosshair is on a drone
         let auto = SimpleFireRule.shouldFire(mode: GameConfig.settings.fireMode, onTarget: hud.onTarget, fighting: state == .fighting,
                                              safetyBlocked: CACurrentMediaTime() < safetyBlockUntil, competitive: OnlineSession.current != nil)
-        let wants = latch.wantsShot(isAuto: loadout.current.isAuto)
-        if wants || burstLeft > 0 || auto { tryFire(core.aimPose(), auto: auto && !wants) }
+        if loadout.current.arch.charges {
+            chargeFrame(dt, auto: auto)
+        } else {
+            if chargeT > 0 { chargeT = 0; hud.charge27 = 0 }
+            let wants = latch.wantsShot(isAuto: loadout.current.isAuto)
+            if wants || burstLeft > 0 || auto { tryFire(core.aimPose(), auto: auto && !wants) }
+        }
         core.weapon.setLoaded(loadout.rounds > 0 || loadout.isReloading)
         // build 23: crosshair bloom recovers slowly while firing, fast once you let go
         spreadHeat = max(0, spreadHeat - Double(dt) * (latch.down ? CrosshairBloom.recoverHeld : CrosshairBloom.recoverReleased))
@@ -995,7 +1008,10 @@ final class SoloGame: ObservableObject {
         }
 
         let speedScale = Float(1 + 0.025 * Double(engine.wave)) * worldSlow
+        let dtAll = dt
         for d in drones {
+            // build 27: a drone hit by the cryo ray moves at 40 % for a moment
+            let dt = now < d.slowUntil ? dtAll * Arsenal27.cryoSlow : dtAll
             if d.spawnT < 1 {
                 d.spawnT = min(1, d.spawnT + dt * (d.emerge != nil ? 1.2 : 2.6))
                 d.parts.root.scale = SIMD3<Float>(repeating: max(0.01, d.emerge != nil ? min(1, 0.35 + d.spawnT) : d.spawnT))
@@ -1201,7 +1217,7 @@ final class SoloGame: ObservableObject {
                     if coreHP * 2 >= DefendRules.coreHP { missionEvent(.coreSafe) }
                     endMode(won: true)
                 } else {
-                    banner(L.lang == .ar ? "الموجة انصدّت" : "WAVE HELD", sub: "\(defendWave)/\(DefendRules.waves)", color: 0x3DF5FF, sound: .streak)
+                    banner(L.lang == .ar ? "الموجة انصدّت" : L.tr("WAVE HELD"), sub: "\(defendWave)/\(DefendRules.waves)", color: 0x3DF5FF, sound: .streak)
                     state = .between(2.2)
                 }
                 return
@@ -1251,7 +1267,7 @@ final class SoloGame: ObservableObject {
     func engineHurt(_ amount: Int, from src: SIMD3<Float>? = nil, pose: ArenaCore.Pose? = nil) {
         guard state != .over else { return }
         if now < shieldEnd {
-            popup(L.lang == .ar ? "الدرع صدّها" : "SHIELDED", at: nil, color: 0x3D6BFF, big: false)
+            popup(L.lang == .ar ? "الدرع صدّها" : L.tr("SHIELDED"), at: nil, color: 0x3D6BFF, big: false)
             return
         }
         hud.hurtAmount = HurtLook.flash(damage: amount, maxHP: max(1, hud.maxShield))
@@ -1350,7 +1366,7 @@ final class SoloGame: ObservableObject {
         reprobe()
         spawnQueue = DefendRules.plan(wave: defendWave).map { ($0, nil, $0.hp) }
         spawnTimer = 0.8
-        hud.banner = L.lang == .ar ? "الموجة \(defendWave)/\(DefendRules.waves)" : "WAVE \(defendWave)/\(DefendRules.waves)"
+        hud.banner = L.lang == .ar ? "الموجة \(defendWave)/\(DefendRules.waves)" : L.trf("WAVE {0}/{1}", "\(defendWave)", "\(DefendRules.waves)")
         SFX.shared.play(.wave)
         Music.shared.play(defendWave >= DefendRules.waves ? .boss : .match)
         state = .intro(1.6)
@@ -1366,7 +1382,7 @@ final class SoloGame: ObservableObject {
         Haptics.shared.warning()
         hud.hurtPulse += 1
         if let ce = coreEntity { DroneFactory.flashCore(ce, frac: Float(max(0, coreHP)) / Float(DefendRules.coreHP)) }
-        popup(L.lang == .ar ? "النواة -\(DefendRules.coreDamage(k))" : "CORE -\(DefendRules.coreDamage(k))", at: corePos + SIMD3<Float>(0, 0.4, 0), color: 0xFF4A4A, big: false)
+        popup(L.lang == .ar ? "النواة -\(DefendRules.coreDamage(k))" : L.trf("CORE -{0}", "\(DefendRules.coreDamage(k))"), at: corePos + SIMD3<Float>(0, 0.4, 0), color: 0xFF4A4A, big: false)
         d.hp = 0
         remove(d)
         if coreHP <= 0 {
@@ -1379,7 +1395,7 @@ final class SoloGame: ObservableObject {
     /// Time Attack: 90 s of non-stop drones.
     func beginTimeAttack(_ pose: ArenaCore.Pose) {
         modeEnd = now + TimeAttackRules.duration
-        hud.banner = L.lang == .ar ? "90 ثانية!" : "90 SECONDS!"
+        hud.banner = L.lang == .ar ? "90 ثانية!" : L.tr("90 SECONDS!")
         spawnTimer = 0.3
         state = .intro(1.0)
         SFX.shared.play(.go)
@@ -1393,7 +1409,7 @@ final class SoloGame: ObservableObject {
         let b = BossRushRules.order[rushIndex]
         spawnQueue = [(nil, b, BossRushRules.hp(index: rushIndex))] + BossRushRules.escorts(index: rushIndex).map { ($0, nil, $0.hp) }
         spawnTimer = 0.6
-        hud.banner = L.lang == .ar ? "زعيم \(rushIndex + 1)/\(BossRushRules.order.count) · \(b.name)" : "BOSS \(rushIndex + 1)/\(BossRushRules.order.count) · \(b.name)"
+        hud.banner = L.lang == .ar ? "زعيم \(rushIndex + 1)/\(BossRushRules.order.count) · \(b.name)" : L.trf("BOSS {0}/{1} · {2}", "\(rushIndex + 1)", "\(BossRushRules.order.count)", "\(b.name)")
         SFX.shared.play(.boss)
         Haptics.shared.heavy()
         Music.shared.play(.boss)
@@ -1438,7 +1454,7 @@ final class SoloGame: ObservableObject {
         core.portal.close()
         practiceEnd = now + (longRange ? LongRangeRules.seconds : 60)
         hud.longRange = longRange
-        hud.banner = longRange ? (L.lang == .ar ? "المدى البعيد" : "LONG RANGE") : L.t("home.practice")
+        hud.banner = longRange ? (L.lang == .ar ? "المدى البعيد" : L.tr("LONG RANGE")) : L.t("home.practice")
         state = .intro(1.2)
         if longRange {
             // build 23: one rift target at each range (50 / 75 / 100 m) out past the real walls
@@ -1524,16 +1540,18 @@ final class SoloGame: ObservableObject {
                     self.burstLeft = 0
                     guard CACurrentMediaTime() - self.lastSafetyNotice > SoloSafetyRule.noticeEvery else { return }
                     self.lastSafetyNotice = CACurrentMediaTime()
-                    self.hud.tracking = L.lang == .ar ? "لا تصوّب على الناس — الفردي ضد الدرونات بس" : "Don't aim at people — solo is drones only"
+                    self.hud.tracking = L.lang == .ar ? "لا تصوّب على الناس — الفردي ضد الدرونات بس" : L.tr("Don't aim at people — solo is drones only")
                     self.flushHUD(force: true)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
                         guard let self else { return }
-                        if self.hud.tracking?.hasPrefix(L.lang == .ar ? "لا تصوّب" : "Don't aim") == true { self.hud.tracking = nil }
+                        if self.hud.tracking?.hasPrefix(L.lang == .ar ? "لا تصوّب" : L.tr("Don't aim")) == true { self.hud.tracking = nil }
                     }
                 }
             }
         }
         let b = loadout.current
+        // build 27: hold-to-charge weapons only fire when the charge is released
+        if b.arch.charges && !chargeRelease { return }
         // auto-fire holds like a trigger for automatics and taps semi-autos at their own fire rate
         if !b.isAuto && !latch.pending && burstLeft == 0 && !auto { return }
         let wasReloading = loadout.isReloading
@@ -1557,14 +1575,17 @@ final class SoloGame: ObservableObject {
         latch.consumed()
         if b.isBurst { burstLeft = burstLeft > 0 ? burstLeft - 1 : Blaster.burstCount - 1 }
         engine.fired()
-        let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1)
+        let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1) * (b.arch.charges ? chargeShot : 1)
         let muzzle = core.muzzle(pose)
         // build 25: aimed shots go exactly down the screen-centre ray (what is in the reticle is what gets hit)
         let cone = AimRay25.cone(base: b.spread + Float(spreadHeat) * 0.004, aiming: hud.aiming)
-        let width: Float = b.cls == .sniper || b.cls == .launcher ? 0.016 : (b.cls == .shotgun ? 0.006 : 0.009)
-        for _ in 0..<max(1, b.pellets) {
-            let dir = ArenaCore.jitter(pose.fwd, up: pose.up, right: pose.right, cone: b.pellets > 1 ? b.spread : cone)
-            castBeam(origin: pose.pos, dir: dir, muzzle: muzzle, power: base, pose: pose, width: width, splash: b.splash)
+        // build 27: every archetype draws its own shot
+        let width: Float = b.arch.beamWidth * (b.arch.charges ? Float(0.5 + 0.5 * chargeShot) : 1)
+        if !fireArchetype(b.arch, pose: pose, muzzle: muzzle, power: base) {
+            for _ in 0..<max(1, b.pellets) {
+                let dir = ArenaCore.jitter(pose.fwd, up: pose.up, right: pose.right, cone: b.pellets > 1 ? b.spread : cone)
+                castBeam(origin: pose.pos, dir: dir, muzzle: muzzle, power: base, pose: pose, width: width, splash: b.splash)
+            }
         }
         core.weapon.fire()
         spreadHeat = min(CrosshairBloom.maxValue, spreadHeat + Double(b.recoil))
@@ -1678,14 +1699,22 @@ final class SoloGame: ObservableObject {
             SFX.shared.play(.explosionBig)
             Haptics.shared.heavy()
             var any = false
-            for dr in drones where simd_distance(dr.position, at) < splash + dr.hitRadius {
+            let caught = drones.filter { simd_distance($0.position, at) < splash + $0.hitRadius }
+            for dr in caught {
                 any = true
                 damage(dr, Int(power.rounded()), pose: pose, sound: false)
+                // build 27: Ereshkigal Grip pulls the caught drones to the centre and holds them there
+                if loadout.current.arch == .gravity {
+                    dr.stunUntil = max(dr.stunUntil, now + Arsenal27.gravityHold)
+                    dr.parts.root.position += (at - dr.position) * 0.6
+                }
             }
+            if loadout.current.arch == .gravity { core.sprite("fx_ring", at: at, size: 0.9, color: beamColor, alpha: 0.9, life: 0.45, grow: 0.2) }
             if any { engine.droneHit(); hud.hitPulse += 1 }
             return
         }
-        let pierce = engine.level(.pierce)
+        let arch = loadout.current.arch
+        let pierce = engine.level(.pierce) + Arsenal27.pierce(arch)
         var dmg = power
         for (n, h) in hits.prefix(1 + pierce).enumerated() {
             let t = h.0, dr = h.1
@@ -1701,8 +1730,12 @@ final class SoloGame: ObservableObject {
             core.impact(at: o + d * t, color: beamColor)
             if n == 0 { landed(at: o + d * t, core: isCore) }
             damage(dr, Int(amount.rounded()), pose: pose, sound: n == 0, crit: isCore)
-            dmg *= 0.6
+            applyArchetypeEffect(arch, to: dr)
+            dmg *= Arsenal27.pierce(arch) > 0 ? Arsenal27.pierceKeep : 0.6
             endDist = max(endDist, t)
+        }
+        if arch == .disc, let first = hits.first {
+            ricochet(from: o + d * first.0, first: first.1, power: power, pose: pose)
         }
         if hits.isEmpty, let w = wall {
             endDist = w.distance
@@ -1794,7 +1827,7 @@ final class SoloGame: ObservableObject {
         ghostHit(p)
         SFX.shared.play(isCore ? .crit : .hitmark, volume: isCore ? 0.7 : 0.55)
         if isCore {
-            popup(L.lang == .ar ? "نواة!" : "CORE!", at: p, color: 0xFFB547, big: false)
+            popup(L.lang == .ar ? "نواة!" : L.tr("CORE!"), at: p, color: 0xFFB547, big: false)
             missionEvent(.cores)
         }
     }
@@ -1809,7 +1842,7 @@ final class SoloGame: ObservableObject {
         let t = combo.tag(now: now)
         if d.boss != nil {
             missionEvent(.boss)
-            banner(L.lang == .ar ? "الزعيم انطفى!" : "BOSS DOWN", sub: d.name, color: 0xFF4FD8, sound: .slowmo)
+            banner(L.lang == .ar ? "الزعيم انطفى!" : L.tr("BOSS DOWN"), sub: d.name, color: 0xFF4FD8, sound: .slowmo)
             startSlowmo(1.3)
         } else if let name = ComboTracker.multiName(t.multi) {
             banner(name, color: t.multi >= 3 ? 0xFF4FD8 : 0xFFB547)
@@ -1838,7 +1871,7 @@ final class SoloGame: ObservableObject {
             engine.bonus(m.reward)
             fxID += 1
             let id = fxID
-            hud.toast = ToastNote(id: id, title: L.lang == .ar ? "مهمة منجزة · +\(m.reward)" : "MISSION COMPLETE · +\(m.reward)", detail: m.title)
+            hud.toast = ToastNote(id: id, title: L.lang == .ar ? "مهمة منجزة · +\(m.reward)" : L.trf("MISSION COMPLETE · +{0}", "\(m.reward)"), detail: m.title)
             SFX.shared.play(.mission)
             Haptics.shared.success()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in if self?.hud.toast?.id == id { self?.hud.toast = nil } }
@@ -1994,7 +2027,7 @@ extension SoloGame {
         arena = a
         if a.tooSmall {
             Haptics.shared.warning()
-            popup(L.lang == .ar ? "بعده ضيّق" : "STILL TOO TIGHT", at: nil, color: 0xFF4A4A, big: false)
+            popup(L.lang == .ar ? "بعده ضيّق" : L.tr("STILL TOO TIGHT"), at: nil, color: 0xFF4A4A, big: false)
         } else {
             hud.smallRoom = false
             portalOpened = false
@@ -2030,8 +2063,8 @@ extension SoloGame {
         if a.probes.contains(where: { $0.distance != nil }) { arena = a }
         if a.tooSmall && !smallRoomAccepted {
             let ar = L.lang == .ar
-            toast(ar ? "المكان هنا ضيّق" : "THIS SPOT IS TIGHT",
-                  ar ? "ارجع لمكان أوسع (3 متر فاضية على الأقل)" : "Move back to open space (at least 3 m clear)")
+            toast(ar ? "المكان هنا ضيّق" : L.tr("THIS SPOT IS TIGHT"),
+                  ar ? "ارجع لمكان أوسع (3 متر فاضية على الأقل)" : L.tr("Move back to open space (at least 3 m clear)"))
         }
     }
 
@@ -2066,7 +2099,7 @@ extension SoloGame {
             if core.perf.isHot && VoiceCommander.shared.listening {
                 VoiceCommander.shared.stop()
                 let ar = L.lang == .ar
-                toast(ar ? "الأوامر الصوتية توقفت" : "VOICE COMMANDS PAUSED", ar ? "الجهاز حار؛ الأزرار شغالة" : "The device is hot; buttons still work")
+                toast(ar ? "الأوامر الصوتية توقفت" : L.tr("VOICE COMMANDS PAUSED"), ar ? "الجهاز حار؛ الأزرار شغالة" : L.tr("The device is hot; buttons still work"))
             }
         }
     }
@@ -2175,7 +2208,7 @@ extension SoloGame {
         core.impact(at: p, color: UIColor(hex: 0x2CE0C8))
         SFX.shared.play(.impact, volume: 0.45)
         hud.coverPulse += 1
-        popup(L.lang == .ar ? "محمي" : "COVERED", at: p, color: 0x2CE0C8, big: false)
+        popup(L.lang == .ar ? "محمي" : L.tr("COVERED"), at: p, color: 0x2CE0C8, big: false)
     }
 
     // MARK: Babylon Shield (voice "درع" or the button)
@@ -2187,7 +2220,7 @@ extension SoloGame {
         shieldEnd = now + ShieldRules.duration
         SFX.shared.play(.powerup)
         Haptics.shared.heavy()
-        popup(L.lang == .ar ? "درع بابل" : "BABYLON SHIELD", at: nil, color: 0x3D6BFF, big: true)
+        popup(L.lang == .ar ? "درع بابل" : L.tr("BABYLON SHIELD"), at: nil, color: 0x3D6BFF, big: true)
         flushHUD(force: true)
     }
 
@@ -2243,7 +2276,7 @@ extension SoloGame {
         core.root.addChild(e)
         ghostEntity = e
         let ar = L.lang == .ar
-        toast(ar ? "شبح أفضل جولة وياك" : "YOUR BEST RUN'S GHOST", (ar ? "نقاطه " : "Its score ") + Bidi.num(run.score))
+        toast(ar ? "شبح أفضل جولة وياك" : L.tr("YOUR BEST RUN'S GHOST"), (ar ? "نقاطه " : L.tr("Its score ")) + Bidi.num(run.score))
     }
 
     func updateGhost(_ pose: ArenaCore.Pose) {
@@ -2327,12 +2360,12 @@ extension SoloGame {
         }
         treasureEnd = now + TreasureRules.duration
         hud.found = 0
-        hud.banner = L.lang == .ar ? "صيد كنوز بابل" : "TREASURE HUNT"
+        hud.banner = L.lang == .ar ? "صيد كنوز بابل" : L.tr("TREASURE HUNT")
         state = .intro(1.4)
         SFX.shared.play(.go)
         let ar = L.lang == .ar
-        toast(ar ? "دوّر \(Bidi.num(artifacts.count)) آثار مخفية" : "FIND \(artifacts.count) HIDDEN ARTIFACTS",
-              ar ? "«سكان» يكشف اللي قريبة. اطلق عليها أو امشِ لها." : "SCAN reveals the near ones. Shoot them or walk up to them.")
+        toast(ar ? "دوّر \(Bidi.num(artifacts.count)) آثار مخفية" : L.trf("FIND {0} HIDDEN ARTIFACTS", "\(artifacts.count)"),
+              ar ? "«سكان» يكشف اللي قريبة. اطلق عليها أو امشِ لها." : L.tr("SCAN reveals the near ones. Shoot them or walk up to them."))
     }
 
     func scanPulse() {
@@ -2353,7 +2386,7 @@ extension SoloGame {
         SFX.shared.play(.whoosh, volume: 0.7)
         Haptics.shared.tap()
         let ar = L.lang == .ar
-        popup(n > 0 ? (ar ? "لگيت \(Bidi.num(n)) قريبة" : "\(n) NEARBY") : (ar ? "ماكو شي قريب، تحرّك" : "NOTHING NEAR, MOVE"),
+        popup(n > 0 ? (ar ? "لگيت \(Bidi.num(n)) قريبة" : L.trf("{0} NEARBY", "\(n)")) : (ar ? "ماكو شي قريب، تحرّك" : L.tr("NOTHING NEAR, MOVE")),
               at: nil, color: n > 0 ? 0xFFD98A : 0xFFFFFF, big: false)
         flushHUD(force: true)
     }
@@ -2408,7 +2441,7 @@ extension SoloGame {
         hud.found += 1
         ghostHit(a.pos)
         let ar = L.lang == .ar
-        let names = ar ? ["لوح مسماري", "ختم أسطواني", "تمثال صغير"] : ["Cuneiform tablet", "Cylinder seal", "Statuette"]
+        let names = ar ? ["لوح مسماري", "ختم أسطواني", "تمثال صغير"] : ["Cuneiform tablet", "Cylinder seal", "Statuette"].map(L.tr)
         popup(Bidi.num("+\(TreasureRules.points)") + " " + names[i % 3], at: a.pos, color: 0xFFD98A, big: true)
         SFX.shared.play(.powerup)
         Haptics.shared.success()
@@ -2436,4 +2469,135 @@ extension SoloGame {
 
     /// Results card numbers for the treasure hunt.
     var treasureFound: (found: Int, total: Int) { (hud.found, max(artifacts.count, TreasureRules.count)) }
+}
+
+// MARK: - Build 27: archetype firing (Babylon arsenal)
+
+extension SoloGame {
+    /// Hold-to-charge weapons: holding the trigger (or Simple fire on a target) charges; letting go fires. Simple fire
+    /// lets go by itself at a full charge.
+    func chargeFrame(_ dt: Float, auto: Bool) {
+        let arch = loadout.current.arch
+        let holding = latch.down || auto
+        if holding && !paused && state != .over && !loadout.isReloading && loadout.rounds > 0 {
+            let before = chargeT
+            chargeT = min(1, chargeT + Double(dt) / max(0.1, arch.chargeTime))
+            if before < 1 && chargeT >= 1 { Haptics.shared.tap(); SFX.shared.play(.charge, volume: 0.35) }
+            if auto && !latch.down && chargeT >= 1 { releaseCharge() }
+        } else if chargeT > 0 {
+            releaseCharge()
+        }
+        if abs(hud.charge27 - chargeT) > 0.02 || (chargeT == 0 && hud.charge27 != 0) { hud.charge27 = chargeT }
+    }
+
+    func releaseCharge() {
+        let c = chargeT
+        chargeT = 0
+        hud.charge27 = 0
+        latch.consumed()
+        guard c >= 0.12 else { return }
+        chargeShot = Arsenal27.chargePower(c)
+        chargeRelease = true
+        tryFire(core.aimPose(), auto: true)
+        chargeRelease = false
+        chargeShot = 1
+    }
+
+    /// Live drones a shot can reach (index ids for the pure rules).
+    private func liveTargets() -> [(id: Int, pos: SIMD3<Float>)] {
+        drones.enumerated().compactMap { i, d in d.spawnT >= 0.6 && d.hp > 0 ? (i, d.position) : nil }
+    }
+
+    /// Archetypes whose shot is not a straight line. Returns false to let the normal shot run.
+    func fireArchetype(_ arch: Archetype27, pose: ArenaCore.Pose, muzzle: SIMD3<Float>, power: Double) -> Bool {
+        guard kind != .practice, kind != .treasure else { return false }
+        let targets = liveTargets()
+        switch arch {
+        case .smart:
+            let ids = Arsenal27.smartTargets(origin: pose.pos, fwd: pose.fwd, candidates: targets)
+            guard !ids.isEmpty else { return false }
+            let hit = ids.map { drones[$0] }
+            for (k, dr) in hit.enumerated() {
+                let delay = Double(k) * 0.07
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, dr.hp > 0, dr.parts.root.parent != nil else { return }
+                    let side = SIMD3<Float>(Float(k % 2 == 0 ? -1 : 1) * 0.12, 0.08, 0)
+                    let mid = (muzzle + dr.position) / 2 + side
+                    self.core.beam(from: muzzle, to: mid, color: self.beamColor, width: 0.006, life: 0.12)
+                    self.core.beam(from: mid, to: dr.position, color: self.beamColor, width: 0.006, life: 0.12)
+                    self.core.explosion(at: dr.position, color: self.beamColor, big: false, wreck: false)
+                    self.engine.droneHit()
+                    self.hud.hitPulse += 1
+                    self.damage(dr, Int(power.rounded()), pose: pose, sound: k == 0)
+                }
+            }
+            return true
+        case .blade:
+            let ids = Arsenal27.bladeHits(origin: pose.pos, fwd: pose.fwd, candidates: targets)
+            // the sweep: a fan of short light strokes across the view
+            for k in 0..<7 {
+                let a = (Float(k) / 6 - 0.5) * 2 * Arsenal27.bladeCone
+                let dir = simd_normalize(pose.fwd * cos(a) + pose.right * sin(a))
+                core.beam(from: muzzle, to: pose.pos + dir * 2.2 + pose.up * (0.25 - Float(k) * 0.07), color: beamColor, width: 0.01, life: 0.1)
+            }
+            for dr in ids.map({ drones[$0] }) {
+                core.impact(at: dr.position, color: beamColor)
+                engine.droneHit()
+                damage(dr, Int(power.rounded()), pose: pose, sound: true)
+            }
+            if !ids.isEmpty { hud.hitPulse += 1; landed(at: drones.first?.position ?? pose.pos, core: false) }
+            return true
+        case .maul:
+            let ids = Arsenal27.maulHits(origin: pose.pos, dir: pose.fwd, candidates: targets)
+            let far = ids.map { simd_distance(drones[$0].position, pose.pos) }.max() ?? 6
+            let end = pose.pos + pose.fwd * min(Arsenal27.maulRange, far + 0.5)
+            core.beam(from: muzzle, to: end, color: beamColor, width: 0.03, life: 0.25)
+            core.lightFlash(at: end, color: beamColor, intensity: 50000, radius: 2.5, life: 0.3)
+            for dr in ids.map({ drones[$0] }) {
+                core.explosion(at: dr.position, color: beamColor, big: false, wreck: false)
+                engine.droneHit()
+                damage(dr, Int(power.rounded()), pose: pose, sound: true)
+            }
+            if !ids.isEmpty { hud.hitPulse += 1 }
+            // it flies back to your hand
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self else { return }
+                self.core.beam(from: end, to: self.core.muzzle(self.core.aimPose()), color: self.beamColor, width: 0.02, life: 0.2)
+                SFX.shared.play(.whoosh, volume: 0.5)
+            }
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Hit effects that stay on a drone (cryo slow, stun freeze).
+    func applyArchetypeEffect(_ arch: Archetype27, to dr: Drone) {
+        switch arch {
+        case .cryo:
+            dr.slowUntil = max(dr.slowUntil, now + Arsenal27.cryoFor)
+        case .stun:
+            dr.stunUntil = max(dr.stunUntil, now + (dr.boss != nil ? Arsenal27.stunFor * 0.5 : Arsenal27.stunFor))
+            core.sprite("fx_ring", at: dr.position, size: 0.35, color: beamColor, alpha: 0.9, life: 0.3, grow: 1.6)
+        default:
+            break
+        }
+    }
+
+    /// Crescent of Sin: the disc bounces to up to two more drones.
+    func ricochet(from p: SIMD3<Float>, first: Drone, power: Double, pose: ArenaCore.Pose) {
+        let targets = liveTargets()
+        guard let firstID = drones.firstIndex(where: { $0 === first }) else { return }
+        let ids = Arsenal27.ricochet(from: p, first: firstID, candidates: targets)
+        var at = p
+        var dmg = power
+        for dr in ids.map({ drones[$0] }) {
+            dmg *= Arsenal27.ricochetKeep
+            core.beam(from: at, to: dr.position, color: beamColor, width: 0.012, life: 0.14)
+            core.impact(at: dr.position, color: beamColor)
+            engine.droneHit()
+            damage(dr, Int(dmg.rounded()), pose: pose, sound: false)
+            at = dr.position
+        }
+    }
 }

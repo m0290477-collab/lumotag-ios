@@ -24,9 +24,9 @@ enum AimAssistLevel: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .low: return ar ? "قليل" : "Low"
-        case .standard: return ar ? "عادي" : "Standard"
-        case .high: return ar ? "عالي" : "High"
+        case .low: return ar ? "قليل" : L.tr("Low")
+        case .standard: return ar ? "عادي" : L.tr("Standard")
+        case .high: return ar ? "عالي" : L.tr("High")
         }
     }
     /// The multiplier a match actually uses: competitive play (online race) ignores the setting.
@@ -64,17 +64,17 @@ enum CaptionRule {
     /// The caption for a sound, or nil when the sound is only flavour.
     static func text(for s: SFX.Sound, ar: Bool) -> String? {
         switch s {
-        case .hurt, .tagged, .taggedHit: return ar ? "[انضربت]" : "[You're hit]"
-        case .boss: return ar ? "[الزعيم جاي]" : "[Boss incoming]"
-        case .wave: return ar ? "[موجة جديدة]" : "[New wave]"
-        case .droneShot: return ar ? "[طلقة جاية عليك]" : "[Incoming fire]"
-        case .heartbeat: return ar ? "[الدرع واطي]" : "[Shield low]"
-        case .portal: return ar ? "[البوابة انفتحت]" : "[Gate opens]"
-        case .empty: return ar ? "[فاضي - ريلود]" : "[Empty - reload]"
-        case .overheat: return ar ? "[السلاح حار]" : "[Overheated]"
-        case .explosion, .explosionBig: return ar ? "[انفجار]" : "[Explosion]"
-        case .powerup: return ar ? "[قوة إضافية]" : "[Power-up]"
-        case .go: return ar ? "[انطلق]" : "[Go]"
+        case .hurt, .tagged, .taggedHit: return ar ? "[انضربت]" : L.tr("[You're hit]")
+        case .boss: return ar ? "[الزعيم جاي]" : L.tr("[Boss incoming]")
+        case .wave: return ar ? "[موجة جديدة]" : L.tr("[New wave]")
+        case .droneShot: return ar ? "[طلقة جاية عليك]" : L.tr("[Incoming fire]")
+        case .heartbeat: return ar ? "[الدرع واطي]" : L.tr("[Shield low]")
+        case .portal: return ar ? "[البوابة انفتحت]" : L.tr("[Gate opens]")
+        case .empty: return ar ? "[فاضي - ريلود]" : L.tr("[Empty - reload]")
+        case .overheat: return ar ? "[السلاح حار]" : L.tr("[Overheated]")
+        case .explosion, .explosionBig: return ar ? "[انفجار]" : L.tr("[Explosion]")
+        case .powerup: return ar ? "[قوة إضافية]" : L.tr("[Power-up]")
+        case .go: return ar ? "[انطلق]" : L.tr("[Go]")
         default: return nil
         }
     }
@@ -122,6 +122,7 @@ enum SettingsReset {
         s.safetyAccepted = old.safetyAccepted
         s.birthYear = old.birthYear          // build 26: the age answer is not a setting
         s.birthMonth = old.birthMonth
+        s.langChosen = old.langChosen
         s.dailyReminder = old.dailyReminder  // a scheduled reminder keeps matching its switch
         return s
     }
@@ -174,14 +175,14 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var title: String {
         let ar = L.lang == .ar
         switch self {
-        case .graphics: return ar ? "الرسوميات" : "Graphics"
-        case .controls: return ar ? "التحكم" : "Controls"
-        case .audio: return ar ? "الصوت" : "Audio"
-        case .gameplay: return ar ? "اللعب والواجهة" : "Gameplay & HUD"
-        case .language: return ar ? "اللغة" : "Language"
-        case .account: return ar ? "الحساب و Game Center" : "Account & Game Center"
-        case .accessibility: return ar ? "سهولة الاستخدام" : "Accessibility"
-        case .help: return ar ? "الخصوصية والمساعدة" : "Privacy & Help"
+        case .graphics: return ar ? "الرسوميات" : L.tr("Graphics")
+        case .controls: return ar ? "التحكم" : L.tr("Controls")
+        case .audio: return ar ? "الصوت" : L.tr("Audio")
+        case .gameplay: return ar ? "اللعب والواجهة" : L.tr("Gameplay & HUD")
+        case .language: return ar ? "اللغة" : L.tr("Language")
+        case .account: return ar ? "الحساب و Game Center" : L.tr("Account & Game Center")
+        case .accessibility: return ar ? "سهولة الاستخدام" : L.tr("Accessibility")
+        case .help: return ar ? "الخصوصية والمساعدة" : L.tr("Privacy & Help")
         }
     }
 }
@@ -203,33 +204,33 @@ extension WeaponSkin {
     var look: String {
         let ar = L.lang == .ar
         switch pattern {
-        case .solid: return ar ? "ألوان المصنع الأصلية" : "Original factory colours"
-        case .glazedBrick: return ar ? "طابوق أزرق مزجّج مثل بوابة عشتار، بحواف ذهبية" : "Blue glazed brick like the Ishtar Gate, gold joints"
-        case .mosaic: return ar ? "فسيفساء أور: مربعات صدف وأحمر وأزرق" : "Ur mosaic: shell, red and lapis tiles"
-        case .spiral: return ar ? "حلزون سامراء محفور على فخار" : "Samarra spiral cut into fired clay"
-        case .anodised: return ar ? "معدن مؤكسد أزرق لمّاع" : "Bright blue anodised metal"
-        case .scales: return ar ? "حراشف تنين بابل بخطوط ذهبية" : "Babylon dragon scales with gold lines"
-        case .goldInlay: return ar ? "أسود لامع بتطعيم ذهبي" : "Gloss black with gold inlay"
-        case .cuneiform: return ar ? "طين سومري بكتابة مسمارية" : "Sumerian clay with cuneiform marks"
-        case .gradient: return ar ? "تدرّج مي دجلة من الفيروزي للأزرق الغامق" : "Tigris water fade, turquoise to deep blue"
-        case .reedCamo: return ar ? "تمويه قصب الأهوار" : "Marsh reed camouflage"
-        case .palmCamo: return ar ? "تمويه سعف النخيل" : "Palm frond camouflage"
-        case .neonFlow: return ar ? "خطوط فيروزية تضوي على أسود" : "Glowing turquoise lines on black"
-        case .carbon: return ar ? "ألياف كاربون غامقة" : "Dark carbon weave"
-        case .damascus: return ar ? "ذهب بتموّج دمشقي" : "Gold with a Damascus ripple"
-        case .proComet: return ar ? "خطوط ضوء تركض على السلاح مثل المذنّب" : "Light streaks racing along the gear like comets"
-        case .proCryo: return ar ? "شقوق جليد تتنفس ضوء أزرق" : "Frost cracks breathing blue light"
-        case .proHive: return ar ? "خلايا عسل تضوي بموجة ذهبية" : "Honeycomb cells lighting up in a golden wave"
-        case .proLance: return ar ? "خطوط طاقة ونبضات تركض للباعث" : "Energy lines with pulses running to the emitter"
-        case .proNova: return ar ? "حلقات نوفا تنفجر من النص" : "Nova rings bursting from the centre"
-        case .proPrism: return ar ? "ألوان قوس قزح تتحرك على معدن لمّاع" : "Rainbow colours drifting over polished metal"
-        case .proBreaker: return ar ? "شقوق حمم تضوي وتجري" : "Glowing, flowing lava cracks"
-        case .proSingularity: return ar ? "دوّامة بنفسجية بطيئة" : "A slow violet swirl"
-        case .proWeaver: return ar ? "خيوط عاصفة منسوجة تتحرك" : "Woven storm threads sliding past each other"
-        case .proNeedle: return ar ? "خطوط دقيقة وشعاع يمسح السلاح" : "Pinstripes and a scanning light band"
-        case .zigzag: return ar ? "أشرطة زكزاك آشورية" : "Assyrian zigzag bands"
-        case .tigerStripe: return ar ? "خطوط نمر حمرين" : "Hamrin tiger stripes"
-        case .honeycomb: return ar ? "خلية عسل ذهبية ثابتة" : "Still golden honeycomb"
+        case .solid: return ar ? "ألوان المصنع الأصلية" : L.tr("Original factory colours")
+        case .glazedBrick: return ar ? "طابوق أزرق مزجّج مثل بوابة عشتار، بحواف ذهبية" : L.tr("Blue glazed brick like the Ishtar Gate, gold joints")
+        case .mosaic: return ar ? "فسيفساء أور: مربعات صدف وأحمر وأزرق" : L.tr("Ur mosaic: shell, red and lapis tiles")
+        case .spiral: return ar ? "حلزون سامراء محفور على فخار" : L.tr("Samarra spiral cut into fired clay")
+        case .anodised: return ar ? "معدن مؤكسد أزرق لمّاع" : L.tr("Bright blue anodised metal")
+        case .scales: return ar ? "حراشف تنين بابل بخطوط ذهبية" : L.tr("Babylon dragon scales with gold lines")
+        case .goldInlay: return ar ? "أسود لامع بتطعيم ذهبي" : L.tr("Gloss black with gold inlay")
+        case .cuneiform: return ar ? "طين سومري بكتابة مسمارية" : L.tr("Sumerian clay with cuneiform marks")
+        case .gradient: return ar ? "تدرّج مي دجلة من الفيروزي للأزرق الغامق" : L.tr("Tigris water fade, turquoise to deep blue")
+        case .reedCamo: return ar ? "تمويه قصب الأهوار" : L.tr("Marsh reed camouflage")
+        case .palmCamo: return ar ? "تمويه سعف النخيل" : L.tr("Palm frond camouflage")
+        case .neonFlow: return ar ? "خطوط فيروزية تضوي على أسود" : L.tr("Glowing turquoise lines on black")
+        case .carbon: return ar ? "ألياف كاربون غامقة" : L.tr("Dark carbon weave")
+        case .damascus: return ar ? "ذهب بتموّج دمشقي" : L.tr("Gold with a Damascus ripple")
+        case .proComet: return ar ? "خطوط ضوء تركض على السلاح مثل المذنّب" : L.tr("Light streaks racing along the gear like comets")
+        case .proCryo: return ar ? "شقوق جليد تتنفس ضوء أزرق" : L.tr("Frost cracks breathing blue light")
+        case .proHive: return ar ? "خلايا عسل تضوي بموجة ذهبية" : L.tr("Honeycomb cells lighting up in a golden wave")
+        case .proLance: return ar ? "خطوط طاقة ونبضات تركض للباعث" : L.tr("Energy lines with pulses running to the emitter")
+        case .proNova: return ar ? "حلقات نوفا تنفجر من النص" : L.tr("Nova rings bursting from the centre")
+        case .proPrism: return ar ? "ألوان قوس قزح تتحرك على معدن لمّاع" : L.tr("Rainbow colours drifting over polished metal")
+        case .proBreaker: return ar ? "شقوق حمم تضوي وتجري" : L.tr("Glowing, flowing lava cracks")
+        case .proSingularity: return ar ? "دوّامة بنفسجية بطيئة" : L.tr("A slow violet swirl")
+        case .proWeaver: return ar ? "خيوط عاصفة منسوجة تتحرك" : L.tr("Woven storm threads sliding past each other")
+        case .proNeedle: return ar ? "خطوط دقيقة وشعاع يمسح السلاح" : L.tr("Pinstripes and a scanning light band")
+        case .zigzag: return ar ? "أشرطة زكزاك آشورية" : L.tr("Assyrian zigzag bands")
+        case .tigerStripe: return ar ? "خطوط نمر حمرين" : L.tr("Hamrin tiger stripes")
+        case .honeycomb: return ar ? "خلية عسل ذهبية ثابتة" : L.tr("Still golden honeycomb")
         }
     }
 }

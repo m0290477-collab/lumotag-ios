@@ -36,12 +36,12 @@ enum PurchaseIDs {
     static func title(_ id: String) -> String {
         let ar = L.lang == .ar
         switch id {
-        case sparks500: return ar ? "500 شرارة" : "500 Sparks"
-        case sparks1200: return ar ? "1200 شرارة" : "1,200 Sparks"
-        case sparks3000: return ar ? "3000 شرارة" : "3,000 Sparks"
-        case midnight: return ar ? "تشطيبات ليل اللازورد" : "Lapis Night Finishes"
-        case inferno: return ar ? "تشطيبات لهب عشتار" : "Ishtar Flame Finishes"
-        case founder: return ar ? "حزمة المؤسس" : "Founder Pack"
+        case sparks500: return ar ? "500 شرارة" : L.tr("500 Sparks")
+        case sparks1200: return ar ? "1200 شرارة" : L.tr("1,200 Sparks")
+        case sparks3000: return ar ? "3000 شرارة" : L.tr("3,000 Sparks")
+        case midnight: return ar ? "تشطيبات ليل اللازورد" : L.tr("Lapis Night Finishes")
+        case inferno: return ar ? "تشطيبات لهب عشتار" : L.tr("Ishtar Flame Finishes")
+        case founder: return ar ? "حزمة المؤسس" : L.tr("Founder Pack")
         default: return ProCatalog.pack(product: id)?.name ?? id
         }
     }
@@ -183,7 +183,7 @@ final class PurchaseStore: ObservableObject {
         guard phase == .idle || phase == .loading else { return }
         if products[id] == nil { await load() }
         guard let p = products[id] else {
-            message = L.lang == .ar ? "المتجر مو متوفر هسه. جرّب بعدين." : "The store isn't available right now. Try again later."
+            message = L.lang == .ar ? "المتجر مو متوفر هسه. جرّب بعدين." : L.tr("The store isn't available right now. Try again later.")
             return
         }
         phase = .buying(id)
@@ -193,14 +193,14 @@ final class PurchaseStore: ObservableObject {
             case .success(let v):
                 await handle(v)
             case .pending:
-                message = L.lang == .ar ? "الشراء ينتظر موافقة." : "Purchase is waiting for approval."
+                message = L.lang == .ar ? "الشراء ينتظر موافقة." : L.tr("Purchase is waiting for approval.")
             case .userCancelled:
                 break
             @unknown default:
                 break
             }
         } catch {
-            message = L.lang == .ar ? "ما كمل الشراء." : "The purchase didn't go through."
+            message = L.lang == .ar ? "ما كمل الشراء." : L.tr("The purchase didn't go through.")
         }
     }
 
@@ -239,14 +239,14 @@ final class PurchaseStore: ObservableObject {
     @MainActor
     private func handle(_ r: VerificationResult<StoreKit.Transaction>) async {
         guard case .verified(let t) = r else {
-            message = L.lang == .ar ? "ما قدرنا نتأكد من الشراء." : "The purchase couldn't be verified."
+            message = L.lang == .ar ? "ما قدرنا نتأكد من الشراء." : L.tr("The purchase couldn't be verified.")
             return
         }
         if t.revocationDate != nil {
             Entitlements.shared.revoke(product: t.productID)
         } else {
             apply(t)
-            message = L.lang == .ar ? "تم! \(PurchaseIDs.title(t.productID))" : "Done! \(PurchaseIDs.title(t.productID))"
+            message = L.lang == .ar ? "تم! \(PurchaseIDs.title(t.productID))" : L.trf("Done! {0}", "\(PurchaseIDs.title(t.productID))")
         }
         await t.finish()
         objectWillChange.send()

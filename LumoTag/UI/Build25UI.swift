@@ -8,13 +8,13 @@ private struct CacheOddsModifier: ViewModifier {
     func body(content: Content) -> some View {
         let ar = L.lang == .ar
         let lines = CacheOdds25.lines(missingColors: missingColors)
-        content.alert(ar ? "شنو بالصندوق؟" : "What's inside?", isPresented: $isPresented) {
-            Button(ar ? "افتح الصندوق" : "Open cache") { onOpen() }
+        content.alert(ar ? "شنو بالصندوق؟" : L.tr("What's inside?"), isPresented: $isPresented) {
+            Button(ar ? "افتح الصندوق" : L.tr("Open cache")) { onOpen() }
                 .accessibilityIdentifier("cacheOpenConfirm")
-            Button(ar ? "لا، رجوع" : "Cancel", role: .cancel) {}
+            Button(ar ? "لا، رجوع" : L.tr("Cancel"), role: .cancel) {}
         } message: {
-            Text(lines.map { "\(ar ? $0.ar : $0.en): \($0.percent)%" }.joined(separator: "\n")
-                 + (ar ? "\nالصناديق تنكسب باللعب بس، ما تنباع بالفلوس." : "\nCaches are earned by playing only, never sold for money."))
+            Text(lines.map { "\(ar ? $0.ar : L.tr($0.en)): \($0.percent)%" }.joined(separator: "\n")
+                 + (ar ? "\nالصناديق تنكسب باللعب بس، ما تنباع بالفلوس." : L.tr("\nCaches are earned by playing only, never sold for money.")))
         }
     }
 }

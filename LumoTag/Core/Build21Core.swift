@@ -31,7 +31,7 @@ enum SparkRule {
     static func needLabel(price: Int, balance: Int, ar: Bool) -> String? {
         let n = needMore(price: price, balance: balance)
         guard n > 0 else { return nil }
-        return ar ? "تحتاج ✦\(n) زيادة" : "Need ✦\(n) more"
+        return ar ? "تحتاج ✦\(n) زيادة" : L.trf("Need ✦{0} more", "\(n)")
     }
 }
 

@@ -149,7 +149,7 @@ final class PartyController: ObservableObject {
         BlockList.block(id)
         if isHost { kick(id) }
         else if lobby?.players.first(where: { $0.isHost })?.id == id {
-            notice = L.lang == .ar ? "حظرت صاحب الغرفة، فطلعت منها." : "You blocked the host, so you left the room."
+            notice = L.lang == .ar ? "حظرت صاحب الغرفة، فطلعت منها." : L.tr("You blocked the host, so you left the room.")
             leave()
         }
     }
@@ -410,7 +410,7 @@ final class PartyController: ObservableObject {
         switch msg {
         case .hello(let incoming):
             var card = incoming
-            card.name = NameFilter.sanitised(card.name) ?? (L.lang == .ar ? "لاعب" : "Player")
+            card.name = NameFilter.sanitised(card.name) ?? (L.lang == .ar ? "لاعب" : L.tr("Player"))
             card.tier = NameTier.clamp(card.tier).rawValue   // build 24: name tier from the wire is clamped
             wireGuard.forget(card.id)
             peerToPlayer[peer] = card.id
@@ -426,7 +426,7 @@ final class PartyController: ObservableObject {
         case .lobby(let s):
             guard role == .guest else { return }
             if let host = s.players.first(where: { $0.isHost }), BlockList.isBlocked(host.id) {
-                notice = L.lang == .ar ? "هذي غرفة لاعب حظرته." : "This room belongs to a player you blocked."
+                notice = L.lang == .ar ? "هذي غرفة لاعب حظرته." : L.tr("This room belongs to a player you blocked.")
                 leave()
                 return
             }

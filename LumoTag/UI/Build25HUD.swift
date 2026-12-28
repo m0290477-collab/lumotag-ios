@@ -245,7 +245,7 @@ struct MinimalHUD25: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("pauseButton")
-                .accessibilityLabel(L.lang == .ar ? "إيقاف" : "Pause")
+                .accessibilityLabel(L.lang == .ar ? "إيقاف" : L.tr("Pause"))
                 .position(x: l.pause.midX + dx, y: l.pause.midY + dy)
 
                 // score / mode chip (one line, top centre)
@@ -284,7 +284,7 @@ struct MinimalHUD25: View {
                     .onTapGesture { game.inspect() }
                     .accessibilityIdentifier("ammoBar")
                 if ammoState != .normal {
-                    Text(ammoState == .empty ? (L.lang == .ar ? "اشحن" : "RECHARGE") : (L.lang == .ar ? "الشحنة قليلة" : "LOW CHARGE"))
+                    Text(ammoState == .empty ? (L.lang == .ar ? "اشحن" : L.tr("RECHARGE")) : (L.lang == .ar ? "الشحنة قليلة" : L.tr("LOW CHARGE")))
                         .font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(ammoState == .empty ? Color(hex: 0xFF4A4A) : .white)
                         .shadow(color: .black.opacity(0.8), radius: 2)
                         .position(x: l.lowAmmo.x + dx, y: l.lowAmmo.y + dy)
@@ -295,7 +295,7 @@ struct MinimalHUD25: View {
                     .buttonStyle(.plain)
                     .frame(width: max(44, l.reload.width), height: max(44, l.reload.height))
                     .accessibilityIdentifier("reloadButton")
-                    .accessibilityLabel(L.lang == .ar ? "شحن" : "Recharge")
+                    .accessibilityLabel(L.lang == .ar ? "شحن" : L.tr("Recharge"))
                     .position(x: l.reload.midX + dx, y: l.reload.midY + dy)
                 // zoom chip above AIM
                 ZoomChip(step: hud.zoomStep, aiming: hud.aiming) { game.cycleZoom() }
@@ -305,15 +305,15 @@ struct MinimalHUD25: View {
                 aimRing(size: l.aim.width)
                     .position(x: l.aim.midX + dx, y: l.aim.midY + dy)
                 // FIRE ring(s)
-                InstantPress(minHit: max(88, l.fire.width), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
-                    RingFace(size: l.fire.width, label: empty ? (L.lang == .ar ? "اشحن" : "CHARGE") : (L.lang == .ar ? "رمي" : "FIRE"),
+                InstantPress(minHit: max(88, l.fire.width), a11y: L.lang == .ar ? "رمي" : L.tr("Fire"), onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
+                    RingFace(size: l.fire.width, label: empty ? (L.lang == .ar ? "اشحن" : L.tr("CHARGE")) : (L.lang == .ar ? "رمي" : L.tr("FIRE")),
                              tint: empty ? Theme.amber : Theme.magenta, pressed: pressed)
                 }
                 .accessibilityIdentifier("fireButton")
                 .position(x: l.fire.midX + dx, y: l.fire.midY + dy)
                 if let lf = l.fireLeft {
-                    InstantPress(minHit: max(72, lf.width), a11y: L.lang == .ar ? "رمي" : "Fire", onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
-                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : "FIRE", tint: Theme.magenta, pressed: pressed)
+                    InstantPress(minHit: max(72, lf.width), a11y: L.lang == .ar ? "رمي" : L.tr("Fire"), onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
+                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : L.tr("FIRE"), tint: Theme.magenta, pressed: pressed)
                     }
                     .accessibilityIdentifier("fireLeft")
                     .position(x: lf.midX + dx, y: lf.midY + dy)
@@ -344,7 +344,7 @@ struct MinimalHUD25: View {
                 // pick up: only when a pickup is aimed at / in reach (the game decides), small
                 if let pk = hud.pickupName {
                     Button { Haptics.shared.tap(); game.pickUpWeapon() } label: {
-                        Label((L.lang == .ar ? "شيل " : "Pick up ") + pk, systemImage: "hand.raised.fill")
+                        Label((L.lang == .ar ? "شيل " : L.tr("Pick up ")) + pk, systemImage: "hand.raised.fill")
                             .font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.black)
                             .padding(.horizontal, 10).frame(height: 28)
@@ -379,26 +379,26 @@ struct MinimalHUD25: View {
         if game.hudArenaActive {
             if let line = hud.arenaLine { parts.append(line) } else if let t = hud.arenaTitle { parts.append(t) }
             if hud.timeLeft > 0 && hud.timeLeft < 3000 { parts.append(SoloModeMenu.clock(Double(hud.timeLeft))) }
-            if let r = hud.respawnIn { parts.append(ar ? "ترجع بعد \(r)" : "BACK IN \(r)") }
+            if let r = hud.respawnIn { parts.append(ar ? "ترجع بعد \(r)" : L.trf("BACK IN {0}", "\(r)")) }
         } else {
             switch game.kind {
             case .solo:
-                parts.append(ar ? "الموجة \(max(1, hud.wave))" : "WAVE \(max(1, hud.wave))")
+                parts.append(ar ? "الموجة \(max(1, hud.wave))" : L.trf("WAVE {0}", "\(max(1, hud.wave))"))
                 parts.append("\(hud.score)")
                 if let b = hud.bossName { parts.append(b) }
             case .practice:
-                parts.append("\(hud.timeLeft)s"); parts.append(ar ? "حلقات \(hud.rings)" : "RINGS \(hud.rings)")
+                parts.append("\(hud.timeLeft)s"); parts.append(ar ? "حلقات \(hud.rings)" : L.trf("RINGS {0}", "\(hud.rings)"))
             case .timeAttack:
-                parts.append("\(hud.timeLeft)s"); parts.append(ar ? "تاغ \(hud.tags)" : "TAGS \(hud.tags)")
+                parts.append("\(hud.timeLeft)s"); parts.append(ar ? "تاغ \(hud.tags)" : L.trf("TAGS {0}", "\(hud.tags)"))
             case .defend:
-                parts.append(ar ? "الموجة \(max(1, hud.modeWave))/\(DefendRules.waves)" : "WAVE \(max(1, hud.modeWave))/\(DefendRules.waves)")
-                parts.append((ar ? "النواة " : "CORE ") + "\(Int(((hud.coreFrac ?? 1) * 100).rounded()))%")
+                parts.append(ar ? "الموجة \(max(1, hud.modeWave))/\(DefendRules.waves)" : L.trf("WAVE {0}/{1}", "\(max(1, hud.modeWave))", "\(DefendRules.waves)"))
+                parts.append((ar ? "النواة " : L.tr("CORE ")) + "\(Int(((hud.coreFrac ?? 1) * 100).rounded()))%")
             case .bossRush:
-                parts.append(ar ? "زعيم \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)" : "BOSS \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)")
+                parts.append(ar ? "زعيم \(min(BossRushRules.order.count, hud.rushIndex + 1))/\(BossRushRules.order.count)" : L.trf("BOSS {0}/{1}", "\(min(BossRushRules.order.count, hud.rushIndex + 1))", "\(BossRushRules.order.count)"))
                 parts.append(SoloModeMenu.clock(Double(hud.elapsed)))
             case .treasure:
                 parts.append(SoloModeMenu.clock(Double(hud.timeLeft)))
-                parts.append((ar ? "الآثار " : "ARTIFACTS ") + "\(hud.found)/\(game.hudTreasureTotal)")
+                parts.append((ar ? "الآثار " : L.tr("ARTIFACTS ")) + "\(hud.found)/\(game.hudTreasureTotal)")
             }
         }
         if hud.combo >= 3 { parts.append("x\(hud.mult)") }
@@ -406,7 +406,7 @@ struct MinimalHUD25: View {
     }
 
     private func aimRing(size: CGFloat) -> some View {
-        let label = L.lang == .ar ? "تنشين" : "AIM"
+        let label = L.lang == .ar ? "تنشين" : L.tr("AIM")
         return Group {
             if store.profile.settings.adsHold {
                 InstantPress(minHit: max(72, size), a11y: label, onChange: { game.setAim($0) }) { pressed in

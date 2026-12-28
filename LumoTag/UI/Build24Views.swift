@@ -81,7 +81,7 @@ struct ArenaTopPanel: View {
                 .frame(width: 200)
             }
             if let r = hud.respawnIn {
-                Text(L.lang == .ar ? "ترجع بعد \(r)" : "Back in \(r)").font(Theme.body(11, .heavy)).foregroundStyle(Theme.magenta)
+                Text(L.lang == .ar ? "ترجع بعد \(r)" : L.trf("Back in {0}", "\(r)")).font(Theme.body(11, .heavy)).foregroundStyle(Theme.magenta)
             }
         }
         .accessibilityIdentifier("arenaPanel")
@@ -107,7 +107,7 @@ struct PickupPrompt: View {
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised.fill").font(.system(size: 13, weight: .bold))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(L.lang == .ar ? "شيل" : "Pick up").font(Theme.body(11, .black))
+                    Text(L.lang == .ar ? "شيل" : L.tr("Pick up")).font(Theme.body(11, .black))
                     Text(name).font(Theme.body(9.5, .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
@@ -131,7 +131,7 @@ struct HomePlayPanel: View {
     var body: some View {
         let ar = L.lang == .ar
         VStack(alignment: .leading, spacing: 6) {
-            Text(ar ? "العب" : "PLAY").font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
+            Text(ar ? "العب" : L.tr("PLAY")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             HStack(spacing: 3) {
                 ForEach(ArenaGroup.allCases) { g in
                     Button { Haptics.shared.tap(); group = g } label: {
@@ -166,16 +166,16 @@ struct HomePlayPanel: View {
         switch g {
         case .training:
             return ArenaMode.allCases.filter { $0.group == .training }.map { ($0.title, $0.symbol, $0.subtitle, Color(hex: $0.hex)) }
-                + [(L.t("home.practice"), "circle.circle", ar ? "حلقات 60 ثانية" : "60 s of rings", Color(hex: 0x2EE6C8)),
-                   (ar ? "المدى البعيد" : "Long Range", "scope", ar ? "أهداف على 50/75/100 م" : "Targets at 50/75/100 m", Color(hex: 0x5BE36B))]
+                + [(L.t("home.practice"), "circle.circle", ar ? "حلقات 60 ثانية" : L.tr("60 s of rings"), Color(hex: 0x2EE6C8)),
+                   (ar ? "المدى البعيد" : L.tr("Long Range"), "scope", ar ? "أهداف على 50/75/100 م" : L.tr("Targets at 50/75/100 m"), Color(hex: 0x5BE36B))]
         case .solo:
-            return [(ar ? "فردي ضد الدرونات" : "Solo vs drones", "scope", ar ? "موجات، زعماء، 5 أطوار" : "Waves, bosses, 5 modes", Color(hex: 0xFF8A3D))]
+            return [(ar ? "فردي ضد الدرونات" : L.tr("Solo vs drones"), "scope", ar ? "موجات، زعماء، 5 أطوار" : L.tr("Waves, bosses, 5 modes"), Color(hex: 0xFF8A3D))]
         case .bots:
             return ArenaMode.allCases.filter { $0.group == .bots }.map { ($0.title, $0.symbol, $0.subtitle, Color(hex: $0.hex)) }
         case .room:
-            return [(ar ? "نفس الغرفة" : "Same room", "person.3.fill", ar ? "من 2 لـ 6 أصدقاء، بدون إنترنت" : "2–6 friends, no internet", Color(hex: 0xFF4F7B))]
+            return [(ar ? "نفس الغرفة" : L.tr("Same room"), "person.3.fill", ar ? "من 2 لـ 6 أصدقاء، بدون إنترنت" : L.tr("2–6 friends, no internet"), Color(hex: 0xFF4F7B))]
         case .online:
-            return [(ar ? "أونلاين" : "Online", "globe.asia.australia.fill", ar ? "لاعبين حقيقيين بـ Game Center" : "Real players via Game Center", Color(hex: 0x1FB2E6))]
+            return [(ar ? "أونلاين" : L.tr("Online"), "globe.asia.australia.fill", ar ? "لاعبين حقيقيين بـ Game Center" : L.tr("Real players via Game Center"), Color(hex: 0x1FB2E6))]
         }
     }
 
@@ -240,7 +240,7 @@ struct ArenaModeGrid: View {
         let ar = L.lang == .ar
         let keys = m == .aimDrills ? DrillKind.allCases.map { "\(m.rawValue).\($0.rawValue)" } : [m.rawValue]
         let best = keys.compactMap { store.profile.career.arenaBest[$0] }.max()
-        return best.map { (ar ? "أحسن: " : "Best: ") + "\($0)" }
+        return best.map { (ar ? "أحسن: " : L.tr("Best: ")) + "\($0)" }
     }
 }
 
@@ -262,7 +262,7 @@ struct ArenaIntroCard: View {
                     Image(systemName: mode.symbol).font(.system(size: 44, weight: .bold)).foregroundStyle(Color(hex: mode.hex))
                     Text(mode.title).font(Theme.title(18)).foregroundStyle(.white).multilineTextAlignment(.center)
                     if mode.usesRobots {
-                        Label(ar ? "روبوتات بس — بدون دم" : "Robots only — no blood", systemImage: "cpu").font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim)
+                        Label(ar ? "روبوتات بس — بدون دم" : L.tr("Robots only — no blood"), systemImage: "cpu").font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim)
                     }
                 }
                 .frame(width: 150)
@@ -272,7 +272,7 @@ struct ArenaIntroCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if mode.hasDifficulty {
-                        Text(ar ? "الصعوبة" : "Difficulty").font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
+                        Text(ar ? "الصعوبة" : L.tr("Difficulty")).font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
                         HStack(spacing: 4) {
                             ForEach(BotDifficulty.allCases) { d in
                                 let open = d.unlocked(botWins: store.profile.career.botWins)
@@ -290,7 +290,7 @@ struct ArenaIntroCard: View {
                             }
                         }
                         Text(ar ? "النخبة تنفتح بعد 3 فوز على «صعب»، والأسطورة بعد 10. المكافأة أكبر كل ما تصعب." :
-                                "Elite opens after 3 wins on Hard, Legend after 10. Harder = bigger rewards.")
+                                L.tr("Elite opens after 3 wins on Hard, Legend after 10. Harder = bigger rewards."))
                             .font(Theme.body(9.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     }
                     if mode == .aimDrills {
@@ -299,7 +299,7 @@ struct ArenaIntroCard: View {
                             .accessibilityIdentifier("drillPicker")
                     }
                     if !mode.givesXP {
-                        Text(ar ? "التدريب ما يعطي خبرة (حتى محد يزرعها)، بس يسجّل أحسن نتيجة." : "Training gives no XP (no farming); it keeps your personal best.")
+                        Text(ar ? "التدريب ما يعطي خبرة (حتى محد يزرعها)، بس يسجّل أحسن نتيجة." : L.tr("Training gives no XP (no farming); it keeps your personal best."))
                             .font(Theme.body(9.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
@@ -308,7 +308,7 @@ struct ArenaIntroCard: View {
                             .padding(.horizontal, 16).frame(height: 40)
                             .background(Capsule().fill(Color.white.opacity(0.12)))
                         Spacer()
-                        Button(ar ? "ابدأ" : "Start") { start(diff, drill) }
+                        Button(ar ? "ابدأ" : L.tr("Start")) { start(diff, drill) }
                             .buttonStyle(PlayButtonStyle())
                             .frame(width: 170)
                             .accessibilityIdentifier("arenaStart")
@@ -384,13 +384,13 @@ struct HomeProfileCard24: View {
                     NumberBar(value: XPText25.frac(level: lv.level, into: lv.into, needed: lv.needed), total: 1, tint: Theme.teal)
                 }
                 // season track
-                section(ar ? "مسار الموسم المجاني" : "Free season track") {
+                section(ar ? "مسار الموسم المجاني" : L.tr("Free season track")) {
                     HStack(spacing: 4) {
                         Text("\(store.seasonTier)/\(SeasonTrack.tiers)").font(Theme.num(10)).foregroundStyle(Theme.amber)
                             .environment(\.layoutDirection, .leftToRight)
                         NumberBar(value: Double(store.seasonTier), total: Double(SeasonTrack.tiers), tint: Theme.amber)
                         if SeasonTrack.tier(seasonXP: store.seasonXP) > c.seasonClaimed {
-                            Button(ar ? "استلم" : "Claim") { _ = store.claimSeason(); Haptics.shared.success() }
+                            Button(ar ? "استلم" : L.tr("Claim")) { _ = store.claimSeason(); Haptics.shared.success() }
                                 .font(Theme.body(9.5, .black)).foregroundStyle(.black)
                                 .padding(.horizontal, 6).frame(height: 20)
                                 .background(Capsule().fill(Theme.amber))
@@ -399,7 +399,7 @@ struct HomeProfileCard24: View {
                     }
                 }
                 // today's challenges as small cards
-                section(ar ? "تحديات اليوم" : "Today's challenges") {
+                section(ar ? "تحديات اليوم" : L.tr("Today's challenges")) {
                     ForEach(store.dailyChallenges.prefix(3)) { ch in
                         let p = min(store.dailyProgress(ch), ch.goal)
                         VStack(alignment: .leading, spacing: 2) {
@@ -417,7 +417,7 @@ struct HomeProfileCard24: View {
                     let w = store.weeklyChallenges
                     let wd = w.filter { store.dailyProgress($0) >= $0.goal }.count
                     HStack {
-                        Text(ar ? "الأسبوع" : "This week").font(Theme.body(9, .heavy)).foregroundStyle(.white.opacity(0.8))
+                        Text(ar ? "الأسبوع" : L.tr("This week")).font(Theme.body(9, .heavy)).foregroundStyle(.white.opacity(0.8))
                         Spacer(minLength: 2)
                         Text("\(wd)/\(w.count)").font(Theme.num(9)).foregroundStyle(Theme.magenta).environment(\.layoutDirection, .leftToRight)
                         Image(systemName: "flame.fill").font(.system(size: 9)).foregroundStyle(Theme.amber)
@@ -426,22 +426,22 @@ struct HomeProfileCard24: View {
                 }
                 // stats grid
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 4) {
-                    stat("sparkle", "\(c.kills)", ar ? "إسقاطات" : "Takedowns")
-                    stat("target", "\(c.weakSpots)", ar ? "نقاط ضعف" : "Weak spots")
-                    stat("ruler", "\(Int(c.longestShot))m", ar ? "أبعد رمية" : "Longest")
+                    stat("sparkle", "\(c.kills)", ar ? "إسقاطات" : L.tr("Takedowns"))
+                    stat("target", "\(c.weakSpots)", ar ? "نقاط ضعف" : L.tr("Weak spots"))
+                    stat("ruler", "\(Int(c.longestShot))m", ar ? "أبعد رمية" : L.tr("Longest"))
                     stat("trophy.fill", "\(store.profile.stats.wins + c.botWins)", L.t("stats.wins"))
                     stat("percent", "\(store.profile.stats.accuracyPercent)%", L.t("stats.accuracy"))
-                    stat("clock.fill", playTime(c.playSeconds), ar ? "وقت اللعب" : "Play time")
+                    stat("clock.fill", playTime(c.playSeconds), ar ? "وقت اللعب" : L.tr("Play time"))
                 }
                 // leagues
                 HStack(spacing: 4) {
                     let wl = WealthLeague.of(earned: TesterMode.active ? 1_000_000 : c.sparksEarned)
                     chip("crown.fill", wl.name, Color(hex: wl.hex))
-                    chip("square.grid.3x3.fill", (ar ? "مجموعة " : "Collector ") + "\(store.collectorPercent)%", Theme.teal)
+                    chip("square.grid.3x3.fill", (ar ? "مجموعة " : L.tr("Collector ")) + "\(store.collectorPercent)%", Theme.teal)
                 }
                 // last matches
                 if !c.recent.isEmpty {
-                    section(ar ? "آخر المباريات" : "Last matches") {
+                    section(ar ? "آخر المباريات" : L.tr("Last matches")) {
                         ForEach(Array(c.recent.suffix(3).reversed())) { m in
                             HStack(spacing: 4) {
                                 Circle().fill(m.won ? Theme.lime : Color(hex: 0xFF5A5A)).frame(width: 6, height: 6)
@@ -455,7 +455,7 @@ struct HomeProfileCard24: View {
                 Button { Haptics.shared.tap(); progress() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "checklist")
-                        Text(ar ? "التحديات والرتب" : "Challenges & ranks").lineLimit(1).minimumScaleFactor(0.75)
+                        Text(ar ? "التحديات والرتب" : L.tr("Challenges & ranks")).lineLimit(1).minimumScaleFactor(0.75)
                         Spacer(minLength: 0)
                         if store.claimableCount > 0 {
                             Text("\(store.claimableCount)").font(Theme.body(11, .black)).foregroundStyle(.black).frame(width: 18, height: 18).background(Circle().fill(Theme.amber))
@@ -530,8 +530,8 @@ enum MatchName {
         if let s = SoloModeKind(rawValue: key) { return s.title }
         let ar = L.lang == .ar
         switch key {
-        case "party": return ar ? "نفس الغرفة" : "Same room"
-        case "online": return ar ? "أونلاين" : "Online"
+        case "party": return ar ? "نفس الغرفة" : L.tr("Same room")
+        case "online": return ar ? "أونلاين" : L.tr("Online")
         default: return key
         }
     }
@@ -571,10 +571,10 @@ struct NameTierPicker: View {
     private func requirement(_ t: NameTier) -> String {
         let ar = L.lang == .ar
         let g = t.goals
-        var parts = [ar ? "مستوى \(t.level)" : "Lv \(t.level)"]
-        if g.kills > 0 { parts.append(ar ? "\(g.kills) إسقاط" : "\(g.kills) takedowns") }
-        if g.longShots > 0 { parts.append(ar ? "\(g.longShots) رمية ≥75م" : "\(g.longShots) shots ≥75 m") }
-        if g.streak > 0 { parts.append(ar ? "سلسلة \(g.streak) فوز" : "\(g.streak) win streak") }
+        var parts = [ar ? "مستوى \(t.level)" : L.trf("Lv {0}", "\(t.level)")]
+        if g.kills > 0 { parts.append(ar ? "\(g.kills) إسقاط" : L.trf("{0} takedowns", "\(g.kills)")) }
+        if g.longShots > 0 { parts.append(ar ? "\(g.longShots) رمية ≥75م" : L.trf("{0} shots ≥75 m", "\(g.longShots)")) }
+        if g.streak > 0 { parts.append(ar ? "سلسلة \(g.streak) فوز" : L.trf("{0} win streak", "\(g.streak)")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -595,67 +595,67 @@ struct Build24AccountSection: View {
     var body: some View {
         let ar = L.lang == .ar
         VStack(alignment: .leading, spacing: 10) {
-            card(ar ? "لون الاسم واللقب" : "Name colour & title") {
+            card(ar ? "لون الاسم واللقب" : L.tr("Name colour & title")) {
                 NameTierPicker()
                 Text(ar ? "الألوان العالية تحتاج سنين لعب: مستوى + إسقاطات + رميات بعيدة + سلسلة فوز." :
-                        "The top colours take years of play: level + takedowns + long shots + win streaks.")
+                        L.tr("The top colours take years of play: level + takedowns + long shots + win streaks."))
                     .font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
-            card(ar ? "تقدّمي" : "My progress") {
+            card(ar ? "تقدّمي" : L.tr("My progress")) {
                 Button(role: .destructive) { reset1 = true } label: {
-                    Label(ar ? "صفّر تقدّمي (من الصفر)" : "Reset my progress to zero", systemImage: "arrow.counterclockwise.circle.fill")
+                    Label(ar ? "صفّر تقدّمي (من الصفر)" : L.tr("Reset my progress to zero"), systemImage: "arrow.counterclockwise.circle.fill")
                         .font(Theme.body(MenuMetrics.body, .heavy))
                 }
                 .accessibilityIdentifier("resetProgress")
-                Text(resetDone ? (ar ? "تم. رجعت مستوى 1 وبدون شرارات أو فتوحات." : "Done. You're back to level 1 with no Sparks or unlocks.") :
+                Text(resetDone ? (ar ? "تم. رجعت مستوى 1 وبدون شرارات أو فتوحات." : L.tr("Done. You're back to level 1 with no Sparks or unlocks.")) :
                         (ar ? "يرجّعك مستوى 1: الخبرة، الشرارات، الأسلحة والأشكال المفتوحة، الإحصائيات والتحديات كلها تصير صفر. اسمك وإعداداتك يبقون. أطقم Pro المشتراة بفلوس ترجع بـ «استرجاع المشتريات»." :
-                            "Back to level 1: XP, Sparks, unlocked weapons and looks, stats and challenges all go to zero. Your name and settings stay. Pro packs bought with money come back with Restore Purchases."))
+                            L.tr("Back to level 1: XP, Sparks, unlocked weapons and looks, stats and challenges all go to zero. Your name and settings stay. Pro packs bought with money come back with Restore Purchases.")))
                     .font(Theme.body(MenuMetrics.caption)).foregroundStyle(resetDone ? Theme.lime : Theme.dim).fixedSize(horizontal: false, vertical: true)
-                Text((ar ? "الإصدار " : "Version ") + AppVersion25.text)
+                Text((ar ? "الإصدار " : L.tr("Version ")) + AppVersion25.text)
                     .font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                     .onTapGesture { if TesterMode.compiledIn { versionTaps += 1 } }
                     .accessibilityIdentifier("versionLabel")
             }
             if TesterMode.available && (versionTaps >= ProgressReset25.testerTaps || testerOn) {
-                card(ar ? "وضع المختبر (TestFlight بس)" : "Tester mode (TestFlight only)") {
-                    Toggle(ar ? "المختبر: افتح كل شي" : "Tester: unlock all", isOn: $testerOn)
+                card(ar ? "وضع المختبر (TestFlight بس)" : L.tr("Tester mode (TestFlight only)")) {
+                    Toggle(ar ? "المختبر: افتح كل شي" : L.tr("Tester: unlock all"), isOn: $testerOn)
                         .font(Theme.body(MenuMetrics.body, .heavy))
                         .accessibilityIdentifier("testerToggle")
                         .onChange(of: testerOn) { _, v in
                             if v { TesterMode.enabled = true; TesterMode.apply(to: store) } else { TesterMode.restoreNormal(to: store) }
                         }
                     if TesterMode.hasBackup {
-                        Button(ar ? "رجّع التقدّم الطبيعي" : "Back to normal progress") {
+                        Button(ar ? "رجّع التقدّم الطبيعي" : L.tr("Back to normal progress")) {
                             TesterMode.restoreNormal(to: store); testerOn = false
                         }
                         .font(Theme.body(MenuMetrics.body, .heavy)).foregroundStyle(Theme.amber)
                         .accessibilityIdentifier("testerRestore")
                     }
                     Text(ar ? "يشتغل بس بنسخ TestFlight والمطوّر. يفتح كل الأسلحة والأشكال والألوان والأوضاع ويعطي 999,999 شرارة وأعلى مستوى. ولا شي منه يروح لـ Game Center، والمشتريات الحقيقية ما تتغيّر. بنسخة المتجر ما يطلع أبداً." :
-                            "Only in TestFlight and developer builds. Unlocks every weapon, finish, colour and mode, gives 999,999 Sparks and the top level. Nothing from it reaches Game Center and real purchases are untouched. It never exists in the App Store version.")
+                            L.tr("Only in TestFlight and developer builds. Unlocks every weapon, finish, colour and mode, gives 999,999 Sparks and the top level. Nothing from it reaches Game Center and real purchases are untouched. It never exists in the App Store version."))
                         .font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            card(ar ? "حذف الحساب والبيانات" : "Delete account & data") {
+            card(ar ? "حذف الحساب والبيانات" : L.tr("Delete account & data")) {
                 Button(role: .destructive) { confirm1 = true } label: {
-                    Label(ar ? "احذف حسابي وكل بياناتي" : "Delete my account & data", systemImage: "trash.fill").font(Theme.body(MenuMetrics.body, .heavy))
+                    Label(ar ? "احذف حسابي وكل بياناتي" : L.tr("Delete my account & data"), systemImage: "trash.fill").font(Theme.body(MenuMetrics.body, .heavy))
                 }
                 .accessibilityIdentifier("deleteAccount")
                 Text(ar ? "يمسح كل شي على هذا الجهاز: المستوى، الشرارات، الإحصائيات، الإعدادات، قائمة الحظر، الجولة المحفوظة. مشترياتك تبقى بحساب Apple وترجع بـ «استرجاع المشتريات». تاريخ لوحات الصدارة بـ Game Center تديره Apple." :
-                        "Erases everything on this device: level, Sparks, stats, settings, block list, saved match. Your purchases stay with your Apple ID and come back with Restore Purchases. Game Center leaderboard history is managed by Apple.")
+                        L.tr("Erases everything on this device: level, Sparks, stats, settings, block list, saved match. Your purchases stay with your Apple ID and come back with Restore Purchases. Game Center leaderboard history is managed by Apple."))
                     .font(Theme.body(MenuMetrics.caption)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                Link(ar ? "بيانات Game Center عند Apple" : "Your Game Center data at Apple", destination: URL(string: "https://privacy.apple.com/")!)
+                Link(ar ? "بيانات Game Center عند Apple" : L.tr("Your Game Center data at Apple"), destination: URL(string: "https://privacy.apple.com/")!)
                     .font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             }
         }
-        .alert(ar ? "تصفّر تقدّمك؟" : "Reset your progress?", isPresented: $reset1) {
-            Button(ar ? "كمّل" : "Continue", role: .destructive) { reset2 = true }
+        .alert(ar ? "تصفّر تقدّمك؟" : L.tr("Reset your progress?"), isPresented: $reset1) {
+            Button(ar ? "كمّل" : L.tr("Continue"), role: .destructive) { reset2 = true }
             Button(L.t("common.back"), role: .cancel) {}
         } message: {
-            Text(ar ? "المستوى والشرارات وكل الفتوحات ترجع صفر." : "Level, Sparks and every unlock go back to zero.")
+            Text(ar ? "المستوى والشرارات وكل الفتوحات ترجع صفر." : L.tr("Level, Sparks and every unlock go back to zero."))
         }
-        .alert(ar ? "متأكد؟ ما ينرجع" : "Are you sure? This can't be undone", isPresented: $reset2) {
-            Button(ar ? "صفّر" : "Reset to zero", role: .destructive) {
+        .alert(ar ? "متأكد؟ ما ينرجع" : L.tr("Are you sure? This can't be undone"), isPresented: $reset2) {
+            Button(ar ? "صفّر" : L.tr("Reset to zero"), role: .destructive) {
                 TesterMode.wipe()          // no tester copy can come back over it
                 testerOn = false
                 store.profile = ProgressReset25.fresh(from: store.profile)
@@ -664,14 +664,14 @@ struct Build24AccountSection: View {
             }
             Button(L.t("common.back"), role: .cancel) {}
         }
-        .alert(ar ? "تحذف كل شي؟" : "Delete everything?", isPresented: $confirm1) {
-            Button(ar ? "كمّل" : "Continue", role: .destructive) { confirm2 = true }
+        .alert(ar ? "تحذف كل شي؟" : L.tr("Delete everything?"), isPresented: $confirm1) {
+            Button(ar ? "كمّل" : L.tr("Continue"), role: .destructive) { confirm2 = true }
             Button(L.t("common.back"), role: .cancel) {}
         } message: {
-            Text(ar ? "تقدّمك كله ينمسح من هذا الجهاز." : "All your progress on this device will be erased.")
+            Text(ar ? "تقدّمك كله ينمسح من هذا الجهاز." : L.tr("All your progress on this device will be erased."))
         }
-        .alert(ar ? "متأكد؟ ما ينرجع" : "Are you sure? This can't be undone", isPresented: $confirm2) {
-            Button(ar ? "احذف نهائياً" : "Delete permanently", role: .destructive) {
+        .alert(ar ? "متأكد؟ ما ينرجع" : L.tr("Are you sure? This can't be undone"), isPresented: $confirm2) {
+            Button(ar ? "احذف نهائياً" : L.tr("Delete permanently"), role: .destructive) {
                 AccountWipe.wipe()
                 BlockList.clear()
                 var p = Profile()

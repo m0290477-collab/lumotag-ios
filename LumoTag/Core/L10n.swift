@@ -1,16 +1,15 @@
 import Foundation
 
 /// String tables. English and Arabic are written in code (both ship together and the in-app switch is instant);
-/// build 26 adds 14 more languages: their text comes from Resources/tr26.json (machine-translated from the English,
-/// keyed by the English text), and anything missing there falls back to English.
+/// build 27 ships the 14 other languages: their text comes from Resources/tr27.json (offline machine translation of
+/// the English plus a hand-checked glossary, keyed by the English text / template), anything missing falls back to English.
 enum Lang: String, CaseIterable, Codable {
     case en, ar
     case id, ja, ru, de, fr, it
     case zhHans = "zh-Hans", zhHant = "zh-Hant"
     case ko, vi, pl, ms, ur, bn
-    /// Build 26 (owner 2026-12-27): only English and Arabic are translated so far. The other 14 show in the picker as
-    /// "Coming soon" and cannot be picked; a save or device language that names one of them plays in English.
-    var available: Bool { self == .en || self == .ar }
+    /// Build 27 (owner 2026-12-28): all 16 languages are translated and can be picked (no "Coming soon" state).
+    var available: Bool { true }
     /// This language if it can be played now, otherwise English.
     var playable: Lang { available ? self : .en }
     static var selectable: [Lang] { allCases.filter(\.available) }
@@ -89,9 +88,9 @@ enum L {
     /// Current language, mirrored from `ProfileStore.settings.lang` so plain functions can read it.
     static var lang: Lang = .ar
 
-    /// Build 26: translations for the 14 added languages, [lang: [english text: translated text]].
+    /// Build 27: translations for the 14 added languages, [lang: [english text: translated text]].
     static let extra: [String: [String: String]] = {
-        guard let u = Bundle.main.url(forResource: "tr26", withExtension: "json"), let d = try? Data(contentsOf: u),
+        guard let u = Bundle.main.url(forResource: "tr27", withExtension: "json"), let d = try? Data(contentsOf: u),
               let m = try? JSONDecoder().decode([String: [String: String]].self, from: d) else { return [:] }
         return m
     }()
@@ -101,6 +100,18 @@ enum L {
         guard lang != .en, lang != .ar, let t = extra[lang.rawValue]?[english], !t.isEmpty else { return english }
         return t
     }
+
+    /// Build 27: an English template with {0}, {1} ... for `args` (from `cond ? "عربي \(x)" : "English \(x)"`), in the
+    /// current added language when translated, else the English with the values put back in.
+    static func trf(_ template: String, _ args: String...) -> String {
+        var out = template
+        if lang != .en, lang != .ar, let t = extra[lang.rawValue]?[template], !t.isEmpty { out = t }
+        for (i, a) in args.enumerated() { out = out.replacingOccurrences(of: "{\(i)}", with: a) }
+        return out
+    }
+
+    /// True when the current added language has its own text for this English (tests / coverage).
+    static func translated(_ english: String, in l: Lang) -> Bool { extra[l.rawValue]?[english].map { !$0.isEmpty } ?? false }
 
     /// Build 26: an English / Arabic pair written in code (`isAr ? arabic : english` before build 26). Arabic when
     /// `isAr`, English in English, else the added language's text for the English template `key` (the English with

@@ -153,7 +153,7 @@ extension SoloGame {
         case .botsTDM:
             alliesFrame(pose, dt: dt)
             refillRobots(ArenaRules.tdmTargetAlive(botDifficulty), dt: dt)
-            hud.arenaLine = (L.lang == .ar ? "فريقك " : "YOU ") + "\(b24.mine) – \(b24.theirs)" + (L.lang == .ar ? " روبوتات" : " BOTS")
+            hud.arenaLine = (L.lang == .ar ? "فريقك " : L.tr("YOU ")) + "\(b24.mine) – \(b24.theirs)" + (L.lang == .ar ? " روبوتات" : L.tr(" BOTS"))
             hud.arenaFrac = Double(b24.mine) / Double(ArenaRules.tdmTarget)
             hud.arenaFracB = Double(b24.theirs) / Double(ArenaRules.tdmTarget)
             if b24.mine >= ArenaRules.tdmTarget { endArena(won: true) }
@@ -162,13 +162,13 @@ extension SoloGame {
         case .weaponLadder:
             refillRobots(3, dt: dt)
             let total = ArenaRules.ladderWeapons().count
-            hud.arenaLine = (L.lang == .ar ? "السلّم " : "Ladder ") + "\(min(b24.mine + 1, total))/\(total) · \(loadout.current.name)"
+            hud.arenaLine = (L.lang == .ar ? "السلّم " : L.tr("Ladder ")) + "\(min(b24.mine + 1, total))/\(total) · \(loadout.current.name)"
             hud.arenaFrac = Double(b24.mine) / Double(total)
             if left <= 0 { endArena(won: false) }
         case .zoneControl:
             zoneFrame(pose, dt: dt)
             refillRobots(3, dt: dt)
-            hud.arenaLine = (L.lang == .ar ? "سيطرتك " : "You ") + "\(Int(b24.mineF))% · " + (L.lang == .ar ? "الروبوتات " : "Bots ") + "\(Int(b24.theirsF))%"
+            hud.arenaLine = (L.lang == .ar ? "سيطرتك " : L.tr("You ")) + "\(Int(b24.mineF))% · " + (L.lang == .ar ? "الروبوتات " : L.tr("Bots ")) + "\(Int(b24.theirsF))%"
             hud.arenaFrac = b24.mineF / 100
             hud.arenaFracB = b24.theirsF / 100
             if b24.mineF >= 100 { endArena(won: true) }
@@ -177,7 +177,7 @@ extension SoloGame {
         case .captureCore:
             captureFrame(pose)
             refillRobots(3, dt: dt)
-            hud.arenaLine = (L.lang == .ar ? "خطفت " : "Captures ") + "\(b24.mine)/\(ArenaRules.captureTarget)" + (b24.carrying ? (L.lang == .ar ? " · ارجع لقاعدتك!" : " · bring it home!") : "")
+            hud.arenaLine = (L.lang == .ar ? "خطفت " : L.tr("Captures ")) + "\(b24.mine)/\(ArenaRules.captureTarget)" + (b24.carrying ? (L.lang == .ar ? " · ارجع لقاعدتك!" : L.tr(" · bring it home!")) : "")
             hud.arenaFrac = Double(b24.mine) / Double(ArenaRules.captureTarget)
             if b24.mine >= ArenaRules.captureTarget { endArena(won: true) } else if left <= 0 { endArena(won: false) }
         case .survival:
@@ -185,17 +185,17 @@ extension SoloGame {
                 b24.spawnDelay -= Double(dt)
                 if b24.spawnDelay <= 0 { nextSurvivalWave() }
             }
-            hud.arenaLine = (L.lang == .ar ? "الموجة " : "Wave ") + "\(b24.wave) · " + (L.lang == .ar ? "إسقاطات " : "Takedowns ") + "\(b24.kills)"
+            hud.arenaLine = (L.lang == .ar ? "الموجة " : L.tr("Wave ")) + "\(b24.wave) · " + (L.lang == .ar ? "إسقاطات " : L.tr("Takedowns ")) + "\(b24.kills)"
         case .sniperDuel:
             sniperFrame(pose)
-            hud.arenaLine = (L.lang == .ar ? "قنّاصة " : "Snipers ") + "\(b24.kills)/8"
+            hud.arenaLine = (L.lang == .ar ? "قنّاصة " : L.tr("Snipers ")) + "\(b24.kills)/8"
             hud.arenaFrac = Double(b24.kills) / 8
             if b24.kills >= 8 { endArena(won: true) } else if left <= 0 { endArena(won: false) }
         case .oneShot:
-            hud.arenaLine = (L.lang == .ar ? "الجولة " : "Round ") + "\(min(b24.round, ArenaRules.oneShotRounds))/\(ArenaRules.oneShotRounds) · \(b24.mine)–\(b24.theirs)"
+            hud.arenaLine = (L.lang == .ar ? "الجولة " : L.tr("Round ")) + "\(min(b24.round, ArenaRules.oneShotRounds))/\(ArenaRules.oneShotRounds) · \(b24.mine)–\(b24.theirs)"
             if drones.isEmpty && spawnQueue.isEmpty && b24.spawnDelay <= 0 && b24.respawnUntil <= now {
                 b24.mine += 1
-                banner(L.lang == .ar ? "ربحت الجولة" : "ROUND WON", color: 0x5BE36B)
+                banner(L.lang == .ar ? "ربحت الجولة" : L.tr("ROUND WON"), color: 0x5BE36B)
                 afterOneShotRound()
             } else if b24.spawnDelay > 0 {
                 b24.spawnDelay -= Double(dt)
@@ -276,7 +276,7 @@ extension SoloGame {
         case .oneShot:
             guard b24.respawnUntil <= now else { return }
             b24.theirs += 1
-            banner(L.lang == .ar ? "خسرت الجولة" : "ROUND LOST", color: 0xFF4A4A, sound: .lose)
+            banner(L.lang == .ar ? "خسرت الجولة" : L.tr("ROUND LOST"), color: 0xFF4A4A, sound: .lose)
             clearRobots()
             afterOneShotRound()
         default:
@@ -287,7 +287,7 @@ extension SoloGame {
             orbs.forEach { releaseOrb($0.entity) }
             orbs.removeAll()
             engine.respawn()
-            banner(L.lang == .ar ? "انطفيت — ترجع بعد 3" : "DOWN — back in 3", color: 0xFF4A4A, sound: .lose)
+            banner(L.lang == .ar ? "انطفيت — ترجع بعد 3" : L.tr("DOWN — back in 3"), color: 0xFF4A4A, sound: .lose)
         }
     }
 
@@ -348,7 +348,7 @@ extension SoloGame {
             core.beam(from: shooter.position, to: a.position, color: UIColor(hex: 0xFF3B3B), width: 0.008)
             core.burst(at: a.position, color: UIColor(hex: 0x3DF5FF), count: 10)
             b24.theirs += 1
-            popup(L.lang == .ar ? "روبوت حليف انطفى" : "ALLY BOT DOWN", at: a.position, color: 0xFF4A4A, big: false)
+            popup(L.lang == .ar ? "روبوت حليف انطفى" : L.tr("ALLY BOT DOWN"), at: a.position, color: 0xFF4A4A, big: false)
         }
     }
 
@@ -365,7 +365,7 @@ extension SoloGame {
         applyZoom()
         syncWeaponHUD()
         if announce {
-            banner(b.name.uppercased(), sub: L.lang == .ar ? "سلاح جديد" : "NEW WEAPON", color: 0xFFC13D, sound: .perk)
+            banner(b.name.uppercased(), sub: L.lang == .ar ? "سلاح جديد" : L.tr("NEW WEAPON"), color: 0xFFC13D, sound: .perk)
             Haptics.shared.success()
         }
     }
@@ -434,7 +434,7 @@ extension SoloGame {
         core.burst(at: w.pos + SIMD3<Float>(0, 0.2, 0), color: UIColor(hex: 0xFFC13D), count: 16)
         SFX.shared.play(.perk)
         Haptics.shared.success()
-        popup((L.lang == .ar ? "شلت " : "PICKED UP ") + w.blaster.name, at: w.pos, color: 0xFFC13D, big: true)
+        popup((L.lang == .ar ? "شلت " : L.tr("PICKED UP ")) + w.blaster.name, at: w.pos, color: 0xFFC13D, big: true)
         hud.pickupName = nil
     }
 
@@ -471,12 +471,12 @@ extension SoloGame {
                 b24.mine += 1
                 b24.carrying = false
                 ce.position = cp
-                banner(L.lang == .ar ? "خطفت النواة!" : "CORE CAPTURED!", sub: "\(b24.mine)/\(ArenaRules.captureTarget)", color: 0x3DF5FF, sound: .win)
+                banner(L.lang == .ar ? "خطفت النواة!" : L.tr("CORE CAPTURED!"), sub: "\(b24.mine)/\(ArenaRules.captureTarget)", color: 0x3DF5FF, sound: .win)
                 Haptics.shared.success()
             }
         } else if b24.respawnUntil <= now && flat(pose.pos, cp) < ArenaRules.captureRadius {
             b24.carrying = true
-            banner(L.lang == .ar ? "عندك النواة" : "YOU HAVE THE CORE", sub: L.lang == .ar ? "ارجع لقاعدتك" : "Bring it home", color: 0xFF4F7B, sound: .streak)
+            banner(L.lang == .ar ? "عندك النواة" : L.tr("YOU HAVE THE CORE"), sub: L.lang == .ar ? "ارجع لقاعدتك" : L.tr("Bring it home"), color: 0xFF4F7B, sound: .streak)
             Haptics.shared.heavy()
         }
         if let s = ce.findEntity(named: "spin") { s.orientation = simd_quatf(angle: Float(now) * 1.2, axis: [0, 1, 0]) }
@@ -485,7 +485,7 @@ extension SoloGame {
     func dropCore() {
         b24.carrying = false
         if let cp = b24.corePos { b24.coreEntity?.position = cp }
-        popup(L.lang == .ar ? "النواة رجعت" : "CORE RETURNED", at: nil, color: 0xFF4A4A, big: true)
+        popup(L.lang == .ar ? "النواة رجعت" : L.tr("CORE RETURNED"), at: nil, color: 0xFF4A4A, big: true)
     }
 
     // MARK: Survival / one shot / sniper duel
@@ -497,7 +497,7 @@ extension SoloGame {
         queueRobots(ArenaRules.survivalCount(wave: b24.wave, cap: cap))
         b24.spawnDelay = 2.0
         engine.heal(10)
-        banner((L.lang == .ar ? "الموجة " : "WAVE ") + "\(b24.wave)", color: 0xD7263D, sound: .wave)
+        banner((L.lang == .ar ? "الموجة " : L.tr("WAVE ")) + "\(b24.wave)", color: 0xD7263D, sound: .wave)
     }
 
     func nextOneShotRound() {
@@ -505,7 +505,7 @@ extension SoloGame {
         engine.respawn()
         queueRobots(3)
         spawnTimer = 0.5
-        banner((L.lang == .ar ? "الجولة " : "ROUND ") + "\(b24.round)", color: 0xFFE066, sound: .wave)
+        banner((L.lang == .ar ? "الجولة " : L.tr("ROUND ")) + "\(b24.round)", color: 0xFFE066, sound: .wave)
     }
 
     func afterOneShotRound() {
@@ -644,7 +644,7 @@ extension SoloGame {
         let shots = max(engine.beamsFired, b24.hits)
         let acc = shots > 0 ? b24.hits * 100 / shots : 0
         let avg = b24.reactions.isEmpty ? 0 : b24.reactions.reduce(0, +) / Double(b24.reactions.count)
-        return (L.lang == .ar ? "إصابات " : "Hits ") + "\(b24.hits) · \(acc)% · " + String(format: "%.2fs", avg)
+        return (L.lang == .ar ? "إصابات " : L.tr("Hits ")) + "\(b24.hits) · \(acc)% · " + String(format: "%.2fs", avg)
     }
 
     // MARK: - End

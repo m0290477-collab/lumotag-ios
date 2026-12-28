@@ -80,25 +80,25 @@ struct SetPartsStrip: View {
     var body: some View {
         let ar = L.lang == .ar
         HStack(spacing: 8) {
-            part(ar ? "الطلاء" : "Finish") {
-                if let f = spec.finish { FinishThumb(model: blaster.model, skin: f, height: 22) } else { WeaponThumb(model: blaster.model, height: 22) }
+            part(ar ? "الطلاء" : L.tr("Finish")) {
+                if let f = spec.finish { FinishThumb(model: blaster.gearKey, skin: f, height: 22) } else { WeaponThumb(model: blaster.gearKey, height: 22) }
             }
-            part(ar ? "الشعاع" : "Beam") {
+            part(ar ? "الشعاع" : L.tr("Beam")) {
                 Capsule().fill(LinearGradient(colors: [.white, spec.tracer.color, spec.tracer.color.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
                     .frame(width: 40, height: 5).shadow(color: spec.tracer.color, radius: 4)
             }
-            part(ar ? "الإصابة" : "Hit") {
+            part(ar ? "الإصابة" : L.tr("Hit")) {
                 if let p = spec.proEffect { EmblemCanvas(art: EmblemArt.id(fx: p), hex: p.b, medallion: false).frame(width: 26, height: 26) }
                 else { EmblemCanvas(art: EmblemArt.id(for: spec.effect), hex: spec.tracer.hex, medallion: false).frame(width: 26, height: 26) }
             }
-            part(ar ? "الباعث" : "Emitter") {
+            part(ar ? "الباعث" : L.tr("Emitter")) {
                 let c = Color(hex: spec.muzzle ?? spec.tracer.hex)
                 ZStack {
                     Circle().fill(RadialGradient(colors: [.white, c, c.opacity(0)], center: .center, startRadius: 0, endRadius: 13)).frame(width: 26, height: 26)
                 }
             }
             if let ch = spec.charm {
-                part(ar ? "الميدالية" : "Charm") { SwingingCharm(charm: ch, size: 24).frame(height: 30, alignment: .top) }
+                part(ar ? "الميدالية" : L.tr("Charm")) { SwingingCharm(charm: ch, size: 24).frame(height: 30, alignment: .top) }
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -130,20 +130,20 @@ struct TryFinishedCard: View {
         let ar = L.lang == .ar
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(ar ? "انتهت التجربة" : "Try finished").font(Theme.display(18)).foregroundStyle(.white)
+                Text(ar ? "انتهت التجربة" : L.tr("Try finished")).font(Theme.display(18)).foregroundStyle(.white)
                 if showStats {
                     HStack(spacing: 12) {
-                        stat(ar ? "طلقات" : "Shots", "\(stats.shots)", Theme.dim)
-                        stat(ar ? "إصابات" : "Hits", "\(stats.hits)", Theme.cyan)
-                        stat(ar ? "طفّيت" : "Takedowns", "\(stats.kills)", Color(hex: 0xFF5A4F))
-                        stat(ar ? "الدقة" : "Accuracy", "\(stats.accuracy)%", Theme.amber)
+                        stat(ar ? "طلقات" : L.tr("Shots"), "\(stats.shots)", Theme.dim)
+                        stat(ar ? "إصابات" : L.tr("Hits"), "\(stats.hits)", Theme.cyan)
+                        stat(ar ? "طفّيت" : L.tr("Takedowns"), "\(stats.kills)", Color(hex: 0xFF5A4F))
+                        stat(ar ? "الدقة" : L.tr("Accuracy"), "\(stats.accuracy)%", Theme.amber)
                     }
                     .accessibilityIdentifier("tryStats")
                 }
             }
             Spacer(minLength: 8)
-            Button(ar ? "مرة ثانية" : "Again", action: again).buttonStyle(NeonButtonStyle(color: Theme.amber)).frame(maxWidth: 170)
-            Button(ar ? "رجوع للمتجر" : "Back to Store", action: back).buttonStyle(NeonButtonStyle(color: Theme.cyan)).frame(maxWidth: 190)
+            Button(ar ? "مرة ثانية" : L.tr("Again"), action: again).buttonStyle(NeonButtonStyle(color: Theme.amber)).frame(maxWidth: 170)
+            Button(ar ? "رجوع للمتجر" : L.tr("Back to Store"), action: back).buttonStyle(NeonButtonStyle(color: Theme.cyan)).frame(maxWidth: 190)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.navy.opacity(0.92)))

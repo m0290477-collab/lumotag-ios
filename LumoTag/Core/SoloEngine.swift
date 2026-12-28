@@ -11,11 +11,11 @@ enum DroneKind: String, Codable, CaseIterable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .mote: return ar ? "كشّاف" : "Scout"
-        case .dart: return ar ? "سهم" : "Dart"
-        case .bastion: return ar ? "حصن" : "Bastion"
-        case .stinger: return ar ? "لسّاع" : "Stinger"
-        case .seeker: return ar ? "مطارد" : "Seeker"
+        case .mote: return ar ? "كشّاف" : L.tr("Scout")
+        case .dart: return ar ? "سهم" : L.tr("Dart")
+        case .bastion: return ar ? "حصن" : L.tr("Bastion")
+        case .stinger: return ar ? "لسّاع" : L.tr("Stinger")
+        case .seeker: return ar ? "مطارد" : L.tr("Seeker")
         }
     }
     var hex: UInt32 { switch self { case .mote: return 0x3DF5FF; case .dart: return 0xB6FF3B; case .bastion: return 0x8A7CFF; case .stinger: return 0xFF4FD8; case .seeker: return 0xFFB547 } }
@@ -25,7 +25,7 @@ enum BossKind: String, Codable, CaseIterable {
     case prismCore, twinComets, orbitMother, eclipse, glacierEye
     var en: String { switch self { case .prismCore: return "Lamassu Guardian"; case .twinComets: return "Twin Stars"; case .orbitMother: return "Moon of Ur"; case .eclipse: return "Winged Bull"; case .glacierEye: return "Eye of the Marshes" } }
     var ar: String { switch self { case .prismCore: return "حارس اللاماسو"; case .twinComets: return "النجمتان"; case .orbitMother: return "قمر أور"; case .eclipse: return "الثور المجنح"; case .glacierEye: return "عين الأهوار" } }
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     var hex: UInt32 { switch self { case .prismCore: return 0xFF4FD8; case .twinComets: return 0xFFB547; case .orbitMother: return 0x8A7CFF; case .eclipse: return 0xFF7A6B; case .glacierEye: return 0x3DF5FF } }
     var baseHP: Int { switch self { case .prismCore: return 420; case .twinComets: return 360; case .orbitMother: return 520; case .eclipse: return 600; case .glacierEye: return 680 } }
     var fireEvery: Double { switch self { case .prismCore: return 1.4; case .twinComets: return 1.0; case .orbitMother: return 1.6; case .eclipse: return 1.2; case .glacierEye: return 0.9 } }
@@ -44,25 +44,25 @@ enum SoloPerk: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .mend: return ar ? "ترميم" : "Mend"
-        case .rapid: return ar ? "سرعة" : "Rapid"
-        case .pierce: return ar ? "اختراق" : "Pierce"
-        case .burst: return ar ? "انفجار ضوئي" : "Light Burst"
-        case .buddy: return ar ? "رفيق درون" : "Buddy Drone"
-        case .stun: return ar ? "صعقة" : "Static"
-        case .focus: return ar ? "تركيز النواة" : "Core Focus"
+        case .mend: return ar ? "ترميم" : L.tr("Mend")
+        case .rapid: return ar ? "سرعة" : L.tr("Rapid")
+        case .pierce: return ar ? "اختراق" : L.tr("Pierce")
+        case .burst: return ar ? "انفجار ضوئي" : L.tr("Light Burst")
+        case .buddy: return ar ? "رفيق درون" : L.tr("Buddy Drone")
+        case .stun: return ar ? "صعقة" : L.tr("Static")
+        case .focus: return ar ? "تركيز النواة" : L.tr("Core Focus")
         }
     }
     var detail: String {
         let ar = L.lang == .ar
         switch self {
-        case .mend: return ar ? "+40 درع الآن و+10 أقصى" : "+40 shield now, +10 max"
-        case .rapid: return ar ? "الإطلاق أسرع 15٪" : "Beams 15% faster"
-        case .pierce: return ar ? "الشعاع يعبر للدرون اللي وراه" : "Beams pass to the next drone"
-        case .burst: return ar ? "الدرون المطفي يضرب اللي جنبه" : "Cleared drones splash nearby"
-        case .buddy: return ar ? "درون صديق يساعدك" : "A friendly drone helps out"
-        case .stun: return ar ? "كل 5 إصابات توقف الدرون" : "Every 5th hit freezes a drone"
-        case .focus: return ar ? "إصابة النواة ×2" : "Core hits deal ×2"
+        case .mend: return ar ? "+40 درع الآن و+10 أقصى" : L.tr("+40 shield now, +10 max")
+        case .rapid: return ar ? "الإطلاق أسرع 15٪" : L.tr("Beams 15% faster")
+        case .pierce: return ar ? "الشعاع يعبر للدرون اللي وراه" : L.tr("Beams pass to the next drone")
+        case .burst: return ar ? "الدرون المطفي يضرب اللي جنبه" : L.tr("Cleared drones splash nearby")
+        case .buddy: return ar ? "درون صديق يساعدك" : L.tr("A friendly drone helps out")
+        case .stun: return ar ? "كل 5 إصابات توقف الدرون" : L.tr("Every 5th hit freezes a drone")
+        case .focus: return ar ? "إصابة النواة ×2" : L.tr("Core hits deal ×2")
         }
     }
 }

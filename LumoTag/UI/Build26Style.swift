@@ -112,7 +112,7 @@ struct GearArt: View {
                     Image(uiImage: ui).resizable().interpolation(.high).scaledToFill()
                         .frame(width: g.size.width, height: g.size.height)
                 } else {
-                    WeaponThumb(model: blaster.model, height: g.size.height * 0.5)
+                    WeaponThumb(model: blaster.gearKey, height: g.size.height * 0.5)
                 }
             }
             .frame(width: g.size.width, height: g.size.height)

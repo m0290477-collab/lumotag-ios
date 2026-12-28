@@ -78,6 +78,8 @@ struct RootView: View {
     /// Age answered (12+), safety ticked and the current terms accepted: the gate is skipped and Game Center signs in quietly.
     private func gateSatisfied() -> Bool {
         guard let b = AgeGate().stored, b.canPlay else { return false }
+        // build 27: the first-launch language picker must have been answered (shown once for older installs too)
+        guard !FirstLanguagePicker.needed(store.profile.settings) else { return false }
         // build 26: month + year must have been picked on the new age wheels (asked once more for older installs)
         guard store.profile.settings.birthYear > 0 || ProcessInfo.processInfo.arguments.contains("-uitest") else { return false }
         return store.profile.settings.safetyAccepted && store.profile.termsVersion >= TermsInfo.version

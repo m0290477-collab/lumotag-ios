@@ -322,7 +322,7 @@ struct PlayMode25: Identifiable, Equatable {
 
     func locked(level: Int, tester: Bool = TesterMode.active) -> Bool { !tester && level < unlockLevel }
     var unlockText: String {
-        L.lang == .ar ? "ينفتح بالمستوى \(unlockLevel)" : "Unlocks at level \(unlockLevel)"
+        L.lang == .ar ? "ينفتح بالمستوى \(unlockLevel)" : L.trf("Unlocks at level {0}", "\(unlockLevel)")
     }
 }
 
@@ -599,11 +599,8 @@ enum DeviceClass25 {
 // MARK: - Default language (audit I8)
 
 enum LangDefault25 {
-    /// First launch: Arabic when the device's first preferred language is Arabic, English otherwise.
-    static func from(preferred: [String]) -> Lang {
-        guard let f = preferred.first?.lowercased() else { return .en }
-        return f.hasPrefix("ar") ? .ar : .en
-    }
+    /// First launch: the device's preferred language when the game has it (build 27: all 16), English otherwise.
+    static func from(preferred: [String]) -> Lang { Lang.match(preferred) }
 }
 
 // MARK: - Top level shows MAX (audit M7)
@@ -627,15 +624,15 @@ enum RestoreOutcome25 {
         switch (sync, n) {
         case (_, let k) where k > 0:
             return ar ? "رجّعنا \(k) من مشترياتك. حزم الشرارات تنضاف وقت الشراء وما تحتاج استرجاع." :
-                        "Restored \(k) item\(k == 1 ? "" : "s"). Spark packs are added when bought and don't need restoring."
+                        L.trf("Restored {0} item{1}. Spark packs are added when bought and don't need restoring.", "\(k)", "\(k == 1 ? "" : "s")")
         case (.cancelled, _):
-            return ar ? "انلغى الاسترجاع." : "Restore cancelled."
+            return ar ? "انلغى الاسترجاع." : L.tr("Restore cancelled.")
         case (.failed, _):
             return ar ? "ما قدرنا نتصل بمتجر Apple. تأكد من الإنترنت وجرّب مرة ثانية." :
-                        "Couldn't reach the App Store. Check your connection and try again."
+                        L.tr("Couldn't reach the App Store. Check your connection and try again.")
         default:
             return ar ? "ما لگينا أطقم Pro سابقة على هذا الحساب. حزم الشرارات تنضاف وقت الشراء وما تحتاج استرجاع." :
-                        "No Pro packs found for this Apple ID. Spark packs are added when bought and don't need restoring."
+                        L.tr("No Pro packs found for this Apple ID. Spark packs are added when bought and don't need restoring.")
         }
     }
 }

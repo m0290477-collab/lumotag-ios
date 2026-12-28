@@ -52,8 +52,8 @@ enum FireMode: String, Codable, CaseIterable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .simple: return ar ? "بسيط (رمي تلقائي)" : "Simple (auto-fire)"
-        case .advanced: return ar ? "متقدّم (يدوي)" : "Advanced (manual)"
+        case .simple: return ar ? "بسيط (رمي تلقائي)" : L.tr("Simple (auto-fire)")
+        case .advanced: return ar ? "متقدّم (يدوي)" : L.tr("Advanced (manual)")
         }
     }
 }
@@ -173,7 +173,7 @@ enum LongShotRule {
     static func banner(_ d: Float) -> String? {
         guard d >= minDistance else { return nil }
         let m = Int(d.rounded())
-        return L.lang == .ar ? "رمية بعيدة \(m) م" : "LONG SHOT \(m) m"
+        return L.lang == .ar ? "رمية بعيدة \(m) م" : L.trf("LONG SHOT {0} m", "\(m)")
     }
 }
 
@@ -238,7 +238,7 @@ enum BlockList {
 
 /// Names of other players (Game Center aliases, lobby names) as shown on this phone: cleaned by NameFilter.
 enum PlayerName {
-    static var fallback: String { L.lang == .ar ? "لاعب" : "Player" }
+    static var fallback: String { L.lang == .ar ? "لاعب" : L.tr("Player") }
     static func shown(_ s: String) -> String { NameFilter.sanitised(s) ?? fallback }
 }
 

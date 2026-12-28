@@ -57,14 +57,14 @@ private struct SpendConfirmModifier: ViewModifier {
     let balance: Int
     func body(content: Content) -> some View {
         let ar = L.lang == .ar
-        content.alert(ar ? "تأكيد الصرف" : "Spend Sparks?",
+        content.alert(ar ? "تأكيد الصرف" : L.tr("Spend Sparks?"),
                       isPresented: Binding(get: { request != nil }, set: { if !$0 { request = nil } }),
                       presenting: request) { r in
-            Button(ar ? "اصرف ✦\(r.cost)" : "Spend ✦\(r.cost)") { r.action(); request = nil }
-            Button(ar ? "لا، رجوع" : "Cancel", role: .cancel) { request = nil }
+            Button(ar ? "اصرف ✦\(r.cost)" : L.trf("Spend ✦{0}", "\(r.cost)")) { r.action(); request = nil }
+            Button(ar ? "لا، رجوع" : L.tr("Cancel"), role: .cancel) { request = nil }
         } message: { r in
             let left = SpendRule.after(balance: balance, cost: r.cost) ?? 0
-            Text(ar ? "\(r.what)\nعندك ✦\(balance) · يبقى ✦\(left)" : "\(r.what)\nYou have ✦\(balance) · left after: ✦\(left)")
+            Text(ar ? "\(r.what)\nعندك ✦\(balance) · يبقى ✦\(left)" : L.trf("{0}\nYou have ✦{1} · left after: ✦{2}", "\(r.what)", "\(balance)", "\(left)"))
         }
     }
 }
@@ -98,7 +98,7 @@ enum ResetClock {
         let s = max(0, Int(seconds))
         if s >= 86_400 {
             let d = s / 86_400, h = (s % 86_400) / 3600
-            return ar ? "\(d) يوم \(h) س" : "\(d)d \(String(format: "%02d", h))h"
+            return ar ? "\(d) يوم \(h) س" : L.trf("{0}d {1}h", "\(d)", "\(String(format: "%02d", h))")
         }
         return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
@@ -130,10 +130,10 @@ enum ChallengeTier: Int, Codable, CaseIterable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .easy: return ar ? "سهل" : "Easy"
-        case .medium: return ar ? "متوسط" : "Medium"
-        case .hard: return ar ? "صعب" : "Hard"
-        case .elite: return ar ? "نخبة" : "Elite"
+        case .easy: return ar ? "سهل" : L.tr("Easy")
+        case .medium: return ar ? "متوسط" : L.tr("Medium")
+        case .hard: return ar ? "صعب" : L.tr("Hard")
+        case .elite: return ar ? "نخبة" : L.tr("Elite")
         }
     }
     var color: Color {
@@ -169,8 +169,8 @@ enum SpinReward: Equatable {
         switch self {
         case .sparks(let n): return "\(n)"
         case .xp(let n): return "\(n) XP"
-        case .cache: return L.lang == .ar ? "صندوق" : "Box"
-        case .gift: return L.lang == .ar ? "هدية" : "Gift"
+        case .cache: return L.lang == .ar ? "صندوق" : L.tr("Box")
+        case .gift: return L.lang == .ar ? "هدية" : L.tr("Gift")
         }
     }
     static func percent(_ i: Int) -> Double { Double(weights[i]) / Double(weights.reduce(0, +)) * 100 }
@@ -199,7 +199,7 @@ struct Charm: Identifiable, Hashable {
     let price: Int
     let unlockLevel: Int
     var product: String? = nil
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     var isPro: Bool { product != nil }
 
     static let free: [Charm] = [
@@ -236,7 +236,7 @@ struct ProPack: Identifiable, Hashable {
         case .charm: return "com.irqus.ar.charm.\(key)"
         }
     }
-    var name: String { L.lang == .ar ? ar : en }
+    var name: String { L.lang == .ar ? ar : L.tr(en) }
     var fallbackPrice: String { kind == .set ? "$5.99" : (kind == .fx ? "$2.99" : "$1.99") }
     /// Content ids this product unlocks.
     var finishID: String? { kind == .set ? "pro_\(key)" : nil }
@@ -251,11 +251,11 @@ struct ProPack: Identifiable, Hashable {
         switch kind {
         case .set:
             return ar ? ["شكل متحرك يضوي على كل العتاد", "لون شعاع خاص", "تأثير إصابة خاص", "ضوء الباعث بلون الطقم", "حركة تفحّص بريميوم وإضاءة خاصة", "ميدالية الطقم", "إطار PRO"]
-                      : ["Animated glowing finish for all gear", "Exclusive beam colour", "Exclusive hit effect", "Emitter light in the set colour", "Premium inspect motion + studio light", "Set charm", "PRO frame"]
+                      : ["Animated glowing finish for all gear", "Exclusive beam colour", "Exclusive hit effect", "Emitter light in the set colour", "Premium inspect motion + studio light", "Set charm", "PRO frame"].map(L.tr)
         case .fx:
-            return ar ? ["لون شعاع متوهج", "تأثير إصابة متحرك", "يشتغل ويه كل العتاد"] : ["Glowing beam colour", "Animated hit effect", "Works with every weapon"]
+            return ar ? ["لون شعاع متوهج", "تأثير إصابة متحرك", "يشتغل ويه كل العتاد"] : ["Glowing beam colour", "Animated hit effect", "Works with every weapon"].map(L.tr)
         case .charm:
-            return ar ? ["ميدالية تتعلق على سلاحك", "تبين على بطاقتك وبالترتيب"] : ["A charm that hangs on your weapon", "Shown on your card and in standings"]
+            return ar ? ["ميدالية تتعلق على سلاحك", "تبين على بطاقتك وبالترتيب"] : ["A charm that hangs on your weapon", "Shown on your card and in standings"].map(L.tr)
         }
     }
     static func == (l: ProPack, r: ProPack) -> Bool { l.product == r.product }

@@ -146,7 +146,7 @@ struct ZoomChip: View {
         }
         .frame(minWidth: 48, minHeight: 44)
         .accessibilityIdentifier("zoomChip")
-        .accessibilityLabel(L.lang == .ar ? "التقريب \(ScopeZoom.label(step))" : "Zoom \(ScopeZoom.label(step))")
+        .accessibilityLabel(L.lang == .ar ? "التقريب \(ScopeZoom.label(step))" : L.trf("Zoom {0}", "\(ScopeZoom.label(step))"))
     }
 }
 
@@ -198,22 +198,22 @@ struct ResumeMatchCard: View {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "arrow.clockwise.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.cyan)
-                Text(ar ? "جولتك انقطعت" : "Your match was interrupted").font(Theme.title(20)).foregroundStyle(.white)
-                Text(ar ? "الأمواج · الموجة \(snap.wave) · \(snap.score) نقطة" : "Waves · wave \(snap.wave) · \(snap.score) points")
+                Text(ar ? "جولتك انقطعت" : L.tr("Your match was interrupted")).font(Theme.title(20)).foregroundStyle(.white)
+                Text(ar ? "الأمواج · الموجة \(snap.wave) · \(snap.score) نقطة" : L.trf("Waves · wave {0} · {1} points", "\(snap.wave)", "\(snap.score)"))
                     .font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
                     .environment(\.layoutDirection, .leftToRight)
-                Text(ar ? "تكمل من نفس الموجة بنفس النقاط والدرع." : "Carry on from the same wave with the same score and shield.")
+                Text(ar ? "تكمل من نفس الموجة بنفس النقاط والدرع." : L.tr("Carry on from the same wave with the same score and shield."))
                     .font(Theme.body(12)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
                 HStack(spacing: 12) {
                     Button(action: lobby) {
-                        Text(ar ? "رجوع للقائمة" : "Back to lobby").font(Theme.body(14, .heavy))
+                        Text(ar ? "رجوع للقائمة" : L.tr("Back to lobby")).font(Theme.body(14, .heavy))
                             .frame(minWidth: 130, minHeight: 44)
                             .background(Capsule().fill(Color.white.opacity(0.14)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("resumeLobby")
                     Button(action: resume) {
-                        Text(ar ? "كمّل الجولة" : "Resume match").font(Theme.body(14, .heavy))
+                        Text(ar ? "كمّل الجولة" : L.tr("Resume match")).font(Theme.body(14, .heavy))
                             .frame(minWidth: 130, minHeight: 44)
                             .background(Capsule().fill(Theme.lime))
                     }

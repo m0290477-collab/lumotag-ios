@@ -170,7 +170,7 @@ struct ComboMeter: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("×\(mult)").font(.system(size: 24, weight: .black, design: .rounded)).italic().foregroundStyle(Theme.amber)
-                    Text(L.lang == .ar ? "كومبو \(combo)" : "COMBO \(combo)").font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.85))
+                    Text(L.lang == .ar ? "كومبو \(combo)" : L.trf("COMBO {0}", "\(combo)")).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.85))
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
@@ -279,7 +279,7 @@ private struct CountdownNumber: View {
                 .frame(width: t ? 330 : 110, height: t ? 330 : 110)
             Circle().strokeBorder(Color.white.opacity(t ? 0 : 0.6), lineWidth: 2)
                 .frame(width: t ? 240 : 80, height: t ? 240 : 80)
-            Text(go ? (L.lang == .ar ? "يلا!" : "GO!") : "\(value)")
+            Text(go ? (L.lang == .ar ? "يلا!" : L.tr("GO!")) : "\(value)")
                 .font(.system(size: go ? 96 : 120, weight: .black, design: .rounded)).italic()
                 .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
                 .shadow(color: c, radius: 24)
@@ -392,7 +392,7 @@ struct ResultCinematic: View {
             if let a = model.award {
                 HStack(spacing: 8) {
                     RewardChip(symbol: "bolt.fill", value: a.xp, unit: "XP", color: Theme.violet)
-                    RewardChip(symbol: "sparkles", value: a.sparks, unit: L.lang == .ar ? "شرارة" : "Sparks", color: Theme.amber)
+                    RewardChip(symbol: "sparkles", value: a.sparks, unit: L.lang == .ar ? "شرارة" : L.tr("Sparks"), color: Theme.amber)
                     if a.caches > 0 { RewardChip(symbol: "shippingbox.fill", value: a.caches, unit: "", color: Theme.magenta) }
                 }
                 .opacity(phase >= 3 ? 1 : 0)
@@ -542,7 +542,7 @@ struct LevelUpBurst: View {
                     .rotationEffect(.degrees(Double(i) * 22.5))
             }
             VStack(spacing: 0) {
-                Text(L.lang == .ar ? "مستوى جديد!" : "LEVEL UP!").font(Theme.body(15, .black)).foregroundStyle(Theme.cyan)
+                Text(L.lang == .ar ? "مستوى جديد!" : L.tr("LEVEL UP!")).font(Theme.body(15, .black)).foregroundStyle(Theme.cyan)
                 Text("\(level)").font(.system(size: 80, weight: .black, design: .rounded)).foregroundStyle(.white)
                     .shadow(color: Theme.cyan, radius: 20)
             }
@@ -576,7 +576,7 @@ struct UnlockReveal: View {
             RadialGradient(colors: [c.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: 300)
                 .opacity(t >= 1 ? 1 : 0)
             VStack(spacing: 6) {
-                Text(L.lang == .ar ? "سلاح جديد انفتح" : "NEW WEAPON UNLOCKED").font(Theme.body(14, .black)).foregroundStyle(c)
+                Text(L.lang == .ar ? "سلاح جديد انفتح" : L.tr("NEW WEAPON UNLOCKED")).font(Theme.body(14, .black)).foregroundStyle(c)
                     .opacity(t >= 2 ? 1 : 0)
                 WeaponShowcase(blaster: blaster, skin: nil)
                     .frame(width: 520, height: 200)
@@ -589,7 +589,7 @@ struct UnlockReveal: View {
                     .scaleEffect(t >= 2 ? 1 : 1.5)
                 Text("\(blaster.cls.name) · \(blaster.rarity.name)").font(Theme.body(13, .heavy)).foregroundStyle(c)
                     .opacity(t >= 2 ? 1 : 0)
-                Text(L.lang == .ar ? "اضغط للمتابعة" : "Tap to continue").font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
+                Text(L.lang == .ar ? "اضغط للمتابعة" : L.tr("Tap to continue")).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
                     .opacity(t >= 3 ? 1 : 0).padding(.top, 6)
             }
             Sparkles(color: c).opacity(t >= 1 ? 1 : 0)

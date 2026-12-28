@@ -206,11 +206,11 @@ private struct LobbyScreen: View {
                                         if card.id != party.myID {
                                             if party.isHost {
                                                 Button(role: .destructive) { party.kick(card.id) } label: {
-                                                    Label(L.lang == .ar ? "طلّعه من الغرفة" : "Remove from room", systemImage: "person.fill.xmark")
+                                                    Label(L.lang == .ar ? "طلّعه من الغرفة" : L.tr("Remove from room"), systemImage: "person.fill.xmark")
                                                 }
                                             }
                                             Button(role: .destructive) { party.block(card.id) } label: {
-                                                Label(L.lang == .ar ? "احظر هذا اللاعب" : "Block this player", systemImage: "hand.raised.fill")
+                                                Label(L.lang == .ar ? "احظر هذا اللاعب" : L.tr("Block this player"), systemImage: "hand.raised.fill")
                                             }
                                         }
                                     }
@@ -245,7 +245,7 @@ private struct LobbyScreen: View {
                                 .pickerStyle(.segmented).frame(width: 170)
                                 if lobby.rules.mode == .teams {
                                     // build 18: team elimination by default; respawn is a host switch
-                                    Toggle(L.lang == .ar ? "رجوع بعد 5 ثواني" : "Respawn (5 s)", isOn: Binding(get: { lobby.rules.respawn }, set: { party.setRespawn($0) }))
+                                    Toggle(L.lang == .ar ? "رجوع بعد 5 ثواني" : L.tr("Respawn (5 s)"), isOn: Binding(get: { lobby.rules.respawn }, set: { party.setRespawn($0) }))
                                         .font(Theme.body(12, .bold)).tint(Theme.cyan).fixedSize()
                                         .accessibilityIdentifier("respawnToggle")
                                     if lobby.rules.respawn {
@@ -357,8 +357,8 @@ private struct EmptySlot: View {
             Text(String(format: "%02d", index + 1)).font(Theme.num(22)).foregroundStyle(Theme.gold.opacity(0.6))
             Image(systemName: "person.crop.circle.badge.questionmark").font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Theme.teal.opacity(pulse ? 0.95 : 0.35))
-            Text(L.lang == .ar ? "بانتظار لاعب…" : "Waiting for a player…").font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.8))
-            Text(L.lang == .ar ? "صديقك يفتح «انضم» ويكتب الرمز" : "Friend taps Join and enters the code").font(Theme.body(9)).foregroundStyle(Theme.dim)
+            Text(L.lang == .ar ? "بانتظار لاعب…" : L.tr("Waiting for a player…")).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.8))
+            Text(L.lang == .ar ? "صديقك يفتح «انضم» ويكتب الرمز" : L.tr("Friend taps Join and enters the code")).font(Theme.body(9)).foregroundStyle(Theme.dim)
                 .multilineTextAlignment(.center).lineLimit(2)
             Text(code).font(Theme.num(15)).foregroundStyle(Theme.goldHi.opacity(0.8)).environment(\.layoutDirection, .leftToRight)
         }
@@ -437,7 +437,7 @@ private struct MatchStage: View {
                 topBar(me: me, hud: hud)
                 if let t = hud.tracking { PillLabel(text: t, color: Theme.amber) }
                 if hud.tooDark && party.phase == .playing {
-                    PillLabel(text: L.lang == .ar ? "الغرفة مظلمة — شغّل ضوء أكثر حتى الكاميرا تشوف اللاعبين" : "Too dark — add light so the camera can see players", color: Theme.amber)
+                    PillLabel(text: L.lang == .ar ? "الغرفة مظلمة — شغّل ضوء أكثر حتى الكاميرا تشوف اللاعبين" : L.tr("Too dark — add light so the camera can see players"), color: Theme.amber)
                         .accessibilityIdentifier("tooDark")
                 }
                 if !arena.core.isAR {
@@ -644,9 +644,9 @@ private struct MatchStage: View {
         let won = s?.winners.contains(party.myID) == true
         let title: String = {
             guard let s else { return L.t("match.results") }
-            if s.winners.contains(party.myID) { return L.lang == .ar ? "فوز!" : "VICTORY" }
+            if s.winners.contains(party.myID) { return L.lang == .ar ? "فوز!" : L.tr("VICTORY") }
             if s.winners.isEmpty { return L.t("match.draw").uppercased() }
-            return L.lang == .ar ? "خسارة" : "DEFEAT"
+            return L.lang == .ar ? "خسارة" : L.tr("DEFEAT")
         }()
         let subtitle: String = {
             guard let s else { return "" }
@@ -663,7 +663,7 @@ private struct MatchStage: View {
         }
         if let me {
             let acc = me.beamsFired == 0 ? 0 : Int((Double(me.beamsLanded) / Double(me.beamsFired) * 100).rounded())
-            stats.append((L.lang == .ar ? "دقتك" : "Your accuracy", "\(acc)%"))
+            stats.append((L.lang == .ar ? "دقتك" : L.tr("Your accuracy"), "\(acc)%"))
         }
         let model = ResultModel(title: title, win: won, subtitle: subtitle,
                                 mvpName: mvp.map { $0.name }, mvpLine: mvp.map { "\($0.tags) \(L.t("match.tags"))" },
@@ -682,10 +682,10 @@ enum SquadCopy {
         let hp = "\(r.startShield)"
         switch r.mode {
         case .ffa:
-            return ar ? "\(hp) صحة لكل لاعب · آخر واحد يبقى يفوز · قنبلة ووميض ودخان وحدة من كل نوع" : "\(hp) HP each · last one standing wins · one grenade, flash and smoke each"
+            return ar ? "\(hp) صحة لكل لاعب · آخر واحد يبقى يفوز · قنبلة ووميض ودخان وحدة من كل نوع" : L.trf("{0} HP each · last one standing wins · one grenade, flash and smoke each", "\(hp)")
         case .teams:
-            if r.respawn { return ar ? "\(hp) صحة · ترجع بعد 5 ثواني · أول فريق يوصل \(r.teamTarget) تاغ" : "\(hp) HP · respawn after 5 s · first team to \(r.teamTarget) tags" }
-            return ar ? "\(hp) صحة · إقصاء الفريق: الفريق اللي يبقى منه أحد يفوز" : "\(hp) HP · team elimination: last team standing wins"
+            if r.respawn { return ar ? "\(hp) صحة · ترجع بعد 5 ثواني · أول فريق يوصل \(r.teamTarget) تاغ" : L.trf("{0} HP · respawn after 5 s · first team to {1} tags", "\(hp)", "\(r.teamTarget)") }
+            return ar ? "\(hp) صحة · إقصاء الفريق: الفريق اللي يبقى منه أحد يفوز" : L.trf("{0} HP · team elimination: last team standing wins", "\(hp)")
         }
     }
 }

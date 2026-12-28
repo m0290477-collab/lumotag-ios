@@ -54,10 +54,10 @@ struct ComboTracker: Equatable {
     static func multiName(_ n: Int) -> String? {
         let ar = L.lang == .ar
         switch n {
-        case 2: return ar ? "دبل تاغ" : "DOUBLE TAG"
-        case 3: return ar ? "تريبل تاغ" : "TRIPLE TAG"
-        case 4: return ar ? "رباعية!" : "QUAD TAG"
-        case 5...: return ar ? "ما ينوقف!" : "UNSTOPPABLE"
+        case 2: return ar ? "دبل تاغ" : L.tr("DOUBLE TAG")
+        case 3: return ar ? "تريبل تاغ" : L.tr("TRIPLE TAG")
+        case 4: return ar ? "رباعية!" : L.tr("QUAD TAG")
+        case 5...: return ar ? "ما ينوقف!" : L.tr("UNSTOPPABLE")
         default: return nil
         }
     }
@@ -65,10 +65,10 @@ struct ComboTracker: Equatable {
     static func streakName(_ s: Int) -> String? {
         let ar = L.lang == .ar
         switch s {
-        case 5: return ar ? "ولعت! 5 بدون إصابة" : "ON FIRE · 5 IN A ROW"
-        case 10: return ar ? "أسطورة! 10 بدون إصابة" : "LEGENDARY · 10 IN A ROW"
-        case 15: return ar ? "خارق! 15 بدون إصابة" : "GODLIKE · 15 IN A ROW"
-        default: return s > 15 && s % 5 == 0 ? (ar ? "سلسلة \(s)" : "STREAK \(s)") : nil
+        case 5: return ar ? "ولعت! 5 بدون إصابة" : L.tr("ON FIRE · 5 IN A ROW")
+        case 10: return ar ? "أسطورة! 10 بدون إصابة" : L.tr("LEGENDARY · 10 IN A ROW")
+        case 15: return ar ? "خارق! 15 بدون إصابة" : L.tr("GODLIKE · 15 IN A ROW")
+        default: return s > 15 && s % 5 == 0 ? (ar ? "سلسلة \(s)" : L.trf("STREAK {0}", "\(s)")) : nil
         }
     }
 }
@@ -80,10 +80,10 @@ enum PowerUp: String, CaseIterable, Codable, Identifiable {
     var name: String {
         let ar = L.lang == .ar
         switch self {
-        case .shield: return ar ? "درع +30" : "SHIELD +30"
-        case .rapid: return ar ? "رمي سريع" : "RAPID FIRE"
-        case .double: return ar ? "ضرر مضاعف" : "DOUBLE DAMAGE"
-        case .slowmo: return ar ? "تبطيء الزمن" : "SLOW TIME"
+        case .shield: return ar ? "درع +30" : L.tr("SHIELD +30")
+        case .rapid: return ar ? "رمي سريع" : L.tr("RAPID FIRE")
+        case .double: return ar ? "ضرر مضاعف" : L.tr("DOUBLE DAMAGE")
+        case .slowmo: return ar ? "تبطيء الزمن" : L.tr("SLOW TIME")
         }
     }
     var symbol: String {
@@ -144,14 +144,14 @@ struct SoloMission: Equatable, Identifiable {
     var title: String {
         let ar = L.lang == .ar
         switch kind {
-        case .tags: return ar ? "اطفي \(target) درونات" : "Tag \(target) drones"
-        case .cores: return ar ? "اضرب النواة \(target) مرات" : "Hit \(target) cores"
-        case .cleanWave: return ar ? "خلّص موجة بدون إصابة" : "Clear a wave untouched"
-        case .pickups: return ar ? "اجمع \(target) طاقات" : "Collect \(target) power-ups"
-        case .multi: return ar ? "سوي دبل تاغ" : "Land a double tag"
-        case .boss: return target > 1 ? (ar ? "اهزم \(target) زعماء" : "Defeat \(target) bosses") : (ar ? "اطفي زعيم" : "Defeat a boss")
-        case .survive: return ar ? "اصمد \(target) موجات" : "Hold \(target) waves"
-        case .coreSafe: return ar ? "خلّي النواة فوق 50٪" : "Keep the core above 50%"
+        case .tags: return ar ? "اطفي \(target) درونات" : L.trf("Tag {0} drones", "\(target)")
+        case .cores: return ar ? "اضرب النواة \(target) مرات" : L.trf("Hit {0} cores", "\(target)")
+        case .cleanWave: return ar ? "خلّص موجة بدون إصابة" : L.tr("Clear a wave untouched")
+        case .pickups: return ar ? "اجمع \(target) طاقات" : L.trf("Collect {0} power-ups", "\(target)")
+        case .multi: return ar ? "سوي دبل تاغ" : L.tr("Land a double tag")
+        case .boss: return target > 1 ? (ar ? "اهزم \(target) زعماء" : L.trf("Defeat {0} bosses", "\(target)")) : (ar ? "اطفي زعيم" : L.tr("Defeat a boss"))
+        case .survive: return ar ? "اصمد \(target) موجات" : L.trf("Hold {0} waves", "\(target)")
+        case .coreSafe: return ar ? "خلّي النواة فوق 50٪" : L.tr("Keep the core above 50%")
         }
     }
 }
