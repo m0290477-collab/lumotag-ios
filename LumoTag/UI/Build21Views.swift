@@ -306,6 +306,7 @@ final class RangeDirector {
     private var flash: [Double] = []
     private var spec = LookSpec(tracer: BeamColor.all[0])
     private var cls: WeaponClass = .rifle
+    private var shot: SFX.Sound = .shotRifle   // build 27: each weapon's own voice in Try it
     private var manualUntil: Double = 0
     var auto: Bool {
         get { sim.auto }
@@ -326,6 +327,7 @@ final class RangeDirector {
         core = c
         self.spec = spec
         cls = blaster.cls
+        shot = Self.shotSound(blaster)
         c.ballistic = true
         c.tracerSpeedScale = 0.3
         c.impactScale = 2.2
@@ -431,7 +433,7 @@ final class RangeDirector {
             let m = c.muzzle(c.pose())
             c.beam(from: m, to: point, color: spec.tracer.ui, width: 0.009)
             c.weapon.fire()
-            SFX.shared.play(Self.shotSound(cls), volume: 0.35)
+            SFX.shared.play(shot, volume: 0.35)
         case .hit(let i, let point, let kill):
             // the item's own hit effect on every hit
             c.impact(at: point, color: spec.tracer.ui)
@@ -467,6 +469,9 @@ final class RangeDirector {
         guard let i = sim.pickTarget(fwd: c.pose().fwd) ?? sim.drones.indices.first(where: { sim.drones[$0].up(sim.clock) }) else { return }
         if let e = sim.fire(at: i, flight: flight(c)) { draw(e, core: c) }
     }
+
+    /// Build 27: the weapon's own sound file (every archetype has its own voice), else its class sound.
+    static func shotSound(_ b: Blaster) -> SFX.Sound { SFX.Sound(rawValue: b.sound) ?? shotSound(b.cls) }
 
     static func shotSound(_ c: WeaponClass) -> SFX.Sound {
         switch c {

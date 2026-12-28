@@ -222,15 +222,24 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             time += dt
             refit()
             zoomK += ((inspect ? 1 : 0) - zoomK) * min(1, dt * 4)
-            if !closeUp { spinVel += ((inspect ? 0.25 : 0.55) - spinVel) * min(1, dt * 1.5) }
-            if closeUp {
+            if !closeUp && !inspect { spinVel += (0.55 - spinVel) * min(1, dt * 1.5) }
+            if inspect && !closeUp {
+                // build 27: Inspect holds a 3/4 hero angle (no camera pull-in); a drag turns it and it settles back
+                spinVel *= max(0, 1 - dt * 2.5)
+                angle += dt * spinVel
+                let hero = Self.heroAngle + (MotionRule.current ? 0 : 0.18 * sin(time * 0.5))
+                let twoPi = 2 * Float.pi
+                var d = (hero - angle).truncatingRemainder(dividingBy: twoPi)
+                if d > .pi { d -= twoPi } else if d < -.pi { d += twoPi }
+                if abs(spinVel) < 0.6 { angle += d * min(1, dt * 1.6) }
+            } else if closeUp {
                 // build 22: keep the charm side toward the camera: a gentle sway around the side view; a drag turns
                 // it and it settles back
                 spinVel *= max(0, 1 - dt * 2.2)
                 closeOffset += dt * spinVel
                 closeOffset += (0 - closeOffset) * min(1, dt * 0.8)
                 angle = .pi + closeOffset + (MotionRule.current ? 0 : 0.42 * sin(time * 0.45))
-            } else {
+            } else if !inspect {
                 angle += dt * spinVel
             }
             pop += (1 - pop) * min(1, dt * 7)
@@ -254,10 +263,15 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             ringEntity?.orientation = simd_quatf(angle: time * 0.4, axis: [0, 1, 0])
             // slow camera drift
             if let cam {
-                let p = SIMD3<Float>(sin(time * 0.21) * 0.05, 0.1 + sin(time * 0.17) * 0.02 - zoomK * 0.05, 1.25 - zoomK * 0.55)
+                let p = SIMD3<Float>(sin(time * 0.21) * 0.05 * (1 - zoomK), 0.1 + sin(time * 0.17) * 0.02 + zoomK * 0.06, 1.25 - zoomK * Self.inspectPull)
                 cam.look(at: [0, -0.01, 0], from: p, relativeTo: nil)
             }
         }
+
+        /// Build 27: Inspect keeps the camera where it is (owner: the 0.7 m pull-in cut the weapon off) and turns the
+        /// weapon to a 3/4 view instead.
+        static let inspectPull: Float = 0
+        static let heroAngle: Float = .pi + 0.62
 
         @objc func pan(_ g: UIPanGestureRecognizer) {
             let v = Float(g.velocity(in: g.view).x)

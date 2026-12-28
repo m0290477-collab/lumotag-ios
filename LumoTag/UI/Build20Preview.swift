@@ -383,7 +383,7 @@ struct TryItView: View {
                         Button {
                             guard !(timed && session.over(now: now)) else { return }
                             session.shots += 1
-                            if c.mode == .range { if let d = director { d.fireAtAim() } else if let i = sim2D.pickTarget(fwd: [0, 0, -1]) { _ = sim2D.fire(at: i, flight: { p in Double(simd_length(p)) / 8 }) } } else { fireTick += 1; SFX.shared.play(RangeDirector.shotSound(store.blaster.cls), volume: 0.35) }
+                            if c.mode == .range { if let d = director { d.fireAtAim() } else if let i = sim2D.pickTarget(fwd: [0, 0, -1]) { _ = sim2D.fire(at: i, flight: { p in Double(simd_length(p)) / 8 }) } } else { fireTick += 1; SFX.shared.play(RangeDirector.shotSound(store.blaster), volume: 0.35) }
                             Haptics.shared.fire(store.blaster.cls, recoil: store.blaster.recoil)
                         } label: {
                             Image(systemName: "scope").font(.system(size: 24, weight: .bold)).foregroundStyle(.black)
