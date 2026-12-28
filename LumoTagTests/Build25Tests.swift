@@ -122,7 +122,8 @@ final class Build25Tests: XCTestCase {
             XCTAssertEqual(d.id, b.gearKey)
             XCTAssertGreaterThanOrEqual(d.parts.count, 14, b.gearKey)
             let kinds = Set(d.parts.map(\.t))
-            XCTAssertTrue(kinds.contains("hull") && kinds.contains("torus"), b.model)
+            // build 27: chunky stylised hard surface, built from beveled side-profile slabs
+            XCTAssertTrue(kinds.contains("slab"), b.gearKey)
         }
     }
 

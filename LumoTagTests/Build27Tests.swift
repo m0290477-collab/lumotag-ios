@@ -137,10 +137,13 @@ final class Build27Tests: XCTestCase {
         for l in added {
             XCTAssertNotNil(L.extra[l.rawValue], "no table for \(l.rawValue)")
             XCTAssertGreaterThan(L.extra[l.rawValue]?.count ?? 0, 500, "too few strings for \(l.rawValue)")
-            for w in keyWords {
+            for word in keyWords {
+                // the game shows some of these in capitals ("PLAY", "VICTORY") or before a value ("Buy ✦…")
+                let w = [word, word.uppercased(), word + " "].first { L.extra[l.rawValue]?[$0] != nil } ?? word
                 XCTAssertTrue(L.translated(w, in: l), "\(w) untranslated in \(l.rawValue)")
                 L.lang = l
-                XCTAssertNotEqual(L.tr(w), w, "\(w) shows English in \(l.rawValue)")
+                // the table entry is what shows (some words are the same in that language: "Start" in German, "Score" in French)
+                XCTAssertEqual(L.tr(w), L.extra[l.rawValue]?[w], "\(w) in \(l.rawValue)")
             }
         }
         // placeholders survive translation

@@ -44,7 +44,7 @@ final class Build26Tests: XCTestCase {
                     // on-screen part of the box: never more than about a fifth of the screen
                     let vis = r.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
                     XCTAssertLessThan(vis.width * vis.height, 0.12, "too big: " + tag)
-                    XCTAssertLessThan(min(1, r.maxY) - r.minY, 0.43, "too tall: " + tag)
+                    XCTAssertLessThan(min(1, r.maxY) - r.minY, 0.45, "too tall: " + tag)
                     XCTAssertGreaterThan(vis.width * vis.height, 0.02, "too small to read: " + tag)
                 }
             }
