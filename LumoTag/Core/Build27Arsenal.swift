@@ -157,3 +157,9 @@ enum Arsenal27 {
         return dmg * shots
     }
 }
+
+/// Build 27 (owner: enemies should read clearly): closer bands (Spawn25: appear 5-8 m, pace 4-7 m, hold ≥4 m) and
+/// bigger models; the hit radius comes from the scaled model bounds, so it grows with them.
+enum Enemy27 {
+    static let scale: Float = 1.3
+}

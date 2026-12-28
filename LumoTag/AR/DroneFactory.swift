@@ -62,6 +62,7 @@ enum DroneFactory {
 
     /// Shared build: the PBR model + a glowing weak point at its sensor, rotor blur discs, nav-light glow, hit flash.
     private static func craft(model: String, size: Float, color c: UIColor, coreScale: Float) -> Parts {
+        let size = size * Enemy27.scale   // build 27: enemies 1.3× bigger (hit radius follows the model bounds)
         let root = Entity()
         let body = Entity()
         body.name = "body"

@@ -33,19 +33,19 @@ enum CameraZoom25 {
 
 enum Spawn25 {
     /// New enemies appear at least this far away (horizontal metres) …
-    static let spawnMin: Float = 6.0
-    /// … preferably 8-12 m, never further than 15 m.
-    static let preferredMin: Float = 8.0
-    static let preferredMax: Float = 12.0
-    static let spawnMax: Float = 15.0
+    static let spawnMin: Float = 5.0
+    /// … preferably 5-8 m, never further than 10 m (build 27: closer so they read clearly).
+    static let preferredMin: Float = 5.0
+    static let preferredMax: Float = 8.0
+    static let spawnMax: Float = 10.0
     /// They never walk / fly inside this distance of where you stand now: they hold position and strafe.
-    static let holdMin: Float = 3.5
+    static let holdMin: Float = 4.0
     /// Bosses keep further back.
     static let bossHold: Float = 5.0
-    static let bossMin: Float = 6.0
+    static let bossMin: Float = 5.5
     /// Engagement band enemies pace in after spawning.
-    static let bandMin: Float = 6.0
-    static let bandMax: Float = 10.0
+    static let bandMin: Float = 4.0
+    static let bandMax: Float = 7.0
     /// Half-width (radians) of the arc in front of you where new enemies are spread (≈ the camera's view).
     static let frontArc: Float = 0.55
     /// Minimum angle between two enemies when they appear (spread across the view, not stacked).
@@ -64,7 +64,7 @@ enum Spawn25 {
 
     /// Spawn radius for a direction. `unit` 0...1 picks inside the preferred band. `roomFree` is the free distance
     /// measured in that direction (nil = not measured / open). When the room is large enough the enemy stays in
-    /// front of the real wall; in a smaller room it still appears at 6 m (through the wall, like the rift targets),
+    /// front of the real wall; in a smaller room it still appears at 5 m (through the wall, like the rift targets),
     /// never closer.
     static func radius(unit: Float, roomFree: Float?) -> Float {
         let u = max(0, min(1, unit))
@@ -74,7 +74,7 @@ enum Spawn25 {
         return max(spawnMin, min(wanted, room))
     }
 
-    /// Pacing radius (after spawning): inside 6-10 m, never under the hold distance.
+    /// Pacing radius (after spawning): inside 4-7 m, never under the hold distance.
     static func band(unit: Float) -> Float {
         let u = max(0, min(1, unit))
         return bandMin + (bandMax - bandMin) * u

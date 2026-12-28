@@ -40,7 +40,7 @@ final class Build25Tests: XCTestCase {
             XCTAssertGreaterThanOrEqual(r, Spawn25.preferredMin)
             XCTAssertLessThanOrEqual(r, Spawn25.preferredMax)
         }
-        // a small room never brings them closer than 6 m
+        // a small room never brings them closer than 5 m
         XCTAssertGreaterThanOrEqual(Spawn25.radius(unit: 0.5, roomFree: 3), Spawn25.spawnMin)
         XCTAssertGreaterThanOrEqual(Spawn25.hold(boss: false), 3.5)
         XCTAssertGreaterThanOrEqual(Spawn25.hold(boss: true), Spawn25.hold(boss: false))
