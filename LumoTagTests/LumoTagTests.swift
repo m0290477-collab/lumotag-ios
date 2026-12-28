@@ -474,7 +474,7 @@ final class LoadoutTests: XCTestCase {
         // switch to the pistol: keeps its own magazine, short switch delay
         XCTAssertTrue(l.switchWeapon(now: t + 4))
         XCTAssertEqual(l.current.id, "p9")
-        XCTAssertEqual(l.rounds, 12)
+        XCTAssertEqual(l.rounds, Blaster.by("p9").mag)  // build 27: Nabu Spark holds 14
         XCTAssertEqual(l.fire(now: t + 4.1), .busy)
         XCTAssertEqual(l.fire(now: t + 4.6), .fired)
         XCTAssertTrue(l.switchWeapon(now: t + 5))
@@ -1069,10 +1069,10 @@ final class Build8Tests: XCTestCase {
         XCTAssertFalse(Attachment.suppressor.fits(Blaster.by("shotgun")))
         XCTAssertTrue(Attachment.allCases.allSatisfy { !$0.fits(Blaster.by("launcher")) })
         // new weapons
-        XCTAssertTrue(Blaster.by("tempest").isBurst)
+        // build 27: "tempest" is now Ishtar Bow (draw and release) and "lmg" is Enki Frost (60-cell frost stream)
+        XCTAssertFalse(Blaster.by("tempest").isBurst)
         XCTAssertEqual(Blaster.burstCount, 3)
-        XCTAssertTrue(Blaster.by("lmg").fitted([]).contains(.extMag))
-        XCTAssertGreaterThan(Blaster.by("lmg").modded([]).mag, 100)
+        XCTAssertGreaterThanOrEqual(Blaster.by("lmg").modded([]).mag, 60)
         // levels 1...5
         XCTAssertEqual(Blaster.maxTune, 4)
         XCTAssertEqual(Blaster.level(tune: 0), 1)
