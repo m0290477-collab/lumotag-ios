@@ -734,6 +734,6 @@ enum SparkStore25 {
         }
     }
     /// Product ids that may be offered for money from build 25 on.
-    static let forSale: [String] = [PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000]
+    static let forSale: [String] = [PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000] + SparkPacks28.newPacks
     static func sellable(_ id: String) -> Bool { forSale.contains(id) }
 }

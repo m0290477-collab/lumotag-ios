@@ -286,7 +286,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         }
 
         func show(_ b: Blaster, skin: WeaponSkin?) {
-            let key = b.id + "|" + (skin?.id ?? "") + "|" + b.attachments.map(\.rawValue).joined(separator: ",") + "|" + (charm?.id ?? "") + (closeUp ? "|c" : "")
+            let key = b.id + "|" + (skin?.id ?? "") + "|" + b.attachments.map(\.rawValue).joined(separator: ",") + "|" + (charm?.id ?? "") + (closeUp ? "|c" : "") + "|t\(UpgradeLook28.tunes[b.id] ?? 0)"
             guard key != current else { return }
             let first = current.isEmpty
             current = key

@@ -39,11 +39,11 @@ enum QualityPreset: String, Codable, CaseIterable, Identifiable {
     var caps: Caps {
         switch self {
         // build 11: no camera cut-outs anywhere, small decal counts (light scorch marks only), no reflections on Auto
-        case .low: return Caps(maxLevel: 0, hiRes: false, effects: 0.5, cutouts: false, sceneMesh: false, maxDecals: 6, reflections: false)
-        case .medium: return Caps(maxLevel: 1, hiRes: false, effects: 0.75, cutouts: false, sceneMesh: true, maxDecals: 9, reflections: false)
-        case .high: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 12, reflections: false)
-        case .ultra: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 12, reflections: true)
-        case .auto: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 12, reflections: false)
+        case .low: return Caps(maxLevel: 0, hiRes: false, effects: 0.5, cutouts: false, sceneMesh: false, maxDecals: 10, reflections: false)
+        case .medium: return Caps(maxLevel: 1, hiRes: false, effects: 0.75, cutouts: false, sceneMesh: true, maxDecals: 16, reflections: false)
+        case .high: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 24, reflections: false)
+        case .ultra: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 24, reflections: true)
+        case .auto: return Caps(maxLevel: 2, hiRes: true, effects: 1, cutouts: false, sceneMesh: true, maxDecals: 24, reflections: false)
         }
     }
 }

@@ -71,7 +71,7 @@ struct Settings: Codable, Equatable {
     /// Drones hide behind real furniture and real objects block shots (LiDAR room scan; heavier).
     var roomCover = false
     /// Build 15: how much of the camera picture the match shows (Wide by default; Fill was the old crop).
-    var cameraView: CameraView = .wide
+    var cameraView: CameraView = .fill
     /// Build 16: a second fire button on the left (off by default; the left side has the aim button only).
     var leftFire = true
     // Build 17 (Settings redesign): new options, all saved, older saves get the defaults
@@ -109,6 +109,13 @@ struct Settings: Codable, Equatable {
     var birthMonth = 0
     /// Build 27: the first-launch language picker was answered (shown before the age check).
     var langChosen = false
+    /// Build 28: HUD layout editor (every element: centre, size, opacity), per device size ("956x440.fire").
+    var hudLayout28: [String: HUDTweak28] = [:]
+    /// Build 28: in-match callouts ("Behind you!", arrows) on screen, and spoken.
+    var callouts28 = true
+    var voiceCallouts28 = true
+    /// Build 28: owner wants the match truly full screen: every save moves to Fill once (marker).
+    var fullScreen28 = true
     /// Fire mode: Simple = auto-fire on target (stored in `autoFire` so older saves keep their choice).
     var fireMode: FireMode {
         get { autoFire ? .simple : .advanced }
@@ -175,6 +182,12 @@ struct Settings: Codable, Equatable {
         treasureHunt = v(.treasureHunt, false)
         roomCover = v(.roomCover, false)
         cameraView = CameraZoom25.migrate(v(.cameraView, CameraView.wide), fromVersion: ver)
+        // build 28: the match fills the whole screen (no side bars) — once for every older save
+        if !v(.fullScreen28, false) { cameraView = .fill }
+        fullScreen28 = true
+        hudLayout28 = v(.hudLayout28, [String: HUDTweak28]())
+        callouts28 = v(.callouts28, true)
+        voiceCallouts28 = v(.voiceCallouts28, true)
         hudMinimal = ver < 25 ? true : v(.hudMinimal, true)
         autoFrameRate = ver < 25 ? true : v(.autoFrameRate, true)
         matchMusic = ver < 25 ? false : v(.matchMusic, false)
@@ -281,6 +294,10 @@ struct Profile: Codable, Equatable {
     /// Build 25: sci-fi gadgets owned (bought with Sparks) and the one carried into matches.
     var ownedGadgets: [String] = []
     var gadgetID: String? = nil
+    /// Build 28: weapons unlocked early with Sparks, emotes owned and the ones on the wheel.
+    var ownedWeapons28: [String] = []
+    var ownedEmotes28: [String] = Emote28.starter.map(\.rawValue)
+    var emoteSlots28: [String] = Emote28.starter.map(\.rawValue)
     var frameID: String? = nil
     var bgID: String? = nil
     var avatarID: String? = nil
@@ -338,6 +355,9 @@ struct Profile: Codable, Equatable {
         ownedPro = v(.ownedPro, [])
         ownedGadgets = v(.ownedGadgets, [])
         gadgetID = v(.gadgetID, nil as String?)
+        ownedWeapons28 = v(.ownedWeapons28, [String]())
+        ownedEmotes28 = v(.ownedEmotes28, Emote28.starter.map(\.rawValue))
+        emoteSlots28 = v(.emoteSlots28, Emote28.starter.map(\.rawValue))
         frameID = v(.frameID, nil as String?)
         bgID = v(.bgID, nil as String?)
         avatarID = v(.avatarID, nil as String?)
@@ -444,6 +464,8 @@ final class ProfileStore: ObservableObject {
             let gain = profile.sparks - oldValue.sparks
             if gain > 0 && !ProfileStore.grantingPurchase && !TesterMode.active { profile.career.sparksEarned += gain }
             if usesDeviceStore, profile.ownedPro != oldValue.ownedPro { ProCatalog.sparkOwned = Set(profile.ownedPro) }
+            // build 28: weapon upgrades show on the 3D model (menus and matches read this)
+            if usesDeviceStore, profile.tunes != oldValue.tunes { UpgradeLook28.tunes = profile.tunes }
             save()
         }
     }
@@ -484,7 +506,7 @@ final class ProfileStore: ObservableObject {
         // build 26: a save that names a language that is not translated yet plays in English
         if !profile.settings.lang.available { profile.settings.lang = .en }
         L.lang = profile.settings.lang
-        if device { ProCatalog.sparkOwned = Set(profile.ownedPro) }
+        if device { ProCatalog.sparkOwned = Set(profile.ownedPro); UpgradeLook28.tunes = profile.tunes }
         LiveSettings.shared.update(profile.settings)
         if device { MenuBackground.shared.sync(equippedLook(.background)) }
     }
@@ -532,7 +554,7 @@ final class ProfileStore: ObservableObject {
     }
     func tune(_ id: String) -> Int { profile.tunes[id, default: 0] }
 
-    func isUnlocked(_ b: Blaster) -> Bool { level >= b.unlockLevel }
+    func isUnlocked(_ b: Blaster) -> Bool { level >= b.unlockLevel || profile.ownedWeapons28.contains(b.id) }
     func isUnlocked(_ c: PowerCore) -> Bool { level >= c.unlockLevel }
 
     func setLang(_ l: Lang) { guard l.available else { return }; profile.settings.lang = l }

@@ -91,7 +91,7 @@ struct SettingsView: View {
         }
         .coversBackdrop()
         .fullScreenCover(isPresented: $showLayout) {
-            LayoutEditor().environmentObject(store)
+            HUDLayoutEditor28().environmentObject(store)
         }
     }
 
@@ -293,10 +293,12 @@ struct SettingsView: View {
             toggle(ar ? "وضع اليد اليسرى (اعكس الأزرار)" : L.tr("Left-handed (swap the controls)"), \.lefty, id: "leftyToggle")
             toggle(ar ? "زر رمي ثاني على الجهة الثانية" : L.tr("Second fire button on the other side"), \.leftFire, id: "leftFireToggle")
             slider(ar ? "حجم زر الرمي" : L.tr("Fire button size"), \.fireScale, 0.7...1.4, id: "fireScale")
-            actionRow(ar ? "ترتيب الأزرار (اسحب زر الرمي)" : L.tr("Edit layout (drag the fire button)"), symbol: "hand.draw", id: "layoutEditor") { showLayout = true }
+            // build 28: full layout editor — every button and bar can be moved, resized and faded
+            actionRow(ar ? "محرّر الواجهة (حرّك وكبّر كل زر)" : L.tr("HUD layout editor (move and resize every button)"), symbol: "rectangle.3.group", id: "layoutEditor") { showLayout = true }
             actionRow(ar ? "رجّع ترتيب الأزرار الافتراضي" : L.tr("Reset button layout"), symbol: "arrow.uturn.backward", tint: Theme.amber, id: "layoutResetRow") {
                 store.profile.settings.fireOffsetX = 0; store.profile.settings.fireOffsetY = 0; store.profile.settings.fireScale = 1
                 store.profile.settings.leftFire = true
+                store.profile.settings.hudLayout28 = [:]
                 Haptics.shared.success()
             }
         }
@@ -376,6 +378,9 @@ struct SettingsView: View {
             note(ar ? "شريط صحة وشحنة رفيعين، حلقتين تنشين ورمي، وشارة نقاط صغيرة. طفّيها ترجع الواجهة المفصّلة." :
                     L.tr("Thin health and charge bars, two ring buttons (AIM, FIRE) and one small score chip. Turn off for the detailed HUD."))
             toggle(ar ? "اسم وصحة فوق كل عدو + أسهم للي برّا الشاشة" : L.tr("Name + health above enemies, arrows for off-screen ones"), \.enemyTags, id: "enemyTagsToggle")
+            // build 28: in-match guidance
+            toggle(ar ? "تنبيهات الاتجاه («وراك!»، «يمينك»، أسهم)" : L.tr("Direction callouts (\"Behind you!\", \"On your right\", arrows)"), \.callouts28, id: "callouts28Toggle")
+            toggle(ar ? "صوت التنبيهات" : L.tr("Spoken callouts"), \.voiceCallouts28, id: "voiceCallouts28Toggle")
             toggle(ar ? "زر رمي ثاني فوق التنشين (الواجهة البسيطة)" : L.tr("Second FIRE above AIM (minimal HUD)"), \.minimalLeftFire, id: "minimalLeftFireToggle")
             toggle(ar ? "رادار صغير (الواجهة البسيطة)" : L.tr("Small radar (minimal HUD)"), \.minimalRadar, id: "minimalRadarToggle")
             toggle(ar ? "الرادار (الخريطة الصغيرة)" : L.tr("Minimap radar"), \.minimap, id: "minimapToggle")
@@ -524,6 +529,9 @@ struct SettingsView: View {
                     .accessibilityIdentifier("lang_\(l.rawValue)")
                 }
             }
+            // build 28: the grid never flips or re-flows when a right-to-left language is picked (items stay put)
+            .environment(\.layoutDirection, .leftToRight)
+            .transaction { $0.animation = nil }
             note(ar ? "اللعبة متوفرة بـ16 لغة. الأسماء الخاصة (الأسلحة والأوضاع) تبقى مثل ما هي." :
                     L.tr("The game is available in 16 languages. Proper names of weapons and modes stay as designed."))
         }
@@ -532,6 +540,9 @@ struct SettingsView: View {
     @ViewBuilder private var help: some View {
         group(ar ? "المساعدة" : L.tr("Help")) {
             actionRow(ar ? "شلون تلعب" : L.tr("How to play"), symbol: "questionmark.circle.fill", tint: Theme.cyan, id: "howToButton") { showHowTo = true }
+            actionRow(ar ? "عيد تدريب التنبيهات بالجولة الجاية" : L.tr("Replay the callout training next match"), symbol: "arrow.triangle.turn.up.right.circle.fill", tint: Theme.lime, id: "replayTraining28") {
+                Training28.reset(); Haptics.shared.success()
+            }
             ForEach(1...4, id: \.self) { i in
                 Text(L.t("help.\(i)")).font(Theme.body(MenuMetrics.body, .medium)).fixedSize(horizontal: false, vertical: true)
             }

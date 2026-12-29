@@ -61,7 +61,7 @@ final class Build25Tests: XCTestCase {
     // MARK: store: money buys Spark packs only; old purchases still restore
 
     func testOnlySparkPacksAreSoldForMoney() {
-        XCTAssertEqual(Set(SparkStore25.forSale), [PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000])
+        XCTAssertEqual(Set(SparkStore25.forSale), Set([PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000] + SparkPacks28.newPacks))
         for p in ProCatalog.products { XCTAssertFalse(SparkStore25.sellable(p), p) }
         for p in [PurchaseIDs.midnight, PurchaseIDs.inferno, PurchaseIDs.founder] { XCTAssertFalse(SparkStore25.sellable(p), p) }
     }

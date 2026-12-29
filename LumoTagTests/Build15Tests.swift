@@ -60,7 +60,7 @@ final class Build15Tests: XCTestCase {
     func testOldSavesDefaultToWideCamera() throws {
         let data = try JSONEncoder().encode([String: String]())
         let s = try JSONDecoder().decode(Settings.self, from: data)
-        XCTAssertEqual(s.cameraView, .wide)
+        XCTAssertEqual(s.cameraView, .fill)   // build 28: full screen for every save
         var t = Settings(); t.cameraView = .fill
         let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(t))
         XCTAssertEqual(back.cameraView, .fill)

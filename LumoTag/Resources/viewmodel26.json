@@ -260,6 +260,162 @@
    ],
    "backDepth": 0.3,
    "roll": -0.08
+  },
+  "w_arc": {
+   "tip": [
+    0.626,
+    0.6714
+   ],
+   "tipDepth": 0.3403,
+   "back": [
+    0.7808,
+    0.9009
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_lance": {
+   "tip": [
+    0.6091,
+    0.6732
+   ],
+   "tipDepth": 0.4524,
+   "back": [
+    0.7771,
+    0.9222
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_discl": {
+   "tip": [
+    0.6259,
+    0.703
+   ],
+   "tipDepth": 0.3439,
+   "back": [
+    0.7629,
+    0.906
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_beamc": {
+   "tip": [
+    0.6046,
+    0.6738
+   ],
+   "tipDepth": 0.3409,
+   "back": [
+    0.7726,
+    0.9228
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_nova": {
+   "tip": [
+    0.6608,
+    0.6927
+   ],
+   "tipDepth": 0.3405,
+   "back": [
+    0.782,
+    0.8723
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_twin": {
+   "tip": [
+    0.6593,
+    0.6687
+   ],
+   "tipDepth": 0.3402,
+   "back": [
+    0.7908,
+    0.8636
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_scatter": {
+   "tip": [
+    0.6155,
+    0.671
+   ],
+   "tipDepth": 0.3479,
+   "back": [
+    0.7641,
+    0.8913
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_pulse": {
+   "tip": [
+    0.6087,
+    0.6883
+   ],
+   "tipDepth": 0.4316,
+   "back": [
+    0.7767,
+    0.9373
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_swarm": {
+   "tip": [
+    0.6697,
+    0.7192
+   ],
+   "tipDepth": 0.3408,
+   "back": [
+    0.786,
+    0.8916
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_void": {
+   "tip": [
+    0.6434,
+    0.7345
+   ],
+   "tipDepth": 0.3392,
+   "back": [
+    0.7697,
+    0.9216
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_prism": {
+   "tip": [
+    0.6195,
+    0.6618
+   ],
+   "tipDepth": 0.3402,
+   "back": [
+    0.7743,
+    0.8913
+   ],
+   "backDepth": 0.3,
+   "roll": -0.08
+  },
+  "w_comet": {
+   "tip": [
+    0.6285,
+    0.6956
+   ],
+   "tipDepth": 0.3665,
+   "back": [
+    0.7965,
+    0.9446
+   ],
+   "backDepth": 0.3,
+   "roll": -0.35
   }
  },
  "adsShift": [
@@ -299,6 +455,18 @@
   "w_blade": "w_blade",
   "w_maul": "w_maul",
   "w_stun": "w_stun",
-  "w_gravity": "w_gravity"
+  "w_gravity": "w_gravity",
+  "w_arc": "w_arc",
+  "w_lance": "w_lance",
+  "w_discl": "w_discl",
+  "w_beamc": "w_beamc",
+  "w_nova": "w_nova",
+  "w_twin": "w_twin",
+  "w_scatter": "w_scatter",
+  "w_pulse": "w_pulse",
+  "w_swarm": "w_swarm",
+  "w_void": "w_void",
+  "w_prism": "w_prism",
+  "w_comet": "w_comet"
  }
 }

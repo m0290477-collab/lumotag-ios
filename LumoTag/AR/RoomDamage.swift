@@ -133,12 +133,19 @@ final class RoomDamage {
     unowned let core: ArenaCore
     /// LiDAR room mesh is running (else plane raycasts).
     private(set) var meshActive = false
-    /// Build 11: small pool (light marks only).
-    static let decalCap = 12
-    private var decals = DecalRing(cap: RoomDamage.decalCap)
+    /// Build 28 (owner: marks must be clearly visible): bigger energy-burn marks, up to 24, each fading after ~14 s.
+    static let decalCap = 24
+    private var decals = DecalRing(cap: RoomDamage.decalCap, life: 14, fade: 3)
     private var decalEntities: [ModelEntity] = []
     private var decalKind: [DecalKind] = []
     private var decalAlpha: [Float] = []
+    /// Build 28: each mark's texture (weapon style), its glow colour and how hot it still is (0...6 steps).
+    private var decalTex: [String] = []
+    private var decalTint: [UIColor] = []
+    private var decalHeat: [Int] = []
+    /// The equipped weapon's mark style (texture) and glow colour; set by the solo game when the weapon changes.
+    var style28 = "dec_burn_round"
+    var tint28: UIColor?
     private var lastSound: Double = -1
 
     private let work = DispatchQueue(label: "lumotag.room", qos: .utility)
@@ -163,6 +170,7 @@ final class RoomDamage {
             guard let t = ModelLibrary.texture(k.texture) else { continue }
             for i in 0...12 { _ = FX.sprite(t, color: .white, alpha: Float(i) / 12) }
         }
+        for name in DecalStyle28.textures { _ = ModelLibrary.texture(name) }
         for _ in 0..<decals.cap {
             let m = ModelEntity(mesh: FX.unitPlane, materials: [])
             m.isEnabled = false
@@ -170,6 +178,9 @@ final class RoomDamage {
             decalEntities.append(m)
             decalKind.append(.scorch)
             decalAlpha.append(0)
+            decalTex.append("dec_burn_round")
+            decalTint.append(.white)
+            decalHeat.append(0)
             built += 1
         }
     }
@@ -215,17 +226,13 @@ final class RoomDamage {
         let n = simd_normalize(core.root.convert(direction: hit.normal, from: nil))
         let fx = SurfaceFX.of(hit.kind)
         let level = core.perf.level
-        let limit = min(Self.decalCap, level == 0 ? 6 : (level == 1 ? 9 : GameConfig.caps.maxDecals))
-        if core.ballistic {
-            placeDecal(.hole, at: p + n * 0.003, normal: n, size: hit.kind == .floor ? 0.06 : 0.045,
-                       spin: Float.random(in: 0...(2 * .pi)), now: now, limit: limit)
-            core.dustPuff(at: p, normal: n)
-        } else {
-            placeDecal(.scorch, at: p + n * 0.003, normal: n, size: hit.kind == .floor ? 0.1 : 0.06,
-                       spin: Float.random(in: 0...(2 * .pi)), now: now, limit: limit)
-            // build 20: sparks that bounce, a scorch glow that cools over ~2 s, a smoke wisp and a light flicker
-            core.surfaceHit(at: p, normal: n, color: color)
-        }
+        let limit = min(Self.decalCap, level == 0 ? 10 : (level == 1 ? 16 : GameConfig.caps.maxDecals))
+        // build 28: a clearly visible energy burn in the weapon's own style and colour, laid flat on the surface
+        // (its glowing rim cools to a dark char over ~2.5 s), plus sparks, a glow, a smoke wisp and a light flicker
+        let tint = tint28 ?? color
+        let size = DecalStyle28.size(style28, floor: hit.kind == .floor) * (heavy ? 1.6 : 1)
+        placeBurn(style28, at: p + n * 0.004, normal: n, size: size, spin: Float.random(in: 0...(2 * .pi)), tint: tint, now: now, limit: limit)
+        core.surfaceHit(at: p, normal: n, color: tint)
         if now - lastSound > 0.12 {
             lastSound = now
             let d = simd_distance(hit.position, core.pose().pos)
@@ -233,11 +240,30 @@ final class RoomDamage {
         }
     }
 
+    private func placeBurn(_ tex: String, at p: SIMD3<Float>, normal n: SIMD3<Float>, size: Float, spin: Float, tint: UIColor, now: Double, limit: Int) {
+        guard !decalEntities.isEmpty, let t = ModelLibrary.texture(tex) else { return }
+        let (i, _) = decals.place(now: now, limit: limit)
+        let e = decalEntities[i]
+        decalKind[i] = .scorch
+        decalTex[i] = tex
+        decalTint[i] = tint
+        decalHeat[i] = DecalStyle28.heatSteps
+        decalAlpha[i] = 1
+        e.model?.materials = [FX.sprite(t, color: DecalStyle28.color(tint, heat: 1), alpha: 1)]
+        e.position = p
+        e.orientation = Self.align(n) * simd_quatf(angle: spin, axis: [0, 0, 1])
+        e.scale = SIMD3<Float>(size, size, 1)
+        e.isEnabled = true
+    }
+
     private func placeDecal(_ k: DecalKind, at p: SIMD3<Float>, normal n: SIMD3<Float>, size: Float, spin: Float, now: Double, limit: Int) {
         guard !decalEntities.isEmpty, let t = ModelLibrary.texture(k.texture) else { return }
         let (i, _) = decals.place(now: now, limit: limit)
         let e = decalEntities[i]
         decalKind[i] = k
+        decalTex[i] = k.texture
+        decalTint[i] = .white
+        decalHeat[i] = 0
         decalAlpha[i] = 1
         e.model?.materials = [FX.sprite(t, color: .white, alpha: 1)]
         e.position = p
@@ -262,12 +288,15 @@ final class RoomDamage {
         decals.expire(now: now)
         for i in decalEntities.indices where decalAlpha[i] > 0 {
             let a = FX.alphaStep(decals.alpha(i, now: now), steps: 12)
+            let heat = decalHeat[i] > 0 ? DecalStyle28.heat(age: now - decals.slots[i].born) : 0
             if a <= 0 {
                 decalAlpha[i] = 0
                 decalEntities[i].isEnabled = false
-            } else if abs(a - decalAlpha[i]) > 0.001, let t = ModelLibrary.texture(decalKind[i].texture) {
+            } else if abs(a - decalAlpha[i]) > 0.001 || heat != decalHeat[i], let t = ModelLibrary.texture(decalTex[i]) {
                 decalAlpha[i] = a
-                decalEntities[i].model?.materials = [FX.sprite(t, color: .white, alpha: a)]
+                decalHeat[i] = heat
+                let c = decalTex[i].hasPrefix("dec_burn") ? DecalStyle28.color(decalTint[i], heat: Float(heat) / Float(DecalStyle28.heatSteps)) : UIColor.white
+                decalEntities[i].model?.materials = [FX.sprite(t, color: c, alpha: a)]
             }
         }
     }
@@ -363,4 +392,33 @@ final class RoomDamage {
     /// Test hook: classification grid size.
     var gridCells: Int { grid.count }
     var liveDecals: Int { decals.liveCount }
+}
+
+
+/// Build 28: energy-burn mark styles per weapon kind (owner calls them bullet marks) and how they cool down.
+enum DecalStyle28 {
+    static let textures = ["dec_burn_round", "dec_burn_star", "dec_burn_slash", "dec_burn_ring"]
+    static let heatSteps = 6
+    static let coolSeconds = 2.5
+    static func texture(for a: Archetype27) -> String {
+        switch a {
+        case .blade, .maul: return "dec_burn_slash"
+        case .plasma, .gravity, .disc: return "dec_burn_ring"
+        case .railgun, .stun, .bow, .smart: return "dec_burn_star"
+        default: return "dec_burn_round"
+        }
+    }
+    /// Metres across (big enough to read from a few metres away).
+    static func size(_ tex: String, floor: Bool) -> Float {
+        let base: Float = tex == "dec_burn_slash" ? 0.24 : (tex == "dec_burn_ring" ? 0.2 : 0.15)
+        return base * (floor ? 1.25 : 1)
+    }
+    /// Heat step (6 = just hit, 0 = cold char) for an age in seconds.
+    static func heat(age: Double) -> Int { max(0, Int((Double(heatSteps) * (1 - age / coolSeconds)).rounded(.up))) }
+    /// Glow colour → warm char as it cools (the dark centre of the texture always stays dark).
+    static func color(_ tint: UIColor, heat: Float) -> UIColor {
+        let cold = UIColor(white: 0.32, alpha: 1)
+        let hot = tint.blended(with: .white, 0.25)
+        return cold.blended(with: hot, CGFloat(max(0, min(1, heat))))
+    }
 }

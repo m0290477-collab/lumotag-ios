@@ -9,12 +9,12 @@ final class Build27Tests: XCTestCase {
     // MARK: arsenal
 
     func testFourteenWeaponsEachItsOwnArchetype() {
-        XCTAssertEqual(Blaster.all.count, 14)
-        XCTAssertEqual(Set(Blaster.all.map(\.id)).count, 14)
+        XCTAssertEqual(Blaster.all.count, 26)   // build 28: 14 + 12 new
+        XCTAssertEqual(Set(Blaster.all.map(\.id)).count, 26)
         XCTAssertEqual(Set(Blaster.all.map(\.arch)), Set(Archetype27.allCases))
-        XCTAssertEqual(Set(Blaster.all.map(\.en)).count, 14)
-        XCTAssertEqual(Set(Blaster.all.map(\.ar)).count, 14)
-        XCTAssertEqual(Set(Blaster.all.map(\.sound)).count, 14, "every weapon has its own voice")
+        XCTAssertEqual(Set(Blaster.all.map(\.en)).count, 26)
+        XCTAssertEqual(Set(Blaster.all.map(\.ar)).count, 26)
+        XCTAssertEqual(Set(Blaster.all.map(\.sound)).count, 26, "every weapon has its own voice")
         // ids from older builds still resolve, so saves, upgrades and loadouts carry over
         for id in ["ar", "p9", "smg", "shotgun", "magnum", "ak", "sniper", "launcher", "tempest", "lmg"] { XCTAssertTrue(Blaster.exists(id), id) }
         for a in Archetype27.allCases {
@@ -34,9 +34,9 @@ final class Build27Tests: XCTestCase {
             XCTAssertGreaterThanOrEqual(d.parts.filter { $0.t == "slab" }.count, 2, b.id)
             XCTAssertTrue(d.parts.contains { $0.m == "glow" || $0.m == "core" }, b.id)
         }
-        XCTAssertEqual(keys.count, 14, "each weapon has its own model")
-        XCTAssertEqual(accents.count, 14, "each weapon has its own colour")
-        XCTAssertEqual(signatures.count, 14, "each weapon has its own build")
+        XCTAssertEqual(keys.count, 26, "each weapon has its own model")
+        XCTAssertEqual(accents.count, 26, "each weapon has its own colour")
+        XCTAssertEqual(signatures.count, 26, "each weapon has its own build")
     }
 
     func testSlabPartsHaveAProfile() {

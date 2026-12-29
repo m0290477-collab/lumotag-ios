@@ -20,9 +20,12 @@ struct FirstLanguagePicker: View {
                     Text(verbatim: FirstLanguagePicker.title(current))
                         .font(Theme.body(17, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 }
+                .frame(height: 26)
                 .accessibilityIdentifier("firstLangTitle")
+                // build 28 (owner: the language items jumped around): the grid always lays out left-to-right in a fixed
+                // order, every tile has a fixed size, and choosing one never animates the layout. Only the tick moves.
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 8), count: cols), spacing: 8) {
-                    ForEach(Lang.allCases, id: \.self) { l in
+                    ForEach(LangGrid28.order(), id: \.self) { l in
                         let on = current == l
                         Button { store.setLang(l); Haptics.shared.tap() } label: {
                             HStack(spacing: 6) {
@@ -44,6 +47,8 @@ struct FirstLanguagePicker: View {
                         .accessibilityIdentifier("firstLang_\(l.rawValue)")
                     }
                 }
+                .environment(\.layoutDirection, .leftToRight)
+                .transaction { $0.animation = nil }
                 Button(L.p(current == .ar, "Continue", "استمر")) {
                     store.profile.settings.langChosen = true
                     Haptics.shared.success()

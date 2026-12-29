@@ -11,6 +11,10 @@ final class SFX {
         case shotShotgun = "shot_shotgun", shotSniper = "shot_sniper", shotLauncher = "shot_launcher", shotAK = "shot_ak"
         // build 27: the new archetypes' own voices
         case shotBow = "shot_bow", shotCryo = "shot_cryo", shotBlade = "shot_blade", shotMaul = "shot_maul", shotStun = "shot_stun", shotGravity = "shot_gravity"
+        // build 28: the 12 new weapons' own voices + spin / ability / callout cues
+        case shotArc = "shot_arc", shotLance = "shot_lance", shotDisc2 = "shot_disc2", shotBeamC = "shot_beamc", shotNova = "shot_nova", shotTwin = "shot_twin"
+        case shotScatter = "shot_scatter", shotPulse = "shot_pulse", shotSwarm = "shot_swarm", shotVoid = "shot_void", shotPrism = "shot_prism", shotComet = "shot_comet"
+        case spinTick = "spin_tick", spinWin = "spin_win", spinMiss = "spin_miss", abilityOn = "ability_on", calloutPing = "callout_ping"
         case pump = "foley_pump", empty, impact
         case explosion, explosionBig = "explosion_big", droneShot = "drone_shot", taggedHit = "tagged_hit"
         // real weapon foley (CC0 field recordings)
@@ -46,7 +50,8 @@ final class SFX {
     static let hot: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotLauncher,
                                   .casing, .impact, .hitmark, .crit, .hit, .empty, .droneShot, .tagConfirm, .explosion, .explosionBig,
                                   .beam, .beamHeavy, .ring, .taggedHit,
-                                  .hitWall, .hitWood]
+                                  .hitWall, .hitWood,
+                                  .shotBeamC, .shotPrism, .shotArc, .shotTwin, .shotPulse]   // build 28: the new automatics
     static let voiceCount = 14
     private let engine = AVAudioEngine()
     private var format: AVAudioFormat?
@@ -162,7 +167,7 @@ final class SFX {
     }
 
     /// Gunshots and casings get a tiny random pitch so bursts never sound like a loop.
-    private static let varied: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotBow, .shotCryo, .shotBlade, .shotMaul, .shotStun, .shotGravity, .casing, .impact, .hitmark]
+    private static let varied: Set<Sound> = [.shotPistol, .shotMagnum, .shotSMG, .shotRifle, .shotAK, .shotShotgun, .shotSniper, .shotBow, .shotCryo, .shotBlade, .shotMaul, .shotStun, .shotGravity, .shotArc, .shotLance, .shotDisc2, .shotBeamC, .shotNova, .shotTwin, .shotScatter, .shotPulse, .shotSwarm, .shotVoid, .shotPrism, .shotComet, .casing, .impact, .hitmark]
 
     func play(named name: String, volume: Float = 1) {
         if let s = Sound(rawValue: name) { play(s, volume: volume) }

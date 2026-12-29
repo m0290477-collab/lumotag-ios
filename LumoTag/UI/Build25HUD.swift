@@ -229,9 +229,12 @@ struct MinimalHUD25: View {
             let ins = (top: g.safeAreaInsets.top, left: g.safeAreaInsets.leading, bottom: g.safeAreaInsets.bottom, right: g.safeAreaInsets.trailing)
             let full = CGSize(width: g.size.width + ins.left + ins.right, height: g.size.height + ins.top + ins.bottom)
             let st = store.profile.settings
-            let l = MinimalHUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: st.minimalLeftFire,
+            let l0 = MinimalHUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: st.minimalLeftFire,
                                           treasure: game.kind == .treasure, bars: bars, scale: CGFloat(st.hudScale),
                                           gadget: hud.gadget != nil)
+            // build 28: the player's own layout (HUD layout editor: position, size, opacity per element)
+            let l = HUDLayout28.tweaked(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: st.hudLayout28)
+            let op: (HUDElement28) -> Double = { HUDLayout28.opacity($0, screen: full, tweaks: st.hudLayout28) }
             let dx = -ins.left, dy = -ins.top
             let empty = hud.rounds == 0
             let ammoState = AmmoBar25.state(rounds: hud.rounds, mag: hud.mag)
@@ -247,6 +250,7 @@ struct MinimalHUD25: View {
                 .accessibilityIdentifier("pauseButton")
                 .accessibilityLabel(L.lang == .ar ? "إيقاف" : L.tr("Pause"))
                 .position(x: l.pause.midX + dx, y: l.pause.midY + dy)
+                .opacity(op(.pause))
 
                 // score / mode chip (one line, top centre)
                 Text(scoreLine)
@@ -262,6 +266,7 @@ struct MinimalHUD25: View {
                     .fixedSize()
                     .environment(\.layoutDirection, .leftToRight)
                     .position(x: l.score.midX + dx, y: l.score.midY + dy)
+                    .opacity(op(.score))
                     .accessibilityIdentifier("scoreChip")
                 if let t = hud.tracking {
                     Text(t).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Theme.amber)
@@ -271,16 +276,20 @@ struct MinimalHUD25: View {
                         .position(x: l.score.midX + dx, y: l.score.maxY + 14 + dy)
                 }
                 if st.minimalRadar {
-                    RadarView(blips: hud.blips).scaleEffect(0.55).frame(width: 52, height: 52)
-                        .position(x: l.pause.midX + dx + 50, y: l.pause.midY + dy + 22)
+                    let rr = HUDLayout28.rects(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: st.hudLayout28)[.radar] ?? CGRect(x: l.pause.midX + 24, y: l.pause.midY - 4, width: 52, height: 52)
+                    RadarView(blips: hud.blips).scaleEffect(0.55 * rr.width / 52).frame(width: rr.width, height: rr.height)
+                        .position(x: rr.midX + dx, y: rr.midY + dy)
+                        .opacity(op(.radar))
                 }
                 // health (left) and ammo (right)
                 ThinBar(value: Double(hud.shield) / Double(max(1, hud.maxShield)), number: hud.shield,
                         tint: Double(hud.shield) / Double(max(1, hud.maxShield)) > 0.3 ? .white : Color(hex: 0xFF4A4A), height: l.health.height)
                     .position(x: l.health.midX + dx, y: l.health.midY + dy)
+                    .opacity(op(.health))
                     .accessibilityIdentifier("healthBar")
                 SegmentAmmoBar(rounds: hud.rounds, mag: hud.mag, height: l.ammo.height)
                     .position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
+                    .opacity(op(.ammo))
                     .onTapGesture { game.inspect() }
                     .accessibilityIdentifier("ammoBar")
                 if ammoState != .normal {
@@ -297,13 +306,16 @@ struct MinimalHUD25: View {
                     .accessibilityIdentifier("reloadButton")
                     .accessibilityLabel(L.lang == .ar ? "شحن" : L.tr("Recharge"))
                     .position(x: l.reload.midX + dx, y: l.reload.midY + dy)
+                    .opacity(op(.reload))
                 // zoom chip above AIM
                 ZoomChip(step: hud.zoomStep, aiming: hud.aiming) { game.cycleZoom() }
                     .scaleEffect(0.85)
                     .position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
+                    .opacity(op(.zoom))
                 // AIM ring
                 aimRing(size: l.aim.width)
                     .position(x: l.aim.midX + dx, y: l.aim.midY + dy)
+                    .opacity(op(.aim))
                 // FIRE ring(s)
                 InstantPress(minHit: max(88, l.fire.width), a11y: L.lang == .ar ? "رمي" : L.tr("Fire"), onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
                     RingFace(size: l.fire.width, label: empty ? (L.lang == .ar ? "اشحن" : L.tr("CHARGE")) : (L.lang == .ar ? "رمي" : L.tr("FIRE")),
@@ -311,12 +323,14 @@ struct MinimalHUD25: View {
                 }
                 .accessibilityIdentifier("fireButton")
                 .position(x: l.fire.midX + dx, y: l.fire.midY + dy)
+                .opacity(op(.fire))
                 if let lf = l.fireLeft {
                     InstantPress(minHit: max(72, lf.width), a11y: L.lang == .ar ? "رمي" : L.tr("Fire"), onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
                         RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : L.tr("FIRE"), tint: Theme.magenta, pressed: pressed)
                     }
                     .accessibilityIdentifier("fireLeft")
                     .position(x: lf.midX + dx, y: lf.midY + dy)
+                    .opacity(op(.fireLeft))
                 }
                 if let sc = l.scan {
                     Button { game.scanPulse() } label: {
@@ -340,6 +354,7 @@ struct MinimalHUD25: View {
                     .accessibilityIdentifier("gadgetButton")
                     .accessibilityLabel(g.name)
                     .position(x: gr.midX + dx, y: gr.midY + dy)
+                    .opacity(op(.gadget))
                 }
                 // pick up: only when a pickup is aimed at / in reach (the game decides), small
                 if let pk = hud.pickupName {

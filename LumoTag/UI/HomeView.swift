@@ -35,7 +35,7 @@ extension Blaster {
         case "smg", "shotgun", "blade", "stun": return .rare
         case "magnum", "ak", "tempest", "maul": return .epic
         case "sniper", "launcher", "lmg", "gravity": return .legendary
-        default: return .common
+        default: return Rarity(rawValue: Arsenal28.tier(self)) ?? .common   // build 28: new weapons by unlock level
         }
     }
     /// 0...1 values for the armory stat bars.

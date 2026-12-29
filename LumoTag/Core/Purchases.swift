@@ -15,8 +15,9 @@ enum PurchaseIDs {
     static let inferno = "com.irqus.lumotag.bundle.inferno"
     static let founder = "com.irqus.lumotag.founder"
 
-    static let all = [sparks500, sparks1200, sparks3000, midnight, inferno, founder]
-    static let consumables: Set<String> = [sparks500, sparks1200, sparks3000]
+    static let all = [sparks500, sparks1200, sparks3000, midnight, inferno, founder] + SparkPacks28.newPacks
+    /// Build 28: five bigger Spark packs ($9.99 … $99.99) join the three from build 8.
+    static let consumables: Set<String> = Set([sparks500, sparks1200, sparks3000] + SparkPacks28.newPacks)
     /// Build 19: everything StoreKit loads (the Babylon Shop items + the 30 Pro looks).
     static var loadable: [String] { all + ProCatalog.products }
 
@@ -27,7 +28,7 @@ enum PurchaseIDs {
         case sparks1200: return 1200
         case sparks3000: return 3000
         case founder: return 2000
-        default: return 0
+        default: return SparkPacks28.sparks(id)
         }
     }
     /// Premium finishes a product unlocks.
@@ -42,7 +43,10 @@ enum PurchaseIDs {
         case midnight: return ar ? "تشطيبات ليل اللازورد" : L.tr("Lapis Night Finishes")
         case inferno: return ar ? "تشطيبات لهب عشتار" : L.tr("Ishtar Flame Finishes")
         case founder: return ar ? "حزمة المؤسس" : L.tr("Founder Pack")
-        default: return ProCatalog.pack(product: id)?.name ?? id
+        default:
+            let n = SparkPacks28.sparks(id)
+            if n > 0 { return ar ? "\(n) شرارة" : L.trf("{0} Sparks", n.formatted()) }
+            return ProCatalog.pack(product: id)?.name ?? id
         }
     }
     /// Shown while the App Store price has not loaded yet (US prices).
@@ -51,6 +55,7 @@ enum PurchaseIDs {
         case sparks500: return "$0.99"
         case sparks1200, midnight: return "$1.99"
         case inferno: return "$2.99"
+        case _ where SparkPacks28.sparks(id) > 0: return SparkPacks28.fallbackPrice(id)
         default: return ProCatalog.pack(product: id)?.fallbackPrice ?? "$4.99"
         }
     }

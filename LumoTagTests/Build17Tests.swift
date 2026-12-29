@@ -33,7 +33,7 @@ final class Build17Tests: XCTestCase {
         XCTAssertEqual(s.frameRate, 60)
         XCTAssertTrue(s.batterySaver)
         XCTAssertTrue(s.leftFire)
-        XCTAssertEqual(s.cameraView, .full)
+        XCTAssertEqual(s.cameraView, .fill)   // build 28: older saves move to full screen once
         XCTAssertTrue(s.lefty)
         XCTAssertEqual(s.aimAssist, .standard)
         XCTAssertFalse(s.reduceMotion)

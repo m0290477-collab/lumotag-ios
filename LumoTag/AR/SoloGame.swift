@@ -94,6 +94,8 @@ final class SoloGame: ObservableObject {
         var gadgetCharges = 0
         var gadgetWait: Double = 0
         var gadgetOn = false
+        // build 28: kill-streak abilities, callouts, training, emote wheel
+        var b28 = HUD28()
     }
 
     /// Which solo mode this run plays (Practice has none).
@@ -254,6 +256,8 @@ final class SoloGame: ObservableObject {
     var zoomStep: Double = 1
     /// Build 25: this run may go on Game Center leaderboards (base weapon stats, or online).
     let rankedEligible: Bool
+    /// Build 28: kill streak / ability / callout state (SoloGame+Build28.swift).
+    var b28 = Build28State()
 
     /// Finger down on a FIRE button: the first round leaves at once (no waiting for the next AR frame);
     /// finger up: stop (a tap that has not fired yet still fires one round on the next tick).
@@ -372,6 +376,10 @@ final class SoloGame: ObservableObject {
         if HowToPlay.shouldShow(uiTest: AppEnv.uiTest, online: OnlineSession.current != nil) {
             holding = true
             hud.howTo = true
+        } else if Training28.shouldShow(uiTest: AppEnv.uiTest, online: OnlineSession.current != nil, calloutsOn: store.profile.settings.callouts28) {
+            // build 28: first-time short callout training (arrows + voice), once
+            holding = true
+            hud.b28.training = true
         }
         core.onTracking = { [weak self] s in
             guard let self else { return }
@@ -442,6 +450,7 @@ final class SoloGame: ObservableObject {
     func stop() {
         MatchResume.clear()   // build 23: left on purpose (or Play again): nothing to resume
         gadgetCleanup()
+        b28Cleanup()
         core.pause()
         core.onFrame = nil
         trigger = false
@@ -554,8 +563,10 @@ final class SoloGame: ObservableObject {
     /// First-match tips closed: remember it and start the warm-up.
     func finishHowTo() {
         HowToPlay.markSeen()
-        holding = false
         hud.howTo = false
+        if Training28.shouldShow(uiTest: AppEnv.uiTest, online: OnlineSession.current != nil, calloutsOn: store.profile.settings.callouts28) {
+            hud.b28.training = true   // build 28: the callout training follows the tips (still holding the warm-up)
+        } else { holding = false }
         flushHUD(force: true)
     }
 
@@ -569,7 +580,8 @@ final class SoloGame: ObservableObject {
     func setAim(_ on: Bool) {
         guard on != hud.aiming else { return }
         hud.aiming = on
-        if on { let b = loadout.current; zoomStep = ScopeZoom.defaultStep(sniper: b.cls == .sniper, scope4x: b.attachments.contains(.scope4x)) }
+        // build 28: aiming always opens the scope view (owner: "aiming shows nothing"): 2x, or 4x for snipers / 4x scope
+        if on { let b = loadout.current; zoomStep = max(2, ScopeZoom.defaultStep(sniper: b.cls == .sniper, scope4x: b.attachments.contains(.scope4x))) }
         core.weapon.aiming = hud.aiming
         core.aimingDownSights = hud.aiming
         applyZoom()
@@ -632,6 +644,9 @@ final class SoloGame: ObservableObject {
     }
 
     func syncWeaponHUD() {
+        // build 28: room marks in the equipped weapon's own style and colour
+        core.room.style28 = DecalStyle28.texture(for: loadout.current.arch)
+        core.room.tint28 = UIColor(hex: GearCatalog.design(loadout.current.gearKey)?.accent ?? 0x3DF5FF)
         hud.rounds = loadout.rounds
         hud.mag = loadout.current.mag
         hud.weaponName = loadout.current.name
@@ -741,6 +756,7 @@ final class SoloGame: ObservableObject {
         }
         build10Frame(dt, pose)
         gadgetFrame(dt, pose)
+        build28Frame(dt, pose)
         loadout.update(now: now)
         // auto-fire (Settings › Controls): fires while the crosshair is on a target
         // build 23: Settings › Controls › Fire mode = Simple fires by itself while the crosshair is on a drone
@@ -1266,6 +1282,10 @@ final class SoloGame: ObservableObject {
 
     func engineHurt(_ amount: Int, from src: SIMD3<Float>? = nil, pose: ArenaCore.Pose? = nil) {
         guard state != .over else { return }
+        if b28.streak.active == .shieldAura {
+            popup(L.lang == .ar ? "الهالة صدّتها" : L.tr("AURA BLOCKED"), at: nil, color: Ability28.shieldAura.hex, big: false)
+            return
+        }
         if now < shieldEnd {
             popup(L.lang == .ar ? "الدرع صدّها" : L.tr("SHIELDED"), at: nil, color: 0x3D6BFF, big: false)
             return
@@ -1292,8 +1312,9 @@ final class SoloGame: ObservableObject {
             popup("-\(Int(TimeAttackRules.hitPenalty))s", at: nil, color: 0xFF4A4A, big: true)
             return
         }
-        if arenaMode == .oneShot { arenaKnocked(); return }
+        if arenaMode == .oneShot { b28Down(); arenaKnocked(); return }
         if engine.takeHit(amount) {
+            b28Down()
             if arenaMode != nil { arenaKnocked(); return }
             if kind == .solo { endRun() } else { endMode(won: false) }
         }
@@ -1578,7 +1599,8 @@ final class SoloGame: ObservableObject {
         let base = Double(b.damage(tune: loadout.currentTune)) * (active(.double) ? 2 : 1) * (b.arch.charges ? chargeShot : 1)
         let muzzle = core.muzzle(pose)
         // build 25: aimed shots go exactly down the screen-centre ray (what is in the reticle is what gets hit)
-        let cone = AimRay25.cone(base: b.spread + Float(spreadHeat) * 0.004, aiming: hud.aiming)
+        // build 28: 100% straight down the crosshair ray (no hip drift); only multi-pellet weapons spread
+        let cone = Straight28.cone(pellets: b.pellets, spread: b.spread)
         // build 27: every archetype draws its own shot
         let width: Float = b.arch.beamWidth * (b.arch.charges ? Float(0.5 + 0.5 * chargeShot) : 1)
         if !fireArchetype(b.arch, pose: pose, muzzle: muzzle, power: base) {
@@ -1608,11 +1630,11 @@ final class SoloGame: ObservableObject {
     }
 
     func castBeam(origin o: SIMD3<Float>, dir d: SIMD3<Float>, muzzle: SIMD3<Float>, power: Double, pose: ArenaCore.Pose, width: Float, splash: Float) {
-        var endDist: Float = 10
+        var endDist: Float = Straight28.missLength
         if kind == .practice {
             var best: (Int, Float)? = nil
             for (i, r) in rings.enumerated() where r.phase >= 1 {
-                if let t = ArenaCore.rayHit(origin: o, dir: d, center: r.entity.position + SIMD3<Float>(0, Float(Ballistics.drop(Double(r.distance), loadout.current.cls)), 0), radius: 0.27 * r.size * assist * EngageRules.aimScale(o, r.entity.position)), t < (best?.1 ?? .infinity) { best = (i, t) }
+                if let t = ArenaCore.rayHit(origin: o, dir: d, center: Straight28.testPoint(r.entity.position), radius: 0.27 * r.size * assist * EngageRules.aimScale(o, r.entity.position)), t < (best?.1 ?? .infinity) { best = (i, t) }
             }
             if let b = best {
                 let i = b.0
@@ -1663,8 +1685,8 @@ final class SoloGame: ObservableObject {
         let cls = loadout.current.cls
         for dr in drones where dr.spawnT >= 0.6 {
             // build 23: the round drops a little over distance (raising the target = the round falling)
-            var c = dr.position
-            c.y += Float(Ballistics.drop(Double(simd_distance(o, c)), cls))
+            // build 28: no drop — the target is tested where it is, on the exact crosshair ray
+            let c = Straight28.testPoint(dr.position)
             if let t = ArenaCore.rayHit(origin: o, dir: d, center: c, radius: dr.hitRadius * assist * EngageRules.aimScale(o, dr.position)) { hitBuf.append((t, dr)) }
         }
         if hitBuf.count > 1 { hitBuf.sort { $0.0 < $1.0 } }
@@ -1782,6 +1804,7 @@ final class SoloGame: ObservableObject {
         if arenaMode != nil { arenaKilled(d, at: pos, crit: crit, from: pose.pos) }
         // build 10: no kill-feed line per drone in solo ("Molier … كشّاف" repeated); a compact "+100 كشّاف" popup instead
         remove(d)
+        b28Killed(at: pos, pose: pose)
         let burst = engine.level(.burst)
         if burst > 0 {
             for other in drones where simd_distance(other.position, pos) < 0.9 {

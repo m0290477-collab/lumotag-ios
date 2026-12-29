@@ -307,6 +307,15 @@ final class WeaponRig {
 
     /// Tilt the weapon to the side for a look, then back (~2.2 s).
     func inspect() { if inspectT < 0 && reload < 0 { inspectT = 0; sound("foley_draw", 0.5) } }
+    // build 28: emotes (emote wheel)
+    private var emoteT: Float = -1
+    private var emote: Emote28 = .twirl
+    var emoting: Bool { emoteT >= 0 }
+    func play(emote e: Emote28) {
+        guard reload < 0, emoteT < 0 else { return }
+        emote = e; emoteT = 0; inspectT = -1
+        sound(e == .powerGlow ? "foley_charge" : "foley_draw", 0.6)
+    }
 
     private func resetHands() {
         if let h = handL, let r = restHandL { h.transform = r; h.isEnabled = true }
@@ -519,20 +528,44 @@ final class WeaponRig {
 
         // reload pose
         var dip: Float = 0, roll: Float = 0, tilt: Float = 0, side: Float = 0
+        var p28 = ReloadPose28.zero
         if reload >= 0 {
             reload += dt / reloadDur
-            let k = smooth(min(1, reload) < 0.5 ? min(1, reload * 5) : min(1, (1 - reload) * 5))
-            switch arch {
-            case "pump":
-                dip = k * 0.03; roll = k * -0.35; tilt = k * 0.12; side = -k * 0.02
-            case "revolver", "cylinder":
-                dip = k * 0.02; roll = k * 0.6; tilt = k * 0.25; side = -k * 0.03
-            default:
-                dip = k * 0.045; roll = k * 0.45; tilt = k * 0.3
+            if gearV3 != nil {
+                // build 28: every weapon has its own reload choreography and foley (Reload28)
+                let st = Reload28.style(for: blaster.id), v = Reload28.variant(blaster.id)
+                let u = min(1, reload)
+                p28 = Reload28.pose(st, u, sign: v.sign, amp: v.amp)
+                for (i, c) in Reload28.cues(st).enumerated() { once(200 + i, at: c.0, u) { sound(c.1, c.2) } }
+            } else {
+                let k = smooth(min(1, reload) < 0.5 ? min(1, reload * 5) : min(1, (1 - reload) * 5))
+                switch arch {
+                case "pump":
+                    dip = k * 0.03; roll = k * -0.35; tilt = k * 0.12; side = -k * 0.02
+                case "revolver", "cylinder":
+                    dip = k * 0.02; roll = k * 0.6; tilt = k * 0.25; side = -k * 0.03
+                default:
+                    dip = k * 0.045; roll = k * 0.45; tilt = k * 0.3
+                }
+                animateReload(min(1, reload))
             }
-            animateReload(min(1, reload))
-            if reload >= 1 { reload = -1; resetParts(); Haptics.shared.reloadDone() }
+            if reload >= 1 {
+                reload = -1; resetParts(); Haptics.shared.reloadDone()
+                if gearV3 != nil { gearFire = 1; SFX.shared.play(.perk, volume: 0.25) }   // build 28: "ready" glow
+            }
         }
+        // build 28: emote animation (emote wheel); never while reloading
+        if emoteT >= 0 {
+            if reload >= 0 { emoteT = -1 } else {
+                emoteT += dt / Float(max(0.3, emote.duration))
+                if emoteT >= 1 { emoteT = -1 } else {
+                    let e = emote.pose(emoteT)
+                    p28.dx += e.dx; p28.dy += e.dy; p28.dz += e.dz; p28.yaw += e.yaw; p28.pitch += e.pitch; p28.roll += e.roll
+                    p28.glow = max(p28.glow, e.glow)
+                }
+            }
+        }
+        if p28.glow > 0, let g = gearAnim { g.step(0, firing: p28.glow) }
         adsBlend += ((aiming ? 1 : 0) - adsBlend) * min(1, dt * 11)
 
         if let g = gearV3 {
@@ -568,10 +601,11 @@ final class WeaponRig {
                 }
             }
             laser?.isEnabled = false
+            p.x += p28.dx; p.y += p28.dy; p.z += p28.dz
             holder.position = p
-            let yaw = sway.x * 0.1 * free + kick.z * 0.02 + iYaw
-            let pitch = kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.06 * free
-            let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.015 * moving * free - sway.x * 0.08 * free
+            let yaw = sway.x * 0.1 * free + kick.z * 0.02 + iYaw + p28.yaw
+            let pitch = kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.06 * free + p28.pitch
+            let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.015 * moving * free - sway.x * 0.08 * free + p28.roll
             holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1]) * pl.rotation
         } else {
             let h = blaster.hold

@@ -941,7 +941,7 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(DecalKind.allCases, [.scorch, .hole])
         XCTAssertEqual(SurfaceFX.of(.wood).sound, .hitWood)
         XCTAssertEqual(SurfaceFX.of(.wall).sound, .hitWall)
-        XCTAssertLessThanOrEqual(RoomDamage.decalCap, 12)
+        XCTAssertLessThanOrEqual(RoomDamage.decalCap, 24)
         for d in DecalKind.allCases { XCTAssertNotNil(Bundle.main.url(forResource: d.texture, withExtension: "png"), d.texture) }
         // grid keys: same cell -> same key, next cell -> different
         XCTAssertEqual(RoomDamage.key([0.01, 0.01, 0.01]), RoomDamage.key([0.15, 0.1, 0.19]))
@@ -1014,7 +1014,7 @@ final class Build8Tests: XCTestCase {
         XCTAssertEqual(QualityPreset.high.caps.maxLevel, 2)
         XCTAssertFalse(QualityPreset.high.caps.reflections)
         XCTAssertTrue(QualityPreset.ultra.caps.reflections)
-        XCTAssertEqual(QualityPreset.auto.caps.maxDecals, 12)
+        XCTAssertEqual(QualityPreset.auto.caps.maxDecals, 24)   // build 28: clearly visible marks
         XCTAssertFalse(QualityPreset.auto.caps.reflections)
         for q in QualityPreset.allCases { XCTAssertLessThanOrEqual(q.caps.maxDecals, RoomDamage.decalCap) }
         // PerfGuard never goes above the preset
@@ -1108,7 +1108,7 @@ final class Build8Tests: XCTestCase {
         XCTAssertTrue(e.owns(PurchaseIDs.inferno))
         e.revoke(product: PurchaseIDs.inferno)
         XCTAssertFalse(e.owns(PurchaseIDs.inferno))
-        XCTAssertEqual(PurchaseIDs.all.count, 6)
+        XCTAssertEqual(PurchaseIDs.all.count, 11)   // build 28: + five bigger Spark packs
         XCTAssertEqual(PurchaseIDs.skins(for: PurchaseIDs.inferno).count, 3)
         XCTAssertEqual(PurchaseIDs.skins(for: PurchaseIDs.midnight).count, 2)
         XCTAssertEqual(PurchaseIDs.skins(for: PurchaseIDs.founder), ["founder"])

@@ -143,6 +143,38 @@ enum ArenaGearFactory {
             }
             root.addChild(holder)
         }
+        // build 28: bought upgrades show on the weapon (barrel + ring, core, fins, crown + halo)
+        if model.hasPrefix("w_"), team == nil, let m = d.muzzle, m.count == 3 {
+            let tune = UpgradeLook28.tunes[String(model.dropFirst(2))] ?? 0
+            for u in UpgradeLook28.parts(tune: tune, muzzle: SIMD3<Float>(m[0], m[1], m[2]), length: d.len ?? 0.4) {
+                let holder = Entity()
+                holder.position = u.pos
+                holder.orientation = simd_quatf(angle: u.rot.y, axis: [0, 1, 0]) * simd_quatf(angle: u.rot.x, axis: [1, 0, 0]) * simd_quatf(angle: u.rot.z, axis: [0, 0, 1])
+                let mat = mats[u.mat] ?? mats["trim"]!
+                let sz = [u.size.x, u.size.y, u.size.z]
+                let mesh: MeshResource?
+                switch u.kind {
+                case "sphere": mesh = .generateSphere(radius: u.size.x)
+                case "cone": mesh = GearMesh.cached("c", sz, nil) { GearMesh.cone(sz) }
+                case "torus": mesh = GearMesh.cached("t", sz, nil) { GearMesh.torus(sz) }
+                case "diamond": mesh = diamond(sz)
+                default: mesh = .generateBox(width: u.size.x, height: u.size.y, depth: u.size.z, cornerRadius: min(u.size.x, u.size.y, u.size.z) * 0.2)
+                }
+                guard let mm = mesh else { continue }
+                let spinner = Entity()
+                spinner.addChild(ModelEntity(mesh: mm, materials: [mat]))
+                holder.addChild(spinner)
+                switch u.anim {
+                case "spin": anim.spin.append(spinner)
+                case "spinR": anim.spinR.append(spinner)
+                case "pulse": anim.pulse.append(spinner)
+                case "hover": anim.hover.append((holder, holder.position))
+                default: break
+                }
+                holder.name = "upgrade28"
+                root.addChild(holder)
+            }
+        }
         return (root, anim)
     }
 

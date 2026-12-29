@@ -109,7 +109,9 @@ struct Blaster: Identifiable, Hashable {
     /// Rounds per trigger pull for burst weapons.
     static let burstCount = 3
 
-    static let all: [Blaster] = [
+    /// Build 28: the 14 build-27 weapons plus 12 new ones (Arsenal28.extra), every one its own shape.
+    static let all: [Blaster] = core27 + Arsenal28.extra
+    static let core27: [Blaster] = [
         // Build 27 Babylon arsenal: 14 archetypes (ids kept so saves, upgrades and loadouts carry over)
         Blaster(id: "ar", en: "Marduk Storm", ar: "عاصفة مردوخ", cls: .rifle, model: "w_ar", damage: 13, interval: 0.11, mag: 30, reload: 1.9,
                 pellets: 1, spread: 0.005, assist: 1.0, style: .auto, zoom: 1.35, splash: 0, recoil: 0.55, unlockLevel: 1,
