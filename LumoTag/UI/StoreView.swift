@@ -222,7 +222,9 @@ struct LumoShop: View {
     @EnvironmentObject var store: ProfileStore
     @ObservedObject private var shop = PurchaseStore.shared
     private var ar: Bool { L.lang == .ar }
-    private let packs = [PurchaseIDs.sparks500, PurchaseIDs.sparks1200, PurchaseIDs.sparks3000]
+    /// Build 28: all eight packs ($0.99 … $99.99), bigger packs carry a bonus over the base rate.
+    private let packs = SparkPacks28.all
+    private var bestID: String { packs.max { SparkPacks28.bonusPercent($0) < SparkPacks28.bonusPercent($1) } ?? "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -234,10 +236,10 @@ struct LumoShop: View {
             if let m = shop.message {
                 Text(m).font(Theme.body(12, .heavy)).foregroundStyle(Theme.lime).accessibilityIdentifier("shopMessage")
             }
-            HStack(spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(Array(packs.enumerated()), id: \.offset) { i, id in card(id, tier: i) }
             }
-            .frame(minHeight: 150)
+            .accessibilityIdentifier("sparkPacks")
             Text(ar ? "بالفلوس تنشرى الشرارات بس. كل الأطقم والتأثيرات والميداليات تنشرى بالشرارات أو تنكسب باللعب. ماكو إعلانات وماكو جوائز عشوائية مدفوعة. الدفع عن طريق Apple؛ بنسخة TestFlight الشراء تجريبي وما ينسحب فلوس." :
                     L.tr("Money buys Sparks only. Every set, effect and medal is bought with Sparks or earned by playing. No ads, no paid random rewards. Payment is handled by Apple; in TestFlight purchases are free sandbox tests."))
                 .font(Theme.body(10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
@@ -261,16 +263,26 @@ struct LumoShop: View {
         return VStack(spacing: 6) {
             ZStack {
                 RadialGradient(colors: [Theme.amber.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 60)
-                SparkCluster(count: tier + 1).frame(width: 70, height: 52)
-                if tier == 2 {
+                SparkCluster(count: min(3, tier / 2 + 1)).frame(width: 64, height: 46)
+                    .scaleEffect(1 + CGFloat(tier) * 0.04)
+                let bonus = SparkPacks28.bonusPercent(id)
+                if bonus > 0 {
+                    Text("+\(bonus)%").font(Theme.body(9, .black)).foregroundStyle(.black)
+                        .padding(.horizontal, 6).frame(height: 15)
+                        .background(Capsule().fill(Theme.amber))
+                        .environment(\.layoutDirection, .leftToRight)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .accessibilityIdentifier("bonus_\(id.split(separator: ".").last ?? "")")
+                }
+                if id == bestID {
                     Text(ar ? "أفضل قيمة" : L.tr("BEST VALUE")).font(Theme.body(8.5, .black)).foregroundStyle(.black)
                         .padding(.horizontal, 7).frame(height: 15)
                         .background(Parallelogram().fill(Theme.lime))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             }
-            .frame(height: 64)
-            Text("\(n)").font(Theme.display(22)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
+            .frame(height: 56)
+            Text(n.formatted()).font(Theme.display(19)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
             Text(ar ? "شرارة" : L.tr("SPARKS")).font(Theme.body(9.5, .black)).foregroundStyle(Theme.amber)
             Button { Task { await shop.buy(id) } } label: {
                 Text(busy ? "…" : shop.price(id))
@@ -284,7 +296,7 @@ struct LumoShop: View {
             .accessibilityIdentifier("iap_\(id.split(separator: ".").last ?? "")")
         }
         .padding(10).frame(maxWidth: .infinity)
-        .glass26(radius: 14, tint: Theme.amber, selected: tier == 2)
+        .glass26(radius: 14, tint: Theme.amber, selected: id == bestID)
     }
 }
 

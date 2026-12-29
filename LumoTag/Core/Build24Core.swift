@@ -532,6 +532,8 @@ enum AccountWipe {
 enum ArenaGroup: String, CaseIterable, Identifiable {
     case training, solo, bots, room, online
     var id: String { rawValue }
+    /// Build 28: what the play menus show (Online is no longer a way to play).
+    static var playable: [ArenaGroup] { allCases.filter { $0 != .online } }
     var title: String {
         let ar = L.lang == .ar
         switch self {

@@ -1,0 +1,176 @@
+import SwiftUI
+
+// Build 28 Armory parts: the lit stage behind the 3D weapon, the upgrade track (each level adds a visible part on
+// the weapon model: barrel + ring, power core, energy fins, crown + halo) and the Emotes section.
+
+/// Spotlight from above in the weapon's rarity colour, a glowing floor disc and a slowly turning light ring.
+struct ArmoryStage28: View {
+    var tint: Color
+    var accent: Color
+    @State private var turn = false
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                // cone of light from the top
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.42, y: 0)); p.addLine(to: CGPoint(x: w * 0.58, y: 0))
+                    p.addLine(to: CGPoint(x: w * 0.82, y: h * 0.86)); p.addLine(to: CGPoint(x: w * 0.18, y: h * 0.86)); p.closeSubpath()
+                }
+                .fill(LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0.04)], startPoint: .top, endPoint: .bottom))
+                .blur(radius: 10)
+                RadialGradient(colors: [accent.opacity(0.22), .clear], center: .center, startRadius: 10, endRadius: max(40, min(w, h) * 0.6))
+                // floor disc + turning ring
+                Ellipse().fill(RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.05), .clear], center: .center, startRadius: 2, endRadius: w * 0.3))
+                    .frame(width: w * 0.62, height: h * 0.16).position(x: w / 2, y: h * 0.84)
+                Ellipse().strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 8]))
+                    .foregroundStyle(accent.opacity(0.7))
+                    .frame(width: w * 0.56, height: h * 0.12)
+                    .rotation3DEffect(.degrees(turn ? 360 : 0), axis: (x: 0, y: 1, z: 0))
+                    .position(x: w / 2, y: h * 0.84)
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear { if !SnapshotEnv.active { withAnimation(.linear(duration: 9).repeatForever(autoreverses: false)) { turn = true } } }
+    }
+}
+
+/// Five steps; lit up to the weapon's level, each named for the part it adds to the model.
+struct UpgradeTrack28: View {
+    var level: Int
+    var accent: Color
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(1...5, id: \.self) { lv in
+                let on = lv <= level
+                VStack(spacing: 1) {
+                    Text("Lv\(lv)").font(.system(size: 8, weight: .black, design: .rounded))
+                    Text(UpgradeLook28.label(level: lv)).font(.system(size: 7.5, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .foregroundStyle(on ? Color.black : Color.white.opacity(0.55))
+                .frame(width: 58, height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(on ? accent : Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(accent.opacity(on ? 0.9 : 0.3)))
+                .shadow(color: on ? accent.opacity(0.7) : .clear, radius: 3)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityIdentifier("upgradeTrack")
+    }
+}
+
+/// Emotes: unlock by level + Sparks, then put up to four on the in-match wheel. Tap Preview to see the move.
+struct Armory28Emotes: View {
+    @EnvironmentObject var store: ProfileStore
+    @State private var spend: SpendRequest?
+    @State private var preview: Emote28 = .twirl
+    @State private var play = 0
+
+    var body: some View {
+        let ar = L.lang == .ar
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 6) {
+                Text(ar ? "الحركة" : L.tr("PREVIEW")).font(Theme.body(10, .black)).foregroundStyle(Theme.cyan)
+                EmotePreview28(emote: preview, key: play, model: store.blaster.gearKey)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ArmoryStage28(tint: Color(hex: 0xFFC13D), accent: Theme.cyan))
+                Text(preview.name).font(Theme.title(16)).foregroundStyle(.white)
+                Text((ar ? "على العجلة: " : L.tr("On the wheel: ")) + "\(store.profile.emoteSlots28.count)/\(Emote28.maxSlots)")
+                    .font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim)
+            }
+            .padding(10)
+            .frame(width: 230)
+            .background(MenuPanel())
+            ScrollView(showsIndicators: false) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(Emote28.allCases) { e in tile(e) }
+                }
+                .padding(.bottom, 8)
+            }
+        }
+        .spendConfirm($spend, balance: store.profile.sparks)
+        .accessibilityIdentifier("armoryEmotes")
+    }
+
+    private func tile(_ e: Emote28) -> some View {
+        let ar = L.lang == .ar
+        let owned = store.ownsEmote(e)
+        let onWheel = store.profile.emoteSlots28.contains(e.rawValue)
+        let locked = store.level < e.unlockLevel
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: e.symbol).font(.system(size: 18, weight: .bold)).foregroundStyle(owned ? Color(hex: 0xFFC13D) : Theme.dim)
+                    .frame(width: 28)
+                Text(e.name).font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                if onWheel { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.lime) }
+            }
+            HStack(spacing: 6) {
+                Button { preview = e; play += 1; Haptics.shared.tap() } label: {
+                    Label(ar ? "شوف" : L.tr("Preview"), systemImage: "play.fill").font(Theme.body(10, .heavy))
+                        .padding(.horizontal, 8).frame(height: 24).background(Capsule().fill(Color.white.opacity(0.1)))
+                }
+                .buttonStyle(.plain).foregroundStyle(.white)
+                .accessibilityIdentifier("emotePreview_\(e.rawValue)")
+                Spacer(minLength: 0)
+                if owned {
+                    Button { store.toggleEmoteSlot(e); Haptics.shared.tap() } label: {
+                        Text(onWheel ? (ar ? "شيل" : L.tr("Remove")) : (ar ? "حط بالعجلة" : L.tr("Equip")))
+                            .font(Theme.body(10, .heavy)).padding(.horizontal, 9).frame(height: 24)
+                            .background(Capsule().fill(onWheel ? Color.white.opacity(0.12) : Theme.lime))
+                            .foregroundStyle(onWheel ? .white : .black)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("emoteEquip_\(e.rawValue)")
+                } else if locked {
+                    Label(L.f("common.locked", e.unlockLevel), systemImage: "lock.fill").font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.dim)
+                } else {
+                    Button {
+                        spend = SpendRequest(what: ar ? "حركة «\(e.name)»" : L.trf("Emote: {0}", e.name), cost: e.price) {
+                            if store.buyEmote(e) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
+                        }
+                    } label: {
+                        Text("✦\(e.price)").font(Theme.num(11)).padding(.horizontal, 9).frame(height: 24)
+                            .background(Capsule().strokeBorder(Theme.amber.opacity(0.8)))
+                            .foregroundStyle(store.profile.sparks >= e.price ? Theme.amber : Theme.dim)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.profile.sparks < e.price)
+                    .accessibilityIdentifier("emoteBuy_\(e.rawValue)")
+                }
+            }
+        }
+        .padding(9)
+        .background(RoundedRectangle(cornerRadius: 12).fill(owned ? Color(hex: 0x1A2A55) : Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(onWheel ? Theme.lime.opacity(0.7) : Color.white.opacity(0.1)))
+    }
+}
+
+/// 2D preview of an emote: the weapon picture moved by the same pose curve the 3D viewmodel uses.
+struct EmotePreview28: View {
+    var emote: Emote28
+    var key: Int
+    var model: String
+    @State private var u: Double = 1
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: u >= 1)) { _ in
+            let p = emote.pose(Float(min(1, max(0, u))))
+            WeaponThumb(model: model, height: 70)
+                .rotationEffect(.radians(Double(p.roll)))
+                .rotation3DEffect(.radians(Double(p.yaw)), axis: (x: 0, y: 1, z: 0))
+                .offset(x: CGFloat(p.dx) * 900, y: CGFloat(-p.dy) * 900)
+                .shadow(color: Color(hex: 0xFFC13D).opacity(Double(p.glow)), radius: 12 * CGFloat(p.glow))
+        }
+        .onChange(of: key) { _, _ in run() }
+        .onAppear { if key > 0 { run() } }
+    }
+    private func run() {
+        u = 0
+        let start = Date()
+        Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { t in
+            let v = Date().timeIntervalSince(start) / emote.duration
+            DispatchQueue.main.async { u = min(1, v) }
+            if v >= 1 { t.invalidate() }
+        }
+    }
+}

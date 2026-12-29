@@ -410,11 +410,7 @@ enum ModeCatalog25 {
                             en: ("Teams 3v3", "Two teams in one room, team elimination", ["Up to 6 phones, two teams", "Light beams, no blood", "Wipe the other team"], "XP + Sparks"),
                             ar: ("فرق 3 ضد 3", "فريقين بنفس الغرفة، تصفية فرق", ["لحد 6 تلفونات، فريقين", "أشعة ضوء بدون دم", "صفّي الفريق الثاني"], "خبرة + شرارات"),
                             players: "2–6", minutes: "5", enDiff: "Friends", arDiff: "أصدقاء", launch: .screen(.party(.teams))))
-        // Online
-        a.append(PlayMode25(id: "online", group: .online, hex: 0x1FB2E6, symbol: "globe.asia.australia.fill",
-                            en: ("Online Arena", "2–6 real players via Game Center, same waves", ["Everyone plays the same waves", "Highest score wins", "Invite friends or match up"], "XP + Sparks"),
-                            ar: ("ساحة أونلاين", "2–6 لاعبين حقيقيين بـ Game Center، نفس الموجات", ["الكل يلعب نفس الموجات", "أعلى نقاط يفوز", "ادعي أصدقاء أو العب ويا ناس"], "خبرة + شرارات"),
-                            players: "2–6", minutes: "5", enDiff: "Online", arDiff: "أونلاين", launch: .online))
+        // build 28: Online removed from play (owner). Game Center leaderboards and achievements stay.
         return a
     }()
 

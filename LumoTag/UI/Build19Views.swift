@@ -551,7 +551,7 @@ struct RankingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Menu {
-                        ForEach(BoardMode.allCases) { m in
+                        ForEach(BoardMode.allCases.filter { $0 != .online }) { m in
                             Button { mode = m; Haptics.shared.tap() } label: { Label(m.name, systemImage: m.symbol) }
                         }
                     } label: {

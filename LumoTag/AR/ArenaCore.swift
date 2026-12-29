@@ -1283,7 +1283,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     }
 
     /// Ray vs sphere: distance along the ray, or nil.
-    static func rayHit(origin o: SIMD3<Float>, dir d: SIMD3<Float>, center c: SIMD3<Float>, radius r: Float, maxDist: Float = 30) -> Float? {
+    static func rayHit(origin o: SIMD3<Float>, dir d: SIMD3<Float>, center c: SIMD3<Float>, radius r: Float, maxDist: Float = Straight28.missLength) -> Float? {   // build 28: hitscan reaches 120 m (was 30)
         let oc = c - o
         let t = simd_dot(oc, d)
         guard t > 0.05, t < maxDist else { return nil }

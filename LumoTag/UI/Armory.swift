@@ -18,7 +18,9 @@ struct ArmoryView: View {
     @State private var stripPos: Int?
     @ObservedObject private var shop = PurchaseStore.shared
 
-    enum Slot: String, CaseIterable { case primary, secondary, kit }
+    enum Slot: String, CaseIterable { case primary, secondary, kit, emotes }
+    /// Build 28: weapon family filter for the strip.
+    @State private var cat: ArmoryCat28 = .all
 
     init(isSheet: Bool, initialSlot: Slot = .primary) {
         self.isSheet = isSheet
@@ -41,13 +43,21 @@ struct ArmoryView: View {
                         .accessibilityIdentifier("closeSheet")
                 }
             }
-            if slot == .kit {
-                fieldKit
-            } else {
-                weaponPanel
+            // build 28: organised Armory: a side rail (Primary / Secondary / Field kit / Emotes), a lit 3D stage,
+            // weapon families with rarity, stat bars, the upgrade track that shows on the weapon, and emotes
+            HStack(alignment: .top, spacing: 8) {
+                sectionRail
+                VStack(spacing: 6) {
+                    switch slot {
+                    case .kit: fieldKit
+                    case .emotes: Armory28Emotes()
+                    default:
+                        weaponPanel
+                        categoryBar
+                        strip
+                    }
+                }
             }
-            slotTabs
-            if slot != .kit { strip }
         }
         .padding(.horizontal, 8).padding(.vertical, 8)
         // build 25: the Armory never grows taller than the space under the top bar (Field Kit pushed the whole
@@ -74,6 +84,8 @@ struct ArmoryView: View {
                 ZStack(alignment: .topTrailing) {
                     WeaponShowcase(blaster: b, skin: shownSkin, inspect: inspect)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(ArmoryStage28(tint: b.rarity.color, accent: Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF)))
+                        .overlay(alignment: .bottom) { UpgradeTrack28(level: Blaster.level(tune: tune), accent: Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF)).padding(.bottom, 4) }
                         .overlay(alignment: .topLeading) {
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(spacing: 5) {
@@ -140,6 +152,21 @@ struct ArmoryView: View {
                     .accessibilityIdentifier("equip_\(b.id)")
                 } else {
                     Label(L.f("common.locked", b.unlockLevel), systemImage: "lock.fill").font(Theme.body(13, .heavy)).foregroundStyle(Theme.dim)
+                    // build 28: unlock now with Sparks (asks first)
+                    let early = Arsenal28.earlyPrice(b)
+                    Button {
+                        spend = SpendRequest(what: L.lang == .ar ? "فتح \(b.name) هسه" : L.trf("Unlock {0} now", b.name), cost: early) {
+                            if store.unlockEarly(b) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
+                        }
+                    } label: {
+                        Text(L.lang == .ar ? "افتحه هسه · ✦\(early)" : L.trf("Unlock now · ✦{0}", "\(early)"))
+                            .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.amber.opacity(0.16)))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.amber.opacity(0.7)))
+                            .foregroundStyle(store.profile.sparks >= early ? Theme.amber : Theme.dim)
+                    }
+                    .disabled(store.profile.sparks < early)
+                    .accessibilityIdentifier("unlockEarly_\(b.id)")
                 }
             }
             .padding(12)
@@ -210,22 +237,29 @@ struct ArmoryView: View {
         .background(Capsule().fill(Color.black.opacity(0.4)))
     }
 
+    /// Build 28: segmented stat bar (10 cells, lit cells glow in the weapon's rarity colour).
     private func bar(_ name: String, _ v: Double, _ value: String) -> some View {
-        HStack(spacing: 8) {
-            Text(name.uppercased()).font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim).frame(width: 74, alignment: .leading)
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Color.white.opacity(0.1))
-                    Rectangle().fill(Theme.teal).frame(width: g.size.width * CGFloat(max(0.04, min(1, v))))
+        let lit = Int((min(1, max(0, v)) * 10).rounded())
+        let c = weapon.rarity.color
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(name.uppercased()).font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.dim)
+                Spacer()
+                Text(value).font(Theme.num(10.5)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
+            }
+            HStack(spacing: 2) {
+                ForEach(0..<10, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(i < lit ? AnyShapeStyle(LinearGradient(colors: [c, c.opacity(0.7)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.1)))
+                        .frame(height: 5)
+                        .shadow(color: i < lit ? c.opacity(0.7) : .clear, radius: 2)
                 }
             }
-            .frame(height: 6)
-            Text(value).font(Theme.body(10, .bold)).foregroundStyle(.white).frame(width: 52, alignment: .trailing)
+            .environment(\.layoutDirection, .leftToRight)
+            .animation(.easeOut(duration: 0.35), value: lit)
         }
     }
 
-    /// Finishes row: free ones first, then the animated Pro set finishes (PRO badge, shimmer). Tapping one you don't own
-    /// previews it on the 3D weapon with its price; nothing is bought without a confirmation.
     private func skins(for b: Blaster) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -319,31 +353,85 @@ struct ArmoryView: View {
 
     // MARK: slot tabs + weapon strip
 
-    private var slotTabs: some View {
-        HStack(spacing: 6) {
+    /// Build 28: vertical section rail.
+    private var sectionRail: some View {
+        VStack(spacing: 6) {
             ForEach(Slot.allCases, id: \.self) { s in
                 Button {
                     slot = s
-                    selected = s == .secondary ? store.profile.secondaryID : store.profile.blasterID
+                    if s == .primary || s == .secondary { selected = s == .secondary ? store.profile.secondaryID : store.profile.blasterID }
                     Haptics.shared.tap()
                 } label: {
-                    Text(L.t("armory.\(s.rawValue)").uppercased()).font(Theme.display(12))
-                        .padding(.horizontal, 14).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(slot == s ? Theme.teal : Color.white.opacity(0.1)))
-                        .foregroundStyle(slot == s ? .black : .white)
+                    VStack(spacing: 3) {
+                        Image(systemName: railSymbol(s)).font(.system(size: 16, weight: .bold))
+                        Text(railName(s)).font(Theme.body(8.5, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(width: 66, height: 50)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(slot == s ? Theme.teal : Color.white.opacity(0.08)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(slot == s ? Color.white.opacity(0.6) : Color.white.opacity(0.08)))
+                    .foregroundStyle(slot == s ? .black : .white)
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("slot_\(s.rawValue)")
             }
-            Spacer()
-            Label("\(store.profile.sparks)", systemImage: "sparkles").font(Theme.body(13, .heavy)).foregroundStyle(Theme.amber)
+            Spacer(minLength: 4)
+            VStack(spacing: 1) {
+                Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
+                Text("\(store.profile.sparks)").font(Theme.num(11)).lineLimit(1).minimumScaleFactor(0.5)
+            }
+            .foregroundStyle(Theme.amber)
+            .frame(width: 66, height: 40)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
+            .accessibilityIdentifier("armorySparks")
         }
+        .frame(width: 66)
+    }
+
+    private func railSymbol(_ s: Slot) -> String {
+        switch s {
+        case .primary: return "1.circle.fill"
+        case .secondary: return "2.circle.fill"
+        case .kit: return "shippingbox.fill"
+        case .emotes: return "face.smiling.inverse"
+        }
+    }
+
+    private func railName(_ s: Slot) -> String {
+        if s == .emotes { return L.lang == .ar ? "حركات" : L.tr("Emotes") }
+        return L.t("armory.\(s.rawValue)")
+    }
+
+    /// Build 28: weapon families (counts in each).
+    private var categoryBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(ArmoryCat28.allCases) { c in
+                    let n = ArmoryCat28.list(c).count
+                    Button {
+                        cat = c; stripPos = 0; Haptics.shared.tap()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: c.symbol).font(.system(size: 10, weight: .bold))
+                            Text(c.name).font(Theme.body(10.5, .heavy))
+                            Text("\(n)").font(Theme.num(9)).opacity(0.7)
+                        }
+                        .padding(.horizontal, 10).frame(height: 24)
+                        .background(Capsule().fill(cat == c ? Theme.cyan.opacity(0.9) : Color.white.opacity(0.08)))
+                        .foregroundStyle(cat == c ? .black : .white)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("cat_\(c.rawValue)")
+                }
+            }
+        }
+        .frame(height: 26)
     }
 
     /// Build 21: the weapon strip shows only whole tiles (the last one used to be cut at the edge, e.g. SHIMAS),
     /// snaps tile by tile, and has page arrows that dim at the ends. Works the same way in Arabic (mirrored).
     private var strip: some View {
         GeometryReader { g in
-            let all = Blaster.all
+            let all = ArmoryCat28.list(cat)
             let gap: CGFloat = 8, arrow: CGFloat = 26
             let avail = max(200, g.size.width - arrow * 2 - 8)
             let n = max(3, Int((avail + gap) / (96 + gap)))

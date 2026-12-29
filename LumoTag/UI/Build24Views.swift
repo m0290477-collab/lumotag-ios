@@ -133,7 +133,7 @@ struct HomePlayPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(ar ? "العب" : L.tr("PLAY")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             HStack(spacing: 3) {
-                ForEach(ArenaGroup.allCases) { g in
+                ForEach(ArenaGroup.playable) { g in
                     Button { Haptics.shared.tap(); group = g } label: {
                         Image(systemName: g.symbol).font(.system(size: 12, weight: .bold))
                             .frame(maxWidth: .infinity).frame(height: 26)
@@ -329,7 +329,7 @@ struct ModeGroupTabs: View {
     @Binding var group: ArenaGroup
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(ArenaGroup.allCases) { g in
+            ForEach(ArenaGroup.playable) { g in
                 Button { Haptics.shared.tap(); withAnimation(.easeOut(duration: 0.15)) { group = g } } label: {
                     Label(g.title, systemImage: g.symbol).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 10).frame(height: 30)

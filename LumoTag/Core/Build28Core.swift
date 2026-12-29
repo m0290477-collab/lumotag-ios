@@ -850,3 +850,83 @@ enum SpinOutcome28: Equatable {
         return 0
     }
 }
+
+// MARK: - Armory (build 28): weapon families for the category bar
+
+enum ArmoryCat28: String, CaseIterable, Identifiable {
+    case all, sidearms, rifles, heavy, precision, exotic
+    var id: String { rawValue }
+    var name: String {
+        let ar = L.lang == .ar
+        switch self {
+        case .all: return ar ? "الكل" : L.tr("All")
+        case .sidearms: return ar ? "مسدسات" : L.tr("Sidearms")
+        case .rifles: return ar ? "بنادق" : L.tr("Rifles")
+        case .heavy: return ar ? "ثقيلة" : L.tr("Heavy")
+        case .precision: return ar ? "دقة" : L.tr("Precision")
+        case .exotic: return ar ? "غريبة" : L.tr("Exotic")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .all: return "square.grid.2x2.fill"
+        case .sidearms: return "bolt.fill"
+        case .rifles: return "wave.3.right"
+        case .heavy: return "flame.fill"
+        case .precision: return "scope"
+        case .exotic: return "sparkles"
+        }
+    }
+    static func of(_ a: Archetype27) -> ArmoryCat28 {
+        switch a {
+        case .blaster, .stun: return .sidearms
+        case .heavyBlaster, .beam, .cryo: return .rifles
+        case .plasma, .gauntlet, .maul, .smart: return .heavy
+        case .railgun, .bow: return .precision
+        case .disc, .blade, .gravity: return .exotic
+        }
+    }
+    func contains(_ b: Blaster) -> Bool { self == .all || ArmoryCat28.of(b.arch) == self }
+    /// Every weapon sits in exactly one family; the bar shows all of them, highest rarity first inside a family.
+    static func list(_ c: ArmoryCat28, from all: [Blaster] = Blaster.all) -> [Blaster] {
+        all.filter { c.contains($0) }.sorted { ($0.rarity.rawValue, $0.unlockLevel) < ($1.rarity.rawValue, $1.unlockLevel) }
+    }
+}
+
+extension ProfileStore {
+    /// Build 28: unlock a weapon before its level with Sparks (asks first in the UI).
+    @discardableResult
+    func unlockEarly(_ b: Blaster) -> Bool {
+        let cost = Arsenal28.earlyPrice(b)
+        guard !isUnlocked(b), profile.sparks >= cost else { return false }
+        var p = profile
+        p.sparks -= cost
+        p.ownedWeapons28.append(b.id)
+        profile = p
+        return true
+    }
+    func ownsEmote(_ e: Emote28) -> Bool { profile.ownedEmotes28.contains(e.rawValue) }
+    func canUnlockEmote(_ e: Emote28) -> Bool { !ownsEmote(e) && level >= e.unlockLevel && profile.sparks >= e.price }
+    @discardableResult
+    func buyEmote(_ e: Emote28) -> Bool {
+        guard canUnlockEmote(e) else { return false }
+        var p = profile
+        p.sparks -= e.price
+        p.ownedEmotes28.append(e.rawValue)
+        if p.emoteSlots28.count < Emote28.maxSlots { p.emoteSlots28.append(e.rawValue) }
+        profile = p
+        return true
+    }
+    /// On the wheel or off it (the wheel holds up to four; it never goes empty).
+    func toggleEmoteSlot(_ e: Emote28) {
+        guard ownsEmote(e) else { return }
+        var p = profile
+        if let i = p.emoteSlots28.firstIndex(of: e.rawValue) {
+            if p.emoteSlots28.count > 1 { p.emoteSlots28.remove(at: i) }
+        } else {
+            if p.emoteSlots28.count >= Emote28.maxSlots { p.emoteSlots28.removeFirst() }
+            p.emoteSlots28.append(e.rawValue)
+        }
+        profile = p
+    }
+}

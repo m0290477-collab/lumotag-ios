@@ -474,10 +474,7 @@ struct ChooseModeView: View {
                     if let p = pending { pending = nil; open(p) }
                 }, onBack: { pending = nil; onlinePending = false })
             }
-            if onlineOpen {
-                OnlineArenaView(close: { onlineOpen = false }, play: { onlineOpen = false; open(.solo) })
-                    .transition(.opacity)
-            }
+            // build 28: the Online Arena lobby is gone (Online removed from play)
         }
         .onAppear {
             guard !didInit else { return }
@@ -490,7 +487,7 @@ struct ChooseModeView: View {
         switch m.launch {
         case .screen(let s): pending = s
         case .arena(let a): arenaPick = a
-        case .online: onlinePending = true; pending = .solo
+        case .online: break   // build 28: Online removed from play
         }
     }
 }

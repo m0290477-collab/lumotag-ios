@@ -148,7 +148,7 @@ struct HomeHeroTile25: View {
             .accessibilityLabel(m.title)
             // labelled category shortcuts
             HStack(spacing: 3) {
-                ForEach(ArenaGroup.allCases) { g in
+                ForEach(ArenaGroup.playable) { g in
                     Button { Haptics.shared.tap(); choose(g) } label: {
                         VStack(spacing: 1) {
                             Image(systemName: g.symbol).font(.system(size: 10, weight: .bold))
@@ -250,7 +250,7 @@ struct ModePicker25: View {
 
     private var tabs: some View {
         HStack(spacing: 4) {
-            ForEach(ArenaGroup.allCases) { g in
+            ForEach(ArenaGroup.playable) { g in
                 Button {
                     guard g != group else { return }
                     Haptics.shared.tap(); SFX.shared.play(.tap)
