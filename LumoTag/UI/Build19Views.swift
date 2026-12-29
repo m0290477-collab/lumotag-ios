@@ -217,12 +217,38 @@ struct DailySpinView: View {
     @State private var note: String?
     @State private var spinning = false
     private let layout = WheelLayout(count: SpinReward.wheel.count, radius: 120)
+    // build 28: livelier spin — pointer flick on every tick, glow while it turns, celebration / near miss
+    @State private var pointerKick = 0.0
+    @State private var outcome: SpinOutcome28?
+    @State private var celebrate = 0
+    @State private var flying = false
+    @State private var shownSparks: Int?
+    @State private var counterBump = false
 
     var body: some View {
         let n = SpinReward.wheel.count
         let ar = L.lang == .ar
         ZStack {
             ArenaBackdrop()
+            // build 28: Sparks counter (the reward flies into it)
+            VStack {
+                HStack {
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles").foregroundStyle(Theme.goldHi)
+                        Text("\(shownSparks ?? store.profile.sparks)").font(Theme.num(15)).foregroundStyle(.white).monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(Capsule().fill(Color.black.opacity(0.45)))
+                    .overlay(Capsule().strokeBorder(Theme.goldHi.opacity(counterBump ? 1 : 0.35), lineWidth: counterBump ? 2 : 1))
+                    .scaleEffect(counterBump ? 1.18 : 1)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .accessibilityIdentifier("spinSparksCounter")
+                }
+                Spacer()
+            }
+            .padding(.top, 14).padding(.trailing, 22)
             HStack(spacing: 22) {
                 ZStack {
                     ForEach(0..<n, id: \.self) { i in
@@ -247,7 +273,14 @@ struct DailySpinView: View {
                 // the wheel always turns clockwise, in Arabic too (RTL mirrored it, so the pointer could land wrong)
                 .environment(\.layoutDirection, .leftToRight)
                 .rotationEffect(.degrees(angle))
-                .overlay(alignment: .top) { Image(systemName: "arrowtriangle.down.fill").font(.system(size: 24)).foregroundStyle(.white).offset(y: -12) }
+                .background(Circle().fill(Theme.amber.opacity(spinning ? 0.35 : 0)).blur(radius: 22).frame(width: 270, height: 270))
+                .overlay(alignment: .top) {
+                    Image(systemName: "arrowtriangle.down.fill").font(.system(size: 26)).foregroundStyle(.white)
+                        .shadow(color: Theme.amber, radius: spinning ? 6 : 0)
+                        .rotationEffect(.degrees(pointerKick), anchor: .top)
+                        .offset(y: -12)
+                }
+                .overlay { if outcome == .bigWin && celebrate > 0 { SpinBurst28(key: celebrate) } }
                 .accessibilityIdentifier("spinWheel")
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -256,9 +289,21 @@ struct DailySpinView: View {
                         .font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     oddsTable
                     if let r = result {
-                        HStack(spacing: 6) {
-                            rewardIcon(SpinReward.wheel[r]).font(.system(size: 18))
-                            Text(note ?? L.f("spin.won", SpinReward.wheel[r].label)).font(Theme.title(15)).foregroundStyle(Theme.teal).lineLimit(2).minimumScaleFactor(0.7)
+                        VStack(alignment: .leading, spacing: 3) {
+                            if outcome == .bigWin {
+                                Text(ar ? "فوز كبير!" : L.tr("BIG WIN!")).font(.system(size: 20, weight: .black, design: .rounded)).italic()
+                                    .foregroundStyle(Theme.goldHi).shadow(color: Theme.amber, radius: 8)
+                                    .accessibilityIdentifier("spinBigWin")
+                            }
+                            HStack(spacing: 6) {
+                                rewardIcon(SpinReward.wheel[r]).font(.system(size: 18))
+                                Text(note ?? L.f("spin.won", SpinReward.wheel[r].label)).font(Theme.title(15)).foregroundStyle(Theme.teal).lineLimit(2).minimumScaleFactor(0.7)
+                            }
+                            if case .nearMiss(let j) = outcome {
+                                Text(ar ? "قريبة! «\(oddsName(SpinReward.wheel[j]))» كانت جنبها. جرّب باچر." : L.trf("So close! {0} was right next to it. Try again tomorrow.", oddsName(SpinReward.wheel[j])))
+                                    .font(Theme.body(11, .bold)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("spinNearMiss")
+                            }
                         }
                         .accessibilityIdentifier("spinResult")
                     }
@@ -284,6 +329,15 @@ struct DailySpinView: View {
                         .accessibilityIdentifier("closeSheet")
                 }
                 .frame(width: 300)
+            }
+            // build 28: the reward flies from the wheel into the Sparks counter
+            if flying, let r = result {
+                GeometryReader { g in
+                    rewardIcon(SpinReward.wheel[r]).font(.system(size: 30, weight: .black))
+                        .shadow(color: Theme.goldHi, radius: 10)
+                        .modifier(FlyToCorner28(size: g.size))
+                }
+                .allowsHitTesting(false)
             }
         }
     }
@@ -348,27 +402,100 @@ struct DailySpinView: View {
     }
 
     private func go() {
+        let before = store.profile.sparks
         guard let i = store.spin() else { return }
         let won = store.lastSpinNote
+        let o = SpinOutcome28.of(i)
         spinning = true
         result = nil
+        outcome = nil
+        shownSparks = before
         SFX.shared.play(.drumDum)
-        let target = layout.target(for: i, turns: 5)
+        Haptics.shared.heavy()
+        let target = layout.target(for: i, turns: SpinOutcome28.turns)
         let start = angle.truncatingRemainder(dividingBy: 360)
         angle = start
-        let duration = 3.2
-        withAnimation(.timingCurve(0.15, 0.9, 0.25, 1, duration: duration)) { angle = target }
-        for t in WheelTicks.times(from: start, to: target, sweep: layout.sweep, duration: duration) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + t) { SFX.shared.play(.drumTek, volume: 0.6); Haptics.shared.tap() }
+        let duration = SpinOutcome28.duration
+        let creep = SpinOutcome28.creep(o, sweep: layout.sweep)
+        // long ease-out: fast start, the last slices crawl past the pointer (a near miss creeps on toward the rare
+        // slice, then settles back onto the real one)
+        withAnimation(.timingCurve(0.1, 0.82, 0.16, 1, duration: duration)) { angle = target + creep }
+        if creep > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.62)) { angle = target }
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.1) {
+        for t in WheelTicks.times(from: start, to: target + creep, sweep: layout.sweep, duration: duration) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+                SFX.shared.play(.spinTick, volume: 0.7)
+                Haptics.shared.tap()
+                pointerKick = -16
+                withAnimation(.spring(response: 0.16, dampingFraction: 0.45)) { pointerKick = 0 }
+            }
+        }
+        let end = duration + (creep > 0 ? 0.6 : 0.1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + end) {
             spinning = false
             result = i
             note = won
-            SFX.shared.play(.drumDum)
-            SFX.shared.play(.cache)
-            Haptics.shared.success()
+            outcome = o
+            switch o {
+            case .bigWin:
+                celebrate += 1
+                SFX.shared.play(.spinWin)
+                Haptics.shared.success()
+            case .win:
+                SFX.shared.play(.cache)
+                Haptics.shared.success()
+            case .nearMiss:
+                SFX.shared.play(.spinMiss)
+                Haptics.shared.warning()
+            }
+            flying = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                flying = false
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { counterBump = true; shownSparks = store.profile.sparks }
+                if store.profile.sparks != before { SFX.shared.play(.perk, volume: 0.5) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { counterBump = false } }
+            }
         }
+    }
+}
+
+/// Build 28: confetti / light burst around the wheel on a big win.
+struct SpinBurst28: View {
+    var key: Int
+    @State private var t: CGFloat = 0
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Theme.goldHi.opacity(Double(1 - t)), lineWidth: 6 * (1 - t) + 1)
+                .frame(width: 240 + 160 * t, height: 240 + 160 * t)
+            ForEach(0..<28, id: \.self) { k in
+                let a = Double(k) / 28 * 2 * .pi
+                let r = 120 + 140 * t * CGFloat(0.7 + Double(k % 4) * 0.12)
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill([Theme.goldHi, Theme.amber, Theme.teal, Theme.magenta, Color.white][k % 5])
+                    .frame(width: 6, height: 11)
+                    .rotationEffect(.degrees(Double(k) * 37 + Double(t) * 360))
+                    .offset(x: CGFloat(cos(a)) * r, y: CGFloat(sin(a)) * r + 60 * t * t)
+                    .opacity(Double(1 - t))
+            }
+        }
+        .allowsHitTesting(false)
+        .id(key)
+        .onAppear { t = 0; withAnimation(.easeOut(duration: 1.6)) { t = 1 } }
+    }
+}
+
+/// Build 28: moves a view from the wheel centre to the top-right Sparks counter, shrinking on the way.
+struct FlyToCorner28: ViewModifier {
+    var size: CGSize
+    @State private var go = false
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(go ? 0.45 : 1.3)
+            .position(x: go ? size.width - 70 : size.width / 2 - 160, y: go ? 30 : size.height / 2)
+            .onAppear { withAnimation(.easeIn(duration: 0.7)) { go = true } }
     }
 }
 

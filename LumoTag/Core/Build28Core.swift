@@ -822,3 +822,31 @@ extension HUDLayout28 {
         CGRect(x: insets.left + 4, y: insets.top + 2, width: max(10, screen.width - insets.left - insets.right - 8), height: max(10, screen.height - insets.top - insets.bottom - 4))
     }
 }
+
+// MARK: - Daily spin (build 28): how a result is celebrated
+
+enum SpinOutcome28: Equatable {
+    /// A rare-or-better slice: full celebration, the reward flies to the counter.
+    case bigWin
+    /// A normal reward.
+    case win
+    /// A normal reward that stopped right next to a rare slice: "So close! Try again tomorrow".
+    case nearMiss(rareIndex: Int)
+
+    static func of(_ i: Int, count n: Int = SpinReward.wheel.count) -> SpinOutcome28 {
+        guard n > 0, i >= 0, i < n else { return .win }
+        if SpinReward.percent(i) <= 10 { return .bigWin }
+        for j in [(i + 1) % n, (i - 1 + n) % n] where SpinReward.percent(j) <= 5 { return .nearMiss(rareIndex: j) }
+        return .win
+    }
+
+    /// Spin length and turns: long ease-out so the last slices crawl past the pointer.
+    static let duration: Double = 4.8
+    static let turns = 6
+    /// The overshoot (degrees, back up against the spin) on a near miss: the wheel creeps toward the rare slice,
+    /// then settles back, so it really looks like it almost made it.
+    static func creep(_ o: SpinOutcome28, sweep: Double) -> Double {
+        if case .nearMiss = o { return sweep * 0.42 }
+        return 0
+    }
+}

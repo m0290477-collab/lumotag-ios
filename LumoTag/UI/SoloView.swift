@@ -102,6 +102,10 @@ private struct SoloStage: View {
     @State private var screen: CGSize = .zero
     /// Build 18: Settings from the pause menu.
     @State private var showSettings = false
+    /// Build 28: Leave / Stay confirm, HUD editor from the pause menu, emote wheel.
+    @State private var confirmLeave = false
+    @State private var showHUDEditor = false
+    @State private var emoteOpen = false
 
     private var barWidth: CGFloat { HUDBars.barWidth(screen: screen, aspect: layout.aspect) }
     private var bars: Bool { barWidth >= HUDBars.minBar }
@@ -127,7 +131,13 @@ private struct SoloStage: View {
                     .padding(.top, 54)
             }
             if HangWatchdog.shared.running { HangOverlay() }
-            if hud.scope { ScopeOverlay(lens: game.core.isAR) }
+            // build 28: a real scope view on ADS for every weapon (lens style per weapon family, its own accent colour)
+            if hud.scope {
+                let cur = game.loadout.current
+                SciFiScope28(lens: game.core.isAR, accent: Color(hex: GearCatalog.design(cur.gearKey)?.accent ?? 0x3DF5FF),
+                             style: ScopeStyle28.of(cur.arch), zoom: hud.zoomStep, range: hud.rangeText)
+                    .allowsHitTesting(false)
+            }
             RedFlash(pulse: hud.hurtPulse, hpFrac: showsShield ? Double(hud.shield) / Double(max(1, hud.maxShield)) : 1, knocked: hud.over, amount: hud.hurtAmount)
             if store.profile.settings.showFPS {
                 FPSMeter(perf: game.core.perf)
@@ -137,7 +147,6 @@ private struct SoloStage: View {
             Crosshair(locked: hud.onTarget, spread: CGFloat(hud.spread) * 3 + (hud.aiming ? 0 : 4), hitPulse: hud.hitPulse, hidden: hud.scope || hud.over, killPulse: hud.killPulse)
             if !hud.scope && !hud.over { RangeReadout(text: hud.rangeText) }
             if hud.charge27 > 0 && !hud.over { ChargeRing27(value: hud.charge27) }
-            if hud.scope && game.core.isAR { ScopeMarks(step: hud.zoomStep, range: hud.rangeText) }
             DamageIndicatorLayer(marks: hud.damage)
             if minimal {
                 if store.profile.settings.enemyTags && !hud.over { EnemyTagLayer(tags: hud.tags25) }
@@ -293,9 +302,25 @@ private struct SoloStage: View {
                     .opacity(max(0.55, store.profile.settings.hudOpacity))
             }
 
+            // build 28: direction callouts, kill-streak super meter, emotes
+            if store.profile.settings.callouts28 && !hud.over && !hud.paused { CalloutLayer28(callout: hud.b28.callout, calloutID: hud.b28.calloutID, threats: hud.b28.threats) }
+            if !hud.over && OnlineSession.current == nil {
+                B28Controls(game: game, hud: hud, lefty: lefty, bars: bars ? barWidth : 0, openEmotes: { emoteOpen = true })
+            }
+            if let a = hud.b28.activated, hud.b28.activation > 0, !hud.over { AbilityActivation28(ability: a, key: hud.b28.activation) }
+            if emoteOpen && !hud.over {
+                EmoteWheel28(emotes: store.profile.emoteSlots28.compactMap(Emote28.init(rawValue:)),
+                             pick: { e in emoteOpen = false; game.playEmote(e) }, close: { emoteOpen = false })
+            }
+            if hud.b28.training && !hud.over && !hud.howTo && !hud.paused { Training28Card { game.finishTraining28() } }
+
             if hud.smallRoom { SmallRoomCard(recheck: { game.recheckRoom() }, anyway: { game.playAnyway() }, leave: onExit) }
             if !hud.perkOffer.isEmpty { perkPicker(hud.perkOffer) }
             if hud.paused { pauseMenu }
+            // build 28: leaving a running match asks first (never on the main menu)
+            if confirmLeave && hud.paused && !hud.over {
+                LeaveConfirm28(leave: { confirmLeave = false; onExit() }, stay: { confirmLeave = false })
+            }
             if hud.over { overCard(hud) }
             if hud.howTo && !hud.over { HowToPlayCard { game.finishHowTo() } }
             if hud.cameraBlocked { CameraProblemCard(denied: true, leave: onExit) }
@@ -314,6 +339,11 @@ private struct SoloStage: View {
         // delay or steal a touch on the corner controls
         .defersSystemGestures(on: .all)
         .persistentSystemOverlays(.hidden)
+        .fullScreenCover(isPresented: $showHUDEditor) {
+            HUDLayoutEditor28(onClose: { showHUDEditor = false })
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(store)
@@ -554,7 +584,13 @@ private struct SoloStage: View {
             Button(L.t("home.settings")) { showSettings = true }
                 .buttonStyle(NeonButtonStyle(color: Theme.amber, filled: false))
                 .accessibilityIdentifier("pauseSettings")
-            Button(L.t("common.leave")) { onExit() }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))
+            // build 28: edit the HUD (move / resize / fade every button) without leaving the match
+            Button(L.lang == .ar ? "ترتيب الأزرار" : L.tr("Edit HUD")) { showHUDEditor = true }
+                .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+                .accessibilityIdentifier("pauseEditHUD")
+            Button(L.t("common.leave")) {
+                if game.hud.over { onExit() } else { Haptics.shared.tap(); confirmLeave = true }
+            }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))
                 .accessibilityIdentifier("leaveButton")
         }
         .padding(24)
