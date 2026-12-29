@@ -419,7 +419,7 @@ struct DailySpinView: View {
         let creep = SpinOutcome28.creep(o, sweep: layout.sweep)
         // long ease-out: fast start, the last slices crawl past the pointer (a near miss creeps on toward the rare
         // slice, then settles back onto the real one)
-        withAnimation(.timingCurve(0.1, 0.82, 0.16, 1, duration: duration)) { angle = target + creep }
+        withAnimation(.timingCurve(0.15, 0.9, 0.25, 1, duration: duration)) { angle = target + creep }
         if creep > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.62)) { angle = target }
