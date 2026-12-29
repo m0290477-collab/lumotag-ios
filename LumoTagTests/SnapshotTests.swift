@@ -560,6 +560,145 @@ final class SnapshotTests: XCTestCase {
     }
 }
 
+extension SnapshotTests {
+    /// Build 28: language screen, spin win / near miss, Armory (weapons + emotes), all Spark packs, the 12 new
+    /// weapons, reloads, scope, Leave / Stay, callouts, training, HUD editor, emote wheel, super ability.
+    func testSnapshotBuild28() throws {
+        guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"].map({ !$0.isEmpty }) == true else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let e16 = SnapshotTests.devices24.filter { $0.name == "16e" }
+        let pm = SnapshotTests.devices24.filter { $0.name == "17PM" }
+        for lang in [Lang.en, Lang.ar] {
+            let fresh = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap28.\(UUID().uuidString)")!)
+            fresh.profile.settings.lang = lang
+            shoot28("80_lang_picker", lang: lang, store: fresh, devices: e16) { FirstLanguagePicker(onDone: {}) }
+            let st = snapStore28(lang)
+            shoot28("81_spin_bigwin", lang: lang, store: st, devices: e16) { DailySpinView(demoResult: 8) }
+            shoot28("82_spin_nearmiss", lang: lang, store: st, devices: e16) { DailySpinView(demoResult: 0) }
+            shoot28("83_armory", lang: lang, store: st, devices: pm) { HomeView(open: { _ in }, initialTab: .armory) }
+            shoot28("83b_armory_emotes", lang: lang, store: st, devices: pm) { ArmoryView(isSheet: true, initialSlot: .emotes) }
+            shoot28("84_store_sparks", lang: lang, store: st, devices: pm) { HomeView(open: { _ in }, initialTab: .store, storeSection: .shop) }
+            shoot28("85_new_weapons", lang: lang, store: st, devices: pm) { NewWeaponsSheet28() }
+            shoot28("86_reloads", lang: lang, store: st, devices: pm) { ReloadStrip28() }
+            shoot28("87_scope_ring", lang: lang, store: st, devices: e16) {
+                ZStack { DemoRoom(); SciFiScope28(lens: false, accent: Theme.cyan, style: .ring, zoom: 2, range: "18 m") }
+            }
+            shoot28("87b_scope_cross", lang: lang, store: st, devices: e16) {
+                ZStack { DemoRoom(); SciFiScope28(lens: false, accent: Color(hex: 0xFF7A3D), style: .cross, zoom: 4, range: "64 m") }
+            }
+            shoot28("88_leave_stay", lang: lang, store: st, devices: e16) { ZStack { DemoRoom(); LeaveConfirm28(leave: {}, stay: {}) } }
+            shoot28("89_callouts", lang: lang, store: st, devices: e16) {
+                ZStack {
+                    DemoRoom()
+                    Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: false)
+                    CalloutLayer28(callout: .behind, calloutID: 1, threats: [ThreatArrow28(id: 1, angle: 3.0, near: true), ThreatArrow28(id: 2, angle: 1.3, near: false)])
+                }
+            }
+            shoot28("90_training", lang: lang, store: st, devices: e16) { ZStack { DemoRoom(); Training28Card(done: {}) } }
+            shoot28("91_hud_editor", lang: lang, store: st, devices: pm) { HUDLayoutEditor28() }
+            shoot28("92_emote_wheel", lang: lang, store: st, devices: e16) {
+                ZStack { DemoRoom(); EmoteWheel28(emotes: [.twirl, .tossCatch, .flourish, .powerGlow], pick: { _ in }, close: {}) }
+            }
+            var b = HUD28(); b.ability = .plasmaNova; b.abilityFrac = 0.7; b.abilityLeft = 6; b.activation = 1; b.activated = .plasmaNova
+            var h = SoloGame.HUD(); h.shield = 80; h.maxShield = 100; h.mag = 24; h.rounds = 15; h.wave = 4; h.score = 4_200; h.b28 = b
+            shoot28("93_ability", lang: lang, store: st, devices: pm) {
+                ZStack {
+                    DemoRoom()
+                    Crosshair(locked: false, spread: 4, hitPulse: 0, hidden: false)
+                    MinimalHUD25(game: HUDStandIn26(), hud: h, lefty: false, bars: 0)
+                    AbilityMeter28(b: b, size: 46).position(x: 180, y: 60)
+                    AbilityActivation28(ability: .plasmaNova, key: 1)
+                }
+            }
+        }
+    }
+
+    private func snapStore28(_ lang: Lang) -> ProfileStore {
+        let s = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap28s.\(UUID().uuidString)")!)
+        var p = s.profile
+        p.name = "Molierdawood"; p.xp = 9_000; p.sparks = 4_860
+        p.settings.lang = lang; p.settings.safetyAccepted = true
+        p.tunes = [p.blasterID: 3]
+        p.ownedEmotes28 = ["twirl", "tossCatch", "flourish"]; p.emoteSlots28 = ["twirl", "tossCatch", "flourish"]
+        s.profile = p
+        return s
+    }
+
+    private func shoot28<V: View>(_ name: String, lang: Lang, store: ProfileStore, devices: [Device], _ view: () -> V) {
+        guard let d0 = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], !d0.isEmpty else { return }
+        let dir = URL(fileURLWithPath: d0)
+        for d in devices {
+            L.lang = lang
+            let root = view()
+                .environmentObject(store)
+                .environment(\.layoutDirection, lang.isRTL ? .rightToLeft : .leftToRight)
+                .preferredColorScheme(.dark)
+                .safeAreaPadding(d.insets)
+                .frame(width: d.size.width, height: d.size.height)
+                .background(Theme.navy)
+            let hc = UIHostingController(rootView: AnyView(root))
+            hc.safeAreaRegions = []
+            let window = UIWindow(frame: CGRect(origin: .zero, size: d.size))
+            if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first { window.windowScene = scene }
+            window.rootViewController = hc
+            window.isHidden = false
+            hc.view.frame = window.bounds
+            hc.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            let img = UIGraphicsImageRenderer(bounds: hc.view.bounds).image { _ in hc.view.drawHierarchy(in: hc.view.bounds, afterScreenUpdates: true) }
+            if let data = img.jpegData(compressionQuality: 0.85) {
+                try? data.write(to: dir.appendingPathComponent("\(name)_\(lang.rawValue)_\(d.name).jpg"))
+            }
+            window.isHidden = true
+        }
+    }
+}
+
+/// Build 28 (snapshots): the 12 new weapons side by side with their family and how they fire.
+struct NewWeaponsSheet28: View {
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(Arsenal28.extra, id: \.id) { b in
+                VStack(spacing: 3) {
+                    WeaponThumb(model: b.gearKey, height: 44)
+                    Text(b.name.uppercased()).font(Theme.display(11)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(b.archLabel).font(Theme.body(8.5, .heavy)).foregroundStyle(b.rarity.color).lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .padding(6).frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+            }
+        }
+        .padding(16)
+        .background(ArenaBackdrop())
+    }
+}
+
+/// Build 28 (snapshots): four weapons frozen mid-reload, each in its own choreography.
+struct ReloadStrip28: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(Blaster.all.prefix(8).enumerated()), id: \.offset) { i, b in
+                let st = Reload28.style(for: b.id)
+                let p = Reload28.pose(st, 0.45)
+                VStack(spacing: 4) {
+                    WeaponThumb(model: b.gearKey, height: 40)
+                        .rotationEffect(.radians(Double(p.roll)))
+                        .rotation3DEffect(.radians(Double(p.yaw)), axis: (x: 0, y: 1, z: 0))
+                        .offset(x: CGFloat(p.dx) * 600, y: CGFloat(-p.dy) * 600)
+                        .shadow(color: Theme.cyan.opacity(Double(p.glow)), radius: 10)
+                        .frame(height: 70)
+                    Text(b.name).font(Theme.body(9, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(st.rawValue).font(Theme.body(8, .bold)).foregroundStyle(Theme.amber)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(16)
+        .background(ArenaBackdrop())
+    }
+}
+
 /// Build 26: the in-match HUD without a running SoloGame (its RealityKit stage cannot start in the Intel Simulator).
 @MainActor
 final class HUDStandIn26: MinimalHUDDriver25 {

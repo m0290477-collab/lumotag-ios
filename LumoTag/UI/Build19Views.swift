@@ -225,6 +225,15 @@ struct DailySpinView: View {
     @State private var shownSparks: Int?
     @State private var counterBump = false
 
+    init() {}
+    /// Snapshot tests: open on a finished spin (slice index) with its celebration / near-miss line.
+    init(demoResult i: Int) {
+        _result = State(initialValue: i)
+        _outcome = State(initialValue: SpinOutcome28.of(i))
+        _celebrate = State(initialValue: SpinOutcome28.of(i) == .bigWin ? 1 : 0)
+        _angle = State(initialValue: WheelLayout(count: SpinReward.wheel.count, radius: 120).target(for: i, turns: 0))
+    }
+
     var body: some View {
         let n = SpinReward.wheel.count
         let ar = L.lang == .ar
