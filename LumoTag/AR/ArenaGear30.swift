@@ -117,6 +117,15 @@ enum Real30 {
         var triangles: Int { merged.values.reduce(0) { $0 + $1.idx.count / 3 } + animated.reduce(0) { $0 + $1.2.idx.count / 3 } }
     }
 
+    private static var plans: [String: Plan] = [:]
+    /// The plan of a design, built once per model id.
+    static func cachedPlan(_ model: String, _ d: GearDesign) -> Plan {
+        if let p = plans[model] { return p }
+        let p = plan(d)
+        plans[model] = p
+        return p
+    }
+
     static func plan(_ d: GearDesign) -> Plan {
         var pl = Plan()
         for p in d.parts {
@@ -218,6 +227,14 @@ extension GearMesh {
 enum GearMergeCache {
     private static var cache: [String: [(String, MeshResource)]] = [:]
     static var count: Int { cache.count }
+    private static var singles: [String: MeshResource] = [:]
+    /// One animated part's mesh, built once.
+    static func single(_ key: String, _ b: GearMesh.Builder) -> MeshResource? {
+        if let m = singles[key] { return m }
+        guard let m = b.mesh("gear30a") else { return nil }
+        singles[key] = m
+        return m
+    }
     static func meshes(_ key: String, _ make: () -> [String: GearMesh.Builder]) -> [(String, MeshResource)] {
         if let c = cache[key] { return c }
         var out: [(String, MeshResource)] = []

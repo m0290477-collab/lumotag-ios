@@ -97,7 +97,7 @@ enum ArenaGearFactory {
         let tune = upgradable ? (UpgradeLook28.tunes[String(model.dropFirst(2))] ?? 0) : 0
         let upgrades: [UpgradeLook28.Part] = upgradable
             ? UpgradeLook28.parts(tune: tune, muzzle: SIMD3<Float>(d.muzzle![0], d.muzzle![1], d.muzzle![2]), length: d.len ?? 0.4) : []
-        let plan = Real30.plan(d)
+        let plan = Real30.cachedPlan(model, d)
         func upgradeBuilder(_ u: UpgradeLook28.Part) -> GearMesh.Builder? {
             let sz = [u.size.x, u.size.y, u.size.z]
             switch u.kind {
@@ -123,8 +123,8 @@ enum ArenaGearFactory {
             e.name = "gear30_" + key
             root.addChild(e)
         }
-        func addAnimated(_ m: simd_float4x4, _ key: String, _ b: GearMesh.Builder, _ tag: String, name: String? = nil) {
-            guard let mesh = b.mesh("gear30a") else { return }
+        func addAnimated(_ m: simd_float4x4, _ key: String, _ b: GearMesh.Builder, _ tag: String, name: String? = nil, cacheKey: String) {
+            guard let mesh = GearMergeCache.single(cacheKey, b) else { return }
             let holder = Entity()
             holder.transform = Transform(matrix: m)
             let spinner = Entity()
@@ -140,10 +140,10 @@ enum ArenaGearFactory {
             if let name { holder.name = name }
             root.addChild(holder)
         }
-        for a in plan.animated { addAnimated(a.0, a.1, a.2, a.3) }
-        for u in upgrades {
+        for (i, a) in plan.animated.enumerated() { addAnimated(a.0, a.1, a.2, a.3, cacheKey: model + "#a\(i)") }
+        for (i, u) in upgrades.enumerated() {
             guard let tag = u.anim, !tag.isEmpty, let b = upgradeBuilder(u) else { continue }
-            addAnimated(upgradePlacement(u), mats[u.mat] != nil ? u.mat : "trim", b, tag, name: "upgrade28")
+            addAnimated(upgradePlacement(u), mats[u.mat] != nil ? u.mat : "trim", b, tag, name: "upgrade28", cacheKey: model + "#u\(tune)#\(i)")
         }
         return (root, anim)
     }
