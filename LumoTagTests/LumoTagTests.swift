@@ -348,7 +348,7 @@ final class MiscTests: XCTestCase {
         XCTAssertEqual(ArenaCore.rayHit(origin: o, dir: d, center: [0, 0.1, -2], radius: 0.2) ?? -1, 2, accuracy: 0.001)
         XCTAssertNil(ArenaCore.rayHit(origin: o, dir: d, center: [0, 0.5, -2], radius: 0.2))
         XCTAssertNil(ArenaCore.rayHit(origin: o, dir: d, center: [0, 0, 2], radius: 0.2))      // behind
-        XCTAssertNil(ArenaCore.rayHit(origin: o, dir: d, center: [0, 0, -40], radius: 0.2))    // too far
+        XCTAssertNil(ArenaCore.rayHit(origin: o, dir: d, center: [0, 0, -140], radius: 0.2))   // too far (build 28: hitscan reaches 120 m)
     }
 
     func testCatalogs() {
