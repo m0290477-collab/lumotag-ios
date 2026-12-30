@@ -359,15 +359,16 @@ enum PortalMesh33 {
         func X(_ k: Float) -> Float { dir * k * w }
         s.box(min: [min(X(0), X(1)), 0.07, -th], max: [max(X(0), X(1)), g.spring, 0], front: uvPillar, plain: uvPlain)
         // quarter-disc top
+        let dz = SIMD3<Float>(0, 0, th)
         let cx = X(1)   // the arch centre is at the middle of the doorway, i.e. the free edge of the leaf
         for i in 0..<9 {
             let a0 = Float.pi / 2 * Float(i) / 9, a1 = Float.pi / 2 * Float(i + 1) / 9
             let p0 = SIMD3<Float>(cx - dir * cos(a0) * w, g.spring + sin(a0) * w, 0)
             let p1 = SIMD3<Float>(cx - dir * cos(a1) * w, g.spring + sin(a1) * w, 0)
             s.tri([cx, g.spring, 0], p0, p1, normal: [0, 0, 1], uvs: [SIMD2<Float>(0.6, 0.1), SIMD2<Float>(0.6, 0.4), SIMD2<Float>(0.9, 0.4)])
-            s.tri([cx, g.spring, -th], p0 - [0, 0, th], p1 - [0, 0, th], normal: [0, 0, -1], uvs: [SIMD2<Float>(0.6, 0.1), SIMD2<Float>(0.6, 0.4), SIMD2<Float>(0.9, 0.4)])
+            s.tri(SIMD3<Float>(cx, g.spring, -th), p0 - dz, p1 - dz, normal: [0, 0, -1], uvs: [SIMD2<Float>(0.6, 0.1), SIMD2<Float>(0.6, 0.4), SIMD2<Float>(0.9, 0.4)])
             let nn = simd_normalize(SIMD3<Float>(-dir * cos((a0 + a1) / 2), sin((a0 + a1) / 2), 0))
-            s.quad(p0, p1, p1 - [0, 0, th], p0 - [0, 0, th], normal: nn, uv: uvPlain)
+            s.quad(p0, p1, p1 - dz, p0 - dz, normal: nn, uv: uvPlain)
         }
         var gd = MeshBuild33()
         let u = SIMD4<Float>(0, 0, 1, 1)
