@@ -41,14 +41,15 @@ on:
         default: "no"
 permissions:
   contents: read
+# one run at a time: a new dispatch cancels the one in progress (owner 2026-12-29: no piles of runs / failure mails)
 concurrency:
   group: lumotag-ci
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   ci:
     if: github.actor == 'm0290477-collab' && github.event_name == 'workflow_dispatch'
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    timeout-minutes: 90
+    timeout-minutes: 110   # measured: sim build ~20 min + unit ~45 min, or sim build ~30 + signed IPA ~25
     env:
       BUNDLE_ID: com.irqus.lumotag
     steps:
@@ -113,7 +114,7 @@ jobs:
           echo "build ok"
       - name: Unit tests (+ build 19 menu snapshots)
         if: inputs.tests != 'none'
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: |
           R=0
           mkdir -p out/snaps
