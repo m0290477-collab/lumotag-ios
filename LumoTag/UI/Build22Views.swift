@@ -102,8 +102,8 @@ struct SetPartsStrip: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.45)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: 0xFFE7A0).opacity(0.5), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0xFFE7A0).opacity(0.5), lineWidth: 1))
         .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
         .accessibilityIdentifier("setParts")
     }
@@ -146,8 +146,8 @@ struct TryFinishedCard: View {
             Button(ar ? "رجوع للمتجر" : L.tr("Back to Store"), action: back).buttonStyle(NeonButtonStyle(color: Theme.cyan)).frame(maxWidth: 190)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.navy.opacity(0.92)))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy.opacity(0.92)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
         .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
         .accessibilityIdentifier("tryFinished")
     }

@@ -24,7 +24,7 @@ struct RingFace: View {
             Circle().strokeBorder(tint.opacity(on ? 1 : 0.85), lineWidth: on ? 2.4 : 1.8)
                 .shadow(color: tint.opacity(on ? 0.9 : 0.55), radius: on ? 7 : 4)
             Circle().stroke(tint.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 4])).padding(size * 0.12)
-            Text(label).font(.system(size: max(10, size * 0.17), weight: .black, design: .rounded)).italic()
+            Text(label).font(.system(size: max(10, size * 0.17), weight: .bold, design: .default)).italic()
                 .foregroundStyle(.white)
                 .shadow(color: tint.opacity(0.9), radius: 3)
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, size * 0.12)
@@ -47,7 +47,7 @@ struct ThinBar: View {
         VStack(spacing: 4) {
             Image(systemName: "shield.lefthalf.filled").font(.system(size: 9, weight: .bold)).foregroundStyle(c)
                 .shadow(color: c.opacity(0.8), radius: 3)
-            Text("\(number)").font(.system(size: 12, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+            Text("\(number)").font(.system(size: 12, weight: .bold, design: .default)).italic().foregroundStyle(.white)
                 .monospacedDigit().shadow(color: .black.opacity(0.7), radius: 2)
             ZStack(alignment: .bottom) {
                 Capsule().fill(Color.black.opacity(0.38))
@@ -77,8 +77,8 @@ struct SegmentAmmoBar: View {
             Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(c)
                 .shadow(color: c.opacity(0.8), radius: 3)
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(rounds)").font(.system(size: 12, weight: .black, design: .rounded)).italic().foregroundStyle(.white).monospacedDigit()
-                Text("/\(mag)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+                Text("\(rounds)").font(.system(size: 12, weight: .bold, design: .default)).italic().foregroundStyle(.white).monospacedDigit()
+                Text("/\(mag)").font(.system(size: 8, weight: .bold, design: .default)).foregroundStyle(.white.opacity(0.6))
             }
             .shadow(color: .black.opacity(0.7), radius: 2)
             .fixedSize()
@@ -125,12 +125,12 @@ struct EnemyTagLayer: View {
             ForEach(tags) { t in
                 if t.onScreen {
                     if t.kind == .pickup {
-                        Text(t.name.uppercased()).font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                        Text(t.name.uppercased()).font(.system(size: 9.5, weight: .bold, design: .default))
                             .foregroundStyle(.white).shadow(color: .black.opacity(0.8), radius: 2)
                             .position(x: t.x, y: t.y)
                     } else {
                         VStack(spacing: 2) {
-                            Text(t.name.uppercased()).font(.system(size: t.kind == .boss ? 10.5 : 9, weight: .heavy, design: .rounded))
+                            Text(t.name.uppercased()).font(.system(size: t.kind == .boss ? 10.5 : 9, weight: .bold, design: .default))
                                 .foregroundStyle(.white.opacity(0.92)).lineLimit(1).fixedSize()
                                 .shadow(color: .black.opacity(0.8), radius: 2)
                             ZStack(alignment: .leading) {
@@ -177,7 +177,7 @@ struct CalloutLine: View {
     var color: Color = .white
     var body: some View {
         if let t = text {
-            Text(Callout25.short(t)).font(.system(size: 12, weight: .heavy, design: .rounded)).italic()
+            Text(Callout25.short(t)).font(.system(size: 12, weight: .bold, design: .default)).italic()
                 .foregroundStyle(color)
                 .shadow(color: .black.opacity(0.8), radius: 2)
                 .offset(y: 44)
@@ -256,7 +256,7 @@ struct MinimalHUD25: View {
 
                 // score / mode chip (one line, top centre)
                 Text(scoreLine)
-                    .font(.system(size: 12, weight: .heavy, design: .rounded)).italic()
+                    .font(.system(size: 12, weight: .bold, design: .default)).italic()
                     .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                     .padding(.horizontal, 12).frame(height: 24)
                     .background(Capsule().fill(Color.black.opacity(0.42)))
@@ -271,7 +271,7 @@ struct MinimalHUD25: View {
                     .opacity(op(.score))
                     .accessibilityIdentifier("scoreChip")
                 if let t = hud.tracking {
-                    Text(t).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Theme.amber)
+                    Text(t).font(.system(size: 10, weight: .bold, design: .default)).foregroundStyle(Theme.amber)
                         .padding(.horizontal, 8).frame(height: 18)
                         .background(Capsule().fill(Color.black.opacity(0.35)))
                         .fixedSize()
@@ -296,7 +296,7 @@ struct MinimalHUD25: View {
                     .accessibilityIdentifier("ammoBar")
                 if ammoState != .normal {
                     Text(ammoState == .empty ? (L.lang == .ar ? "اشحن" : L.tr("RECHARGE")) : (L.lang == .ar ? "الشحنة قليلة" : L.tr("LOW CHARGE")))
-                        .font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(ammoState == .empty ? Color(hex: 0xFF4A4A) : .white)
+                        .font(.system(size: 10, weight: .bold, design: .default)).foregroundStyle(ammoState == .empty ? Color(hex: 0xFF4A4A) : .white)
                         .shadow(color: .black.opacity(0.8), radius: 2)
                         .position(x: l.lowAmmo.x + dx, y: l.lowAmmo.y + dy)
                         .allowsHitTesting(false)
@@ -362,7 +362,7 @@ struct MinimalHUD25: View {
                 if let pk = hud.pickupName {
                     Button { Haptics.shared.tap(); game.pickUpWeapon() } label: {
                         Label((L.lang == .ar ? "شيل " : L.tr("Pick up ")) + pk, systemImage: "hand.raised.fill")
-                            .font(.system(size: 11, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                            .font(.system(size: 11, weight: .bold, design: .default)).lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.black)
                             .padding(.horizontal, 10).frame(height: 28)
                             .background(Capsule().fill(Color(hex: 0xFFC13D).opacity(0.92)))
@@ -374,12 +374,12 @@ struct MinimalHUD25: View {
                 // mission / toast: small, top-right, short
                 if let t = hud.toast {
                     VStack(alignment: .trailing, spacing: 0) {
-                        Text(t.title).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Theme.lime)
-                        Text(t.detail).font(.system(size: 9.5, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.85))
+                        Text(t.title).font(.system(size: 10, weight: .bold, design: .default)).foregroundStyle(Theme.lime)
+                        Text(t.detail).font(.system(size: 9.5, weight: .semibold, design: .default)).foregroundStyle(.white.opacity(0.85))
                     }
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.35)))
                     .position(x: full.width - ins.right - 110 + dx, y: l.score.midY + 30 + dy)
                     .transition(.opacity)
                     .id(t.id)
@@ -467,7 +467,7 @@ struct GadgetRing: View {
         }
         .frame(width: size, height: size)
         .overlay(alignment: .topTrailing) {
-            Text("\(charges)").font(.system(size: 9, weight: .heavy, design: .rounded)).monospacedDigit()
+            Text("\(charges)").font(.system(size: 9, weight: .bold, design: .default)).monospacedDigit()
                 .foregroundStyle(.black).padding(.horizontal, 4).frame(minWidth: 14, minHeight: 14)
                 .background(Capsule().fill(charges > 0 ? c : Color.gray))
                 .offset(x: 3, y: -3)

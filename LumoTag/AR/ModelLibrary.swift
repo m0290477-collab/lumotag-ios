@@ -385,7 +385,10 @@ enum ModelLibrary {
     /// and the held weapons' materials on the main thread in small steps, so nothing is loaded during play.
     static func gearFor(model: String, gear: String?) -> String { (gear?.isEmpty == false ? gear : nil) ?? model }
     static func preloadAsync(_ names: [String], weapons: [(model: String, skin: WeaponSkin?, gear: String?)], done: @escaping () -> Void) {
-        let hands = weapons.map { "hands_" + $0.model }.filter { LMesh.url($0) != nil }
+        // build 30: the v3 gear floats without gloved hands, so the hands models (~0.35 MB each + 3 textures) are
+        // only loaded for a weapon that has no v3 design
+        let hands = weapons.filter { GearCatalog.design(gearFor(model: $0.model, gear: $0.gear))?.muzzle == nil }
+            .map { "hands_" + $0.model }.filter { LMesh.url($0) != nil }
         let need = Array(Set(names + weapons.map { $0.model } + hands)).filter { meshCache[$0] == nil }
         DispatchQueue.global(qos: .userInitiated).async {
             var parsed: [(String, LMesh)] = []

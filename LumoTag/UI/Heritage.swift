@@ -11,13 +11,14 @@ extension Theme {
     static let lapis = Color(hex: 0x1F4FD8)
     static let lapisDeep = Color(hex: 0x0B1533)
     /// build 8 accent (teal) and white titles (used where build 9 used gold)
-    static let gold = Color(hex: 0x2EE6C8)
+    static let gold = Color(hex: 0xE8A93E)   // build 30 amber (was teal 0xE8A93E)
     static let goldHi = Color.white
     static let clay = Color(hex: 0xFFB13D)
 
     /// Titles: build 8's heavy rounded italic.
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .black, design: .rounded).italic() }
-    static func num(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .rounded).monospacedDigit() }
+    /// Build 30: condensed bold, upright (no bubbly heavy rounded italic).
+    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .default).width(.condensed) }
+    static func num(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .default).monospacedDigit() }
 }
 
 enum HeritageImages {
@@ -85,15 +86,15 @@ struct IgniteButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         // build 29 theme: teal plate with hexagon ends and a gold rim (was build 8's green parallelogram)
         configuration.label
-            .font(.system(size: compact ? 16 : 20, weight: .black, design: .rounded)).italic()
+            .font(.system(size: compact ? 16 : 20, weight: .bold, design: .default)).italic()
             .foregroundStyle(enabled ? Color(hex: 0x06211F) : Color.white.opacity(0.5))
             .frame(maxWidth: .infinity)
             .padding(.vertical, compact ? 9 : 12)
             .background(
-                HexPlate29().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x6FF5E4), Color(hex: Sunset29.teal), Color(hex: Sunset29.tealDeep)], startPoint: .top, endPoint: .bottom))
+                HexPlate29().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0xF4C163), Color(hex: Sunset29.teal), Color(hex: Sunset29.tealDeep)], startPoint: .top, endPoint: .bottom))
                                   : AnyShapeStyle(Color.white.opacity(0.15)))
             )
-            .overlay(HexPlate29().stroke(enabled ? Color(hex: Sunset29.gold) : Color.white.opacity(0.2), lineWidth: 1.6))
+            .overlay(HexPlate29().stroke(enabled ? Color.white.opacity(0.35) : Color.white.opacity(0.15), lineWidth: 1))
             .shadow(color: enabled ? Color(hex: Sunset29.teal).opacity(configuration.isPressed ? 0.2 : 0.5) : .clear, radius: 12)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
@@ -118,7 +119,7 @@ struct NavDock: View {
                 let on = selection == it.id
                 Button { Haptics.shared.tap(); selection = it.id } label: {
                     VStack(spacing: 3) {
-                        Text(it.title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
+                        Text(it.title.uppercased()).font(.system(size: 13, weight: .bold, design: .default))
                             .foregroundStyle(on ? .white : .white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
                         Capsule().fill(on ? Color(hex: Sunset29.teal) : .clear).frame(height: 3)
                     }

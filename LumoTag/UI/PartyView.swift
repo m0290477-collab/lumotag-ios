@@ -98,12 +98,12 @@ private struct PartyStart: View {
                     Text(L.t("lobby.code")).font(Theme.title(16))
                     HStack {
                         TextField(L.t("lobby.code.enter"), text: $code)
-                            .font(.system(size: 26, weight: .black, design: .monospaced))
+                            .font(.system(size: 26, weight: .bold, design: .monospaced))
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .onChange(of: code) { _, v in code = RoomCode.normalize(v) }
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
                             .accessibilityIdentifier("codeField")
                         Button(L.t("lobby.joinBtn")) {
                             if party.role == .none { party.openBrowser() }
@@ -111,7 +111,7 @@ private struct PartyStart: View {
                         }
                         .font(Theme.body(15, .heavy))
                         .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(RoomCode.isValid(code) ? Theme.lime : Color.white.opacity(0.12)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(RoomCode.isValid(code) ? Theme.lime : Color.white.opacity(0.12)))
                         .foregroundStyle(RoomCode.isValid(code) ? .black : Theme.dim)
                         .disabled(!RoomCode.isValid(code))
                         .accessibilityIdentifier("joinCode")
@@ -134,7 +134,7 @@ private struct PartyStart: View {
                             ForEach(party.rooms) { r in
                                 Button { party.join(r) } label: {
                                     HStack {
-                                        Text(r.code).font(.system(size: 20, weight: .black, design: .monospaced)).foregroundStyle(Theme.cyan)
+                                        Text(r.code).font(.system(size: 20, weight: .bold, design: .monospaced)).foregroundStyle(Theme.cyan)
                                         VStack(alignment: .leading) {
                                             Text(r.host).font(Theme.body(14, .bold))
                                             Text("\(r.mode.title) · \(r.count)/\(r.mode.maxPlayers)").font(Theme.body(11)).foregroundStyle(Theme.dim)
@@ -143,7 +143,7 @@ private struct PartyStart: View {
                                         if party.joining == r.code { ProgressView() } else { Image(systemName: "arrow.right.circle.fill").foregroundStyle(Theme.lime) }
                                     }
                                     .padding(10)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -173,8 +173,8 @@ private struct LobbyScreen: View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
                 Button { close() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 16, weight: .heavy)).frame(width: 38, height: 38)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.1)))
+                    Image(systemName: "chevron.left").font(.system(size: 16, weight: .bold)).frame(width: 38, height: 38)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.1)))
                 }
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("lobbyLeave")
@@ -182,7 +182,7 @@ private struct LobbyScreen: View {
                     Text(lobby?.rules.mode.title ?? "").font(Theme.title(18))
                     Text(L.t("lobby.code")).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim)
                 }
-                Text(lobby?.code ?? "····").font(.system(size: 30, weight: .black, design: .monospaced)).foregroundStyle(Theme.lime)
+                Text(lobby?.code ?? "····").font(.system(size: 30, weight: .bold, design: .monospaced)).foregroundStyle(Theme.lime)
                     .environment(\.layoutDirection, .leftToRight)
                     .accessibilityIdentifier("roomCode")
                 Spacer()
@@ -339,7 +339,7 @@ private struct SlotCard: View {
         .frame(width: 140, height: 182)
         .background(alignment: .center) {
             if let bg = LookCatalog.by(card.bgID), bg.kind == .background {
-                BackgroundArt(look: bg).opacity(0.35).clipShape(RoundedRectangle(cornerRadius: 12))
+                BackgroundArt(look: bg).opacity(0.35).clipShape(RoundedRectangle(cornerRadius: 6))
             }
         }
         .background(HoloFrame(color: teamColor, strong: isMe))
@@ -521,7 +521,7 @@ private struct MatchStage: View {
             VStack(spacing: 4) {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     let t = Int(party.timeLeft())
-                    Text(String(format: "%d:%02d", t / 60, t % 60)).font(.system(size: 20, weight: .heavy, design: .monospaced))
+                    Text(String(format: "%d:%02d", t / 60, t % 60)).font(.system(size: 20, weight: .bold, design: .monospaced))
                 }
                 if party.start?.rules.mode == .teams, let s = party.snapshot {
                     HStack(spacing: 8) {
@@ -535,7 +535,7 @@ private struct MatchStage: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
                 ForEach(party.snapshot?.players.filter { $0.id != party.myID } ?? []) { p in
@@ -647,8 +647,8 @@ private struct MatchStage: View {
                     WeaponThumb(model: hud.otherModel, height: 22)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
             }
             .foregroundStyle(.white)
         }
@@ -680,7 +680,7 @@ private struct MatchStage: View {
             }
         }
         .padding(22)
-        .background(RoundedRectangle(cornerRadius: 26).fill(Theme.bg.opacity(0.88)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.88)))
         .padding(22)
     }
 
@@ -757,7 +757,7 @@ struct RivalTagLabel: View {
             Text("\(hp)").font(Theme.num(10)).foregroundStyle(.white.opacity(0.85))
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.45)))
         .accessibilityIdentifier("rivalLabel")
     }
 }

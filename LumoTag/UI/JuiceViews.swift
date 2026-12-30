@@ -68,7 +68,7 @@ private struct PopupText: View {
     @State private var up = false
     var body: some View {
         Text(p.text)
-            .font(.system(size: p.big ? 26 : 16, weight: .black, design: .rounded)).italic()
+            .font(.system(size: p.big ? 26 : 16, weight: .bold, design: .default)).italic()
             .foregroundStyle(Color(hex: p.color))
             // one cheap shadow (build 7: the extra coloured glow blur was re-rendered every animation frame)
             .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
@@ -128,7 +128,7 @@ struct StreakBannerView: View {
             HStack(spacing: 10) {
                 Chevrons(color: c).scaleEffect(x: -1)
                 Text(call.title)
-                    .font(.system(size: 34, weight: .black, design: .rounded)).italic()
+                    .font(.system(size: 34, weight: .bold, design: .default)).italic()
                     .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
                     .shadow(color: c.opacity(0.9), radius: 14)
                     .shadow(color: .black.opacity(0.6), radius: 2, y: 2)
@@ -154,7 +154,7 @@ private struct Chevrons: View {
     var body: some View {
         HStack(spacing: -6) {
             ForEach(0..<3) { i in
-                Image(systemName: "chevron.right").font(.system(size: 20, weight: .black)).foregroundStyle(color.opacity(0.4 + 0.3 * Double(i)))
+                Image(systemName: "chevron.right").font(.system(size: 20, weight: .bold)).foregroundStyle(color.opacity(0.4 + 0.3 * Double(i)))
             }
         }
     }
@@ -169,7 +169,7 @@ struct ComboMeter: View {
         if combo >= 3 {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("×\(mult)").font(.system(size: 24, weight: .black, design: .rounded)).italic().foregroundStyle(Theme.amber)
+                    Text("×\(mult)").font(.system(size: 24, weight: .bold, design: .default)).italic().foregroundStyle(Theme.amber)
                     Text(L.lang == .ar ? "كومبو \(combo)" : L.trf("COMBO {0}", "\(combo)")).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.85))
                 }
                 GeometryReader { g in
@@ -181,7 +181,7 @@ struct ComboMeter: View {
                 .frame(width: 96, height: 4)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
             .transition(.scale.combined(with: .opacity))
             .environment(\.layoutDirection, .leftToRight)
             .accessibilityIdentifier("combo")
@@ -227,8 +227,8 @@ struct MissionToastView: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.navy.opacity(0.85)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.lime.opacity(0.7)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.navy.opacity(0.85)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.lime.opacity(0.7)))
         .shadow(color: Theme.lime.opacity(0.4), radius: 10)
         .offset(x: shown ? 0 : -260)
         .onAppear { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { shown = true } }
@@ -280,7 +280,7 @@ private struct CountdownNumber: View {
             Circle().strokeBorder(Color.white.opacity(t ? 0 : 0.6), lineWidth: 2)
                 .frame(width: t ? 240 : 80, height: t ? 240 : 80)
             Text(go ? (L.lang == .ar ? "يلا!" : L.tr("GO!")) : "\(value)")
-                .font(.system(size: go ? 96 : 120, weight: .black, design: .rounded)).italic()
+                .font(.system(size: go ? 96 : 120, weight: .bold, design: .default)).italic()
                 .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
                 .shadow(color: c, radius: 24)
                 .scaleEffect(t ? 1 : 2.2)
@@ -367,7 +367,7 @@ struct ResultCinematic: View {
                     .padding(.horizontal, 18).padding(.vertical, 8)
                     .background(
                         LinearGradient(colors: [c.opacity(0.35), Color(hex: 0x1B3BD6).opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                             .rotation3DEffect(.degrees(-8), axis: (x: 0, y: 1, z: 0))
                     )
                     .shadow(color: c.opacity(0.5), radius: 10)
@@ -381,7 +381,7 @@ struct ResultCinematic: View {
                     .opacity(phase >= 2 ? 1 : 0)
             }
             Text(model.title)
-                .font(.system(size: compact ? 40 : 50, weight: .black, design: .rounded))
+                .font(.system(size: compact ? 40 : 50, weight: .bold, design: .default))
                 .multilineTextAlignment(.center)
                 .lineLimit(2).minimumScaleFactor(0.5)
                 .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
@@ -411,8 +411,8 @@ struct ResultCinematic: View {
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.amber.opacity(0.16)))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.amber.opacity(0.6)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.amber.opacity(0.16)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.amber.opacity(0.6)))
                 .opacity(phase >= 3 ? 1 : 0)
                 .accessibilityIdentifier("mvpCard")
             }
@@ -431,7 +431,7 @@ struct ResultCinematic: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 9).padding(.vertical, compact ? 4 : 6)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
                     .opacity(phase >= 4 + i ? 1 : 0.25)
                 }
             }
@@ -459,8 +459,8 @@ struct ResultCinematic: View {
             .opacity(phase >= 4 ? 1 : 0)
         }
         .padding(compact ? 12 : 16)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Color.black.opacity(0.32)))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(c.opacity(0.5)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.32)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(c.opacity(0.5)))
         .opacity(phase >= 3 ? 1 : 0)
     }
 
@@ -546,7 +546,7 @@ struct LevelUpBurst: View {
             }
             VStack(spacing: 0) {
                 Text(L.lang == .ar ? "مستوى جديد!" : L.tr("LEVEL UP!")).font(Theme.body(15, .black)).foregroundStyle(Theme.cyan)
-                Text("\(level)").font(.system(size: 80, weight: .black, design: .rounded)).foregroundStyle(.white)
+                Text("\(level)").font(.system(size: 80, weight: .bold, design: .default)).foregroundStyle(.white)
                     .shadow(color: Theme.cyan, radius: 20)
             }
             .scaleEffect(t ? 1 : 2)
@@ -595,7 +595,7 @@ struct UnlockReveal: View {
                     .opacity(t >= 1 ? 1 : 0)
                     .accessibilityIdentifier("revealModel_" + WeaponShowcase.modelKey(for: blaster))
                     Text(blaster.name.uppercased())
-                        .font(.system(size: compact ? 30 : 38, weight: .black, design: .rounded)).italic()
+                        .font(.system(size: compact ? 30 : 38, weight: .bold, design: .default)).italic()
                         .lineLimit(1).minimumScaleFactor(0.45)
                         .foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0xFFE2A8)], startPoint: .top, endPoint: .bottom))
                         .shadow(color: c, radius: 10)
@@ -688,7 +688,8 @@ struct CinematicOverlay: View {
     var body: some View {
         ZStack {
             RadialGradient(colors: [.clear, Color.black.opacity(0.55)], center: .center, startRadius: 220, endRadius: 720)
-            if animated && !AppEnv.uiTest && !activity.inMatch && !MotionRule.current {
+            // build 30: the film grain no longer animates (it redrew the whole menu 12x a second); one still layer
+            if false && animated && !AppEnv.uiTest && !activity.inMatch && !MotionRule.current {
                 TimelineView(.animation(minimumInterval: 1.0 / 12)) { ctx in
                     let k = Int(ctx.date.timeIntervalSinceReferenceDate * 12) % 4
                     GrainTile.shared.image(k).resizable(resizingMode: .tile).opacity(0.05).blendMode(.overlay)
@@ -754,7 +755,7 @@ struct RewardChip: View {
     var color: Color
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .black))
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
             Text("+\(value)").font(Theme.num(13))
             if !unit.isEmpty { Text(unit).font(Theme.body(10, .heavy)).opacity(0.85) }
         }

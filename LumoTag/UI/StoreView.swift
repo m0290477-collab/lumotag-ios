@@ -20,7 +20,7 @@ struct RewardsPanel: View {
                         Text("\(r.sparks)").font(Theme.body(11, .heavy))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(done ? Theme.lime.opacity(0.18) : (i == next && can ? Theme.amber.opacity(0.18) : Color.white.opacity(0.05))))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(done ? Theme.lime.opacity(0.18) : (i == next && can ? Theme.amber.opacity(0.18) : Color.white.opacity(0.05))))
                 }
             }
             HStack {
@@ -181,7 +181,7 @@ struct StandingsView: View {
         Button { a(); Haptics.shared.tap() } label: {
             Text(t.uppercased()).font(Theme.display(12))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.teal : Color.white.opacity(0.1)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Theme.teal : Color.white.opacity(0.1)))
                 .foregroundStyle(on ? .black : .white)
         }
     }
@@ -210,7 +210,7 @@ struct StandingsView: View {
             Text(c).font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber).frame(width: 80, alignment: .trailing)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(me ? 0.09 : 0.04)))
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(me ? 0.09 : 0.04)))
     }
 }
 

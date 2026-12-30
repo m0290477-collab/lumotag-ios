@@ -282,7 +282,7 @@ struct StoreView: View {
                             Button { spin() } label: {
                                 Label(store.canSpin() ? L.t("spin.ready") : L.t("spin.done"), systemImage: "gift.fill").font(Theme.body(14, .heavy))
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                                     .foregroundStyle(.black)
                             }
                             .buttonStyle(.plain)
@@ -354,16 +354,16 @@ struct StoreView: View {
         let on = section == .shop
         return Button { section = .shop; Haptics.shared.tap() } label: {
             HStack(spacing: 6) {
-                Image(systemName: symbol(.shop)).font(.system(size: 11, weight: .black))
+                Image(systemName: symbol(.shop)).font(.system(size: 11, weight: .bold))
                 Text(title(.shop)).font(Theme.body(MenuMetrics.tab, .black)).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
-                Image(systemName: "plus").font(.system(size: 10, weight: .black))
+                Image(systemName: "plus").font(.system(size: 10, weight: .bold))
             }
             .foregroundStyle(.black)
             .padding(.horizontal, 10).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(LinearGradient(colors: [Color(hex: 0xFFD66B), Theme.amber], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(on ? 0.9 : 0.25), lineWidth: on ? 1.5 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(on ? 0.9 : 0.25), lineWidth: on ? 1.5 : 1))
             .shadow(color: Theme.amber.opacity(on ? 0.6 : 0.3), radius: on ? 8 : 4)
             .contentShape(Rectangle())
         }
@@ -471,12 +471,12 @@ struct StoreView: View {
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 86).padding(.horizontal, 5)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
-            .background(RoundedRectangle(cornerRadius: 10).fill(cardFill(r, pro: it.isPro)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(cardFill(r, pro: it.isPro)))
             .overlay(alignment: .top) { Capsule().fill(r.color).frame(height: 2).padding(.horizontal, 14).shadow(color: r.color, radius: 3) }
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(cardEdge(r, pro: it.isPro, on: on), lineWidth: on || it.isPro ? 1.6 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(cardEdge(r, pro: it.isPro, on: on), lineWidth: on || it.isPro ? 1.6 : 1))
             .shimmer(it.isPro || r == .legendary)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -537,7 +537,7 @@ struct StoreView: View {
         let r = it.rarity
         return VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(RadialGradient(colors: [r.color.opacity(it.isPro ? 0.45 : 0.25), .clear], center: .center, startRadius: 4, endRadius: 120))
+                RoundedRectangle(cornerRadius: 6).fill(RadialGradient(colors: [r.color.opacity(it.isPro ? 0.45 : 0.25), .clear], center: .center, startRadius: 4, endRadius: 120))
                 // build 20: every item plays its real look (3D on iPhone, animated 2D in the Simulator)
                 LivePreview(item: it).id(it.id)
             }
@@ -692,7 +692,7 @@ struct DotLabelStyle: LabelStyle {
 struct OffBadge: View {
     let off: Int
     var body: some View {
-        Text("-\(off)%").font(.system(size: 8.5, weight: .black)).foregroundStyle(.black)
+        Text("-\(off)%").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.black)
             .padding(.horizontal, 4).background(Capsule().fill(Theme.lime))
             .environment(\.layoutDirection, .leftToRight)
     }

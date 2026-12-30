@@ -50,7 +50,9 @@ struct SunsetBackdrop29: View {
                         .frame(width: g.size.width, height: g.size.height).clipped()
                 }
                 // dense screens (Armory, Store, Settings) get a deeper veil so panels read clearly
-                LinearGradient(colors: [Color.black.opacity(0.42), Color.black.opacity(Self.veil(scene)), Color.black.opacity(Self.veil(scene) + 0.12)],
+                // build 30: deeper, cinematic grade (less saturated sunset so panels and weapons read as premium)
+                Color.black.opacity(0.18).blendMode(.saturation)
+                LinearGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(Self.veil(scene)), Color.black.opacity(Self.veil(scene) + 0.18)],
                                startPoint: .top, endPoint: .bottom)
                 if animated { SandDrift29(size: g.size) }
             }
@@ -61,7 +63,7 @@ struct SunsetBackdrop29: View {
     }
     static func veil(_ scene: String) -> Double {
         switch scene {
-        case "home": return 0.08
+        case "home": return 0.22
         case "standings": return 0.28
         default: return 0.38
         }
@@ -99,21 +101,12 @@ struct SandDrift29: View {
 struct BronzePanel29: View {
     var tint: Color = Color(hex: Sunset29.teal)
     var body: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(LinearGradient(colors: [Color(hex: Sunset29.panelTop).opacity(0.86), Color(hex: Sunset29.panelBottom).opacity(0.90)], startPoint: .top, endPoint: .bottom))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [Color(hex: 0xF3D08A).opacity(0.85), Color(hex: Sunset29.bronze).opacity(0.75), Color(hex: 0x5A3A1C).opacity(0.8)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.4)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Color(hex: Sunset29.gold).opacity(0.18), lineWidth: 1).padding(3)
-            )
-            .overlay(alignment: .top) {
-                Capsule().fill(LinearGradient(colors: [.clear, tint.opacity(0.95), .clear], startPoint: .leading, endPoint: .trailing))
-                    .frame(height: 1.5).padding(.horizontal, 26)
-                    .shadow(color: tint.opacity(0.8), radius: 4)
+        // build 30: charcoal panel + hairline + a short accent tick at the top-left (no bronze frame, no glow)
+        RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous)
+            .fill(Premium30.panelFill)
+            .overlay(RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous).strokeBorder(Premium30.hairline, lineWidth: 1))
+            .overlay(alignment: .topLeading) {
+                Rectangle().fill(tint.opacity(0.9)).frame(width: 28, height: 2).padding(.leading, 12)
             }
     }
 }

@@ -66,7 +66,7 @@ final class PartyArena: ObservableObject {
     private var hudThrottle = PublishThrottle(hz: 30)
     private func flushHUD(force: Bool = false) {
         guard hud != sentHUD else { return }
-        hudThrottle.interval = core.perf.level == 0 ? 1.0 / 20 : 1.0 / 30
+        hudThrottle.interval = Perf30.hudInterval(level: core.perf.level)
         guard hudThrottle.ready(CACurrentMediaTime(), force: force) else { return }
         sentHUD = hud
         objectWillChange.send()

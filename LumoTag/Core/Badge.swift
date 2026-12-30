@@ -63,7 +63,7 @@ enum BadgeMaker {
             UIColor.white.setFill(); c.fillEllipse(in: disc)
             UIColor(white: 0.06, alpha: 1).setStroke(); c.setLineWidth(s * 0.02); c.strokeEllipse(in: disc)
             let initial = String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()
-            let font = UIFont.systemFont(ofSize: s * 0.17, weight: .black)
+            let font = UIFont.systemFont(ofSize: s * 0.17, weight: .bold)
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(white: 0.06, alpha: 1)]
             let t = (initial.isEmpty ? "L" : initial) as NSString
             let ts = t.size(withAttributes: attrs)

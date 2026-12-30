@@ -47,7 +47,7 @@ struct TierName: View {
 /// "BOT" tag beside every robot name (robots are never shown as real players).
 struct BotTag: View {
     var body: some View {
-        Text("BOT").font(.system(size: 8.5, weight: .black, design: .rounded)).foregroundStyle(.black)
+        Text("BOT").font(.system(size: 8.5, weight: .bold, design: .default)).foregroundStyle(.black)
             .padding(.horizontal, 4).padding(.vertical, 1)
             .background(Capsule().fill(Color(hex: 0x9AA6B8)))
             .environment(\.layoutDirection, .leftToRight)
@@ -113,7 +113,7 @@ struct PickupPrompt: View {
             }
             .foregroundStyle(.black)
             .padding(.horizontal, 10).frame(width: 120, height: 40)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0xFFC13D)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xFFC13D)))
         }
         .accessibilityIdentifier("pickupButton")
     }
@@ -166,7 +166,7 @@ struct HomePlayPanel: View {
         switch g {
         case .training:
             return ArenaMode.allCases.filter { $0.group == .training }.map { ($0.title, $0.symbol, $0.subtitle, Color(hex: $0.hex)) }
-                + [(L.t("home.practice"), "circle.circle", ar ? "حلقات 60 ثانية" : L.tr("60 s of rings"), Color(hex: 0x2EE6C8)),
+                + [(L.t("home.practice"), "circle.circle", ar ? "حلقات 60 ثانية" : L.tr("60 s of rings"), Color(hex: 0xE8A93E)),
                    (ar ? "المدى البعيد" : L.tr("Long Range"), "scope", ar ? "أهداف على 50/75/100 م" : L.tr("Targets at 50/75/100 m"), Color(hex: 0x5BE36B))]
         case .solo:
             return [(ar ? "فردي ضد الدرونات" : L.tr("Solo vs drones"), "scope", ar ? "موجات، زعماء، 5 أطوار" : L.tr("Waves, bosses, 5 modes"), Color(hex: 0xFF8A3D))]
@@ -193,7 +193,7 @@ struct HomePlayPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -225,8 +225,8 @@ struct ArenaModeGrid: View {
                         }
                         .padding(10)
                         .frame(width: 168, height: 210)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(hex: m.hex), Color(hex: m.hex).opacity(0.45)], startPoint: .top, endPoint: .bottom)))
-                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.35)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: m.hex), Color(hex: m.hex).opacity(0.45)], startPoint: .top, endPoint: .bottom)))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.35)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("arena_\(m.rawValue)")
@@ -283,7 +283,7 @@ struct ArenaIntroCard: View {
                                     }
                                     .frame(maxWidth: .infinity).frame(height: 30)
                                     .foregroundStyle(diff == d ? .black : .white.opacity(open ? 1 : 0.45))
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(diff == d ? Theme.teal : Color.white.opacity(0.08)))
+                                    .background(RoundedRectangle(cornerRadius: 5).fill(diff == d ? Theme.teal : Color.white.opacity(0.08)))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("difficulty_\(d.rawValue)")
@@ -317,8 +317,8 @@ struct ArenaIntroCard: View {
             }
             .padding(18)
             .frame(maxWidth: 640)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: mode.hex).opacity(0.6)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: mode.hex).opacity(0.6)))
             .padding(16)
         }
     }
@@ -463,7 +463,7 @@ struct HomeProfileCard24: View {
                     }
                     .font(Theme.body(11, .heavy)).foregroundStyle(.white)
                     .padding(.horizontal, 9).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("progressButton")
@@ -471,7 +471,7 @@ struct HomeProfileCard24: View {
                     Button { spin() } label: {
                         Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11, .heavy))
                             .frame(maxWidth: .infinity).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                            .background(RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                             .foregroundStyle(.black)
                     }
                     .buttonStyle(.plain)
@@ -485,11 +485,11 @@ struct HomeProfileCard24: View {
             ZStack {
                 MenuPanel()
                 if let bg = store.equippedLook(.background) {
-                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 14))
+                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 6))
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
         .onAppear { store.rollSeason() }
         .accessibilityIdentifier("homeProfile")
     }
@@ -560,7 +560,7 @@ struct NameTierPicker: View {
                         }
                     }
                     .padding(.horizontal, 8).frame(minHeight: 32)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(open ? 0.07 : 0.03)))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(open ? 0.07 : 0.03)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("nameTier_\(t.rawValue)")
@@ -692,7 +692,7 @@ struct Build24AccountSection: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
     }
 }
 
@@ -718,14 +718,14 @@ struct HUDLayoutPreview: View {
                     HUDRound(size: 70, tint: Color(hex: 0xFF4A4A)) { Image(systemName: "scope").font(.system(size: 24, weight: .bold)) }
                         .position(x: lf.midX + dx, y: lf.midY + dy)
                 }
-                HUDRound(size: l.aim.width, tint: Theme.cyan) { Text("AIM").font(.system(size: 11, weight: .heavy)) }
+                HUDRound(size: l.aim.width, tint: Theme.cyan) { Text("AIM").font(.system(size: 11, weight: .bold)) }
                     .position(x: l.aim.midX + dx, y: l.aim.midY + dy)
                 ZoomChip(step: 1, aiming: false) {}.position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
                 HUDRound(size: l.reload.width, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath") }
                     .position(x: l.reload.midX + dx, y: l.reload.midY + dy)
                 AmmoView(rounds: 29, mag: 30, reload: nil, weapon: "w_ar", name: "Saqr")
                     .frame(width: l.ammo.width, height: l.ammo.height).position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
-                RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)).frame(width: l.switchRow.width, height: l.switchRow.height)
+                RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)).frame(width: l.switchRow.width, height: l.switchRow.height)
                     .position(x: l.switchRow.midX + dx, y: l.switchRow.midY + dy)
             }
         }

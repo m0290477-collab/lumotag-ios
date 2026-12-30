@@ -108,8 +108,20 @@ final class PerfGuard: ObservableObject {
     }
 
     /// Feed the real (unscaled) frame time every frame.
+    /// Build 30: frame-time window for the perf log (FPS meter line 2).
+    private(set) var stats30 = Perf30.FrameStats()
+    @Published private(set) var perfLine30 = ""
+    private var sinceLine30: Double = 0
     func tick(_ dt: Double) {
         guard dt > 0, dt < 0.5 else { return }
+        stats30.add(dt)
+        sinceLine30 += dt
+        if sinceLine30 >= 1 {
+            sinceLine30 = 0
+            let l = stats30.summary(budget: expect30 ? 1.0 / 30 : 1.0 / 60)
+                + (Perf30.launchMS > 0 ? " · launch \(Perf30.launchMS)" : "") + (Perf30.matchLoadMS > 0 ? " · load \(Perf30.matchLoadMS)" : "")
+            if l != perfLine30 { perfLine30 = l }
+        }
         if thermal == .fair {
             fairFor += dt
             if fairFor >= Self.coolDownAfter && !coolDown { coolDown = true; onLevel?(level) }
@@ -164,7 +176,8 @@ struct FPSMeter: View {
     @ObservedObject var perf: PerfGuard
     var body: some View {
         let hitch = perf.startHitchMS > 0 ? " · start max \(perf.startHitchMS)ms" : ""
-        Text((perf.cameraInfo.isEmpty ? "\(perf.fps) FPS · L\(perf.level)" : "\(perf.fps) FPS · L\(perf.level) · \(perf.cameraInfo)") + hitch)
+        Text((perf.cameraInfo.isEmpty ? "\(perf.fps) FPS · L\(perf.level)" : "\(perf.fps) FPS · L\(perf.level) · \(perf.cameraInfo)") + hitch
+             + (perf.perfLine30.isEmpty ? "" : "\n" + perf.perfLine30))
             .font(.system(size: 11, weight: .bold, design: .monospaced))
             .foregroundStyle(perf.fps >= 55 ? Color.green : (perf.fps >= 40 ? Color.yellow : Color.red))
             .padding(.horizontal, 6).padding(.vertical, 3)

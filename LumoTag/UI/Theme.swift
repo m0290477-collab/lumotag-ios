@@ -6,19 +6,20 @@ enum AppEnv {
 }
 
 enum Theme {
-    static let bg = Color(hex: 0x140D0A)   // build 29 theme (was 0x07081A)
-    static let panel = Color(hex: 0x221510)   // build 29 theme (was 0x12142B)
-    static let cyan = Color(hex: 0x2FE3CF)   // build 29 theme teal (was 0x3DF5FF)
-    static let magenta = Color(hex: 0xFF4FD8)
-    static let lime = Color(hex: 0xB6FF3B)
-    static let amber = Color(hex: 0xFFB547)
-    static let violet = Color(hex: 0xB07CFF)
+    static let bg = Color(hex: 0x0C0B0A)   // build 29 theme (was 0x07081A)
+    static let panel = Color(hex: 0x15130F)   // build 29 theme (was 0x12142B)
+    static let cyan = Color(hex: 0xE8A93E)   // build 30: one signal-amber accent (was teal 0xE8A93E)
+    static let magenta = Color(hex: 0xC9566E)   // build 30 muted (was 0xFF4FD8)
+    static let lime = Color(hex: 0x9DBE5A)   // build 30 muted (was 0xB6FF3B)
+    static let amber = Color(hex: 0xF0B354)
+    static let violet = Color(hex: 0x9A86C8)   // build 30 muted (was 0xB07CFF)
     static let text = Color.white
-    static let dim = Color.white.opacity(0.62)
+    static let dim = Color.white.opacity(0.58)
     static let gradient = LinearGradient(colors: [cyan, Color(hex: 0xFFB547), Color(hex: 0xFF7A2F)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-    static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .heavy, design: .rounded) }
-    static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: w, design: .rounded) }
+    /// Build 30 premium type: SF Pro (not rounded), condensed bold titles like a military HUD, calmer weights.
+    static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .bold, design: .default).width(.condensed) }
+    static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: Premium30.weight(w), design: .default) }
 }
 
 /// Animated neon backdrop: drifting light specks over a perspective grid.
@@ -75,13 +76,8 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color.white.opacity(0.06))
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial).opacity(0.35))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [tint.opacity(0.7), tint.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2))
+            .background(RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous).fill(Premium30.panelFill))
+            .overlay(RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous).strokeBorder(Premium30.hairline, lineWidth: 1))
     }
 }
 
@@ -95,10 +91,9 @@ struct NeonButtonStyle: ButtonStyle {
             .padding(.vertical, 14).padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
             .background(
-                Capsule().fill(filled ? AnyShapeStyle(LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.06)))
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(filled ? AnyShapeStyle(LinearGradient(colors: [color, color.opacity(0.86)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.05)))
             )
-            .overlay(Capsule().strokeBorder(color.opacity(filled ? 0 : 0.8), lineWidth: 1.5))
-            .shadow(color: color.opacity(configuration.isPressed ? 0.2 : 0.55), radius: configuration.isPressed ? 4 : 14)
+            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(color.opacity(filled ? 0 : 0.7), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.tap() } }
@@ -112,8 +107,8 @@ struct PillLabel: View {
         Text(text)
             .font(Theme.body(12, .bold))
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(color.opacity(0.18)))
-            .overlay(Capsule().strokeBorder(color.opacity(0.6), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 2).fill(color.opacity(0.14)))
+            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(color.opacity(0.45), lineWidth: 1))
             .foregroundStyle(color)
     }
 }
@@ -150,7 +145,7 @@ struct LumoMark: View {
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .frame(width: size * 0.92, height: size * 0.92)
             Image(systemName: "sparkle")
-                .font(.system(size: size * 0.42, weight: .black))
+                .font(.system(size: size * 0.42, weight: .bold))
                 .foregroundStyle(Theme.gradient)
                 .shadow(color: Theme.cyan.opacity(0.8), radius: 8)
         }

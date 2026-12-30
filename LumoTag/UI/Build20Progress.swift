@@ -49,7 +49,7 @@ struct RankMedal: View {
             Image(systemName: step.symbol).font(.system(size: size * 0.26, weight: .bold))
                 .foregroundStyle(locked ? AnyShapeStyle(Color.white.opacity(0.22)) : AnyShapeStyle(LinearGradient(colors: [m[0], m[1]], startPoint: .top, endPoint: .bottom)))
             if locked {
-                Image(systemName: "lock.fill").font(.system(size: size * 0.18, weight: .black)).foregroundStyle(Theme.dim)
+                Image(systemName: "lock.fill").font(.system(size: size * 0.18, weight: .bold)).foregroundStyle(Theme.dim)
                     .padding(size * 0.05).background(Circle().fill(Color.black.opacity(0.7)))
                     .offset(x: size * 0.3, y: size * 0.3)
             }
@@ -183,7 +183,7 @@ struct ProgressSheet: View {
             }
             StreakChip(days: store.streakNow(), countedToday: store.streakCountedToday())
             HStack(spacing: 4) {
-                Image(systemName: "sparkles").font(.system(size: 12, weight: .black))
+                Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
                 Text("\(store.profile.sparks)").font(Theme.num(13))
             }
             .foregroundStyle(Theme.amber)
@@ -277,7 +277,7 @@ struct StreakChip: View {
         let ar = L.lang == .ar
         let next = StreakRules.nextMilestone(after: days)
         HStack(spacing: 4) {
-            Image(systemName: "flame.fill").font(.system(size: 12, weight: .black))
+            Image(systemName: "flame.fill").font(.system(size: 12, weight: .bold))
                 .foregroundStyle(days > 0 ? Theme.amber : Theme.dim)
             Text(ar ? "سلسلة \(days)" : L.trf("Streak {0}", "\(days)")).font(Theme.body(11, .heavy)).foregroundStyle(.white)
             Text(ar ? "· الجائزة باليوم \(next)" : L.trf("· reward on day {0}", "\(next)")).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
@@ -320,7 +320,7 @@ struct ChallengeCard: View {
         let ar = L.lang == .ar
         HStack(alignment: .center, spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: 9).fill(c.tier.color.opacity(claimed ? 0.1 : 0.2))
+                RoundedRectangle(cornerRadius: 5).fill(c.tier.color.opacity(claimed ? 0.1 : 0.2))
                 Image(systemName: claimed ? "checkmark" : c.kind.symbol).font(.system(size: 15, weight: .bold))
                     .foregroundStyle(claimed ? Theme.lime : c.tier.color)
             }
@@ -335,7 +335,7 @@ struct ChallengeCard: View {
                     .layoutPriority(1)
                     .accessibilityIdentifier("challengeTitle")
                 HStack(spacing: 6) {
-                    Text(c.tier.name).font(.system(size: 8.5, weight: .black, design: .rounded)).foregroundStyle(.black)
+                    Text(c.tier.name).font(.system(size: 8.5, weight: .bold, design: .default)).foregroundStyle(.black)
                         .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(c.tier.color)).fixedSize()
                     NumberBar(value: Double(p), total: Double(c.goal), tint: done ? Theme.lime : c.tier.color)
                     Text(c.progressText(p)).font(Theme.num(9.5)).foregroundStyle(done ? Theme.lime : Theme.dim)
@@ -378,8 +378,8 @@ struct ChallengeCard: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 11).fill(done && !claimed ? Theme.amber.opacity(0.12) : Color.white.opacity(claimed ? 0.025 : 0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(done && !claimed ? Theme.amber.opacity(0.7) : Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(done && !claimed ? Theme.amber.opacity(0.12) : Color.white.opacity(claimed ? 0.025 : 0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(done && !claimed ? Theme.amber.opacity(0.7) : Color.white.opacity(0.06)))
     }
 }
 
@@ -387,9 +387,9 @@ struct ChallengeRewardChips: View {
     let c: DailyChallenge
     var body: some View {
         HStack(spacing: 3) {
-            Image(systemName: "sparkles").font(.system(size: 9, weight: .black))
+            Image(systemName: "sparkles").font(.system(size: 9, weight: .bold))
             Text("\(c.reward)").font(Theme.num(10.5))
-            if c.cache > 0 { Image(systemName: "shippingbox.fill").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.magenta) }
+            if c.cache > 0 { Image(systemName: "shippingbox.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.magenta) }
         }
         .foregroundStyle(Theme.amber)
         .environment(\.layoutDirection, .leftToRight)
@@ -421,7 +421,7 @@ struct WeeklySummaryCard: View {
             Spacer(minLength: 0)
         }
         .padding(9)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
         .accessibilityIdentifier("weeklySummary")
     }
 }
@@ -445,8 +445,8 @@ struct EliteChestCard: View {
                 Spacer(minLength: 0)
             }
             .padding(9)
-            .background(RoundedRectangle(cornerRadius: 11).fill(LinearGradient(colors: [Theme.magenta.opacity(0.16), Color.white.opacity(0.03)], startPoint: .leading, endPoint: .trailing)))
-            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Theme.magenta.opacity(ready ? 0.8 : 0.3)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Theme.magenta.opacity(0.16), Color.white.opacity(0.03)], startPoint: .leading, endPoint: .trailing)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.magenta.opacity(ready ? 0.8 : 0.3)))
         }
         .buttonStyle(.plain)
         .onAppear { if ready && !MotionRule.current { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glow = true } } }
@@ -511,8 +511,8 @@ struct ChestContentsCard: View {
             }
             .padding(18)
             .frame(width: 320)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.magenta.opacity(0.6)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.magenta.opacity(0.6)))
         }
         .accessibilityIdentifier("chestContents")
     }
@@ -548,8 +548,8 @@ private struct RanksPanel: View {
                                     Text(L.f("home.level", r.level)).font(Theme.body(8, .bold)).foregroundStyle(r.id == cur.id ? Theme.amber : Theme.dim)
                                 }
                                 .frame(maxWidth: .infinity).padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 9).fill(r.id == cur.id ? r.tierColor.opacity(0.2) : Color.white.opacity(0.04)))
-                                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(r.id == cur.id ? r.tierColor : .clear, lineWidth: 1.2))
+                                .background(RoundedRectangle(cornerRadius: 5).fill(r.id == cur.id ? r.tierColor.opacity(0.2) : Color.white.opacity(0.04)))
+                                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(r.id == cur.id ? r.tierColor : .clear, lineWidth: 1.2))
                             }
                             .buttonStyle(.plain)
                             .id(r.id)
@@ -605,8 +605,8 @@ private struct RankHero: View {
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [cur.tierColor.opacity(0.24), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(cur.tierColor.opacity(0.75)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [cur.tierColor.opacity(0.24), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(cur.tierColor.opacity(0.75)))
         }
         .buttonStyle(.plain)
         .onAppear { if !MotionRule.current && !SnapshotEnv.active { withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { shine = true } } }
@@ -638,8 +638,8 @@ struct RankRewardCard: View {
             }
             .padding(18)
             .frame(maxWidth: 440)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(step.tierColor.opacity(0.7)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(step.tierColor.opacity(0.7)))
         }
         .accessibilityIdentifier("rankRewardCard")
     }
@@ -701,7 +701,7 @@ struct SparkFlyView: View {
                 let dx: CGFloat = (fly.to.x - fly.from.x) * q + cos(a) * spread
                 let lift: CGFloat = 30 * sin(q * .pi)
                 let dy: CGFloat = (fly.to.y - fly.from.y) * q + sin(a) * spread - lift
-                Image(systemName: "sparkle").font(.system(size: 11, weight: .black)).foregroundStyle(Theme.amber)
+                Image(systemName: "sparkle").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.amber)
                     .shadow(color: Theme.amber, radius: 4)
                     .position(x: fly.from.x + dx, y: fly.from.y + dy)
                     .opacity(q >= 1 ? 0 : 1)

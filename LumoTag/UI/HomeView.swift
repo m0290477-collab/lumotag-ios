@@ -4,7 +4,7 @@ import SwiftUI
 
 extension Theme {
     static let navy = Color(hex: 0x1A110D)   // build 29 theme: deep warm dusk (was navy 0x0B1533)
-    static let teal = Color(hex: 0x2EE6C8)
+    static let teal = Color(hex: 0xE8A93E)
     static let play = Color(hex: 0x39E46B)
 }
 
@@ -65,7 +65,7 @@ struct ArenaBackdrop: View {
             }
             CinematicOverlay(animated: live)
         }
-        .onAppear { if token == 0 { token = stack.push() } }
+        .onAppear { if token == 0 { token = stack.push() }; Perf30.markLaunchDone() }
         .onDisappear { stack.pop(token); token = 0 }
     }
 }
@@ -81,9 +81,9 @@ struct MenuHeader: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { Haptics.shared.tap(); back() } label: {
-                Image(systemName: L.lang.isRTL ? "chevron.right" : "chevron.left").font(.system(size: 14, weight: .heavy))
+                Image(systemName: L.lang.isRTL ? "chevron.right" : "chevron.left").font(.system(size: 14, weight: .bold))
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12)))
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("menuBack")
@@ -176,7 +176,7 @@ struct SurroundingsCheck: View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
-                Text(L.t("check.title")).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                Text(L.t("check.title")).font(.system(size: 22, weight: .bold, design: .default)).italic().foregroundStyle(.white)
                 // build 7: a short, prominent driving reminder
                 HStack(spacing: 8) {
                     Image(systemName: "car.fill").font(.system(size: 13, weight: .bold))
@@ -388,8 +388,8 @@ private struct HomeTab: View {
                         }
                         .padding(10)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
                     .shadow(color: Theme.cyan.opacity(0.25), radius: 10)
                 }
                 .buttonStyle(PressScale())
@@ -526,8 +526,8 @@ struct SoloModeMenu: View {
             }
             .padding(14)
             .frame(maxWidth: 900)
-            .background(RoundedRectangle(cornerRadius: 24).fill(Theme.bg.opacity(0.96)))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.white.opacity(0.15)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.96)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.15)))
             .padding(.horizontal, 20)
         }
     }
@@ -561,7 +561,7 @@ struct SoloModeMenu: View {
         return Button { Haptics.shared.tap(); SFX.shared.play(.tap); go() } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(hex: c).opacity(0.9), Color(hex: c).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: c).opacity(0.9), Color(hex: c).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
@@ -577,8 +577,8 @@ struct SoloModeMenu: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 214, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: c).opacity(0.6), lineWidth: 1.2))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: c).opacity(0.6), lineWidth: 1.2))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("solo_treasure")
@@ -588,7 +588,7 @@ struct SoloModeMenu: View {
         Button { Haptics.shared.tap(); SFX.shared.play(.tap); pick(m) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(hex: m.hex).opacity(0.9), Color(hex: m.hex).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: m.hex).opacity(0.9), Color(hex: m.hex).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     Image(systemName: m.symbol).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
@@ -603,8 +603,8 @@ struct SoloModeMenu: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 214, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: m.hex).opacity(0.6), lineWidth: 1.2))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: m.hex).opacity(0.6), lineWidth: 1.2))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("solo_" + m.rawValue)

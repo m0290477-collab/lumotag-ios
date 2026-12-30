@@ -57,7 +57,7 @@ struct SoloView: View {
             let weapons = list.map { (model: $0.model, skin: store.skin(for: $0), gear: Optional($0.gearKey)) }
             // strong iPhones: 2048 maps for the equipped (primary) weapon only, picked before anything loads
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
-            StartupLog.begin("solo screen")
+            StartupLog.begin("solo screen"); Perf30.matchOpened()
             ModelLibrary.preloadAsync(DroneFactory.soloModels, weapons: weapons) {
                 StartupLog.mark("models + textures loaded")
                 // build 16: the curtain stays up until the match is warmed up and the camera is live
@@ -232,7 +232,7 @@ private struct SoloStage: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.62)))   // build 24: darker so real text behind it (a TV screen) never shows through
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.62)))   // build 24: darker so real text behind it (a TV screen) never shows through
                     // build 16: the shield bar sits up here, under the wave panel (at the bottom it covered the gun)
                     if showsShield {
                         HealthBar(value: hud.shield, max: hud.maxShield, compact: true)
@@ -419,8 +419,8 @@ private struct SoloStage: View {
                     Button { game.inspect() } label: {
                         Image(systemName: "eye.fill").font(.system(size: 12, weight: .bold))
                             .frame(width: 34, height: l.switchRow.height)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("inspectButton")
@@ -430,8 +430,8 @@ private struct SoloStage: View {
                             WeaponThumb(model: hud.otherModel, height: 20)
                         }
                         .frame(maxWidth: .infinity).frame(height: l.switchRow.height)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("switchButton")
@@ -449,7 +449,7 @@ private struct SoloStage: View {
         let face = HUDRound(size: size, tint: Theme.cyan, active: hud.aiming) {
             VStack(spacing: 1) {
                 Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: size * 0.33, weight: .bold))
-                Text(L.lang == .ar ? "تنشين" : L.tr("AIM")).font(.system(size: max(8, size * 0.15), weight: .heavy, design: .rounded))
+                Text(L.lang == .ar ? "تنشين" : L.tr("AIM")).font(.system(size: max(8, size * 0.15), weight: .bold, design: .default))
             }
         }
         return VStack(spacing: 6) {
@@ -512,8 +512,8 @@ private struct SoloStage: View {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 10, weight: .bold))
                 }
                 .frame(width: w - 12, height: 40)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.3)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("switchButton")
@@ -554,8 +554,8 @@ private struct SoloStage: View {
                             if game.engine.level(p) > 0 { PillLabel(text: "×\(game.engine.level(p) + 1)", color: Theme.amber) }
                         }
                         .frame(width: 170, height: 150)
-                        .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.07)))
-                        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.lime.opacity(0.5)))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.lime.opacity(0.5)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("perk_\(p.rawValue)")
@@ -563,7 +563,7 @@ private struct SoloStage: View {
             }
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 26).fill(Theme.bg.opacity(0.92)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.92)))
     }
 
     private var pauseMenu: some View {
@@ -595,7 +595,7 @@ private struct SoloStage: View {
         }
         .padding(24)
         .frame(maxWidth: 320)
-        .background(ZStack { RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.94)); BronzePanel29() })   // build 29 theme
+        .background(ZStack { RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.94)); BronzePanel29() })   // build 29 theme
     }
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {

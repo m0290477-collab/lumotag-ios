@@ -113,14 +113,14 @@ struct ProfileCard: View {
                 }
                 .font(Theme.body(11, .heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 8).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12)))
             }
             .accessibilityIdentifier("progressButton")
             if store.canSpin() {
                 Button { spin() } label: {
                     Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11.5, .heavy))
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                         .foregroundStyle(.black)
                 }
                 .accessibilityIdentifier("dailyBanner")

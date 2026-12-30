@@ -83,7 +83,7 @@ enum ArenaGearFactory {
             m.baseColor = .init(tint: UIColor(hue: h, saturation: sa, brightness: max(0.12, b * 0.6), alpha: 1))
             m.metallic = .init(floatLiteral: skin?.metallic ?? 0.3)
             m.roughness = .init(floatLiteral: max(0.2, skin?.roughness ?? 0.5))
-            m.faceCulling = .none
+            Real30.detail(&m, roughness: max(0.2, skin?.roughness ?? 0.5))
             mats["shell"] = m
             // build 26: the pearl shell takes the finish too, kept light so the gear never turns into a dark blob
             var pm = m
@@ -91,130 +91,115 @@ enum ArenaGearFactory {
             mats["pearl"] = pm
         }
         let anim = Anim()
-        for p in d.parts {
-            guard p.p.count == 3, p.s.count == 3 else { continue }
-            let holder = Entity()
-            holder.position = SIMD3<Float>(p.p[0], p.p[1], p.p[2])
-            let r = p.r.count == 3 ? p.r : [0, 0, 0]
-            holder.orientation = simd_quatf(angle: r[1], axis: [0, 1, 0]) * simd_quatf(angle: r[0], axis: [1, 0, 0]) * simd_quatf(angle: r[2], axis: [0, 0, 1])
-            let mat = mats[p.m] ?? mats["shell"]!
-            switch p.t {
-            case "box":
-                holder.addChild(ModelEntity(mesh: .generateBox(width: p.s[0], height: p.s[1], depth: p.s[2], cornerRadius: min(p.s[0], p.s[1], p.s[2]) * 0.18), materials: [mat]))
-            case "sphere":
-                holder.addChild(ModelEntity(mesh: .generateSphere(radius: p.s[0]), materials: [mat]))
-            case "cyl":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("y", p.s, nil) { GearMesh.cylY(p.s[0], p.s[1]) }, materials: [mat]))
-            case "diamond":
-                holder.addChild(ModelEntity(mesh: diamond(p.s), materials: [mat]))
-            case "hull":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("h", p.s, p.q) { GearMesh.hull(p.s, p.q ?? []) }, materials: [mat]))
-            case "torus":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("t", p.s, nil) { GearMesh.torus(p.s) }, materials: [mat]))
-            case "ellip":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("e", p.s, nil) { GearMesh.ellip(p.s) }, materials: [mat]))
-            case "cone":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("c", p.s, nil) { GearMesh.cone(p.s) }, materials: [mat]))
-            case "blade":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("b", p.s, p.q) { GearMesh.blade(p.s, p.q ?? []) }, materials: [mat]))
-            case "slab":
-                holder.addChild(ModelEntity(mesh: GearMesh.cached("s", p.s, p.q) { GearMesh.slab(p.s, p.q ?? []) }, materials: [mat]))
-            case "ring":
-                let n = max(4, Int(p.s[2]))
-                let bead = MeshResource.generateSphere(radius: p.s[1])
-                for k in 0..<n {
-                    let a = Float(k) / Float(n) * 2 * .pi
-                    let b = ModelEntity(mesh: bead, materials: [mat])
-                    b.position = [p.s[0] * cos(a), p.s[0] * sin(a), 0]
-                    holder.addChild(b)
-                }
-            default: continue
+        // build 30: static parts merged into one mesh per material (cached per design + upgrade tune); only the
+        // animated parts stay separate entities
+        let upgradable = model.hasPrefix("w_") && team == nil && (d.muzzle?.count ?? 0) == 3
+        let tune = upgradable ? (UpgradeLook28.tunes[String(model.dropFirst(2))] ?? 0) : 0
+        let upgrades: [UpgradeLook28.Part] = upgradable
+            ? UpgradeLook28.parts(tune: tune, muzzle: SIMD3<Float>(d.muzzle![0], d.muzzle![1], d.muzzle![2]), length: d.len ?? 0.4) : []
+        let plan = Real30.plan(d)
+        func upgradeBuilder(_ u: UpgradeLook28.Part) -> GearMesh.Builder? {
+            let sz = [u.size.x, u.size.y, u.size.z]
+            switch u.kind {
+            case "sphere": return GearMesh.ellipB([u.size.x, u.size.x, u.size.x])
+            case "cone": return GearMesh.coneB(sz)
+            case "torus": return GearMesh.torusB(sz)
+            case "diamond": return GearMesh.diamondB(sz)
+            default: return GearMesh.chamferBoxB(sz)
             }
-            // spinning parts rotate inside their own holder so the placement rotation stays
+        }
+        func upgradePlacement(_ u: UpgradeLook28.Part) -> simd_float4x4 {
+            Real30.placement([u.pos.x, u.pos.y, u.pos.z], [u.rot.x, u.rot.y, u.rot.z])
+        }
+        let merged = GearMergeCache.meshes(model + "#\(tune)#\(upgrades.count)") {
+            var m = plan.merged
+            for u in upgrades where u.anim == nil || u.anim == "" {
+                if let b = upgradeBuilder(u) { m[mats[u.mat] != nil ? u.mat : "trim", default: GearMesh.Builder()].append(b, upgradePlacement(u)) }
+            }
+            return m
+        }
+        for (key, mesh) in merged {
+            let e = ModelEntity(mesh: mesh, materials: [mats[key] ?? mats["shell"]!])
+            e.name = "gear30_" + key
+            root.addChild(e)
+        }
+        func addAnimated(_ m: simd_float4x4, _ key: String, _ b: GearMesh.Builder, _ tag: String, name: String? = nil) {
+            guard let mesh = b.mesh("gear30a") else { return }
+            let holder = Entity()
+            holder.transform = Transform(matrix: m)
             let spinner = Entity()
-            for c in Array(holder.children) { spinner.addChild(c) }
+            spinner.addChild(ModelEntity(mesh: mesh, materials: [mats[key] ?? mats["shell"]!]))
             holder.addChild(spinner)
-            switch p.a {
+            switch tag {
             case "spin": anim.spin.append(spinner)
             case "spinR": anim.spinR.append(spinner)
             case "pulse": anim.pulse.append(spinner)
             case "hover": anim.hover.append((holder, holder.position))
             default: break
             }
+            if let name { holder.name = name }
             root.addChild(holder)
         }
-        // build 28: bought upgrades show on the weapon (barrel + ring, core, fins, crown + halo)
-        if model.hasPrefix("w_"), team == nil, let m = d.muzzle, m.count == 3 {
-            let tune = UpgradeLook28.tunes[String(model.dropFirst(2))] ?? 0
-            for u in UpgradeLook28.parts(tune: tune, muzzle: SIMD3<Float>(m[0], m[1], m[2]), length: d.len ?? 0.4) {
-                let holder = Entity()
-                holder.position = u.pos
-                holder.orientation = simd_quatf(angle: u.rot.y, axis: [0, 1, 0]) * simd_quatf(angle: u.rot.x, axis: [1, 0, 0]) * simd_quatf(angle: u.rot.z, axis: [0, 0, 1])
-                let mat = mats[u.mat] ?? mats["trim"]!
-                let sz = [u.size.x, u.size.y, u.size.z]
-                let mesh: MeshResource?
-                switch u.kind {
-                case "sphere": mesh = .generateSphere(radius: u.size.x)
-                case "cone": mesh = GearMesh.cached("c", sz, nil) { GearMesh.cone(sz) }
-                case "torus": mesh = GearMesh.cached("t", sz, nil) { GearMesh.torus(sz) }
-                case "diamond": mesh = diamond(sz)
-                default: mesh = .generateBox(width: u.size.x, height: u.size.y, depth: u.size.z, cornerRadius: min(u.size.x, u.size.y, u.size.z) * 0.2)
-                }
-                guard let mm = mesh else { continue }
-                let spinner = Entity()
-                spinner.addChild(ModelEntity(mesh: mm, materials: [mat]))
-                holder.addChild(spinner)
-                switch u.anim {
-                case "spin": anim.spin.append(spinner)
-                case "spinR": anim.spinR.append(spinner)
-                case "pulse": anim.pulse.append(spinner)
-                case "hover": anim.hover.append((holder, holder.position))
-                default: break
-                }
-                holder.name = "upgrade28"
-                root.addChild(holder)
-            }
+        for a in plan.animated { addAnimated(a.0, a.1, a.2, a.3) }
+        for u in upgrades {
+            guard let tag = u.anim, !tag.isEmpty, let b = upgradeBuilder(u) else { continue }
+            addAnimated(upgradePlacement(u), mats[u.mat] != nil ? u.mat : "trim", b, tag, name: "upgrade28")
         }
         return (root, anim)
     }
 
     static func materials(_ accent: UIColor, body: UIColor? = nil, trim: UIColor? = nil, metal: Float = 0.05) -> [String: RealityKit.Material] {
-        func pbr(_ c: UIColor, metal: Float, rough: Float) -> PhysicallyBasedMaterial {
+        // build 30: real finishes + shared detail maps; back-face culling (meshes are wound outward)
+        func hard(_ c: UIColor, metal: Float, rough: Float) -> PhysicallyBasedMaterial {
             var m = PhysicallyBasedMaterial()
             m.baseColor = .init(tint: c)
             m.metallic = .init(floatLiteral: metal)
             m.roughness = .init(floatLiteral: rough)
-            m.faceCulling = .none
+            Real30.detail(&m, roughness: rough)
             return m
         }
-        var crystal = pbr(accent.withAlphaComponent(1), metal: 0.1, rough: 0.08)
-        crystal.emissiveColor = .init(color: accent)
-        crystal.emissiveIntensity = 0.6
-        crystal.blending = .transparent(opacity: .init(floatLiteral: 0.85))
-        var dome = pbr(UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1), metal: 0.4, rough: 0.12)
+        let a = Real30.adjust(accent, .energy)
+        var ar: CGFloat = 0, ag: CGFloat = 0, ab: CGFloat = 0, aa: CGFloat = 0
+        a.getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
+        func scaled(_ k: CGFloat, _ add: CGFloat = 0) -> UIColor { UIColor(red: min(1, ar * k + add), green: min(1, ag * k + add), blue: min(1, ab * k + add), alpha: 1) }
+        var crystal = PhysicallyBasedMaterial()
+        crystal.baseColor = .init(tint: scaled(0.34, 0.04))
+        crystal.metallic = .init(floatLiteral: 0.1)
+        crystal.roughness = .init(floatLiteral: 0.07)
+        crystal.emissiveColor = .init(color: a)
+        crystal.emissiveIntensity = 0.35
+        crystal.blending = .transparent(opacity: .init(floatLiteral: 0.9))
+        crystal.faceCulling = .none
+        var eglass = PhysicallyBasedMaterial()
+        eglass.baseColor = .init(tint: scaled(0.22, 0.02))
+        eglass.metallic = .init(floatLiteral: 0)
+        eglass.roughness = .init(floatLiteral: 0.1)
+        eglass.clearcoat = .init(floatLiteral: 1)
+        eglass.emissiveColor = .init(color: a)
+        eglass.emissiveIntensity = 0.3
+        var dome = hard(UIColor(red: 0.05, green: 0.055, blue: 0.065, alpha: 1), metal: 0.5, rough: 0.14)
         dome.clearcoat = .init(floatLiteral: 1)
+        let gold = Real30.adjust(UIColor(red: 0.98, green: 0.78, blue: 0.4, alpha: 1), .trim)
+        var pr: CGFloat = 0, pg: CGFloat = 0, pb: CGFloat = 0, pa: CGFloat = 0
+        accent.getRed(&pr, green: &pg, blue: &pb, alpha: &pa)
+        let paint = Real30.adjust(UIColor(red: min(1, pr * 0.78 + 0.04), green: min(1, pg * 0.78 + 0.04), blue: min(1, pb * 0.78 + 0.04), alpha: 1), .paint)
         return [
-            "shell": pbr(UIColor(red: 0.055, green: 0.06, blue: 0.075, alpha: 1), metal: 0.35, rough: 0.42),
-            "panel": pbr(UIColor(red: 0.16, green: 0.17, blue: 0.2, alpha: 1), metal: 0.6, rough: 0.32),
-            "gold": pbr(UIColor(red: 0.98, green: 0.78, blue: 0.4, alpha: 1), metal: 1.0, rough: 0.24),
-            "lapis": pbr(UIColor(red: 0.06, green: 0.12, blue: 0.36, alpha: 1), metal: 0.3, rough: 0.25),
-            "glow": UnlitMaterial(color: accent),
-            "core": UnlitMaterial(color: accent.withAlphaComponent(1)),
+            "shell": hard(UIColor(red: 0.05, green: 0.053, blue: 0.06, alpha: 1), metal: 0.45, rough: 0.5),
+            "panel": hard(UIColor(red: 0.14, green: 0.145, blue: 0.155, alpha: 1), metal: 0.7, rough: 0.42),
+            "gold": hard(gold, metal: 1.0, rough: 0.36),
+            "lapis": hard(Real30.adjust(UIColor(red: 0.06, green: 0.12, blue: 0.36, alpha: 1), .body), metal: 0.3, rough: 0.4),
+            "glow": UnlitMaterial(color: scaled(0.72)),
+            "core": UnlitMaterial(color: a),
             "crystal": crystal,
+            "eglass": eglass,
             "tip": UnlitMaterial(color: UIColor(red: 1, green: 0.45, blue: 0.05, alpha: 1)),
             "dome": dome,
-            // build 26: pearl ceramic shell + graphite inner parts (reads clearly over any room, never a black blob)
-            // build 27: the body takes the weapon's own colour (lapis glaze, bronze, obsidian ...), clear-coated
-            "pearl": { var m = pbr(body ?? UIColor(red: 0.86, green: 0.85, blue: 0.82, alpha: 1), metal: metal, rough: 0.42 - 0.12 * metal); m.clearcoat = .init(floatLiteral: 0.5); return m }(),
-            "graphite": pbr(UIColor(red: 0.12, green: 0.13, blue: 0.155, alpha: 1), metal: 0.55, rough: 0.36),
-            "trim": pbr(trim ?? UIColor(red: 0.98, green: 0.78, blue: 0.4, alpha: 1), metal: 1.0, rough: 0.28),
-            "paint": { () -> RealityKit.Material in
-                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                accent.getRed(&r, green: &g, blue: &b, alpha: &a)
-                return pbr(UIColor(red: min(1, r * 0.78 + 0.04), green: min(1, g * 0.78 + 0.04), blue: min(1, b * 0.78 + 0.04), alpha: 1), metal: 0.25, rough: 0.36)
-            }(),
-            "steel": pbr(UIColor(red: 0.72, green: 0.74, blue: 0.77, alpha: 1), metal: 1.0, rough: 0.26),
-            "dark": pbr(UIColor(red: 0.035, green: 0.04, blue: 0.05, alpha: 1), metal: 0.2, rough: 0.55),
+            "pearl": hard(Real30.adjust(body ?? UIColor(red: 0.86, green: 0.85, blue: 0.82, alpha: 1), .body), metal: max(0.15, metal), rough: 0.5 - 0.14 * metal),
+            "graphite": hard(UIColor(red: 0.1, green: 0.105, blue: 0.115, alpha: 1), metal: 0.6, rough: 0.45),
+            "trim": hard(Real30.adjust(trim ?? UIColor(red: 0.98, green: 0.78, blue: 0.4, alpha: 1), .trim), metal: 1.0, rough: 0.38),
+            "paint": hard(paint, metal: 0.35, rough: 0.44),
+            "steel": hard(UIColor(red: 0.56, green: 0.57, blue: 0.59, alpha: 1), metal: 1.0, rough: 0.34),
+            "dark": hard(UIColor(red: 0.03, green: 0.032, blue: 0.036, alpha: 1), metal: 0.3, rough: 0.6),
         ]
     }
 
@@ -301,8 +286,24 @@ enum GearMesh {
             var md = MeshDescriptor(name: name)
             md.positions = MeshBuffers.Positions(pos)
             md.normals = MeshBuffers.Normals(nrm)
-            md.primitives = .triangles(idx)
+            // build 30: box-projected UVs for the shared detail maps, and every triangle wound outward so the
+            // gear can render with back-face culling (half the fragment work of the old double-sided materials)
+            md.textureCoordinates = MeshBuffers.TextureCoordinates(Real30.boxUV(pos, nrm))
+            md.primitives = .triangles(Real30.outward(idx, pos, nrm))
             return try? MeshResource.generate(from: [md])
+        }
+
+        /// Build 30: appends another builder's triangles moved by `m` (rotation + translation, no scale).
+        mutating func append(_ o: Builder, _ m: simd_float4x4) {
+            let base = UInt32(pos.count)
+            let r = simd_float3x3(SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z),
+                                  SIMD3<Float>(m.columns.1.x, m.columns.1.y, m.columns.1.z),
+                                  SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z))
+            let t = SIMD3<Float>(m.columns.3.x, m.columns.3.y, m.columns.3.z)
+            pos.reserveCapacity(pos.count + o.pos.count)
+            for p in o.pos { pos.append(r * p + t) }
+            for n in o.nrm { nrm.append(r * n) }
+            idx += o.idx.map { $0 + base }
         }
     }
 
@@ -319,7 +320,8 @@ enum GearMesh {
     static let hullRows = 9, hullCols = 20
 
     /// Lofted rounded hull along z: s = (width, height, length); q = (back scale, front scale, nose drop, exponent, top bias).
-    static func hull(_ s: [Float], _ q: [Float]) -> MeshResource? {
+    static func hull(_ s: [Float], _ q: [Float]) -> MeshResource? { hullB(s, q)?.mesh("gearHull") }
+    static func hullB(_ s: [Float], _ q: [Float]) -> Builder? {
         guard s.count >= 3 else { return nil }
         let d: [Float] = [1, 1, 0, 4, 0]
         let v = (0..<5).map { $0 < q.count ? q[$0] : d[$0] }
@@ -340,11 +342,12 @@ enum GearMesh {
             let a = st(i)
             b.cap((0..<hullCols).map { pt(i, $0) }, center: SIMD3<Float>(0, a.yo, a.z), normal: SIMD3<Float>(0, 0, nz))
         }
-        return b.mesh("gearHull")
+        return b
     }
 
     /// Ring tube around the z axis: s = (radius, tube radius, segments).
-    static func torus(_ s: [Float]) -> MeshResource? {
+    static func torus(_ s: [Float]) -> MeshResource? { torusB(s)?.mesh("gearTorus") }
+    static func torusB(_ s: [Float]) -> Builder? {
         guard s.count >= 3 else { return nil }
         let R = s[0], r = s[1], seg = max(8, Int(s[2])), m = 8
         var b = Builder()
@@ -355,11 +358,12 @@ enum GearMesh {
             let a = 2 * Float.pi * Float(j) / Float(seg)
             return SIMD3<Float>(R * cos(a), R * sin(a), 0)
         })
-        return b.mesh("gearTorus")
+        return b
     }
 
     /// Ellipsoid with radii s = (x, y, z).
-    static func ellip(_ s: [Float]) -> MeshResource? {
+    static func ellip(_ s: [Float]) -> MeshResource? { ellipB(s)?.mesh("gearEllip") }
+    static func ellipB(_ s: [Float]) -> Builder? {
         guard s.count >= 3 else { return nil }
         let rows = 10, cols = 18
         var b = Builder()
@@ -367,11 +371,12 @@ enum GearMesh {
             let th = Float.pi * Float(i) / Float(rows - 1), ph = 2 * Float.pi * Float(j) / Float(cols)
             return SIMD3<Float>(s[0] * sin(th) * cos(ph), s[1] * cos(th), s[2] * sin(th) * sin(ph))
         }, ref: { _, _ in .zero })
-        return b.mesh("gearEllip")
+        return b
     }
 
     /// Cone along z: s = (back radius, length, front radius).
-    static func cone(_ s: [Float]) -> MeshResource? {
+    static func cone(_ s: [Float]) -> MeshResource? { coneB(s)?.mesh("gearCone") }
+    static func coneB(_ s: [Float]) -> Builder? {
         guard s.count >= 3 else { return nil }
         let r0 = s[0], L = s[1], r1 = s[2], cols = 18
         func pt(_ i: Int, _ j: Int) -> SIMD3<Float> {
@@ -383,11 +388,12 @@ enum GearMesh {
         b.grid(rows: 2, cols: cols, wrap: true, point: pt, ref: { i, _ in SIMD3<Float>(0, 0, i == 0 ? L / 2 : -L / 2) })
         b.cap((0..<cols).map { pt(0, $0) }, center: SIMD3<Float>(0, 0, L / 2), normal: SIMD3<Float>(0, 0, 1))
         b.cap((0..<cols).map { pt(1, $0) }, center: SIMD3<Float>(0, 0, -L / 2), normal: SIMD3<Float>(0, 0, -1))
-        return b.mesh("gearCone")
+        return b
     }
 
     /// Cylinder along y (radius, height); RealityKit's generateCylinder needs iOS 18.
-    static func cylY(_ r: Float, _ h: Float) -> MeshResource? {
+    static func cylY(_ r: Float, _ h: Float) -> MeshResource? { cylYB(r, h)?.mesh("gearCyl") }
+    static func cylYB(_ r: Float, _ h: Float) -> Builder? {
         let cols = 20
         func pt(_ i: Int, _ j: Int) -> SIMD3<Float> {
             let a = 2 * Float.pi * Float(j) / Float(cols)
@@ -397,12 +403,13 @@ enum GearMesh {
         b.grid(rows: 2, cols: cols, wrap: true, point: pt, ref: { i, _ in SIMD3<Float>(0, i == 0 ? -h / 2 : h / 2, 0) })
         b.cap((0..<cols).map { pt(0, $0) }, center: SIMD3<Float>(0, -h / 2, 0), normal: SIMD3<Float>(0, -1, 0))
         b.cap((0..<cols).map { pt(1, $0) }, center: SIMD3<Float>(0, h / 2, 0), normal: SIMD3<Float>(0, 1, 0))
-        return b.mesh("gearCyl")
+        return b
     }
 
     /// Build 27 hard-surface slab: side-profile polygon q = (y0, z0, y1, z1, ...) extruded across x, width s0, bevel s1.
     /// Flat-shaded faces with chamfered edges (same maths as gear/gearmesh.py `slab`).
-    static func slab(_ s: [Float], _ q: [Float]) -> MeshResource? {
+    static func slab(_ s: [Float], _ q: [Float]) -> MeshResource? { slabB(s, q)?.mesh("gearSlab") }
+    static func slabB(_ s: [Float], _ q: [Float]) -> Builder? {
         guard s.count >= 2, q.count >= 6 else { return nil }
         var P: [SIMD2<Float>] = stride(from: 0, to: q.count - 1, by: 2).map { SIMD2<Float>(q[$0 + 1], q[$0]) }   // (u = z, v = y)
         var area: Float = 0
@@ -442,7 +449,7 @@ enum GearMesh {
                 }
             }
         }
-        return b.mesh("gearSlab")
+        return b
     }
 
     /// Ear-clipping triangulation of a simple counter-clockwise polygon (indices).
@@ -476,7 +483,8 @@ enum GearMesh {
     }
 
     /// Thin trapezoid fin in the y-z plane: s = (thickness, height, base length); q = (top length fraction, sweep).
-    static func blade(_ s: [Float], _ q: [Float]) -> MeshResource? {
+    static func blade(_ s: [Float], _ q: [Float]) -> MeshResource? { bladeB(s, q)?.mesh("gearBlade") }
+    static func bladeB(_ s: [Float], _ q: [Float]) -> Builder? {
         guard s.count >= 3 else { return nil }
         let th = s[0], h = s[1], L = s[2]
         let tf = q.count > 0 ? q[0] : 0.5, sw = q.count > 1 ? q[1] : 0.3
@@ -494,6 +502,6 @@ enum GearMesh {
             if simd_dot(n, mid) < 0 { n = -n }
             b.quad(SIMD3<Float>(-th / 2, a.0, a.1), SIMD3<Float>(th / 2, a.0, a.1), SIMD3<Float>(th / 2, c.0, c.1), SIMD3<Float>(-th / 2, c.0, c.1), n)
         }
-        return b.mesh("gearBlade")
+        return b
     }
 }

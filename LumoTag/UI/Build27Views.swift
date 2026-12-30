@@ -30,7 +30,7 @@ struct FirstLanguagePicker: View {
                         Button { store.setLang(l); Haptics.shared.tap() } label: {
                             HStack(spacing: 6) {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(verbatim: l.label).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                                    Text(verbatim: l.label).font(.system(size: 13, weight: .bold, design: .default)).foregroundStyle(.white)
                                         .lineLimit(1).minimumScaleFactor(0.75)
                                     Text(verbatim: l.englishName).font(Theme.body(9, .semibold)).foregroundStyle(Theme.dim)
                                         .lineLimit(1).minimumScaleFactor(0.75)

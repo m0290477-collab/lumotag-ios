@@ -44,8 +44,8 @@ struct UpgradeTrack28: View {
             ForEach(1...5, id: \.self) { lv in
                 let on = lv <= level
                 VStack(spacing: 1) {
-                    Text("Lv\(lv)").font(.system(size: 8, weight: .black, design: .rounded))
-                    Text(UpgradeLook28.label(level: lv)).font(.system(size: 7.5, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text("Lv\(lv)").font(.system(size: 8, weight: .bold, design: .default))
+                    Text(UpgradeLook28.label(level: lv)).font(.system(size: 7.5, weight: .bold, design: .default)).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .foregroundStyle(on ? Color.black : Color.white.opacity(0.55))
                 .frame(width: 58, height: 26)
@@ -141,8 +141,8 @@ struct Armory28Emotes: View {
             }
         }
         .padding(9)
-        .background(RoundedRectangle(cornerRadius: 12).fill(owned ? Color(hex: 0x1A2A55) : Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(onWheel ? Theme.lime.opacity(0.7) : Color.white.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(owned ? Color(hex: 0x1A2A55) : Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(onWheel ? Theme.lime.opacity(0.7) : Color.white.opacity(0.1)))
     }
 }
 

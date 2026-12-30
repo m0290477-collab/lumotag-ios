@@ -57,7 +57,7 @@ struct SciFiScope28: View {
                     Text(ScopeZoom.label(zoom)).foregroundStyle(accent)
                     if let r = range { Text(r).foregroundStyle(.white) }
                 }
-                .font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit()
+                .font(.system(size: 12, weight: .bold, design: .default)).monospacedDigit()
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Capsule().fill(Color.black.opacity(0.6)))
                 .overlay(Capsule().strokeBorder(accent.opacity(0.6)))
@@ -130,8 +130,8 @@ struct LeaveConfirm28: View {
             }
             .padding(22)
             .frame(maxWidth: 340)
-            .background(RoundedRectangle(cornerRadius: 24).fill(Theme.bg.opacity(0.96)))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.magenta.opacity(0.5)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.96)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.magenta.opacity(0.5)))
         }
         .accessibilityIdentifier("leaveConfirm")
     }
@@ -177,14 +177,14 @@ struct CalloutBanner28: View {
                         .animation(.easeOut(duration: 1.1).repeatForever(autoreverses: false).delay(Double(i) * 0.5), value: pulse)
                 }
                 Circle().fill(Color.black.opacity(0.5)).frame(width: 46, height: 46)
-                Image(systemName: "arrow.up").font(.system(size: 24, weight: .black)).foregroundStyle(tint)
+                Image(systemName: "arrow.up").font(.system(size: 24, weight: .bold)).foregroundStyle(tint)
                     .rotationEffect(.degrees(callout.arrowDegrees))
                     .offset(y: pulse ? -3 : 3)
                     .animation(.easeInOut(duration: 0.35).repeatForever(autoreverses: true), value: pulse)
                     .shadow(color: tint, radius: 6)
             }
             .frame(width: 90, height: 90)
-            Text(callout.text).font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(.white)
+            Text(callout.text).font(.system(size: 15, weight: .bold, design: .default)).foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .background(Capsule().fill(tint.opacity(0.85)))
                 .shadow(color: tint.opacity(0.8), radius: 8)
@@ -209,7 +209,7 @@ struct EdgeGlow28: View {
             Ellipse().fill(RadialGradient(colors: [c.opacity(on ? 0.55 : 0.25), .clear], center: .center, startRadius: 2, endRadius: 70))
                 .frame(width: behind ? 220 : 90, height: behind ? 90 : 200)
             Image(systemName: behind ? "chevron.compact.down" : (right ? "chevron.right" : "chevron.left"))
-                .font(.system(size: 26, weight: .black)).foregroundStyle(c)
+                .font(.system(size: 26, weight: .bold)).foregroundStyle(c)
                 .offset(x: behind ? 0 : (right ? (on ? 4 : -2) : (on ? -4 : 2)), y: behind ? (on ? 4 : -2) : 0)
                 .shadow(color: c, radius: 6)
         }
@@ -250,7 +250,7 @@ struct Training28Card: View {
                     .accessibilityIdentifier("trainingSkip")
             }
             .padding(18)
-            .background(RoundedRectangle(cornerRadius: 22).fill(Theme.bg.opacity(0.85)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.85)))
         }
         .onAppear { speak(); schedule() }
         .onDisappear { timer?.invalidate() }
@@ -294,16 +294,16 @@ struct AbilityMeter28: View {
                 .shadow(color: tint, radius: a != nil ? 6 : 2)
             if let a {
                 VStack(spacing: 0) {
-                    Image(systemName: a.symbol).font(.system(size: size * 0.32, weight: .black)).foregroundStyle(tint)
-                    Text("\(b.abilityLeft)").font(.system(size: size * 0.22, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(.white)
+                    Image(systemName: a.symbol).font(.system(size: size * 0.32, weight: .bold)).foregroundStyle(tint)
+                    Text("\(b.abilityLeft)").font(.system(size: size * 0.22, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white)
                 }
                 .scaleEffect(glow ? 1.08 : 0.95)
                 .animation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true), value: glow)
                 .onAppear { glow = true }
             } else {
                 VStack(spacing: 0) {
-                    Image(systemName: "bolt.fill").font(.system(size: size * 0.26, weight: .black)).foregroundStyle(tint.opacity(0.9))
-                    Text("\(b.kills)/\(KillStreak28.every)").font(.system(size: size * 0.2, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(.white)
+                    Image(systemName: "bolt.fill").font(.system(size: size * 0.26, weight: .bold)).foregroundStyle(tint.opacity(0.9))
+                    Text("\(b.kills)/\(KillStreak28.every)").font(.system(size: size * 0.2, weight: .bold, design: .default)).monospacedDigit().foregroundStyle(.white)
                 }
             }
         }
@@ -330,9 +330,9 @@ struct AbilityActivation28: View {
                     .rotationEffect(.degrees(Double(i) * 30))
             }
             VStack(spacing: 4) {
-                Image(systemName: ability.symbol).font(.system(size: 54, weight: .black)).foregroundStyle(c)
+                Image(systemName: ability.symbol).font(.system(size: 54, weight: .bold)).foregroundStyle(c)
                     .shadow(color: c, radius: 16)
-                Text(ability.name).font(.system(size: 26, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                Text(ability.name).font(.system(size: 26, weight: .bold, design: .default)).italic().foregroundStyle(.white)
                     .shadow(color: c, radius: 10)
                 Text(ability.line).font(Theme.body(12, .bold)).foregroundStyle(.white.opacity(0.9))
             }
@@ -393,8 +393,8 @@ struct EmoteWheel28: View {
                         }
                         .foregroundStyle(.white)
                         .frame(width: 70, height: 58)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.1)))
-                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(hex: 0xFFC13D).opacity(0.5)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.1)))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0xFFC13D).opacity(0.5)))
                     }
                     .buttonStyle(.plain)
                     .offset(x: shown ? CGFloat(cos(a)) * 80 : 0, y: shown ? CGFloat(sin(a)) * 80 : 0)

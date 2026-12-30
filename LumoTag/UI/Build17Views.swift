@@ -104,8 +104,8 @@ struct FinishesPanel: View {
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 4)
-            .background(RoundedRectangle(cornerRadius: 10).fill(on ? Theme.teal.opacity(0.18) : Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Theme.teal : (sk.isPremium ? Theme.gold.opacity(0.5) : Color.white.opacity(0.08)), lineWidth: on ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.teal.opacity(0.18) : Color.white.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.teal : (sk.isPremium ? Theme.gold.opacity(0.5) : Color.white.opacity(0.08)), lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -151,8 +151,8 @@ struct FinishesPanel: View {
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.22)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.teal.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.22)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.teal.opacity(0.35)))
     }
 
     private func action(_ sk: WeaponSkin, _ st: FinishState) -> some View {
@@ -179,8 +179,8 @@ struct FinishesPanel: View {
         } label: {
             Text(title).font(Theme.body(MenuMetrics.body, .heavy))
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 9).fill(enabled ? tint.opacity(0.28) : Color.white.opacity(0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(enabled ? tint : .clear))
+                .background(RoundedRectangle(cornerRadius: 5).fill(enabled ? tint.opacity(0.28) : Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(enabled ? tint : .clear))
                 .foregroundStyle(enabled ? .white : Theme.dim)
         }
         .buttonStyle(.plain)

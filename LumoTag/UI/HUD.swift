@@ -146,7 +146,7 @@ struct Crosshair: View {
                         .overlay(Circle().stroke(Color.black.opacity(0.4), lineWidth: 0.6).frame(width: gap * 2 + 13, height: gap * 2 + 13))
                     Circle().fill(c).frame(width: 3, height: 3)
                 case .chevron:
-                    Image(systemName: "chevron.up").font(.system(size: 14, weight: .heavy)).foregroundStyle(c)
+                    Image(systemName: "chevron.up").font(.system(size: 14, weight: .bold)).foregroundStyle(c)
                         .shadow(color: .black.opacity(0.6), radius: 1)
                         .offset(y: 5 + spread * 0.4)
                 }
@@ -373,7 +373,7 @@ struct HealthBar: View {
             if !compact {
                 HStack(spacing: 4) {
                     Image(systemName: "shield.lefthalf.filled").font(.system(size: 10, weight: .bold))
-                    Text("\(value)").font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    Text("\(value)").font(.system(size: 12, weight: .bold, design: .monospaced))
                 }
                 .foregroundStyle(.white.opacity(0.9))
             }
@@ -382,7 +382,7 @@ struct HealthBar: View {
             if compact {
                 HStack(spacing: 3) {
                     Image(systemName: "shield.lefthalf.filled").font(.system(size: 9, weight: .bold))
-                    Text("\(value)").font(.system(size: 10, weight: .heavy, design: .monospaced))
+                    Text("\(value)").font(.system(size: 10, weight: .bold, design: .monospaced))
                 }
                 .foregroundStyle(.white.opacity(0.9))
                 .fixedSize()
@@ -407,9 +407,9 @@ struct AmmoView: View {
         HStack(spacing: 8) {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(rounds)").font(.system(size: 26, weight: .heavy, design: .rounded))
+                    Text("\(rounds)").font(.system(size: 26, weight: .bold, design: .default))
                         .foregroundStyle(rounds == 0 ? Color(hex: 0xFF3B3B) : .white)
-                    Text("/\(mag)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                    Text("/\(mag)").font(.system(size: 13, weight: .bold, design: .default)).foregroundStyle(.white.opacity(0.7))
                 }
                 Text(name).font(Theme.body(10, .bold)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
             }
@@ -422,7 +422,7 @@ struct AmmoView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("ammo")
@@ -436,7 +436,7 @@ struct BarAmmo: View {
     var reload: Double?
     var body: some View {
         VStack(spacing: 0) {
-            Text("\(rounds)").font(.system(size: 22, weight: .heavy, design: .rounded))
+            Text("\(rounds)").font(.system(size: 22, weight: .bold, design: .default))
                 .foregroundStyle(rounds == 0 ? Color(hex: 0xFF3B3B) : .white)
                 .minimumScaleFactor(0.6).lineLimit(1)
             if let r = reload {
@@ -446,12 +446,12 @@ struct BarAmmo: View {
                 }
                 .frame(width: 44, height: 3)
             } else {
-                Text("/\(mag)").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                Text("/\(mag)").font(.system(size: 11, weight: .bold, design: .default)).foregroundStyle(.white.opacity(0.7))
             }
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.4)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("ammo")

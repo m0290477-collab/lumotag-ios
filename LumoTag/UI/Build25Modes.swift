@@ -138,10 +138,10 @@ struct HomeHeroTile25: View {
                         .background(Capsule().fill(Color.black.opacity(0.5)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(7)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(hex: m.hex).opacity(0.8), lineWidth: 1.5))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: m.hex).opacity(0.8), lineWidth: 1.5))
                 .shadow(color: Color(hex: m.hex).opacity(0.45), radius: 10)
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+                .contentShape(RoundedRectangle(cornerRadius: 6))
             }
             .buttonStyle(PressScale())
             .accessibilityIdentifier("heroTile")
@@ -328,19 +328,19 @@ struct ModePicker25: View {
                     }
                     .foregroundStyle(.white)
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.55)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("lock_\(m.id)")
                 }
                 if let r = m.ribbon, !locked { ModeRibbon(ribbon: r).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(7) }
             }
             .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? Color(hex: m.hex) : Color.white.opacity(0.2), lineWidth: selected ? 2.5 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color(hex: m.hex) : Color.white.opacity(0.2), lineWidth: selected ? 2.5 : 1))
             .shadow(color: selected ? Color(hex: m.hex).opacity(0.7) : .clear, radius: selected ? 14 : 0)
             .scaleEffect(selected ? 1.0 : 0.9)
             .animation(.spring(response: 0.3, dampingFraction: 0.75), value: selected)
-            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(PressScale())
         .accessibilityIdentifier("mode_\(m.id)")

@@ -8,7 +8,7 @@ import SwiftUI
 struct ProBadge: View {
     var body: some View {
         Text("PRO")
-            .font(.system(size: 9, weight: .black, design: .rounded))
+            .font(.system(size: 9, weight: .bold, design: .default))
             .foregroundStyle(.black)
             .padding(.horizontal, 5).padding(.vertical, 1.5)
             .background(Capsule().fill(LinearGradient(colors: [Color(hex: 0xFFE7A0), Color(hex: 0xE2B04A)], startPoint: .top, endPoint: .bottom)))
@@ -148,7 +148,7 @@ struct HomeProfileCard: View {
                 }
                 .font(Theme.body(11, .heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 9).frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("progressButton")
@@ -156,7 +156,7 @@ struct HomeProfileCard: View {
                 Button { spin() } label: {
                     Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11, .heavy))
                         .frame(maxWidth: .infinity).frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                         .foregroundStyle(.black)
                 }
                 .buttonStyle(.plain)
@@ -169,7 +169,7 @@ struct HomeProfileCard: View {
                 MenuPanel()
                 // build 20: the chosen player-card background, dimmed so the text stays readable
                 if let bg = store.equippedLook(.background) {
-                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 14))
+                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 6))
                 }
             }
         }
@@ -194,7 +194,7 @@ struct HomeProfileCard: View {
             Text(name).font(Theme.body(8.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
     }
 }
 
@@ -293,14 +293,14 @@ struct DailySpinView: View {
                 .accessibilityIdentifier("spinWheel")
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L.t("spin.title").uppercased()).font(.system(size: 22, weight: .black, design: .rounded)).italic().foregroundStyle(.white)
+                    Text(L.t("spin.title").uppercased()).font(.system(size: 22, weight: .bold, design: .default)).italic().foregroundStyle(.white)
                     Text(ar ? "لفة مجانية وحدة كل يوم. الجوائز الكبيرة نادرة، والهدايا أشياء حقيقية من اللعبة." : L.tr("One free spin a day. Big prizes are rare; gifts are real items from the game."))
                         .font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     oddsTable
                     if let r = result {
                         VStack(alignment: .leading, spacing: 3) {
                             if outcome == .bigWin {
-                                Text(ar ? "فوز كبير!" : L.tr("BIG WIN!")).font(.system(size: 20, weight: .black, design: .rounded)).italic()
+                                Text(ar ? "فوز كبير!" : L.tr("BIG WIN!")).font(.system(size: 20, weight: .bold, design: .default)).italic()
                                     .foregroundStyle(Theme.goldHi).shadow(color: Theme.amber, radius: 8)
                                     .accessibilityIdentifier("spinBigWin")
                             }
@@ -342,7 +342,7 @@ struct DailySpinView: View {
             // build 28: the reward flies from the wheel into the Sparks counter
             if flying, let r = result {
                 GeometryReader { g in
-                    rewardIcon(SpinReward.wheel[r]).font(.system(size: 30, weight: .black))
+                    rewardIcon(SpinReward.wheel[r]).font(.system(size: 30, weight: .bold))
                         .shadow(color: Theme.goldHi, radius: 10)
                         .modifier(FlyToCorner28(size: g.size))
                 }
@@ -370,7 +370,7 @@ struct DailySpinView: View {
             }
         }
         .padding(7)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.25)))
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.25)))
         .accessibilityIdentifier("spinOdds")
     }
 
@@ -672,7 +672,7 @@ struct RankingsView: View {
                 .accessibilityIdentifier("gcSignInRankings")
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
     }
 
     private var sideCard: some View {
@@ -706,8 +706,8 @@ struct RankingsView: View {
                 }
                 .font(Theme.body(11.5, .heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 10).frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Theme.teal.opacity(0.2)))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.teal.opacity(0.7)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Theme.teal.opacity(0.2)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.teal.opacity(0.7)))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("gcDashboard")
@@ -760,7 +760,7 @@ struct RankingsView: View {
             Text(score).font(Theme.num(14)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(me ? Theme.lapis.opacity(0.35) : Color.white.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 5).fill(me ? Theme.lapis.opacity(0.35) : Color.white.opacity(0.04)))
     }
 }
 

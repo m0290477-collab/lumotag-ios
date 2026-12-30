@@ -128,25 +128,13 @@ struct ArmoryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 // build 29: the stats scroll inside the panel and the buttons stay pinned at its foot, so the panel can
                 // never grow taller than the screen and push the weapon strip off the bottom (17 Pro Max in build 28)
-                ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 4) {
-                    Text((L.lang == .ar ? "المستوى " : L.tr("LEVEL ")) + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
-                    Spacer()
-                    ForEach(1...5, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 2).fill(i <= Blaster.level(tune: tune) ? Theme.amber : Color.white.opacity(0.15)).frame(width: 18, height: 6)
-                    }
+                // build 30: all six stat rows fit on small phones (iPhone SE cut the Handling row in half): normal
+                // spacing when there is room, tight spacing next, scrolling only as a last resort
+                ViewThatFits(in: .vertical) {
+                    statsBlock30(5, b, tune)
+                    statsBlock30(1, b, tune)
+                    ScrollView(showsIndicators: false) { statsBlock30(1, b, tune) }.scrollBounceBehavior(.basedOnSize)
                 }
-                .accessibilityIdentifier("weaponLevel")
-                bar(L.t("stat.damage"), b.statDamage * (1 + 0.06 * Double(tune)), "\(b.damage(tune: tune))\(b.pellets > 1 ? "×\(b.pellets)" : "")")
-                bar(L.t("stat.rate"), b.statRate, "\(Int(60 / b.interval)) rpm")
-                bar(L.t("stat.range"), b.statRange, "\(Int((b.statRange * 100).rounded()))")
-                bar(L.t("stat.reload"), b.statReload, String(format: "%.1fs", b.reload(tune: tune)))
-                bar(L.t("stat.mag"), b.statMag, "\(b.mag)")
-                bar(L.t("stat.handling"), b.statHandling, "\(Int((b.statHandling * 100).rounded()))")
-                }
-                }
-                .scrollBounceBehavior(.basedOnSize)
                 if unlocked {
                     let cost = Blaster.tuneCost(next: tune + 1)
                     Button {
@@ -157,7 +145,7 @@ struct ArmoryView: View {
                     } label: {
                         Text(tune >= Blaster.maxTune ? L.t("loadout.tune.max") : (L.lang == .ar ? "طوّر للمستوى \(Blaster.level(tune: tune) + 1) · ✦\(cost)" : L.trf("Upgrade to Lv {0} · ✦{1}", "\(Blaster.level(tune: tune) + 1)", "\(cost)")))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.amber.opacity(0.7)))
+                            .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.amber.opacity(0.7)))
                             .foregroundStyle(tune >= Blaster.maxTune || store.profile.sparks < cost ? Theme.dim : Theme.amber)
                     }
                     .disabled(tune >= Blaster.maxTune || store.profile.sparks < cost)
@@ -179,8 +167,8 @@ struct ArmoryView: View {
                     } label: {
                         Text(L.lang == .ar ? "افتحه هسه · ✦\(early)" : L.trf("Unlock now · ✦{0}", "\(early)"))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.amber.opacity(0.16)))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.amber.opacity(0.7)))
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Theme.amber.opacity(0.16)))
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.amber.opacity(0.7)))
                             .foregroundStyle(store.profile.sparks >= early ? Theme.amber : Theme.dim)
                     }
                     .disabled(store.profile.sparks < early)
@@ -218,8 +206,8 @@ struct ArmoryView: View {
                                 .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : (lvOK || owned ? Theme.amber : Theme.dim))
                         }
                         .frame(width: 66).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.teal.opacity(0.2) : Color.white.opacity(0.05)))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(preview == a ? Theme.gold : (on ? Theme.teal : Color.white.opacity(0.12)), lineWidth: preview == a ? 2 : 1))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(on ? Theme.teal.opacity(0.2) : Color.white.opacity(0.05)))
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(preview == a ? Theme.gold : (on ? Theme.teal : Color.white.opacity(0.12)), lineWidth: preview == a ? 2 : 1))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.white)
@@ -258,6 +246,26 @@ struct ArmoryView: View {
     }
 
     /// Build 28: segmented stat bar (10 cells, lit cells glow in the weapon's rarity colour).
+    /// Build 30: the six stat rows (shared by the roomy and tight layouts).
+    private func statsBlock30(_ sp: CGFloat, _ b: Blaster, _ tune: Int) -> some View {
+                VStack(alignment: .leading, spacing: sp) {
+                HStack(spacing: 4) {
+                    Text((L.lang == .ar ? "المستوى " : L.tr("LEVEL ")) + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
+                    Spacer()
+                    ForEach(1...5, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2).fill(i <= Blaster.level(tune: tune) ? Theme.amber : Color.white.opacity(0.15)).frame(width: 18, height: 6)
+                    }
+                }
+                .accessibilityIdentifier("weaponLevel")
+                bar(L.t("stat.damage"), b.statDamage * (1 + 0.06 * Double(tune)), "\(b.damage(tune: tune))\(b.pellets > 1 ? "×\(b.pellets)" : "")")
+                bar(L.t("stat.rate"), b.statRate, "\(Int(60 / b.interval)) rpm")
+                bar(L.t("stat.range"), b.statRange, "\(Int((b.statRange * 100).rounded()))")
+                bar(L.t("stat.reload"), b.statReload, String(format: "%.1fs", b.reload(tune: tune)))
+                bar(L.t("stat.mag"), b.statMag, "\(b.mag)")
+                bar(L.t("stat.handling"), b.statHandling, "\(Int((b.statHandling * 100).rounded()))")
+                }
+    }
+
     private func bar(_ name: String, _ v: Double, _ value: String) -> some View {
         let lit = Int((min(1, max(0, v)) * 10).rounded())
         let c = weapon.rarity.color
@@ -312,7 +320,7 @@ struct ArmoryView: View {
                                 .frame(maxWidth: 64)
                         }
                         .padding(4)
-                        .background(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.teal : .clear, lineWidth: 1.5))
+                        .background(RoundedRectangle(cornerRadius: 5).strokeBorder(on ? Theme.teal : .clear, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("skin_\(sk.id)")
@@ -387,8 +395,8 @@ struct ArmoryView: View {
                         Text(railName(s)).font(Theme.body(8.5, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .frame(width: 66, height: 50)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(slot == s ? Theme.teal : Color.white.opacity(0.08)))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(slot == s ? Color.white.opacity(0.6) : Color.white.opacity(0.08)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(slot == s ? Theme.teal : Color.white.opacity(0.08)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(slot == s ? Color.white.opacity(0.6) : Color.white.opacity(0.08)))
                     .foregroundStyle(slot == s ? .black : .white)
                 }
                 .buttonStyle(.plain)
@@ -401,7 +409,7 @@ struct ArmoryView: View {
             }
             .foregroundStyle(Theme.amber)
             .frame(width: 66, height: 40)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.3)))
             .accessibilityIdentifier("armorySparks")
         }
         .frame(width: 66)
@@ -481,10 +489,10 @@ struct ArmoryView: View {
 
     private func stripArrow(_ symbol: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: { if enabled { Haptics.shared.tap(); action() } }) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .heavy))
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
                 .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.25))
                 .frame(width: 26, height: 62)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(enabled ? 0.1 : 0.03)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(enabled ? 0.1 : 0.03)))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(symbol == "chevron.forward" ? "stripNext" : "stripPrev")
@@ -501,8 +509,8 @@ struct ArmoryView: View {
                     Text(b.name.uppercased()).font(Theme.display(9)).lineLimit(1).minimumScaleFactor(0.6)
                     Spacer(minLength: 0)
                     if !unlocked { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                    if eqP { Text("1").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.lime) }
-                    if eqS { Text("2").font(.system(size: 9, weight: .black)).foregroundStyle(Theme.cyan) }
+                    if eqP { Text("1").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.lime) }
+                    if eqS { Text("2").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.cyan) }
                 }
                 .foregroundStyle(.white)
                 // build 27: the archetype under every name (no two weapons are the same kind)
@@ -511,8 +519,8 @@ struct ArmoryView: View {
             }
             .padding(5)
             .frame(width: width, height: 62)
-            .background(RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("weapon_\(b.id)")
@@ -551,7 +559,7 @@ struct ArmoryView: View {
                 }
             }
             .padding(9)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(on ? 0.1 : 0.04)))
         }
         .buttonStyle(.plain)
         .disabled(locked)
@@ -580,7 +588,7 @@ struct ArmoryView: View {
                                     Image(systemName: unlocked ? (on ? "checkmark.circle.fill" : "circle") : "lock.fill").foregroundStyle(on ? Theme.lime : Theme.dim)
                                 }
                                 .padding(9)
-                                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(on ? 0.1 : 0.04)))
                             }
                             .buttonStyle(.plain)
                             .disabled(!unlocked)

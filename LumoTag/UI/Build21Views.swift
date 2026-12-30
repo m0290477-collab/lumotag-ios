@@ -91,7 +91,7 @@ struct StudioPreview: View {
                 if case .look(let l) = item.kind, l.kind == .background {
                     ZStack(alignment: .bottom) {
                         MenuLookBackdrop(look: l, animated: false)
-                        PlayerCardPreview(preview: l).padding(6).background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35))).padding(8)
+                        PlayerCardPreview(preview: l).padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35))).padding(8)
                     }
                     .clipped()
                 } else {
@@ -119,7 +119,7 @@ struct StudioPreview: View {
                 StudioRange2D(spec: spec, renderer: CosmeticPreview.renderer(item) ?? .tracer, blaster: store.blaster, charm: spec.charm)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityIdentifier("studioPreview_\(cfg.mode.rawValue)")
     }
 
@@ -229,7 +229,7 @@ struct MenuPreviewMock: View {
                     WeaponThumb(model: store.blaster.gearKey, height: 90)
                     Spacer()
                     Text(ar ? "العب" : L.tr("PLAY")).font(Theme.display(26)).foregroundStyle(.black)
-                        .frame(width: 150, height: 64).background(RoundedRectangle(cornerRadius: 14).fill(Theme.lime))
+                        .frame(width: 150, height: 64).background(RoundedRectangle(cornerRadius: 6).fill(Theme.lime))
                 }
                 .padding(.horizontal, 60)
                 Spacer()

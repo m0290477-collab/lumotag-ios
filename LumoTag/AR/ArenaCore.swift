@@ -138,8 +138,9 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         }
         // soft key light so the held weapon reads well in dim rooms
         let key = DirectionalLight()
-        key.light.intensity = 900
-        key.light.color = UIColor(white: 1, alpha: 1)
+        // build 30: softer, slightly warm key so the room's own light (environment texturing) dominates
+        key.light.intensity = Realism30.keyLight
+        key.light.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
         key.look(at: [0, 0, -1], from: [0.4, 0.8, 0.3], relativeTo: nil)
         camRig.addChild(key)
         camRig.addChild(weapon.root)
@@ -180,7 +181,10 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         c.planeDetection = collaboration ? [.horizontal, .vertical] : [.horizontal]
         // environment reflections for the metal weapons only while the phone is cool and at full effects; dropped
         // (and kept off for the match) once PerfGuard steps down
-        c.environmentTexturing = perf.level >= 2 && !perf.isHot && GameConfig.caps.reflections && !PowerSaver25.now ? .automatic : .none
+        // build 30: real-room reflections + light estimation are what make the gear and drones sit IN the room
+        // (owner: "cartoon / virtual"); kept on in Battery saver while the phone is cool, dropped when hot or at the
+        // lowest effects level
+        c.environmentTexturing = Realism30.wantsEnvironment(level: perf.level, hot: perf.isHot) ? .automatic : .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
         // build 16: 30 fps by default (60 = Performance), always 30 when the phone is warm or Battery saver is on
@@ -319,7 +323,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
                 changed = true
             }
         }
-        if level < 2, c.environmentTexturing != .none { c.environmentTexturing = .none; changed = true }
+        if !Realism30.wantsEnvironment(level: level, hot: perf.isHot), c.environmentTexturing != .none { c.environmentTexturing = .none; changed = true }
         // hot phone: stop rebuilding the room mesh (shots fall back to plane raycasts)
         if (level == 0 || perf.isHot), !c.sceneReconstruction.isEmpty {
             c.sceneReconstruction = []

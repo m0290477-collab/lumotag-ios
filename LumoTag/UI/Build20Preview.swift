@@ -376,7 +376,7 @@ struct TryItView: View {
                         Text(ar ? "التجربة ما تعطيك الغرض. تشتريه من المتجر." : L.tr("Trying never gives you the item. Buy it in the Store."))
                             .font(Theme.body(10, .semibold)).foregroundStyle(Theme.dim)
                     }
-                    .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+                    .padding(8).background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.35)))
                     Spacer()
                     if c.mode != .card {
                         // optional: the range fires on its own; this adds a shot / makes the gun kick

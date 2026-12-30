@@ -174,7 +174,7 @@ struct SettingsView: View {
                     Text(items[i].0).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(items[i].1 ? Color.black : .white)
                         .frame(maxWidth: .infinity, minHeight: 30)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(items[i].1 ? Theme.teal : Color.white.opacity(0.08)))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(items[i].1 ? Theme.teal : Color.white.opacity(0.08)))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -195,7 +195,7 @@ struct SettingsView: View {
             .font(Theme.body(MenuMetrics.body, .heavy))
             .foregroundStyle(tint)
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9).strokeBorder(tint.opacity(0.7)))
+            .background(RoundedRectangle(cornerRadius: 5).strokeBorder(tint.opacity(0.7)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -360,12 +360,12 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 4) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
+                        RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
                         Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false, style: s.crosshair, color: s.crosshairColor)
                             .scaleEffect(1.7)
                     }
                     .frame(width: 92, height: 92)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.15)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.15)))
                     .accessibilityIdentifier("crosshairPreview")
                     Text(ar ? "معاينة" : L.tr("Preview")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                 }
@@ -413,7 +413,7 @@ struct SettingsView: View {
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.3)))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.3)))
                     .accessibilityIdentifier("nameField")
                     .onAppear { nameDraft = store.profile.name }
                     // build 18: a typed name is kept when you switch tab or close Settings without tapping Save
@@ -512,7 +512,7 @@ struct SettingsView: View {
                         // build 27: every language is translated and can be picked
                         HStack(spacing: 6) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: l.label).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                                Text(verbatim: l.label).font(.system(size: 13, weight: .bold, design: .default)).foregroundStyle(.white)
                                     .lineLimit(1).minimumScaleFactor(0.9)
                                 Text(verbatim: l.englishName).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.85)
                             }
@@ -627,7 +627,7 @@ private struct CompactStats: View {
                     Text(items[i].0).font(Theme.body(9.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
             }
         }
     }
@@ -670,14 +670,14 @@ struct LayoutEditor: View {
                 let dx = -ins.left, dy = -ins.top
                 ZStack {
                     ghost(l.aim, tint: Theme.cyan, symbol: "viewfinder").position(x: l.aim.midX + dx, y: l.aim.midY + dy)
-                    RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.cyan.opacity(0.4)).frame(width: l.zoom.width, height: l.zoom.height - 10)
+                    RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.cyan.opacity(0.4)).frame(width: l.zoom.width, height: l.zoom.height - 10)
                         .position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
                     if let lf = l.fireLeft { ghost(lf, tint: Color(hex: 0xFF4A4A), symbol: "scope").position(x: lf.midX + dx, y: lf.midY + dy) }
                     ghost(l.reload, tint: Theme.amber, symbol: "arrow.triangle.2.circlepath").position(x: l.reload.midX + dx, y: l.reload.midY + dy)
-                    RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)).frame(width: l.ammo.width, height: l.ammo.height)
+                    RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)).frame(width: l.ammo.width, height: l.ammo.height)
                         .overlay(Text("30/30").font(Theme.num(18)).foregroundStyle(.white.opacity(0.5)))
                         .position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
-                    RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)).frame(width: l.switchRow.width, height: l.switchRow.height)
+                    RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)).frame(width: l.switchRow.width, height: l.switchRow.height)
                         .position(x: l.switchRow.midX + dx, y: l.switchRow.midY + dy)
                     Rectangle().strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [6, 6]))
                         .frame(width: full.width * 0.5, height: full.height * 0.5)

@@ -31,8 +31,8 @@ struct HowToPlayCard: View {
             .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
             .padding(20)
             .frame(maxWidth: 520)
-            .background(RoundedRectangle(cornerRadius: 22).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.cyan.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.panel))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.cyan.opacity(0.35)))
             .padding(24)
         }
         .accessibilityIdentifier("howToCard")
@@ -63,7 +63,7 @@ struct CameraProblemCard: View {
                     Button(L.t("common.back")) { leave() }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))
                 }
             }
-            .padding(24).background(RoundedRectangle(cornerRadius: 22).fill(Theme.panel)).padding(30)
+            .padding(24).background(RoundedRectangle(cornerRadius: 8).fill(Theme.panel)).padding(30)
         }
         .accessibilityIdentifier("cameraProblemCard")
     }

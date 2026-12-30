@@ -50,14 +50,13 @@ struct Glass26: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0xFFE2B0).opacity(selected ? 0.13 : 0.07), Color(hex: 0x2A1A12).opacity(selected ? 0.35 : 0.25)], startPoint: .top, endPoint: .bottom))
+                RoundedRectangle(cornerRadius: Premium30.corner(radius), style: .continuous)
+                    .fill(Color.white.opacity(selected ? 0.10 : 0.045))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(selected ? (tint ?? Theme.cyan).opacity(0.9) : Color(hex: Sunset29.gold).opacity(0.22), lineWidth: selected ? 1.2 : 1)
+                RoundedRectangle(cornerRadius: Premium30.corner(radius), style: .continuous)
+                    .strokeBorder(selected ? (tint ?? Theme.cyan).opacity(0.85) : Premium30.hairline, lineWidth: 1)
             )
-            .shadow(color: selected ? (tint ?? Theme.cyan).opacity(0.35) : .clear, radius: selected ? 8 : 0)
     }
 }
 
@@ -73,7 +72,7 @@ struct Caption26: View {
     var tint: Color = Theme.cyan
     var body: some View {
         HStack(spacing: 6) {
-            Capsule().fill(tint).frame(width: 12, height: 2).shadow(color: tint, radius: 3)
+            Rectangle().fill(tint).frame(width: 12, height: 2)
             Text(text.uppercased()).font(Theme.body(MenuMetrics.caption, .black)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
@@ -107,7 +106,7 @@ struct TopTab26: View {
     var body: some View {
         VStack(spacing: 3) {
             Text(title.uppercased())
-                .font(.system(size: MenuMetrics.tab, weight: .black, design: .rounded)).italic()
+                .font(.system(size: MenuMetrics.tab, weight: .bold, design: .default)).italic()
                 .foregroundStyle(selected ? .white : .white.opacity(0.55))
                 .lineLimit(1).minimumScaleFactor(0.7)
             Capsule().fill(selected ? tint : .clear).frame(height: 2.5)
