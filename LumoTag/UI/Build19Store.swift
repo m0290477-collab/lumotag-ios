@@ -498,9 +498,9 @@ struct StoreView: View {
     @ViewBuilder private func preview(_ it: StoreItem, big: Bool) -> some View {
         switch it.kind {
         case .finish(let sk):
-            FinishThumb(model: store.blaster.model, skin: sk, height: big ? 70 : 30)
+            FinishThumb(model: store.blaster.gearKey, skin: sk, height: big ? 70 : 30)
         case .proSet(let p):
-            FinishThumb(model: store.blaster.model, skin: WeaponSkin.by(p.finishID ?? ""), height: big ? 70 : 30)
+            FinishThumb(model: store.blaster.gearKey, skin: WeaponSkin.by(p.finishID ?? ""), height: big ? 70 : 30)
         case .tracer(let c):
             Capsule().fill(LinearGradient(colors: [.white, c.color, c.color.opacity(0.05)], startPoint: .leading, endPoint: .trailing))
                 .frame(width: big ? 150 : 70, height: big ? 10 : 6).shadow(color: c.color, radius: big ? 10 : 5)

@@ -49,8 +49,8 @@ struct PartyView: View {
         .onDisappear { box.arena?.stop(); party.leave(); Music.shared.play(.menu) }
         .onAppear {
             // load both possible loadouts (own and fair-play) while you sit in the lobby, never mid-match
-            let mine = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0)) }
-            let fair = [Blaster.base, Blaster.sidearm].map { (model: $0.model, skin: WeaponSkin?.none) }
+            let mine = [store.blaster, store.secondary].map { (model: $0.model, skin: store.skin(for: $0), gear: Optional($0.gearKey)) }
+            let fair = [Blaster.base, Blaster.sidearm].map { (model: $0.model, skin: WeaponSkin?.none, gear: Optional($0.gearKey)) }
             // no RealityKit work where 3D is off (Simulator without a Metal GPU, UI tests); iPhones unchanged
             guard !AppEnv.no3D else { return }
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
@@ -326,7 +326,7 @@ private struct SlotCard: View {
                 if card.isHost { PillLabel(text: L.t("lobby.host.tag"), color: Theme.amber) }
             }
             Spacer(minLength: 0)
-            WeaponThumb(model: card.blaster.model, height: 36)
+            WeaponThumb(model: card.blaster.gearKey, height: 36)
                 .frame(maxWidth: .infinity)
             Text(card.blaster.name).font(Theme.body(10, .bold)).foregroundStyle(Theme.dim).lineLimit(1)
             if mode == .teams {
@@ -509,7 +509,7 @@ private struct MatchStage: View {
             let a = parts.first.flatMap { party.card($0) }
             let b = parts.count > 1 ? party.card(parts[1]) : nil
             return FeedLine(id: (line + "#\(i)").hashValue,
-                            left: a?.name ?? "?", right: b?.name ?? "?", weapon: a?.blaster.model ?? "w_ar",
+                            left: a?.name ?? "?", right: b?.name ?? "?", weapon: a?.blaster.gearKey ?? "w_ar",
                             color: b.map { BeamColor.by($0.colorID).hex } ?? 0xFFFFFF, mine: a?.id == party.myID)
         }
     }
@@ -552,7 +552,53 @@ private struct MatchStage: View {
         }
     }
 
+    /// Build 29: the HUD layout you saved in the editor (fire, aim, reload) applies here too: one layout per screen,
+    /// shared by every mode. Without a saved layout the party HUD keeps its own arrangement.
+    @ViewBuilder
     private func controls(hud: PartyArena.HUD, me: MatchPlayer?) -> some View {
+        GeometryReader { g in
+            let ins = (top: g.safeAreaInsets.top, left: g.safeAreaInsets.leading, bottom: g.safeAreaInsets.bottom, right: g.safeAreaInsets.trailing)
+            let full = CGSize(width: g.size.width + ins.left + ins.right, height: g.size.height + ins.top + ins.bottom)
+            let st = store.profile.settings
+            let custom = HUDLayout28.hasLayout(st.hudLayout28, screen: full)
+            ZStack {
+                stackControls(hud: hud, me: me, custom: custom)
+                if custom {
+                    let tw = HUDLayout28.resolved(st.hudLayout28, screen: full)
+                    let l0 = MinimalHUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: st.minimalLeftFire, scale: CGFloat(st.hudScale))
+                    let l = HUDLayout28.tweaked(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: tw)
+                    let empty = hud.rounds == 0
+                    ZStack {
+                        FireButton(size: l.fire.width, empty: empty) { arena.setTrigger($0) }
+                            .position(x: l.fire.midX, y: l.fire.midY)
+                            .opacity(HUDLayout28.opacity(.fire, screen: full, tweaks: tw))
+                        if let fl = l.fireLeft {
+                            FireButton(size: fl.width, empty: empty) { arena.setTrigger($0) }
+                                .position(x: fl.midX, y: fl.midY)
+                                .opacity(HUDLayout28.opacity(.fireLeft, screen: full, tweaks: tw))
+                        }
+                        Button { arena.toggleAim() } label: {
+                            HUDRound(size: l.aim.width, tint: Theme.cyan, active: hud.aiming) {
+                                Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: l.aim.width * 0.36, weight: .bold))
+                            }
+                        }
+                        .position(x: l.aim.midX, y: l.aim.midY)
+                        .opacity(HUDLayout28.opacity(.aim, screen: full, tweaks: tw))
+                        Button { arena.reload() } label: {
+                            HUDRound(size: max(40, l.reload.width), tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16, weight: .bold)) }
+                        }
+                        .position(x: l.reload.midX, y: l.reload.midY)
+                        .opacity(HUDLayout28.opacity(.reload, screen: full, tweaks: tw))
+                    }
+                    .frame(width: full.width, height: full.height)
+                    .offset(x: -ins.left, y: -ins.top)
+                    .accessibilityIdentifier("partyCustomHUD")
+                }
+            }
+        }
+    }
+
+    private func stackControls(hud: PartyArena.HUD, me: MatchPlayer?, custom: Bool) -> some View {
         let empty = hud.rounds == 0
         let cores = arena.cores
         let left = VStack(spacing: 12) {
@@ -575,20 +621,24 @@ private struct MatchStage: View {
                 }
                 .disabled(used)
             }
-            FireButton(size: 70, empty: empty) { arena.setTrigger($0) }
-            Button { arena.toggleAim() } label: {
-                HUDRound(size: 54, tint: Theme.cyan, active: hud.aiming) {
-                    Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: 20, weight: .bold))
+            if !custom {
+                FireButton(size: 70, empty: empty) { arena.setTrigger($0) }
+                Button { arena.toggleAim() } label: {
+                    HUDRound(size: 54, tint: Theme.cyan, active: hud.aiming) {
+                        Image(systemName: hud.aiming ? "scope" : "viewfinder").font(.system(size: 20, weight: .bold))
+                    }
                 }
             }
         }
         let right = VStack(alignment: .trailing, spacing: 12) {
             if hud.overchargeLeft > 0 { PillLabel(text: "⚡︎×\(hud.overchargeLeft)", color: Theme.amber) }
-            HStack(spacing: 12) {
-                Button { arena.reload() } label: {
-                    HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
+            if !custom {
+                HStack(spacing: 12) {
+                    Button { arena.reload() } label: {
+                        HUDRound(size: 46, tint: Theme.amber) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 17, weight: .bold)) }
+                    }
+                    FireButton(size: 86, empty: empty) { arena.setTrigger($0) }
                 }
-                FireButton(size: 86, empty: empty) { arena.setTrigger($0) }
             }
             AmmoView(rounds: hud.rounds, mag: hud.mag, reload: hud.reload, weapon: hud.weaponModel, name: hud.weaponName)
             Button { arena.switchWeapon() } label: {

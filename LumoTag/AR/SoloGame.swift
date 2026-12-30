@@ -651,7 +651,7 @@ final class SoloGame: ObservableObject {
         hud.mag = loadout.current.mag
         hud.weaponName = loadout.current.name
         hud.weaponModel = loadout.current.gearKey
-        hud.otherModel = loadout.other.model
+        hud.otherModel = loadout.other.gearKey
         hud.reload = loadout.reloadProgress(now: now)
     }
 
@@ -887,7 +887,7 @@ final class SoloGame: ObservableObject {
     func addFeed(_ left: String, _ right: String, color: UInt32, mine: Bool = true) {
         feedID += 1
         var f = hud.feed
-        f.append(FeedLine(id: feedID, left: left, right: right, weapon: loadout.current.model, color: color, mine: mine))
+        f.append(FeedLine(id: feedID, left: left, right: right, weapon: loadout.current.gearKey, color: color, mine: mine))
         if f.count > 4 { f.removeFirst(f.count - 4) }
         hud.feed = f
     }
@@ -1633,7 +1633,7 @@ final class SoloGame: ObservableObject {
         var endDist: Float = Straight28.missLength
         if kind == .practice {
             var best: (Int, Float)? = nil
-            for (i, r) in rings.enumerated() where r.phase >= 1 {
+            for (i, r) in rings.enumerated() where r.phase >= 0.3 {
                 if let t = ArenaCore.rayHit(origin: o, dir: d, center: Straight28.testPoint(r.entity.position), radius: 0.27 * r.size * assist * EngageRules.aimScale(o, r.entity.position)), t < (best?.1 ?? .infinity) { best = (i, t) }
             }
             if let b = best {
@@ -1683,16 +1683,15 @@ final class SoloGame: ObservableObject {
         // reused buffer: no per-shot array allocation
         hitBuf.removeAll(keepingCapacity: true)
         let cls = loadout.current.cls
-        for dr in drones where dr.spawnT >= 0.6 {
-            // build 23: the round drops a little over distance (raising the target = the round falling)
-            // build 28: no drop — the target is tested where it is, on the exact crosshair ray
-            let c = Straight28.testPoint(dr.position)
-            if let t = ArenaCore.rayHit(origin: o, dir: d, center: c, radius: dr.hitRadius * assist * EngageRules.aimScale(o, dr.position)) { hitBuf.append((t, dr)) }
+        for dr in drones where dr.spawnT >= HitBox29.minSpawn && dr.hp > 0 {
+            // build 29: the visible model box (or the old sphere, whichever is larger) on the exact crosshair ray
+            if let t = droneRayT(dr, o, d) { hitBuf.append((t, dr)) }
         }
         if hitBuf.count > 1 { hitBuf.sort { $0.0 < $1.0 } }
-        // the real room blocks the shot: anything behind the wall it hit is out of reach
+        // build 29: the real room only stops shots at drones hiding behind real cover (it used to drop every hit
+        // behind any detected wall or plane, though the drone is drawn over the wall and looks hittable)
         let wall = roomHit(o, d)
-        if let w = wall { hitBuf.removeAll { $0.0 > w.distance } }
+        if let w = wall { hitBuf.removeAll { HitBox29.wallBlocks(hiding: $0.1.hide != nil, wallDistance: w.distance, targetDistance: $0.0) } }
         let hits = hitBuf
         var orbHit: (Int, Float)? = nil
         for (i, ob) in orbs.enumerated() {
@@ -1767,6 +1766,32 @@ final class SoloGame: ObservableObject {
     }
 
     /// The real surface a shot reaches (Settings › Graphics › Room damage; AR only).
+    /// Build 29: ray vs the drone's visible box (scaled and turned with it) OR its old hit sphere.
+    func droneRayT(_ dr: Drone, _ o: SIMD3<Float>, _ d: SIMD3<Float>) -> Float? {
+        let root = dr.parts.root
+        let dist = simd_distance(o, dr.position)
+        let a = assist * EngageRules.aimScale(o, dr.position)
+        let box = HitBox29.ray(origin: o, dir: d, center: root.position, rotation: root.orientation, scale: max(0.01, root.scale.x),
+                               min: dr.parts.boxMin, max: dr.parts.boxMax, pad: HitBox29.pad(distance: dist, assist: a))
+        let sphere = ArenaCore.rayHit(origin: o, dir: d, center: Straight28.testPoint(dr.position), radius: dr.hitRadius * max(0.01, root.scale.x) * a)
+        let boxIn = box.flatMap { $0 <= Straight28.missLength ? $0 : nil }
+        switch (boxIn, sphere) {
+        case let (b?, s?): return min(b, s)
+        case let (b?, nil): return b
+        case let (nil, s?): return s
+        default: return nil
+        }
+    }
+
+    /// Build 29: the drone under the crosshair right now (closest), for archetypes that are not a straight beam.
+    func aimedDrone(_ pose: ArenaCore.Pose) -> Int? {
+        var best: (Int, Float)? = nil
+        for (i, dr) in drones.enumerated() where dr.spawnT >= HitBox29.minSpawn && dr.hp > 0 {
+            if let t = droneRayT(dr, pose.pos, pose.fwd), t < (best?.1 ?? .infinity) { best = (i, t) }
+        }
+        return best?.0
+    }
+
     func roomHit(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> RoomHit? {
         guard GameConfig.roomDamage, core.isAR else { return nil }
         return core.room.raycast(origin: o, dir: d, maxDist: 12)
@@ -2528,7 +2553,7 @@ extension SoloGame {
 
     /// Live drones a shot can reach (index ids for the pure rules).
     private func liveTargets() -> [(id: Int, pos: SIMD3<Float>)] {
-        drones.enumerated().compactMap { i, d in d.spawnT >= 0.6 && d.hp > 0 ? (i, d.position) : nil }
+        drones.enumerated().compactMap { i, d in d.spawnT >= HitBox29.minSpawn && d.hp > 0 ? (i, d.position) : nil }
     }
 
     /// Archetypes whose shot is not a straight line. Returns false to let the normal shot run.
@@ -2537,7 +2562,9 @@ extension SoloGame {
         let targets = liveTargets()
         switch arch {
         case .smart:
-            let ids = Arsenal27.smartTargets(origin: pose.pos, fwd: pose.fwd, candidates: targets)
+            var ids = Arsenal27.smartTargets(origin: pose.pos, fwd: pose.fwd, candidates: targets)
+            // build 29: the drone under the crosshair always gets the first rocket
+            if let a = aimedDrone(pose) { if ids.isEmpty { ids = Array(repeating: a, count: Arsenal27.smartRockets) } else { ids[0] = a } }
             guard !ids.isEmpty else { return false }
             let hit = ids.map { drones[$0] }
             for (k, dr) in hit.enumerated() {
@@ -2556,7 +2583,10 @@ extension SoloGame {
             }
             return true
         case .blade:
-            let ids = Arsenal27.bladeHits(origin: pose.pos, fwd: pose.fwd, candidates: targets)
+            var ids = Arsenal27.bladeHits(origin: pose.pos, fwd: pose.fwd, candidates: targets)
+            // build 29: whatever the crosshair is on is always cut (drones hold 4–8 m away; the 4.5 m blade reach
+            // meant Enlil Edge / Comet Glaive often did nothing to the drone you aimed at)
+            if let a = aimedDrone(pose), !ids.contains(a) { ids.append(a) }
             // the sweep: a fan of short light strokes across the view
             for k in 0..<7 {
                 let a = (Float(k) / 6 - 0.5) * 2 * Arsenal27.bladeCone
@@ -2568,10 +2598,11 @@ extension SoloGame {
                 engine.droneHit()
                 damage(dr, Int(power.rounded()), pose: pose, sound: true)
             }
-            if !ids.isEmpty { hud.hitPulse += 1; landed(at: drones.first?.position ?? pose.pos, core: false) }
+            if let f = ids.first { hud.hitPulse += 1; landed(at: drones[f].position, core: false) }
             return true
         case .maul:
-            let ids = Arsenal27.maulHits(origin: pose.pos, dir: pose.fwd, candidates: targets)
+            var ids = Arsenal27.maulHits(origin: pose.pos, dir: pose.fwd, candidates: targets)
+            if let a = aimedDrone(pose), !ids.contains(a) { ids.append(a) }
             let far = ids.map { simd_distance(drones[$0].position, pose.pos) }.max() ?? 6
             let end = pose.pos + pose.fwd * min(Arsenal27.maulRange, far + 0.5)
             core.beam(from: muzzle, to: end, color: beamColor, width: 0.03, life: 0.25)

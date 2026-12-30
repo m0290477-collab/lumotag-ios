@@ -52,6 +52,12 @@ final class WeaponRig {
     // switching
     private var raise: Float = 1         // 0 = lowered (switching) ... 1 = up
     private var raiseTarget: Float = 1
+    /// Build 29: the draw is a spring (lowered → up with a small settle), not a linear slide.
+    private var raiseV: Float = 0
+    /// Build 29: gear recoil, its own spring per axis (back, up, pitch, yaw, roll) and the sway velocity.
+    private var gk = [Float](repeating: 0, count: 5)
+    private var gkV = [Float](repeating: 0, count: 5)
+    private var swayV = SIMD2<Float>(0, 0)
     private var pendingWeapon: (Blaster, WeaponSkin?)?
     private var adsBlend: Float = 0
 
@@ -199,7 +205,7 @@ final class WeaponRig {
         cylAngle = 0; cylTarget = 0
         // build 19: a Pro set finish keeps its animated shader in matches and tints the muzzle light
         flashLight.light.color = UIColor(hex: ProCatalog.muzzle(forFinish: skin?.id ?? "") ?? 0xFFC27A)
-        if let built = ModelLibrary.entity(b.model, skin: skin, shader: skin?.isPro == true) {   // build 11: simple material in matches
+        if let built = ModelLibrary.entity(b.gearKey, skin: skin, shader: skin?.isPro == true) {   // build 11: simple material in matches
             let e = built.0, m = built.1
             e.scale = SIMD3<Float>(repeating: b.hold.scale)
             holder.addChild(e)
@@ -351,7 +357,19 @@ final class WeaponRig {
             // (no flash in play-with-friends); never flame, smoke or casings
             let k = blaster.recoil * (aiming ? 0.4 : 0.7)
             kickVel += SIMD4<Float>(0.6 * k, 1.6 * k, Float.random(in: -0.3...0.3) * k, 0)
+            // build 29: per-weapon kick (position + rotation) on its own springs; less when aiming
+            let rp = Recoil29.profile(blaster)
+            let ak: Float = aiming ? 0.45 : 1
+            let side: Float = Bool.random() ? 1 : -1
+            let imp: [Float] = [rp.back, rp.up, rp.pitch, rp.yaw * side, rp.roll * side]
+            for i in 0..<5 { gkV[i] += imp[i] * ak * 16 }
             gearFire = 1
+            // energy bloom at the emitter in the weapon's own colour (pooled sprite; skipped when the phone is busy)
+            if !lightTag, let core, core.perf.level >= 1, let mw = muzzleWorld() {
+                let p = core.pose()
+                let c = UIColor(hex: GearCatalog.design(blaster.gearKey)?.accent ?? 0x3DF5FF)
+                core.sprite("fx_glow", at: mw + p.fwd * 0.015, size: 0.07, color: c, alpha: 0.55, life: 0.12, grow: 2.6)
+            }
             inspectT = -1
             charmSwing.foreV += 3
             if !lightTag {
@@ -476,9 +494,14 @@ final class WeaponRig {
         time += dt
         swingCharm(dt)
         // switch: lower, swap, raise
-        let rs: Float = 6.5
-        if raise < raiseTarget { raise = min(raiseTarget, raise + dt * rs) }
-        if raise > raiseTarget { raise = max(raiseTarget, raise - dt * rs) }
+        // build 29: lowering stays quick, the draw comes up on a soft spring
+        if raiseTarget < raise {
+            raise = max(raiseTarget, raise - dt * 7); raiseV = 0
+        } else if raise < raiseTarget {
+            let r = Recoil29.spring(raise, raiseV, target: raiseTarget, omega: 11, dt: dt)
+            raise = min(1, r.0); raiseV = r.1
+            if raiseTarget - raise < 0.002 { raise = raiseTarget; raiseV = 0 }
+        }
         if raise <= 0.001, let p = pendingWeapon {
             pendingWeapon = nil
             install(p.0, skin: p.1)
@@ -503,7 +526,15 @@ final class WeaponRig {
         }
         lastCamPos = pose.pos
         let swayTarget = SIMD2<Float>(max(-1, min(1, -angVel.y * 0.035)), max(-1, min(1, -angVel.x * 0.035)))
-        sway += (swayTarget - sway) * min(1, dt * 9)
+        // build 29: sway follows on a spring (lags, then settles) instead of a straight blend
+        let sx = Recoil29.spring(sway.x, swayV.x, target: swayTarget.x, omega: 9, dt: dt)
+        let sy = Recoil29.spring(sway.y, swayV.y, target: swayTarget.y, omega: 9, dt: dt)
+        sway = SIMD2<Float>(sx.0, sy.0); swayV = SIMD2<Float>(sx.1, sy.1)
+        // gear recoil springs (fast kick out, smooth return)
+        for i in 0..<5 {
+            let r = Recoil29.spring(gk[i], gkV[i], target: 0, omega: 16, dt: dt)
+            gk[i] = r.0; gkV[i] = r.1
+        }
         let moving = min(1, speed / 1.1)
         bobPhase += dt * (4 + 7 * moving)
 
@@ -581,7 +612,12 @@ final class WeaponRig {
             let free = 1 - a * 0.6
             p.x += (sin(time * 1.3) * 0.0016 + sin(bobPhase) * 0.005 * moving) * free + sway.x * 0.012 * free + side
             p.y += (sin(time * 2.1) * 0.0013 - abs(cos(bobPhase)) * 0.004 * moving) * free - sway.y * 0.01 * free - dip - (1 - raise) * 0.17
-            p.z += kick.x * 0.02
+            p.z += kick.x * 0.02 + gk[0]
+            p.y += gk[1]
+            // build 29: aiming raises the gear a little toward the line of sight and brings it closer
+            p.y += a * 0.012; p.z -= a * 0.008
+            // breathing: slow rise and fall, stronger at rest, calmer when aiming
+            p.y += sin(time * 1.05) * 0.0012 * (1 - a * 0.7)
             if shakeAmt > 0 {
                 p.x += Float.random(in: -1...1) * 0.003 * shakeAmt
                 p.y += Float.random(in: -1...1) * 0.003 * shakeAmt
@@ -603,9 +639,10 @@ final class WeaponRig {
             laser?.isEnabled = false
             p.x += p28.dx; p.y += p28.dy; p.z += p28.dz
             holder.position = p
-            let yaw = sway.x * 0.1 * free + kick.z * 0.02 + iYaw + p28.yaw
-            let pitch = kick.y * 0.03 + tilt + iPitch - (1 - raise) * 0.55 + sway.y * 0.06 * free + p28.pitch
-            let rollAll = roll + iRoll + kick.w * 0.02 + sin(bobPhase * 0.5) * 0.015 * moving * free - sway.x * 0.08 * free + p28.roll
+            let draw = 1 - raise
+            let yaw = sway.x * 0.1 * free + kick.z * 0.02 + gk[3] + iYaw + p28.yaw + draw * 0.25
+            let pitch = kick.y * 0.03 + gk[2] + tilt + iPitch - draw * 0.55 + sway.y * 0.06 * free + p28.pitch
+            let rollAll = roll + iRoll + kick.w * 0.02 + gk[4] + sin(bobPhase * 0.5) * 0.015 * moving * free - sway.x * 0.08 * free + p28.roll - draw * 0.35
             holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1]) * pl.rotation
         } else {
             let h = blaster.hold

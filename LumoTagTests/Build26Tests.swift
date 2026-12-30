@@ -204,8 +204,9 @@ final class Build26Tests: XCTestCase {
     }
 
     func testMenuArtShips() {
-        for s in ["home", "armory", "store", "standings", "settings"] { XCTAssertNotNil(MenuArt26.ui("menubg_" + s), s) }
-        for b in Blaster.all { XCTAssertNotNil(MenuArt26.gear(b), b.id) }
+        // build 29: one sunset backdrop for every menu; each weapon's own stage picture
+        XCTAssertNotNil(MenuArt26.ui("sunset29_bg"))
+        for b in Blaster.all { XCTAssertNotNil(StageArt29.image(b.stageKey), b.id) }
     }
 
     func testFullMagazineIsNeverLow() {

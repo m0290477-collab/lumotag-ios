@@ -54,7 +54,7 @@ struct SoloView: View {
             }
             // build 25: the extra weapons (ladder / floor pickups) load 512 px maps; the two you hold keep full size
             ModelLibrary.lowResWeapons = WeaponTextureBudget25.lowRes(all: list.map(\.model), equipped: [store.blaster.model, store.secondary.model])
-            let weapons = list.map { (model: $0.model, skin: store.skin(for: $0)) }
+            let weapons = list.map { (model: $0.model, skin: store.skin(for: $0), gear: Optional($0.gearKey)) }
             // strong iPhones: 2048 maps for the equipped (primary) weapon only, picked before anything loads
             ModelLibrary.chooseTier(primaryModel: store.blaster.model)
             StartupLog.begin("solo screen")
@@ -595,7 +595,7 @@ private struct SoloStage: View {
         }
         .padding(24)
         .frame(maxWidth: 320)
-        .background(RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.94)))
+        .background(ZStack { RoundedRectangle(cornerRadius: 28).fill(Theme.bg.opacity(0.94)); BronzePanel29() })   // build 29 theme
     }
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {

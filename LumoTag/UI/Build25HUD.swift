@@ -233,8 +233,10 @@ struct MinimalHUD25: View {
                                           treasure: game.kind == .treasure, bars: bars, scale: CGFloat(st.hudScale),
                                           gadget: hud.gadget != nil)
             // build 28: the player's own layout (HUD layout editor: position, size, opacity per element)
-            let l = HUDLayout28.tweaked(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: st.hudLayout28)
-            let op: (HUDElement28) -> Double = { HUDLayout28.opacity($0, screen: full, tweaks: st.hudLayout28) }
+            // build 29: the same saved layout in every mode, matched to this screen even if it measures a few pt off
+            let tw = HUDLayout28.resolved(st.hudLayout28, screen: full)
+            let l = HUDLayout28.tweaked(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: tw)
+            let op: (HUDElement28) -> Double = { HUDLayout28.opacity($0, screen: full, tweaks: tw) }
             let dx = -ins.left, dy = -ins.top
             let empty = hud.rounds == 0
             let ammoState = AmmoBar25.state(rounds: hud.rounds, mag: hud.mag)
@@ -276,7 +278,7 @@ struct MinimalHUD25: View {
                         .position(x: l.score.midX + dx, y: l.score.maxY + 14 + dy)
                 }
                 if st.minimalRadar {
-                    let rr = HUDLayout28.rects(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: st.hudLayout28)[.radar] ?? CGRect(x: l.pause.midX + 24, y: l.pause.midY - 4, width: 52, height: 52)
+                    let rr = HUDLayout28.rects(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: tw)[.radar] ?? CGRect(x: l.pause.midX + 24, y: l.pause.midY - 4, width: 52, height: 52)
                     RadarView(blips: hud.blips).scaleEffect(0.55 * rr.width / 52).frame(width: rr.width, height: rr.height)
                         .position(x: rr.midX + dx, y: rr.midY + dy)
                         .opacity(op(.radar))

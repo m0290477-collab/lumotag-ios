@@ -383,7 +383,8 @@ enum ModelLibrary {
 
     /// Loading screen: parses the model files on a background thread, then builds meshes, textures (with mipmaps)
     /// and the held weapons' materials on the main thread in small steps, so nothing is loaded during play.
-    static func preloadAsync(_ names: [String], weapons: [(model: String, skin: WeaponSkin?)], done: @escaping () -> Void) {
+    static func gearFor(model: String, gear: String?) -> String { (gear?.isEmpty == false ? gear : nil) ?? model }
+    static func preloadAsync(_ names: [String], weapons: [(model: String, skin: WeaponSkin?, gear: String?)], done: @escaping () -> Void) {
         let hands = weapons.map { "hands_" + $0.model }.filter { LMesh.url($0) != nil }
         let need = Array(Set(names + weapons.map { $0.model } + hands)).filter { meshCache[$0] == nil }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -392,7 +393,8 @@ enum ModelLibrary {
             var steps: [() -> Void] = parsed.map { item in { _ = build(item.0, item.1) } }
             steps.append { FX.warm() }
             steps.append { for t in fxTextures { _ = texture(t) } }
-            for w in weapons { steps.append { _ = entity(w.model, skin: w.skin, shader: false) } }   // build 11: match look
+            // build 29: warm each weapon's OWN gear design (build 28 warmed the shared base model, e.g. w_ar for the bow)
+            for w in weapons { steps.append { _ = entity(gearFor(model: w.model, gear: w.gear), skin: w.skin, shader: false) } }   // build 11: match look
             for h in hands { steps.append { _ = entity(h) } }
             for d in droneIDs where names.contains(d) { steps.append { _ = entity(d) } }
             let all = steps

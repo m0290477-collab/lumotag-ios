@@ -6,16 +6,16 @@ enum AppEnv {
 }
 
 enum Theme {
-    static let bg = Color(hex: 0x07081A)
-    static let panel = Color(hex: 0x12142B)
-    static let cyan = Color(hex: 0x3DF5FF)
+    static let bg = Color(hex: 0x140D0A)   // build 29 theme (was 0x07081A)
+    static let panel = Color(hex: 0x221510)   // build 29 theme (was 0x12142B)
+    static let cyan = Color(hex: 0x2FE3CF)   // build 29 theme teal (was 0x3DF5FF)
     static let magenta = Color(hex: 0xFF4FD8)
     static let lime = Color(hex: 0xB6FF3B)
     static let amber = Color(hex: 0xFFB547)
-    static let violet = Color(hex: 0x8A7CFF)
+    static let violet = Color(hex: 0xB07CFF)
     static let text = Color.white
     static let dim = Color.white.opacity(0.62)
-    static let gradient = LinearGradient(colors: [cyan, violet, magenta], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let gradient = LinearGradient(colors: [cyan, Color(hex: 0xFFB547), Color(hex: 0xFF7A2F)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .heavy, design: .rounded) }
     static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: w, design: .rounded) }

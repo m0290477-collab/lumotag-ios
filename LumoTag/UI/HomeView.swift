@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Shared menu pieces (landscape, deep blue / navy with teal-neon accents)
 
 extension Theme {
-    static let navy = Color(hex: 0x0B1533)
+    static let navy = Color(hex: 0x1A110D)   // build 29 theme: deep warm dusk (was navy 0x0B1533)
     static let teal = Color(hex: 0x2EE6C8)
     static let play = Color(hex: 0x39E46B)
 }
@@ -337,7 +337,12 @@ struct HomeView: View {
         }
         .frame(height: MenuMetrics.topBar)
         .padding(.horizontal, 8)
-        .background(LinearGradient(colors: [Color.black.opacity(0.6), Color.black.opacity(0.0)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        // build 29 theme: a bronze strip with a thin gold edge under the tabs
+        .background(
+            LinearGradient(colors: [Color(hex: 0x1E120B).opacity(0.85), Color(hex: 0x1E120B).opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                .overlay(alignment: .bottom) { Rectangle().fill(LinearGradient(colors: [.clear, Color(hex: Sunset29.gold).opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1) }
+                .ignoresSafeArea()
+        )
     }
 }
 

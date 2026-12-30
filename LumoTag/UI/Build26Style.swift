@@ -15,7 +15,6 @@ enum MenuArt26 {
         return i
     }
     /// The key-art picture of a weapon (its own gear design).
-    static func gear(_ b: Blaster) -> UIImage? { ui("gearart_" + b.gearKey) ?? ui("gearart_" + b.model) }
 }
 
 /// Which portal colour the menus show (set by the top bar and by sheets such as Settings).
@@ -23,12 +22,11 @@ final class PortalScene: ObservableObject {
     static let shared = PortalScene()
     @Published var scene: String = "home"
     static func accent(_ scene: String) -> Color {
+        // build 29 theme: teal energy for the main screens, warm amber / gold for shopping
         switch scene {
-        case "armory": return Color(hex: 0x9D7CFF)
-        case "store": return Color(hex: 0xFFC13D)
-        case "standings": return Color(hex: 0xFF4FD8)
-        case "settings": return Color(hex: 0x2EE6C8)
-        default: return Color(hex: 0x3DF5FF)
+        case "store": return Color(hex: Sunset29.amber)
+        case "standings": return Color(hex: Sunset29.gold)
+        default: return Color(hex: Sunset29.teal)
         }
     }
 }
@@ -38,29 +36,9 @@ final class PortalScene: ObservableObject {
 struct PortalBackdrop: View {
     var scene: String
     var animated = true
-    @State private var breathe = false
     var body: some View {
-        GeometryReader { g in
-            ZStack {
-                Color(hex: 0x03050F)
-                if let ui = MenuArt26.ui("menubg_" + scene) {
-                    Image(uiImage: ui).resizable().interpolation(.high).scaledToFill()
-                        .frame(width: g.size.width, height: g.size.height).clipped()
-                }
-                if animated {
-                    RadialGradient(colors: [PortalScene.accent(scene).opacity(0.16), .clear], center: UnitPoint(x: 0.5, y: 0.42),
-                                   startRadius: 10, endRadius: max(g.size.width, g.size.height) * 0.42)
-                        .opacity(breathe ? 1 : 0.35)
-                        .animation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true), value: breathe)
-                        .onAppear { breathe = true }
-                }
-                // readability veil: a touch darker at the top (bar) and bottom
-                LinearGradient(colors: [Color.black.opacity(0.35), .clear, .clear, Color.black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
-            }
-            .frame(width: g.size.width, height: g.size.height)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
+        // build 29: theme 7 "desert sunset ziggurat" (owner's pick) behind every menu
+        SunsetBackdrop29(scene: scene, animated: animated)
     }
 }
 
@@ -73,11 +51,11 @@ struct Glass26: ViewModifier {
         content
             .background(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.white.opacity(selected ? 0.11 : 0.06), Color.white.opacity(selected ? 0.05 : 0.025)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: [Color(hex: 0xFFE2B0).opacity(selected ? 0.13 : 0.07), Color(hex: 0x2A1A12).opacity(selected ? 0.35 : 0.25)], startPoint: .top, endPoint: .bottom))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(selected ? (tint ?? Theme.cyan).opacity(0.9) : Color.white.opacity(0.09), lineWidth: selected ? 1.2 : 1)
+                    .strokeBorder(selected ? (tint ?? Theme.cyan).opacity(0.9) : Color(hex: Sunset29.gold).opacity(0.22), lineWidth: selected ? 1.2 : 1)
             )
             .shadow(color: selected ? (tint ?? Theme.cyan).opacity(0.35) : .clear, radius: selected ? 8 : 0)
     }
@@ -105,15 +83,15 @@ struct Caption26: View {
 struct GearArt: View {
     var blaster: Blaster
     var body: some View {
+        // build 29: the weapon's own design on a warm stage that sits on the sunset backdrop (the old key-art pictures
+        // had a purple space background)
         GeometryReader { g in
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x10163A), Color(hex: 0x04060F)], startPoint: .top, endPoint: .bottom)
-                if let ui = MenuArt26.gear(blaster) {
-                    Image(uiImage: ui).resizable().interpolation(.high).scaledToFill()
-                        .frame(width: g.size.width, height: g.size.height)
-                } else {
-                    WeaponThumb(model: blaster.gearKey, height: g.size.height * 0.5)
-                }
+                LinearGradient(colors: [Color(hex: 0x3A2214).opacity(0.55), Color(hex: 0x120B08).opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [blaster.rarity.color.opacity(0.35), .clear], center: UnitPoint(x: 0.5, y: 0.55), startRadius: 4, endRadius: max(g.size.width, g.size.height) * 0.5)
+                Ellipse().fill(RadialGradient(colors: [Color(hex: Sunset29.teal).opacity(0.55), .clear], center: .center, startRadius: 2, endRadius: g.size.width * 0.3))
+                    .frame(width: g.size.width * 0.6, height: g.size.height * 0.12).position(x: g.size.width / 2, y: g.size.height * 0.8)
+                StageArt29(blaster: blaster, skin: nil)
             }
             .frame(width: g.size.width, height: g.size.height)
             .clipped()

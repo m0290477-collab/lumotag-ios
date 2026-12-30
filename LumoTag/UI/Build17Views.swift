@@ -98,7 +98,7 @@ struct FinishesPanel: View {
         let on = current.id == sk.id
         return Button { selected = sk.id; Haptics.shared.tap() } label: {
             VStack(spacing: 4) {
-                FinishThumb(model: weapon.model, skin: sk, height: 34)
+                FinishThumb(model: weapon.gearKey, skin: sk, height: 34)
                     .frame(height: 40)
                 Text(sk.name).font(Theme.body(10.5, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1)

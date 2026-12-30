@@ -331,7 +331,7 @@ struct ResultCinematic: View {
         GeometryReader { geo in
             let compact = geo.size.height < 400
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x060B22).opacity(0.96), Theme.navy.opacity(0.94)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color(hex: 0x24130C).opacity(0.96), Color(hex: 0x120A10).opacity(0.95)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
                 RadialGradient(colors: [c.opacity(phase >= 1 ? 0.28 : 0), .clear], center: ar ? .trailing : .leading, startRadius: 0, endRadius: geo.size.width * 0.55)
                     .ignoresSafeArea()
@@ -344,6 +344,9 @@ struct ResultCinematic: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, compact ? 10 : 16)
                 .modifier(ShakeEffect(amount: MotionRule.shake(6, reduced: MotionRule.current), animatableData: shake))
+                // build 29: the results stay hidden while a new-weapon reveal is up; they show only after it closes
+                .opacity(reveal == nil ? 1 : 0)
+                .allowsHitTesting(reveal == nil)
                 if let lv = levelFlash { LevelUpBurst(level: lv).id(lv) }
                 if let b = reveal {
                     UnlockReveal(blaster: b) { withAnimation(.easeOut(duration: 0.3)) { reveal = nil } }
@@ -555,58 +558,99 @@ struct LevelUpBurst: View {
     }
 }
 
-/// New weapon reveal: dark stage, rotating light rays in the weapon's rarity colour, the 3D weapon rising in,
-/// name and rarity, sparkles. Tap to continue.
+/// New weapon reveal (build 29 redo, owner: flat grey rays, tiny weapon, name cut off, results showing through).
+/// Fully opaque sunset stage, the weapon's own model large and centred on a slow turntable with a glow in its rarity
+/// colour, name / rarity / one-line description inside the safe area (long names shrink), Equip + Continue.
 struct UnlockReveal: View {
     var blaster: Blaster
     var done: () -> Void
-    @State private var t = 0
-    @State private var spin = false
+    @EnvironmentObject var store: ProfileStore
+    @State private var t = (ResultCinematic.instant || AppEnv.uiTest) ? 3 : 0
     var body: some View {
         let c = blaster.rarity.color
-        ZStack {
-            Color.black.opacity(0.92).ignoresSafeArea()
-            ForEach(0..<12) { i in
-                Rectangle().fill(LinearGradient(colors: [c.opacity(0.55), .clear], startPoint: .center, endPoint: .top))
-                    .frame(width: 60, height: 700)
-                    .rotationEffect(.degrees(Double(i) * 30 + (spin ? 30 : 0)))
-                    .blendMode(.screen)
-            }
-            .opacity(t >= 1 ? 0.8 : 0)
-            RadialGradient(colors: [c.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: 300)
-                .opacity(t >= 1 ? 1 : 0)
-            VStack(spacing: 6) {
-                Text(L.lang == .ar ? "سلاح جديد انفتح" : L.tr("NEW WEAPON UNLOCKED")).font(Theme.body(14, .black)).foregroundStyle(c)
-                    .opacity(t >= 2 ? 1 : 0)
-                WeaponShowcase(blaster: blaster, skin: nil)
-                    .frame(width: 520, height: 200)
-                    .scaleEffect(t >= 1 ? 1 : 0.3)
+        let ar = L.lang == .ar
+        GeometryReader { g in
+            let compact = g.size.height < 400
+            ZStack {
+                SunsetBackdrop29(scene: "armory", animated: false)
+                Color.black.opacity(0.35).ignoresSafeArea()
+                RadialGradient(colors: [c.opacity(0.55), c.opacity(0.12), .clear], center: UnitPoint(x: 0.5, y: 0.44),
+                               startRadius: 0, endRadius: max(g.size.width, g.size.height) * 0.42)
+                    .ignoresSafeArea()
                     .opacity(t >= 1 ? 1 : 0)
-                Text(blaster.name.uppercased()).font(.system(size: 38, weight: .black, design: .rounded)).italic()
-                    .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: c, radius: 16)
+                VStack(spacing: compact ? 4 : 8) {
+                    Text(ar ? "سلاح جديد انفتح" : L.tr("NEW WEAPON UNLOCKED"))
+                        .font(Theme.body(compact ? 12 : 14, .black)).foregroundStyle(Color(hex: Sunset29.amber))
+                        .tracking(1.5)
+                        .opacity(t >= 1 ? 1 : 0)
+                    ZStack {
+                        Ellipse().fill(RadialGradient(colors: [c.opacity(0.7), .clear], center: .center, startRadius: 2, endRadius: 160))
+                            .frame(width: min(420, g.size.width * 0.5), height: 46)
+                            .offset(y: g.size.height * 0.17)
+                        WeaponShowcase(blaster: blaster, skin: nil, live: true)
+                            .shadow(color: c.opacity(0.8), radius: 18)
+                    }
+                    .frame(maxWidth: min(680, g.size.width * 0.78), maxHeight: .infinity)
+                    .scaleEffect(t >= 1 ? 1 : 0.6)
+                    .opacity(t >= 1 ? 1 : 0)
+                    .accessibilityIdentifier("revealModel_" + WeaponShowcase.modelKey(for: blaster))
+                    Text(blaster.name.uppercased())
+                        .font(.system(size: compact ? 30 : 38, weight: .black, design: .rounded)).italic()
+                        .lineLimit(1).minimumScaleFactor(0.45)
+                        .foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0xFFE2A8)], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: c, radius: 10)
+                        .padding(.horizontal, 24)
+                        .opacity(t >= 2 ? 1 : 0)
+                        .accessibilityIdentifier("revealName")
+                    HStack(spacing: 8) {
+                        Text(blaster.rarity.name.uppercased()).font(Theme.body(12, .black)).foregroundStyle(c)
+                        Text("·").foregroundStyle(Theme.dim)
+                        Text(blaster.archLabel).font(Theme.body(12, .heavy)).foregroundStyle(Color(hex: Sunset29.teal))
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
                     .opacity(t >= 2 ? 1 : 0)
-                    .scaleEffect(t >= 2 ? 1 : 1.5)
-                Text("\(blaster.cls.name) · \(blaster.rarity.name)").font(Theme.body(13, .heavy)).foregroundStyle(c)
-                    .opacity(t >= 2 ? 1 : 0)
-                Text(L.lang == .ar ? "اضغط للمتابعة" : L.tr("Tap to continue")).font(Theme.body(11, .bold)).foregroundStyle(Theme.dim)
-                    .opacity(t >= 3 ? 1 : 0).padding(.top, 6)
+                    Text(blaster.kindLine).font(Theme.body(12, .semibold)).foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 30)
+                        .opacity(t >= 2 ? 1 : 0)
+                    HStack(spacing: 12) {
+                        Button { store.equip(blaster, secondary: false); Haptics.shared.success(); SFX.shared.play(.perk); done() } label: {
+                            Text(ar ? "جهّزه هسه" : L.tr("Equip now")).font(Theme.body(14, .black)).foregroundStyle(.black)
+                                .frame(width: 170, height: 40)
+                                .background(HexPlate29().fill(LinearGradient(colors: [Color(hex: Sunset29.teal), Color(hex: Sunset29.tealDeep)], startPoint: .top, endPoint: .bottom)))
+                                .overlay(HexPlate29().stroke(Color(hex: Sunset29.gold), lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("revealEquip")
+                        Button { Haptics.shared.tap(); done() } label: {
+                            Text(ar ? "كمّل" : L.tr("Continue")).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+                                .frame(width: 140, height: 40)
+                                .background(HexPlate29().fill(Color.black.opacity(0.45)))
+                                .overlay(HexPlate29().stroke(Color(hex: Sunset29.gold).opacity(0.8), lineWidth: 1.2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("revealContinue")
+                    }
+                    .padding(.top, compact ? 2 : 6)
+                    .opacity(t >= 3 ? 1 : 0)
+                    .allowsHitTesting(t >= 2)
+                }
+                .padding(.vertical, compact ? 10 : 18)
+                .padding(.horizontal, 16)
+                .frame(width: g.size.width, height: g.size.height)
+                Sparkles(color: Color(hex: 0xFFD7A0)).opacity(t >= 1 ? 0.6 : 0)
             }
-            Sparkles(color: c).opacity(t >= 1 ? 1 : 0)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { if t >= 2 { done() } }
-        .environment(\.layoutDirection, .leftToRight)
+        .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
         .task {
+            guard t == 0 else { return }
             SFX.shared.play(.unlock)
             Haptics.shared.heavy()
-            if !AppEnv.uiTest { withAnimation(.linear(duration: 14).repeatForever(autoreverses: false)) { spin = true } }
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.7)) { t = 1 }
-            try? await Task.sleep(nanoseconds: 600_000_000)
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { t = 1 }
+            try? await Task.sleep(nanoseconds: 550_000_000)
             Haptics.shared.success()
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { t = 2 }
-            try? await Task.sleep(nanoseconds: 900_000_000)
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { t = 2 }
+            try? await Task.sleep(nanoseconds: 600_000_000)
             withAnimation { t = 3 }
         }
         .accessibilityIdentifier("unlockReveal")

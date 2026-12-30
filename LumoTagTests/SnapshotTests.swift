@@ -848,3 +848,42 @@ struct ShooterDemo: View {
         }
     }
 }
+
+extension SnapshotTests {
+    /// Build 29: every weapon on the Armory stage (the stage must show the selected weapon), the new-weapon reveal for
+    /// long names, the theme-7 menus (home / armory / store / standings / settings / spin / modes / pause-style panel).
+    func testSnapshotBuild29() throws {
+        guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"].map({ !$0.isEmpty }) == true else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false }
+        let e16 = SnapshotTests.devices24.filter { $0.name == "16e" }
+        let pm = SnapshotTests.devices24.filter { $0.name == "17PM" }
+        let se = SnapshotTests.devices24.filter { $0.name == "SE" }
+        let st = snapStore28(.en)
+        st.profile.xp = Progression.totalXP(toLevel: 30)
+        for b in Blaster.all {
+            shoot28("29w_" + b.id, lang: .en, store: st, devices: pm) {
+                ZStack { SunsetBackdrop29(scene: "armory", animated: false); ArmoryView(isSheet: false, initialWeapon: b.id) }
+            }
+        }
+        for lang in [Lang.en, Lang.ar] {
+            let s = snapStore28(lang)
+            shoot28("29a_armory_bow", lang: lang, store: s, devices: e16 + pm + se) {
+                ZStack { SunsetBackdrop29(scene: "armory", animated: false); ArmoryView(isSheet: false, initialWeapon: "tempest") }
+            }
+            shoot28("29a_armory_secondary", lang: lang, store: s, devices: pm) {
+                ZStack { SunsetBackdrop29(scene: "armory", animated: false); ArmoryView(isSheet: false, initialSlot: .secondary, initialWeapon: "comet") }
+            }
+            for id in ["arc", "discl", "swarm", "pulse", "gravity"] {
+                shoot28("29r_reveal_" + id, lang: lang, store: s, devices: e16 + pm) { UnlockReveal(blaster: Blaster.by(id)) {} }
+            }
+            shoot28("29m_home", lang: lang, store: s, devices: e16 + pm) { HomeView(open: { _ in }, initialTab: .home) }
+            shoot28("29m_store", lang: lang, store: s, devices: pm) { HomeView(open: { _ in }, initialTab: .store) }
+            shoot28("29m_standings", lang: lang, store: s, devices: pm) { HomeView(open: { _ in }, initialTab: .standings) }
+            shoot28("29m_settings", lang: lang, store: s, devices: pm) { SettingsView() }
+            shoot28("29m_spin", lang: lang, store: s, devices: pm) { DailySpinView() }
+            shoot28("29m_modes", lang: lang, store: s, devices: pm) { ChooseModeView(close: {}, open: { _ in }) }
+        }
+    }
+}

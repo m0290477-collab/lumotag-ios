@@ -66,17 +66,8 @@ struct HexShape: Shape {
 /// Build 8 menu panel: navy glass with a thin coloured edge.
 struct HeritagePanel: View {
     var tint: Color = Theme.teal
-    var body: some View {
-        // build 26: dark glass over the portal backdrop, a thin light edge and a glowing accent line on top
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(LinearGradient(colors: [Color(hex: 0x0B1030).opacity(0.80), Color(hex: 0x05070F).opacity(0.86)], startPoint: .top, endPoint: .bottom))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
-            .overlay(alignment: .top) {
-                Capsule().fill(LinearGradient(colors: [.clear, tint.opacity(0.95), .clear], startPoint: .leading, endPoint: .trailing))
-                    .frame(height: 1.5).padding(.horizontal, 22)
-                    .shadow(color: tint.opacity(0.8), radius: 4)
-            }
-    }
+    // build 29 theme: bronze / gold framed warm dark glass over the sunset backdrop
+    var body: some View { BronzePanel29(tint: tint) }
 }
 
 /// A thin divider line (was the cuneiform border).
@@ -92,16 +83,18 @@ struct IgniteButtonStyle: ButtonStyle {
     var enabled = true
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
+        // build 29 theme: teal plate with hexagon ends and a gold rim (was build 8's green parallelogram)
         configuration.label
             .font(.system(size: compact ? 16 : 20, weight: .black, design: .rounded)).italic()
-            .foregroundStyle(enabled ? Color.black.opacity(0.85) : Color.white.opacity(0.5))
+            .foregroundStyle(enabled ? Color(hex: 0x06211F) : Color.white.opacity(0.5))
             .frame(maxWidth: .infinity)
             .padding(.vertical, compact ? 9 : 12)
             .background(
-                Parallelogram().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Theme.play, Color(hex: 0x1FB24C)], startPoint: .top, endPoint: .bottom))
-                                     : AnyShapeStyle(Color.white.opacity(0.15)))
+                HexPlate29().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x6FF5E4), Color(hex: Sunset29.teal), Color(hex: Sunset29.tealDeep)], startPoint: .top, endPoint: .bottom))
+                                  : AnyShapeStyle(Color.white.opacity(0.15)))
             )
-            .shadow(color: enabled ? Theme.play.opacity(configuration.isPressed ? 0.2 : 0.55) : .clear, radius: 12)
+            .overlay(HexPlate29().stroke(enabled ? Color(hex: Sunset29.gold) : Color.white.opacity(0.2), lineWidth: 1.6))
+            .shadow(color: enabled ? Color(hex: Sunset29.teal).opacity(configuration.isPressed ? 0.2 : 0.5) : .clear, radius: 12)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.fire() } }
@@ -127,7 +120,7 @@ struct NavDock: View {
                     VStack(spacing: 3) {
                         Text(it.title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded))
                             .foregroundStyle(on ? .white : .white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
-                        Capsule().fill(on ? Theme.teal : .clear).frame(height: 3)
+                        Capsule().fill(on ? Color(hex: Sunset29.teal) : .clear).frame(height: 3)
                     }
                     .padding(.horizontal, 8)
                 }

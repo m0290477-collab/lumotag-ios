@@ -19,19 +19,19 @@ struct B28Controls: View {
             let l0 = MinimalHUDLayout.make(screen: full, insets: ins, lefty: lefty, leftFire: st.minimalLeftFire,
                                           treasure: game.kind == .treasure, bars: bars, scale: CGFloat(st.hudScale),
                                           gadget: hud.gadget != nil)
-            let rects = HUDLayout28.rects(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: st.hudLayout28)
+            let rects = HUDLayout28.rects(l0, screen: full, safe: HUDLayout28.safeRect(screen: full, insets: ins), tweaks: HUDLayout28.resolved(st.hudLayout28, screen: full))
             let dx = -ins.left, dy = -ins.top
             ZStack {
                 if game.abilitiesAllowed, let r = rects[.ability] {
                     AbilityMeter28(b: hud.b28, size: min(r.width, r.height))
                         .position(x: r.midX + dx, y: r.midY + dy)
-                        .opacity(HUDLayout28.opacity(.ability, screen: full, tweaks: st.hudLayout28))
+                        .opacity(HUDLayout28.opacity(.ability, screen: full, tweaks: HUDLayout28.resolved(st.hudLayout28, screen: full)))
                         .allowsHitTesting(false)
                 }
                 if let r = rects[.emote] {
                     EmoteButton28(size: min(r.width, r.height), open: openEmotes)
                         .position(x: r.midX + dx, y: r.midY + dy)
-                        .opacity(HUDLayout28.opacity(.emote, screen: full, tweaks: st.hudLayout28))
+                        .opacity(HUDLayout28.opacity(.emote, screen: full, tweaks: HUDLayout28.resolved(st.hudLayout28, screen: full)))
                 }
             }
         }

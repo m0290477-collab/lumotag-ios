@@ -25,6 +25,9 @@ enum DroneFactory {
         /// Walks on the floor instead of flying (mech bosses). `halfHeight` = metres from feet to centre.
         var grounded = false
         var halfHeight: Float = 0
+        /// Build 29: the visible model box in root space (hit test = what you see).
+        var boxMin = SIMD3<Float>(-0.15, -0.15, -0.15)
+        var boxMax = SIMD3<Float>(0.15, 0.15, 0.15)
     }
 
     private static func beadRing(radius: Float, count: Int, bead: Float, color: UIColor, alpha: CGFloat = 1) -> Entity {
@@ -61,8 +64,9 @@ enum DroneFactory {
     }
 
     /// Shared build: the PBR model + a glowing weak point at its sensor, rotor blur discs, nav-light glow, hit flash.
-    private static func craft(model: String, size: Float, color c: UIColor, coreScale: Float) -> Parts {
-        let size = size * Enemy27.scale   // build 27: enemies 1.3× bigger (hit radius follows the model bounds)
+    private static func craft(model: String, size: Float, color c: UIColor, coreScale: Float, boss: Bool = false) -> Parts {
+        // build 27: enemies 1.3× bigger; build 29: drones and robots 1.7× (bosses keep 1.3×). Hits follow the box.
+        let size = size * (boss ? HitBox29.bossScale : HitBox29.droneScale)
         let root = Entity()
         let body = Entity()
         body.name = "body"
@@ -130,6 +134,8 @@ enum DroneFactory {
                       radius: max(0.12, (bmax.x - bmin.x + bmax.z - bmin.z) * 0.25))
         p.rotors = rotors
         p.pieces = pieces
+        p.boxMin = simd_min(bmin, eyePoint - SIMD3<Float>(repeating: r * 0.5))
+        p.boxMax = simd_max(bmax, eyePoint + SIMD3<Float>(repeating: r * 0.5))
         if model == "d_mech" {
             p.grounded = true
             p.halfHeight = -bmin.y
@@ -155,7 +161,7 @@ enum DroneFactory {
     static func boss(_ kind: BossKind) -> Parts {
         let l = look(kind)
         let c = UIColor(hex: kind.hex)
-        var p = craft(model: l.model, size: l.size, color: c, coreScale: 0.07)
+        var p = craft(model: l.model, size: l.size, color: c, coreScale: 0.07, boss: true)
         let spin = Entity()
         if p.grounded {
             lamassu(&p, size: l.size)

@@ -54,7 +54,7 @@ struct HUDLayoutEditor28: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                tweaks = store.profile.settings.hudLayout28
+                tweaks = HUDLayout28.resolved(store.profile.settings.hudLayout28, screen: full)
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -188,6 +188,9 @@ struct HUDLayoutEditor28: View {
     }
 
     private func close() {
+        // build 29: closing keeps your changes (build 28 threw them away unless you pressed Save first, which
+        // looked like the layout "resetting" in the next match)
+        if loaded, store.profile.settings.hudLayout28 != tweaks { store.profile.settings.hudLayout28 = tweaks }
         if let c = onClose { c() } else { dismiss() }
     }
 

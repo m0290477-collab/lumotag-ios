@@ -30,7 +30,16 @@ struct WeaponShowcase: View {
     var charm: Charm? = nil
     var closeUp = false
     var fireTick = 0
+    /// Build 29: the Armory stage stays 3D even with Battery saver on, so upgrades (Lv2-Lv5 parts), attachments and
+    /// previews always show on the model you picked (the static picture cannot show them).
+    var live = false
     @ObservedObject private var activity = AppActivity.shared
+    /// The one model key every path uses (3D and picture): the weapon's own gear design.
+    static func modelKey(for b: Blaster) -> String { b.gearKey }
+    static func useStatic(no3D: Bool, paused: Bool, inMatchPaused: Bool, saver: Bool, inspect: Bool, closeUp: Bool, charm: Bool, live: Bool) -> Bool {
+        if no3D || paused || inMatchPaused { return true }
+        return saver && !live && !inspect && !closeUp && !charm
+    }
     var body: some View {
         ZStack {
             // pedestal glow
@@ -42,13 +51,17 @@ struct WeaponShowcase: View {
                     .position(x: g.size.width / 2, y: g.size.height * 0.78)
             }
             // build 25 (battery): while Battery saver applies, menus show the static picture (Inspect / charm close-up stay 3D)
-            if AppEnv.no3D || paused || (pauseInMatch && activity.inMatch) || (PowerSaver25.now && !inspect && !closeUp && charm == nil) {
-                if let sk = skin { FinishThumb(model: blaster.model, skin: sk, height: 110) } else { WeaponThumb(model: blaster.model, height: 110) }
+            if Self.useStatic(no3D: AppEnv.no3D, paused: paused, inMatchPaused: pauseInMatch && activity.inMatch, saver: PowerSaver25.now,
+                              inspect: inspect, closeUp: closeUp, charm: charm != nil, live: live) {
+                // build 29: the picture of THIS weapon's own design (build 28 showed the shared base model here, so the
+                // Ishtar Bow appeared as the Marduk Storm blaster while Battery saver was on)
+                StageArt29(blaster: blaster, skin: skin)
             } else {
                 ShowcaseRepresentable(blaster: blaster, skin: skin, inspect: inspect, charm: charm, closeUp: closeUp, fireTick: fireTick)
             }
         }
         .accessibilityIdentifier("weaponShowcase")
+        .accessibilityValue(Self.modelKey(for: blaster))
     }
 }
 
@@ -301,7 +314,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
                 kick?.light.color = UIColor(hex: 0xFFF4E8); kick?.light.intensity = 900
                 if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)] }
             }
-            guard let built = ModelLibrary.entity(b.gearKey, skin: skin) else { return }
+            guard let built = ModelLibrary.entity(WeaponShowcase.modelKey(for: b), skin: skin) else { return }
             let m = built.1
             // build 21: the charm on its slot; a close-up centres the view on it (the gun turns around the charm)
             charmPivot = nil

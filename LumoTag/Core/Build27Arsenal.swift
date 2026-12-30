@@ -120,7 +120,7 @@ enum Arsenal27 {
     }
 
     // energy blade
-    static let bladeReach: Float = 4.5
+    static let bladeReach: Float = 9   // build 29: was 4.5 m, shorter than where drones hold (4–8 m)
     static let bladeCone: Float = 0.6
     static func bladeHits(origin: SIMD3<Float>, fwd: SIMD3<Float>, candidates: [(id: Int, pos: SIMD3<Float>)]) -> [Int] {
         candidates.filter { c in
@@ -132,7 +132,7 @@ enum Arsenal27 {
     }
 
     // storm maul: flies out along the aim, hits everything near its path, then returns
-    static let maulRange: Float = 9
+    static let maulRange: Float = 12   // build 29: past the 8 m spawn band
     static let maulRadius: Float = 0.7
     static func maulHits(origin: SIMD3<Float>, dir: SIMD3<Float>, candidates: [(id: Int, pos: SIMD3<Float>)]) -> [Int] {
         let d = simd_normalize(dir)

@@ -212,7 +212,7 @@ final class PartyArena: ObservableObject {
         hud.mag = blaster.mag
         hud.weaponName = blaster.name
         hud.weaponModel = blaster.gearKey
-        hud.otherModel = loadout.other.model
+        hud.otherModel = loadout.other.gearKey
     }
 
     func stop() {

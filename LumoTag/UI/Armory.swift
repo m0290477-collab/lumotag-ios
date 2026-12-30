@@ -22,9 +22,10 @@ struct ArmoryView: View {
     /// Build 28: weapon family filter for the strip.
     @State private var cat: ArmoryCat28 = .all
 
-    init(isSheet: Bool, initialSlot: Slot = .primary) {
+    init(isSheet: Bool, initialSlot: Slot = .primary, initialWeapon: String? = nil) {
         self.isSheet = isSheet
         _slot = State(initialValue: initialSlot)
+        if let w = initialWeapon { _selected = State(initialValue: w) }
     }
 
     private var weapon: Blaster {
@@ -81,40 +82,54 @@ struct ArmoryView: View {
         let shownSkin = previewSkin ?? store.skin(for: b)
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                ZStack(alignment: .topTrailing) {
-                    WeaponShowcase(blaster: b, skin: shownSkin, inspect: inspect)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(ArmoryStage28(tint: b.rarity.color, accent: Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF)))
-                        .overlay(alignment: .bottom) { UpgradeTrack28(level: Blaster.level(tune: tune), accent: Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF)).padding(.bottom, 4) }
-                        .overlay(alignment: .topLeading) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 5) {
-                                    Text(b.name.uppercased()).font(Theme.display(18)).foregroundStyle(.white)
-                                    if shownSkin.isPro { ProBadge() }
-                                }
-                                Text(b.rarity.name).font(Theme.body(10, .heavy)).foregroundStyle(b.rarity.color)
-                                // build 27: archetype + how it fires, so every weapon reads differently at a glance
-                                ArchetypeTag27(blaster: b, showLine: true).frame(maxWidth: 230, alignment: .leading)
-                            }
+                // build 29: name, rarity and how it fires sit in their own row ABOVE the stage (build 28 drew them on
+                // top of the weapon picture, so long names and the description covered the gun)
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Text(b.name.uppercased()).font(Theme.display(17)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                            Text(b.rarity.name).font(Theme.body(10, .heavy)).foregroundStyle(b.rarity.color).lineLimit(1).fixedSize()
+                            if shownSkin.isPro { ProBadge() }
                         }
+                        ArchetypeTag27(blaster: b, showLine: true, oneLine: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("armoryWeaponTitle")
                     Button { inspect.toggle(); Haptics.shared.tap(); SFX.shared.play(.whoosh, volume: 0.4) } label: {
                         Label(inspect ? (L.lang == .ar ? "رجوع" : L.tr("Back")) : (L.lang == .ar ? "تفحّص" : L.tr("Inspect")), systemImage: inspect ? "arrow.uturn.backward" : "eye.fill")
-                            .font(Theme.body(11, .heavy)).padding(.horizontal, 10).padding(.vertical, 6)
+                            .font(Theme.body(11, .heavy)).lineLimit(1).fixedSize().padding(.horizontal, 10).padding(.vertical, 6)
                             .background(Capsule().fill(Color.black.opacity(0.45)))
                             .overlay(Capsule().strokeBorder(Theme.teal.opacity(0.7)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("inspectWeapon")
                 }
-                .frame(minHeight: 96)
+                ZStack {
+                    WeaponShowcase(blaster: b, skin: shownSkin, inspect: inspect, live: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(ArmoryStage28(tint: b.rarity.color, accent: Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF)))
+                        .padding(.bottom, 26)
+                        .overlay(alignment: .bottom) { UpgradeTrack28(level: Blaster.level(tune: tune), accent: Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF)).padding(.bottom, 2) }
+                    // build 29: preview banners float over the top of the stage instead of adding rows (on 16e the
+                    // extra rows pushed the strip off the screen)
+                    VStack(spacing: 4) {
+                        if let p = preview { previewBar(p, base) }
+                        if let ps = previewSkin { skinBar(ps, b) }
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(minHeight: 64)
                 .layoutPriority(1)
-                if let p = preview { previewBar(p, base) }
-                if let ps = previewSkin { skinBar(ps, b) }
                 attachmentsRow(base)
                 skins(for: b)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 6) {
+                // build 29: the stats scroll inside the panel and the buttons stay pinned at its foot, so the panel can
+                // never grow taller than the screen and push the weapon strip off the bottom (17 Pro Max in build 28)
+                ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 4) {
                     Text((L.lang == .ar ? "المستوى " : L.tr("LEVEL ")) + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
                     Spacer()
@@ -129,6 +144,9 @@ struct ArmoryView: View {
                 bar(L.t("stat.reload"), b.statReload, String(format: "%.1fs", b.reload(tune: tune)))
                 bar(L.t("stat.mag"), b.statMag, "\(b.mag)")
                 bar(L.t("stat.handling"), b.statHandling, "\(Int((b.statHandling * 100).rounded()))")
+                }
+                }
+                .scrollBounceBehavior(.basedOnSize)
                 if unlocked {
                     let cost = Blaster.tuneCost(next: tune + 1)
                     Button {
@@ -169,8 +187,9 @@ struct ArmoryView: View {
                     .accessibilityIdentifier("unlockEarly_\(b.id)")
                 }
             }
-            .padding(12)
-            .frame(width: 250)
+            .padding(10)
+            .frame(width: 240)
+            .frame(maxHeight: .infinity, alignment: .top)
             .background(MenuPanel())
         }
         .frame(maxHeight: .infinity)
@@ -193,7 +212,7 @@ struct ArmoryView: View {
                     } label: {
                         VStack(spacing: 2) {
                             Image(systemName: a.symbol).font(.system(size: 14, weight: .bold))
-                            Text(a.name).font(Theme.body(9, .heavy)).lineLimit(1)
+                            Text(a.name).font(Theme.body(9, .heavy)).lineLimit(1).minimumScaleFactor(0.65)
                             Text(builtIn ? (L.lang == .ar ? "مدمج" : L.tr("Built-in")) : (owned ? (on ? (L.lang == .ar ? "مركّب" : L.tr("Fitted")) : (L.lang == .ar ? "ركّب" : L.tr("Fit")))
                                  : (lvOK ? "✦\(a.price)" : L.f("common.lv", a.needsLevel))))
                                 .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : (lvOK || owned ? Theme.amber : Theme.dim))
@@ -207,6 +226,7 @@ struct ArmoryView: View {
                     .accessibilityIdentifier("att_\(a.rawValue)")
                 }
             }
+            .padding(.horizontal, 12)   // build 29: the first tile sat under the edge fade ("Glow Damper" cut on the left)
         }
         .frame(height: 50)
         .mask(EdgeFade())
@@ -263,7 +283,7 @@ struct ArmoryView: View {
     private func skins(for b: Blaster) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(WeaponSkin.catalogue) { sk in
+                ForEach(WeaponSkin.unlockOrder) { sk in
                     let owned = store.ownsSkin(sk)
                     let on = (previewSkin ?? store.skin(for: b)).id == sk.id
                     Button {
@@ -298,7 +318,7 @@ struct ArmoryView: View {
                     .accessibilityIdentifier("skin_\(sk.id)")
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 14)
         }
         .frame(height: 46)
         .mask(EdgeFade())
@@ -486,7 +506,7 @@ struct ArmoryView: View {
                 }
                 .foregroundStyle(.white)
                 // build 27: the archetype under every name (no two weapons are the same kind)
-                Text(b.arch.label).font(Theme.body(7.5, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(b.archLabel).font(Theme.body(7.5, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(Color(hex: GearCatalog.design(b.gearKey)?.accent ?? 0x3DF5FF))
             }
             .padding(5)
