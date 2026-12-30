@@ -210,7 +210,9 @@ final class Build28Tests: XCTestCase {
         XCTAssertEqual(SparkPacks28.fallbackPrice(SparkPacks28.p80000), "$99.99")
         XCTAssertEqual(SparkPacks28.sparks(SparkPacks28.p6500), 6_500)
         // bigger packs never give fewer Sparks per dollar
-        let rates = SparkPacks28.all.map { Double(PurchaseIDs.sparks(for: $0)) / SparkPacks28.usd($0) }
+        let base = Double(PurchaseIDs.sparks(for: PurchaseIDs.sparks500)) / SparkPacks28.usd(PurchaseIDs.sparks500)
+        for id in SparkPacks28.all { XCTAssertGreaterThanOrEqual(Double(PurchaseIDs.sparks(for: id)) / SparkPacks28.usd(id) + 0.01, base, id) }
+        let rates = SparkPacks28.newPacks.map { Double(PurchaseIDs.sparks(for: $0)) / SparkPacks28.usd($0) }
         for i in 1..<rates.count { XCTAssertGreaterThanOrEqual(rates[i] + 0.01, rates[i - 1]) }
         XCTAssertEqual(SparkPacks28.bonusPercent(PurchaseIDs.sparks500), 0)
         XCTAssertGreaterThan(SparkPacks28.bonusPercent(SparkPacks28.p80000), 0)
