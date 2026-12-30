@@ -113,7 +113,7 @@ struct PickupPrompt: View {
             }
             .foregroundStyle(.black)
             .padding(.horizontal, 10).frame(width: 120, height: 40)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xFFC13D)))
+            .background(ChamferRect33(cut: 3.6).fill(Color(hex: 0xFFC13D)))
         }
         .accessibilityIdentifier("pickupButton")
     }
@@ -138,8 +138,8 @@ struct HomePlayPanel: View {
                         Image(systemName: g.symbol).font(.system(size: 12, weight: .bold))
                             .frame(maxWidth: .infinity).frame(height: 26)
                             .foregroundStyle(group == g ? .white : .white.opacity(0.6))
-                            .background(RoundedRectangle(cornerRadius: 7).fill(group == g ? Theme.teal.opacity(0.3) : Color.white.opacity(0.05)))
-                            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(group == g ? Theme.teal : .clear))
+                            .background(ChamferRect33(cut: 4.2).fill(group == g ? Theme.teal.opacity(0.3) : Color.white.opacity(0.05)))
+                            .overlay(ChamferRect33(cut: 4.2).strokeBorder(group == g ? Theme.teal : .clear))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(g.title)
@@ -183,7 +183,7 @@ struct HomePlayPanel: View {
         Button { Haptics.shared.tap(); open(group) } label: {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: sym).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 26, height: 26).background(RoundedRectangle(cornerRadius: 7).fill(tint))
+                    .frame(width: 26, height: 26).background(ChamferRect33(cut: 4.2).fill(tint))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Theme.body(11, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                     // build 24: two lines and a little scaling instead of a cut-off subtitle
@@ -193,7 +193,7 @@ struct HomePlayPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.06)))
+            .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.06)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -225,8 +225,8 @@ struct ArenaModeGrid: View {
                         }
                         .padding(10)
                         .frame(width: 168, height: 210)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: m.hex), Color(hex: m.hex).opacity(0.45)], startPoint: .top, endPoint: .bottom)))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.35)))
+                        .background(ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Obsidian33.modeTint, Obsidian33.modeTint.opacity(0.45)], startPoint: .top, endPoint: .bottom)))
+                        .overlay(ChamferRect33(cut: 3.6).strokeBorder(Color.white.opacity(0.35)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("arena_\(m.rawValue)")
@@ -259,7 +259,7 @@ struct ArenaIntroCard: View {
             Color.black.opacity(0.6).ignoresSafeArea().onTapGesture { close() }
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 8) {
-                    Image(systemName: mode.symbol).font(.system(size: 44, weight: .bold)).foregroundStyle(Color(hex: mode.hex))
+                    Image(systemName: mode.symbol).font(.system(size: 44, weight: .bold)).foregroundStyle(Obsidian33.modeTint)
                     Text(mode.title).font(Theme.title(18)).foregroundStyle(.white).multilineTextAlignment(.center)
                     if mode.usesRobots {
                         Label(ar ? "روبوتات بس — بدون دم" : L.tr("Robots only — no blood"), systemImage: "cpu").font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim)
@@ -282,8 +282,7 @@ struct ArenaIntroCard: View {
                                         Text(d.name).font(Theme.body(11, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                                     }
                                     .frame(maxWidth: .infinity).frame(height: 30)
-                                    .foregroundStyle(diff == d ? .black : .white.opacity(open ? 1 : 0.45))
-                                    .background(RoundedRectangle(cornerRadius: 5).fill(diff == d ? Theme.teal : Color.white.opacity(0.08)))
+                                    .obsidianSelect33(diff == d, enabled: open)   // build 33
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("difficulty_\(d.rawValue)")
@@ -317,8 +316,8 @@ struct ArenaIntroCard: View {
             }
             .padding(18)
             .frame(maxWidth: 640)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: mode.hex).opacity(0.6)))
+            .background(ChamferRect33(cut: 4.8).fill(Theme.navy))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(Obsidian33.modeTint.opacity(0.6)))
             .padding(16)
         }
     }
@@ -412,7 +411,7 @@ struct HomeProfileCard24: View {
                             NumberBar(value: Double(p), total: Double(ch.goal), tint: p >= ch.goal ? Theme.lime : Theme.amber)
                         }
                         .padding(5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.05)))
+                        .background(ChamferRect33(cut: 4.2).fill(Color.white.opacity(0.05)))
                     }
                     let w = store.weeklyChallenges
                     let wd = w.filter { store.dailyProgress($0) >= $0.goal }.count
@@ -463,7 +462,7 @@ struct HomeProfileCard24: View {
                     }
                     .font(Theme.body(11, .heavy)).foregroundStyle(.white)
                     .padding(.horizontal, 9).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
+                    .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("progressButton")
@@ -471,7 +470,7 @@ struct HomeProfileCard24: View {
                     Button { spin() } label: {
                         Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11, .heavy))
                             .frame(maxWidth: .infinity).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                            .background(ChamferRect33(cut: 3).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                             .foregroundStyle(.black)
                     }
                     .buttonStyle(.plain)
@@ -485,11 +484,11 @@ struct HomeProfileCard24: View {
             ZStack {
                 MenuPanel()
                 if let bg = store.equippedLook(.background) {
-                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 6))
+                    BackgroundArt(look: bg).opacity(0.45).clipShape(ChamferRect33(cut: 3.6))
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(ChamferRect33(cut: 3.6))
         .onAppear { store.rollSeason() }
         .accessibilityIdentifier("homeProfile")
     }
@@ -509,7 +508,7 @@ struct HomeProfileCard24: View {
             Text(name).font(Theme.body(7.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.5)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.05)))
+        .background(ChamferRect33(cut: 4.2).fill(Color.white.opacity(0.05)))
     }
 
     private func chip(_ sym: String, _ text: String, _ tint: Color) -> some View {
@@ -560,7 +559,7 @@ struct NameTierPicker: View {
                         }
                     }
                     .padding(.horizontal, 8).frame(minHeight: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(open ? 0.07 : 0.03)))
+                    .background(ChamferRect33(cut: 3).fill(Color.white.opacity(open ? 0.07 : 0.03)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("nameTier_\(t.rawValue)")
@@ -692,7 +691,7 @@ struct Build24AccountSection: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(0.05)))
     }
 }
 
@@ -725,7 +724,7 @@ struct HUDLayoutPreview: View {
                     .position(x: l.reload.midX + dx, y: l.reload.midY + dy)
                 AmmoView(rounds: 29, mag: 30, reload: nil, weapon: "w_ar", name: "Saqr")
                     .frame(width: l.ammo.width, height: l.ammo.height).position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
-                RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)).frame(width: l.switchRow.width, height: l.switchRow.height)
+                ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.4)).frame(width: l.switchRow.width, height: l.switchRow.height)
                     .position(x: l.switchRow.midX + dx, y: l.switchRow.midY + dy)
             }
         }

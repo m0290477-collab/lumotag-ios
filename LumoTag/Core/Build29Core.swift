@@ -29,15 +29,17 @@ extension WeaponSkin {
 /// its dark readable plates and only takes the accents.
 enum Sunset29 {
     // build 30: the accent formerly called teal is signal amber; the rest is charcoal + brass hairlines
-    static let teal: UInt32 = 0xE8A93E
-    static let tealDeep: UInt32 = 0xA86E1C
-    static let amber: UInt32 = 0xFFB547
-    static let ember: UInt32 = 0xFF7A2F
-    static let gold: UInt32 = 0xE2B04A
-    static let bronze: UInt32 = 0x8A5A2B
-    static let panelTop: UInt32 = 0x1A1815
-    static let panelBottom: UInt32 = 0x0D0C0B
-    static let violet: UInt32 = 0x4A2A6A
+    // build 33 Obsidian & Gold (b30 values: teal 0xE8A93E, tealDeep 0xA86E1C, amber 0xFFB547, ember 0xFF7A2F,
+    // gold 0xE2B04A, bronze 0x8A5A2B, panels 0x1A1815 / 0x0D0C0B, violet 0x4A2A6A)
+    static let teal: UInt32 = 0xD4AF5A
+    static let tealDeep: UInt32 = 0x8A6A2E
+    static let amber: UInt32 = 0xE6C574
+    static let ember: UInt32 = 0xC9963E
+    static let gold: UInt32 = 0xD4AF5A
+    static let bronze: UInt32 = 0x6E5428
+    static let panelTop: UInt32 = 0x1A1A1E
+    static let panelBottom: UInt32 = 0x0C0C0E
+    static let violet: UInt32 = 0x2A2622
     /// Drifting sand: count by power state (none when Battery saver / Reduce Motion / snapshots).
     static func sandCount(saver: Bool, reduceMotion: Bool) -> Int { 0 }   // build 30: no drifting particles (perf + premium)
 }

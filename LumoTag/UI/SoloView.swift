@@ -239,7 +239,7 @@ private struct SoloStage: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.62)))   // build 24: darker so real text behind it (a TV screen) never shows through
+                    .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.62)))   // build 24: darker so real text behind it (a TV screen) never shows through
                     // build 16: the shield bar sits up here, under the wave panel (at the bottom it covered the gun)
                     if showsShield {
                         HealthBar(value: hud.shield, max: hud.maxShield, compact: true)
@@ -286,6 +286,16 @@ private struct SoloStage: View {
                 StreakBannerView(call: s).id(s.id).offset(y: -96)
             }
             CountdownCinematic(value: hud.countdown)
+            if hud.portalIntro && !hud.over {
+                // build 33: skip the obsidian gate's opening sequence
+                VStack {
+                    Button { game.skipPortal() } label: { PortalSkipChip33() }
+                        .accessibilityIdentifier("skipPortal")
+                    Spacer()
+                }
+                .padding(.top, 52)
+                .transition(.opacity)
+            }
             CaptionsLayer()   // build 17: optional sound captions
 
             if let b = hud.banner, !hud.over, !minimal {
@@ -429,8 +439,8 @@ private struct SoloStage: View {
                     Button { game.inspect() } label: {
                         Image(systemName: "eye.fill").font(.system(size: 12, weight: .bold))
                             .frame(width: 34, height: l.switchRow.height)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
+                            .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.4)))
+                            .overlay(ChamferRect33(cut: 3.6).strokeBorder(Color.white.opacity(0.3)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("inspectButton")
@@ -440,8 +450,8 @@ private struct SoloStage: View {
                             WeaponThumb(model: hud.otherModel, height: 20)
                         }
                         .frame(maxWidth: .infinity).frame(height: l.switchRow.height)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
+                        .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.4)))
+                        .overlay(ChamferRect33(cut: 3.6).strokeBorder(Color.white.opacity(0.3)))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("switchButton")
@@ -522,8 +532,8 @@ private struct SoloStage: View {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 10, weight: .bold))
                 }
                 .frame(width: w - 12, height: 40)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.3)))
+                .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.4)))
+                .overlay(ChamferRect33(cut: 3.6).strokeBorder(Color.white.opacity(0.3)))
             }
             .foregroundStyle(.white)
             .accessibilityIdentifier("switchButton")
@@ -564,8 +574,8 @@ private struct SoloStage: View {
                             if game.engine.level(p) > 0 { PillLabel(text: "×\(game.engine.level(p) + 1)", color: Theme.amber) }
                         }
                         .frame(width: 170, height: 150)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.lime.opacity(0.5)))
+                        .background(ChamferRect33(cut: 4.8).fill(Color.white.opacity(0.07)))
+                        .overlay(ChamferRect33(cut: 4.8).strokeBorder(Theme.lime.opacity(0.5)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("perk_\(p.rawValue)")
@@ -573,39 +583,18 @@ private struct SoloStage: View {
             }
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.92)))
+        .background(ChamferRect33(cut: 4.8).fill(Theme.bg.opacity(0.92)))
     }
 
     private var pauseMenu: some View {
-        VStack(spacing: 14) {
-            Text(L.t("solo.pause")).font(Theme.title(28))
-            if game.hud.cameraFailed {
-                Text(L.lang == .ar ? "الكاميرا وكفت. إذا ما رجعت بعد «كمّل»، اطلع وارجع للعبة." : L.tr("The camera stopped. If it does not come back after Resume, leave and start again."))
-                    .font(Theme.body(13, .semibold)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
-            }
-            Button(L.t("solo.resume")) { game.setPaused(false) }.buttonStyle(NeonButtonStyle(color: Theme.lime))
-                .accessibilityIdentifier("resumeButton")
-            // build 18: restart the run and open Settings without leaving the match
-            if PauseRule.canRestart(online: OnlineSession.current != nil, over: game.hud.over) {
-                Button(L.lang == .ar ? "إعادة من البداية" : L.tr("Restart")) { game.setPaused(false); onAgain() }
-                    .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-                    .accessibilityIdentifier("restartButton")
-            }
-            Button(L.t("home.settings")) { showSettings = true }
-                .buttonStyle(NeonButtonStyle(color: Theme.amber, filled: false))
-                .accessibilityIdentifier("pauseSettings")
-            // build 28: edit the HUD (move / resize / fade every button) without leaving the match
-            Button(L.lang == .ar ? "ترتيب الأزرار" : L.tr("Edit HUD")) { showHUDEditor = true }
-                .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
-                .accessibilityIdentifier("pauseEditHUD")
-            Button(L.t("common.leave")) {
-                if game.hud.over { onExit() } else { Haptics.shared.tap(); confirmLeave = true }
-            }.buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))
-                .accessibilityIdentifier("leaveButton")
-        }
-        .padding(24)
-        .frame(maxWidth: 320)
-        .background(ZStack { RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.94)); BronzePanel29() })   // build 29 theme
+        // build 33: one shared pause card (also drawn by the snapshot tests)
+        PauseCard33(cameraFailed: game.hud.cameraFailed,
+                    canRestart: PauseRule.canRestart(online: OnlineSession.current != nil, over: game.hud.over),
+                    resume: { game.setPaused(false) },
+                    restart: { game.setPaused(false); onAgain() },
+                    settings: { showSettings = true },
+                    editHUD: { showHUDEditor = true },
+                    leave: { if game.hud.over { onExit() } else { Haptics.shared.tap(); confirmLeave = true } })
     }
 
     private func overCard(_ hud: SoloGame.HUD) -> some View {
@@ -730,9 +719,51 @@ struct MissionList: View {
             }
             .padding(.horizontal, 7).padding(.vertical, 4)
             .frame(maxWidth: 190, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.3)))
+            .background(ChamferRect33(cut: 4.2).fill(Color.black.opacity(0.3)))
             .allowsHitTesting(false)
             .accessibilityIdentifier("missions")
         }
+    }
+}
+
+/// Build 33: the pause card in the obsidian & gold look: serif title, one gold primary (Resume), the rest as quiet
+/// hairline rows, inside the engraved obsidian panel.
+struct PauseCard33: View {
+    var cameraFailed = false
+    var canRestart = true
+    var resume: () -> Void
+    var restart: () -> Void
+    var settings: () -> Void
+    var editHUD: () -> Void
+    var leave: () -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(L.t("solo.pause")).font(Theme.title(26)).foregroundStyle(Color(hex: Obsidian33.goldHi))
+            EngravedRule33().frame(width: 160)
+            if cameraFailed {
+                Text(L.lang == .ar ? "الكاميرا وكفت. إذا ما رجعت بعد «كمّل»، اطلع وارجع للعبة." : L.tr("The camera stopped. If it does not come back after Resume, leave and start again."))
+                    .font(Theme.body(13, .semibold)).foregroundStyle(Theme.amber).multilineTextAlignment(.center)
+            }
+            Button(L.t("solo.resume"), action: resume).buttonStyle(NeonButtonStyle(color: Theme.lime))
+                .accessibilityIdentifier("resumeButton")
+            // build 18: restart the run and open Settings without leaving the match
+            if canRestart {
+                Button(L.lang == .ar ? "إعادة من البداية" : L.tr("Restart"), action: restart)
+                    .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+                    .accessibilityIdentifier("restartButton")
+            }
+            Button(L.t("home.settings"), action: settings)
+                .buttonStyle(NeonButtonStyle(color: Theme.amber, filled: false))
+                .accessibilityIdentifier("pauseSettings")
+            // build 28: edit the HUD (move / resize / fade every button) without leaving the match
+            Button(L.lang == .ar ? "ترتيب الأزرار" : L.tr("Edit HUD"), action: editHUD)
+                .buttonStyle(NeonButtonStyle(color: Theme.cyan, filled: false))
+                .accessibilityIdentifier("pauseEditHUD")
+            Button(L.t("common.leave"), action: leave).buttonStyle(NeonButtonStyle(color: Theme.magenta, filled: false))
+                .accessibilityIdentifier("leaveButton")
+        }
+        .padding(22)
+        .frame(maxWidth: 320)
+        .background(ObsidianPanel33(emphasis: true))
     }
 }

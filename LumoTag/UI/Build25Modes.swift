@@ -24,10 +24,12 @@ struct ModeArt: View {
     var body: some View {
         GeometryReader { g in
             ZStack {
-                LinearGradient(colors: [Color(hex: mode.hex).opacity(0.7), Color(hex: 0x060B22)], startPoint: .topTrailing, endPoint: .bottomLeading)
+                LinearGradient(colors: [Obsidian33.modeTint.opacity(0.5), Color(hex: 0x08080A)], startPoint: .topTrailing, endPoint: .bottomLeading)
                 if let ui = ModeArt.image(mode.art) {
+                    // build 33: gold duotone so the colourful key art sits inside the obsidian & gold look
                     Image(uiImage: ui).resizable().interpolation(.high).scaledToFill()
                         .frame(width: g.size.width, height: g.size.height)
+                        .goldGrade33()
                 }
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -55,8 +57,8 @@ struct ModeChip: View {
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 6).frame(height: 18)
-        .background(Capsule().fill(Color.black.opacity(0.45)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16)))
+        .background(ChamferRect33(cut: 3).fill(Color.black.opacity(0.55)))   // build 33
+        .overlay(ChamferRect33(cut: 3).strokeBorder(Obsidian33.lineSoft, lineWidth: 1))
         .fixedSize()
         .environment(\.layoutDirection, L.lang.isRTL ? .rightToLeft : .leftToRight)
     }
@@ -118,7 +120,7 @@ struct HomeHeroTile25: View {
                     ModeArt(mode: m)
                     LinearGradient(colors: [.clear, Color.black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(m.group.title.uppercased()).font(Theme.body(9, .black)).foregroundStyle(Color(hex: m.hex))
+                        Text(m.group.title.uppercased()).font(Theme.body(9, .black)).foregroundStyle(Obsidian33.modeTint)
                         Text(m.title.uppercased()).font(Theme.display(17)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
                             .shadow(color: .black.opacity(0.7), radius: 3)
                         Text(m.line).font(Theme.body(10, .semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
@@ -127,7 +129,7 @@ struct HomeHeroTile25: View {
                             ModeChip(symbol: "person.2.fill", text: m.players)
                             ModeChip(symbol: "clock.fill", text: ModeInfo25.minutes(m))
                         }
-                        ModeChip(symbol: "gauge.with.dots.needle.33percent", text: m.difficulty, tint: Color(hex: m.hex))
+                        ModeChip(symbol: "gauge.with.dots.needle.33percent", text: m.difficulty, tint: Obsidian33.modeTint)
                     }
                     .padding(9)
                     if let r = m.ribbon { ModeRibbon(ribbon: r).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(7) }
@@ -137,10 +139,10 @@ struct HomeHeroTile25: View {
                         .background(Capsule().fill(Color.black.opacity(0.5)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(7)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: m.hex).opacity(0.8), lineWidth: 1.5))
-                .shadow(color: Color(hex: m.hex).opacity(0.45), radius: 10)
-                .contentShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(ChamferRect33(cut: 3.6))
+                .overlay(ChamferRect33(cut: 3.6).strokeBorder(Obsidian33.modeTint.opacity(0.8), lineWidth: 1.5))
+                .shadow(color: Obsidian33.modeTint.opacity(0.45), radius: 10)
+                .contentShape(ChamferRect33(cut: 3.6))
             }
             .buttonStyle(PressScale())
             .accessibilityIdentifier("heroTile")
@@ -155,7 +157,7 @@ struct HomeHeroTile25: View {
                         }
                         .frame(maxWidth: .infinity).frame(height: 30)
                         .foregroundStyle(m.group == g ? .white : .white.opacity(0.6))
-                        .background(RoundedRectangle(cornerRadius: 7).fill(m.group == g ? Theme.teal.opacity(0.3) : Color.white.opacity(0.05)))
+                        .background(ChamferRect33(cut: 4.2).fill(m.group == g ? Theme.teal.opacity(0.3) : Color.white.opacity(0.05)))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(g.title)
@@ -262,9 +264,9 @@ struct ModePicker25: View {
                 } label: {
                     Label(g.title, systemImage: g.symbol).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         .padding(.horizontal, 10).frame(height: 30)
-                        .foregroundStyle(group == g ? .white : .white.opacity(0.65))
-                        .background(Capsule().fill(group == g ? Theme.teal.opacity(0.3) : Color.white.opacity(0.06)))
-                        .overlay(Capsule().strokeBorder(group == g ? Theme.teal : .clear))
+                        .foregroundStyle(group == g ? Color(hex: Obsidian33.goldHi) : Theme.text.opacity(0.6))
+                        .background(ChamferRect33(cut: 5).fill(group == g ? Color(hex: Obsidian33.gold).opacity(0.12) : Color.black.opacity(0.35)))
+                        .overlay(ChamferRect33(cut: 5).strokeBorder(group == g ? Obsidian33.line : Obsidian33.lineFaint, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("modeTab_\(g.rawValue)")
@@ -294,7 +296,7 @@ struct ModePicker25: View {
             // page dots
             HStack(spacing: 5) {
                 ForEach(modes) { m in
-                    Capsule().fill(m.id == sel.id ? Color(hex: m.hex) : Color.white.opacity(0.3))
+                    Capsule().fill(m.id == sel.id ? Obsidian33.modeTint : Color.white.opacity(0.3))
                         .frame(width: m.id == sel.id ? 16 : 6, height: 6)
                 }
             }
@@ -328,19 +330,19 @@ struct ModePicker25: View {
                     }
                     .foregroundStyle(.white)
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
+                    .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.55)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("lock_\(m.id)")
                 }
                 if let r = m.ribbon, !locked { ModeRibbon(ribbon: r).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(7) }
             }
             .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color(hex: m.hex) : Color.white.opacity(0.2), lineWidth: selected ? 2.5 : 1))
-            .shadow(color: selected ? Color(hex: m.hex).opacity(0.7) : .clear, radius: selected ? 14 : 0)
+            .clipShape(ChamferRect33(cut: 4.8))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(selected ? Obsidian33.modeTint : Color.white.opacity(0.2), lineWidth: selected ? 2.5 : 1))
+            .shadow(color: selected ? Obsidian33.modeTint.opacity(0.7) : .clear, radius: selected ? 14 : 0)
             .scaleEffect(selected ? 1.0 : 0.9)
             .animation(.spring(response: 0.3, dampingFraction: 0.75), value: selected)
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(ChamferRect33(cut: 4.8))
         }
         .buttonStyle(PressScale())
         .accessibilityIdentifier("mode_\(m.id)")
@@ -352,14 +354,14 @@ struct ModePicker25: View {
         let locked = m.locked(level: store.level)
         return VStack(alignment: .leading, spacing: compact ? 5 : 8) {
             HStack(spacing: 6) {
-                Image(systemName: m.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(Color(hex: m.hex))
+                Image(systemName: m.symbol).font(.system(size: 14, weight: .bold)).foregroundStyle(Obsidian33.modeTint)
                 Text(m.title).font(Theme.title(compact ? 15 : 17)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
             }
             Text(m.line).font(Theme.body(11, .semibold)).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 4) {
                 ModeChip(symbol: "person.2.fill", text: m.players)
                 ModeChip(symbol: "clock.fill", text: ModeInfo25.minutes(m))
-                ModeChip(symbol: "gauge.with.dots.needle.33percent", text: m.difficulty, tint: Color(hex: m.hex))
+                ModeChip(symbol: "gauge.with.dots.needle.33percent", text: m.difficulty, tint: Obsidian33.modeTint)
             }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -387,7 +389,7 @@ struct ModePicker25: View {
         }
         .padding(12)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(MenuPanel(tint: Color(hex: m.hex)))
+        .background(MenuPanel(tint: Obsidian33.modeTint))
         // build 31: the text swaps at once (the 0.2 s cross-fade drew two modes' rules on top of each other)
         .transaction { $0.animation = nil }
     }

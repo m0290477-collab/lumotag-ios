@@ -104,8 +104,8 @@ struct FinishesPanel: View {
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.teal.opacity(0.18) : Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.teal : (sk.isPremium ? Theme.gold.opacity(0.5) : Color.white.opacity(0.08)), lineWidth: on ? 1.5 : 1))
+            .background(ChamferRect33(cut: 3.6).fill(on ? Theme.teal.opacity(0.18) : Color.white.opacity(0.05)))
+            .overlay(ChamferRect33(cut: 3.6).strokeBorder(on ? Theme.teal : (sk.isPremium ? Theme.gold.opacity(0.5) : Color.white.opacity(0.08)), lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -140,8 +140,8 @@ struct FinishesPanel: View {
             HStack(spacing: 4) {
                 let cols: [UInt32] = [sk.tint ?? 0x3A3D45, sk.colorB, sk.colorC]
                 ForEach(0..<3, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 3).fill(Color(hex: cols[i])).frame(width: 18, height: 9)
-                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.3)))
+                    ChamferRect33(cut: 1.8).fill(Color(hex: cols[i])).frame(width: 18, height: 9)
+                        .overlay(ChamferRect33(cut: 1.8).strokeBorder(Color.white.opacity(0.3)))
                 }
                 Spacer()
                 if sk.metallic > 0.5 { Text(ar ? "معدني" : L.tr("Metallic")).font(Theme.body(9, .heavy)).foregroundStyle(Theme.dim) }
@@ -151,8 +151,8 @@ struct FinishesPanel: View {
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.22)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.teal.opacity(0.35)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.22)))
+        .overlay(ChamferRect33(cut: 3.6).strokeBorder(Theme.teal.opacity(0.35)))
     }
 
     private func action(_ sk: WeaponSkin, _ st: FinishState) -> some View {
@@ -179,8 +179,8 @@ struct FinishesPanel: View {
         } label: {
             Text(title).font(Theme.body(MenuMetrics.body, .heavy))
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 5).fill(enabled ? tint.opacity(0.28) : Color.white.opacity(0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(enabled ? tint : .clear))
+                .background(ChamferRect33(cut: 3).fill(enabled ? tint.opacity(0.28) : Color.white.opacity(0.06)))
+                .overlay(ChamferRect33(cut: 3).strokeBorder(enabled ? tint : .clear))
                 .foregroundStyle(enabled ? .white : Theme.dim)
         }
         .buttonStyle(.plain)
@@ -202,8 +202,8 @@ struct TopChip: View {
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(Capsule().fill(Color.black.opacity(0.45)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16)))
+        .background(ChamferRect33(cut: 5).fill(Obsidian33.tileFill))   // build 33
+        .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.lineSoft, lineWidth: 1))
         .environment(\.layoutDirection, .leftToRight)
     }
 }

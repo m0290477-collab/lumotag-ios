@@ -157,7 +157,7 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
             key.look(at: [0, 0, 0], from: [0.5, 1.6, 1.0], relativeTo: nil)
             let rim = DirectionalLight()
             rim.light.intensity = 2600
-            rim.light.color = UIColor(hex: 0x6FE3FF)
+            rim.light.color = UIColor(hex: 0xFFD9A0)   // build 33 warm gold rim (b10 cyan)
             rim.look(at: .zero, from: [-1, 0.5, -0.9], relativeTo: nil)
             let kick = DirectionalLight()
             kick.light.intensity = 900
@@ -182,26 +182,26 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
         private func buildStage() {
             // glossy dark pedestal disc
             var floor = PhysicallyBasedMaterial()
-            floor.baseColor = .init(tint: UIColor(hex: 0x0D1430))
+            floor.baseColor = .init(tint: UIColor(hex: 0x0B0B0D))   // build 33 obsidian
             floor.metallic = .init(floatLiteral: 0.9)
             floor.roughness = .init(floatLiteral: 0.28)
             let disc = ModelEntity(mesh: .generatePlane(width: 0.72, depth: 0.72, cornerRadius: 0.36), materials: [floor])
             disc.position = [0, -0.16, 0]
             stage.addChild(disc)
             if let t = ModelLibrary.texture("fx_ring") {
-                let ring = ModelEntity(mesh: .generatePlane(width: 0.76, depth: 0.76), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)])
+                let ring = ModelEntity(mesh: .generatePlane(width: 0.76, depth: 0.76), materials: [FX.sprite(t, color: UIColor(hex: 0xD4AF5A), alpha: 0.85)])
                 ring.position = [0, -0.158, 0]
                 stage.addChild(ring)
                 ringEntity = ring
             }
             if let g = ModelLibrary.texture("fx_glow") {
-                let pool = ModelEntity(mesh: .generatePlane(width: 1.1, depth: 1.1), materials: [FX.sprite(g, color: UIColor(hex: 0x2A6BFF), alpha: 0.45)])
+                let pool = ModelEntity(mesh: .generatePlane(width: 1.1, depth: 1.1), materials: [FX.sprite(g, color: UIColor(hex: 0x8A6A2E), alpha: 0.40)])
                 pool.position = [0, -0.161, 0]
                 stage.addChild(pool)
             }
             // soft light shafts from above
             if let shaft = ModelLibrary.texture("fx_shaft") {
-                for (x, tilt, c) in [(-0.32, 0.16, UIColor(hex: 0x6FE3FF)), (0.0, 0.0, UIColor.white), (0.34, -0.18, UIColor(hex: 0xB89CFF))] as [(Float, Float, UIColor)] {
+                for (x, tilt, c) in [(-0.32, 0.16, UIColor(hex: 0xFFE2A8)), (0.0, 0.0, UIColor.white), (0.34, -0.18, UIColor(hex: 0xE6C574))] as [(Float, Float, UIColor)] {
                     let s = ModelEntity(mesh: .generatePlane(width: 0.34, height: 1.3), materials: [FX.sprite(shaft, color: c, alpha: 0.16)])
                     s.position = [x, 0.42, -0.35]
                     s.orientation = simd_quatf(angle: tilt, axis: [0, 0, 1])
@@ -310,9 +310,9 @@ private struct ShowcaseRepresentable: UIViewRepresentable {
                 kick?.light.color = UIColor(hex: s.colorC); kick?.light.intensity = 1600
                 if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: g), alpha: 0.95)] }
             } else {
-                rim?.light.color = UIColor(hex: 0x6FE3FF); rim?.light.intensity = 2600
+                rim?.light.color = UIColor(hex: 0xFFD9A0); rim?.light.intensity = 2600
                 kick?.light.color = UIColor(hex: 0xFFF4E8); kick?.light.intensity = 900
-                if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.85)] }
+                if let t = ModelLibrary.texture("fx_ring") { ringEntity?.model?.materials = [FX.sprite(t, color: UIColor(hex: 0xD4AF5A), alpha: 0.85)] }
             }
             guard let built = ModelLibrary.entity(WeaponShowcase.modelKey(for: b), skin: skin) else { return }
             let m = built.1

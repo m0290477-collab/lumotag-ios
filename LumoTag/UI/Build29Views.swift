@@ -42,10 +42,14 @@ struct SunsetBackdrop29: View {
     var scene: String
     var animated = true
     var body: some View {
+        // build 33: the obsidian temple backdrop everywhere (owner's pick); nothing animates
+        ObsidianBackdrop33(scene: scene)
+    }
+    var sunset29: some View {
         GeometryReader { g in
             ZStack {
                 LinearGradient(colors: [Color(hex: 0x3A1E4A), Color(hex: 0xE06A2E), Color(hex: 0x5A3418)], startPoint: .top, endPoint: .bottom)
-                if let ui = MenuArt26.ui("sunset29_bg") {
+                if let ui = MenuArt26.ui("obsidian33_bg") {
                     Image(uiImage: ui).resizable().interpolation(.high).scaledToFill()
                         .frame(width: g.size.width, height: g.size.height).clipped()
                 }
@@ -102,18 +106,17 @@ struct BronzePanel29: View {
     var tint: Color = Color(hex: Sunset29.teal)
     var body: some View {
         // build 30: charcoal panel + hairline + a short accent tick at the top-left (no bronze frame, no glow)
-        RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous)
-            .fill(Premium30.panelFill)
-            .overlay(RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous).strokeBorder(Premium30.hairline, lineWidth: 1))
-            .overlay(alignment: .topLeading) {
-                Rectangle().fill(tint.opacity(0.9)).frame(width: 28, height: 2).padding(.leading, 12)
-            }
+        // build 33: the obsidian panel (black stone, engraved gold lines, gold corner ticks)
+        ObsidianPanel33()
     }
 }
 
 /// Teal hexagon-ended PLAY shape with a gold rim (theme 29).
 struct HexPlate29: Shape {
     func path(in r: CGRect) -> Path {
+        GoldPlate33().path(in: r)   // build 33
+    }
+    func hexPath(in r: CGRect) -> Path {
         let k = min(r.height * 0.42, r.width * 0.12)
         var p = Path()
         p.move(to: CGPoint(x: r.minX + k, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - k, y: r.minY))

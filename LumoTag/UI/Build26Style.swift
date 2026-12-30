@@ -49,13 +49,14 @@ struct Glass26: ViewModifier {
     var selected = false
     func body(content: Content) -> some View {
         content
+            // build 33: a black stone tile with an engraved gold hairline; selected = brighter gold rim + faint gold wash
             .background(
-                RoundedRectangle(cornerRadius: Premium30.corner(radius), style: .continuous)
-                    .fill(Color.white.opacity(selected ? 0.10 : 0.045))
+                ChamferRect33(cut: min(5, max(3, radius * 0.4))).fill(Obsidian33.tileFill)
+                    .overlay(ChamferRect33(cut: min(5, max(3, radius * 0.4))).fill(Color(hex: Obsidian33.gold).opacity(selected ? 0.10 : 0)))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: Premium30.corner(radius), style: .continuous)
-                    .strokeBorder(selected ? (tint ?? Theme.cyan).opacity(0.85) : Premium30.hairline, lineWidth: 1)
+                ChamferRect33(cut: min(5, max(3, radius * 0.4)))
+                    .strokeBorder(selected ? (tint ?? Theme.cyan).opacity(0.9) : Premium30.hairline, lineWidth: selected ? 1.2 : 1)
             )
     }
 }
@@ -86,9 +87,10 @@ struct GearArt: View {
         // had a purple space background)
         GeometryReader { g in
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x3A2214).opacity(0.55), Color(hex: 0x120B08).opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                RadialGradient(colors: [blaster.rarity.color.opacity(0.35), .clear], center: UnitPoint(x: 0.5, y: 0.55), startRadius: 4, endRadius: max(g.size.width, g.size.height) * 0.5)
-                Ellipse().fill(RadialGradient(colors: [Color(hex: Sunset29.teal).opacity(0.55), .clear], center: .center, startRadius: 2, endRadius: g.size.width * 0.3))
+                // build 33: black stone stage with a warm gold pool of light (b29: warm brown + teal pool)
+                LinearGradient(colors: [Color(hex: 0x16161A).opacity(0.75), Color(hex: 0x070708).opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [Color(hex: Obsidian33.gold).opacity(0.16), .clear], center: UnitPoint(x: 0.5, y: 0.55), startRadius: 4, endRadius: max(g.size.width, g.size.height) * 0.5)
+                Ellipse().fill(RadialGradient(colors: [Color(hex: Sunset29.teal).opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: g.size.width * 0.3))
                     .frame(width: g.size.width * 0.6, height: g.size.height * 0.12).position(x: g.size.width / 2, y: g.size.height * 0.8)
                 StageArt29(blaster: blaster, skin: nil)
             }
@@ -105,12 +107,17 @@ struct TopTab26: View {
     var tint: Color
     var body: some View {
         VStack(spacing: 3) {
+            // build 33: serif capitals, gold when selected, a thin gold rule with a small diamond
             Text(title.uppercased())
-                .font(.system(size: MenuMetrics.tab, weight: .bold, design: .default)).italic()
-                .foregroundStyle(selected ? .white : .white.opacity(0.55))
+                .font(Obsidian33.serif(MenuMetrics.tab + 0.5, .medium))
+                .foregroundStyle(selected ? Color(hex: Obsidian33.goldHi) : Color(hex: Obsidian33.ivory).opacity(0.55))
                 .lineLimit(1).minimumScaleFactor(0.7)
-            Capsule().fill(selected ? tint : .clear).frame(height: 2.5)
-                .shadow(color: selected ? tint : .clear, radius: 4)
+            ZStack {
+                Rectangle().fill(selected ? LinearGradient(colors: [.clear, Color(hex: Obsidian33.gold), .clear], startPoint: .leading, endPoint: .trailing)
+                                          : LinearGradient(colors: [.clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1.2)
+                if selected { Rectangle().fill(Color(hex: Obsidian33.gold)).frame(width: 4.5, height: 4.5).rotationEffect(.degrees(45)) }
+            }
+            .frame(height: 5)
         }
         .padding(.horizontal, 8)
         .frame(height: 30)

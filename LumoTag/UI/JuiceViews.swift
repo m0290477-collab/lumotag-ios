@@ -68,7 +68,7 @@ private struct PopupText: View {
     @State private var up = false
     var body: some View {
         Text(p.text)
-            .font(.system(size: p.big ? 26 : 16, weight: .bold, design: .default)).italic()
+            .font(Obsidian33.serif(p.big ? 26 : 16, .semibold))
             .foregroundStyle(Color(hex: p.color))
             // one cheap shadow (build 7: the extra coloured glow blur was re-rendered every animation frame)
             .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
@@ -128,7 +128,7 @@ struct StreakBannerView: View {
             HStack(spacing: 10) {
                 Chevrons(color: c).scaleEffect(x: -1)
                 Text(call.title)
-                    .font(.system(size: 34, weight: .bold, design: .default)).italic()
+                    .font(Obsidian33.serif(34, .semibold))
                     .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
                     .shadow(color: c.opacity(0.9), radius: 14)
                     .shadow(color: .black.opacity(0.6), radius: 2, y: 2)
@@ -169,19 +169,19 @@ struct ComboMeter: View {
         if combo >= 3 {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("×\(mult)").font(.system(size: 24, weight: .bold, design: .default)).italic().foregroundStyle(Theme.amber)
+                    Text("×\(mult)").font(Obsidian33.serif(24, .semibold)).foregroundStyle(Theme.amber)
                     Text(L.lang == .ar ? "كومبو \(combo)" : L.trf("COMBO {0}", "\(combo)")).font(Theme.body(11, .heavy)).foregroundStyle(.white.opacity(0.85))
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.15))
-                        Capsule().fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * frac)
+                        Capsule().fill(LinearGradient(colors: [Theme.amber, Color(hex: 0x8A6A2E)], startPoint: .leading, endPoint: .trailing)).frame(width: g.size.width * frac)
                     }
                 }
                 .frame(width: 96, height: 4)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
+            .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.35)))
             .transition(.scale.combined(with: .opacity))
             .environment(\.layoutDirection, .leftToRight)
             .accessibilityIdentifier("combo")
@@ -227,8 +227,8 @@ struct MissionToastView: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.navy.opacity(0.85)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.lime.opacity(0.7)))
+        .background(ChamferRect33(cut: 3.6).fill(Theme.navy.opacity(0.85)))
+        .overlay(ChamferRect33(cut: 3.6).strokeBorder(Theme.lime.opacity(0.7)))
         .shadow(color: Theme.lime.opacity(0.4), radius: 10)
         .offset(x: shown ? 0 : -260)
         .onAppear { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { shown = true } }
@@ -280,7 +280,7 @@ private struct CountdownNumber: View {
             Circle().strokeBorder(Color.white.opacity(t ? 0 : 0.6), lineWidth: 2)
                 .frame(width: t ? 240 : 80, height: t ? 240 : 80)
             Text(go ? (L.lang == .ar ? "يلا!" : L.tr("GO!")) : "\(value)")
-                .font(.system(size: go ? 96 : 120, weight: .bold, design: .default)).italic()
+                .font(Obsidian33.serif(go ? 96 : 120, .semibold))
                 .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
                 .shadow(color: c, radius: 24)
                 .scaleEffect(t ? 1 : 2.2)
@@ -324,15 +324,16 @@ struct ResultCinematic: View {
     static var instant = false
 
     var body: some View {
-        let c: Color = model.win ? Theme.amber : Color(hex: 0x6F8BFF)
+        let c: Color = model.win ? Theme.amber : Color(hex: 0xB8AE9C)   // build 33: gold win, warm stone-grey loss (b20 blue)
         let ar = L.lang == .ar
         // build 20: a clean full-screen results layout. The backdrop is opaque enough that no HUD piece (radar,
         // mission chip, ammo, buttons) can show through; hero on one side, stats + XP + rewards + buttons on the other.
         GeometryReader { geo in
             let compact = geo.size.height < 400
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x24130C).opacity(0.96), Color(hex: 0x120A10).opacity(0.95)], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
+                // build 33: obsidian results screen (b20: warm brown); still opaque so no HUD shows through
+                ObsidianBackdrop33(scene: "results")
+                Color.black.opacity(0.45).ignoresSafeArea()
                 RadialGradient(colors: [c.opacity(phase >= 1 ? 0.28 : 0), .clear], center: ar ? .trailing : .leading, startRadius: 0, endRadius: geo.size.width * 0.55)
                     .ignoresSafeArea()
                 HStack(alignment: .center, spacing: compact ? 16 : 26) {
@@ -366,8 +367,9 @@ struct ResultCinematic: View {
                 WeaponThumb(model: w, height: compact ? 54 : 78)
                     .padding(.horizontal, 18).padding(.vertical, 8)
                     .background(
-                        LinearGradient(colors: [c.opacity(0.35), Color(hex: 0x1B3BD6).opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        LinearGradient(colors: [Color(hex: 0x1C1C20), Color(hex: 0x0A0A0C)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .clipShape(ChamferRect33(cut: 3.6))
+                            .overlay(ChamferRect33(cut: 3.6).strokeBorder(Obsidian33.line, lineWidth: 1))
                             .rotation3DEffect(.degrees(-8), axis: (x: 0, y: 1, z: 0))
                     )
                     .shadow(color: c.opacity(0.5), radius: 10)
@@ -381,7 +383,7 @@ struct ResultCinematic: View {
                     .opacity(phase >= 2 ? 1 : 0)
             }
             Text(model.title)
-                .font(.system(size: compact ? 40 : 50, weight: .bold, design: .default))
+                .font(Obsidian33.serif(compact ? 40 : 50, .semibold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2).minimumScaleFactor(0.5)
                 .foregroundStyle(LinearGradient(colors: [.white, c], startPoint: .top, endPoint: .bottom))
@@ -411,8 +413,8 @@ struct ResultCinematic: View {
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.amber.opacity(0.16)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.amber.opacity(0.6)))
+                .background(ChamferRect33(cut: 3.6).fill(Theme.amber.opacity(0.16)))
+                .overlay(ChamferRect33(cut: 3.6).strokeBorder(Theme.amber.opacity(0.6)))
                 .opacity(phase >= 3 ? 1 : 0)
                 .accessibilityIdentifier("mvpCard")
             }
@@ -431,7 +433,7 @@ struct ResultCinematic: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 9).padding(.vertical, compact ? 4 : 6)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+                    .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(0.06)))
                     .opacity(phase >= 4 + i ? 1 : 0.25)
                 }
             }
@@ -459,8 +461,8 @@ struct ResultCinematic: View {
             .opacity(phase >= 4 ? 1 : 0)
         }
         .padding(compact ? 12 : 16)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.32)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(c.opacity(0.5)))
+        .background(ChamferRect33(cut: 4.8).fill(Color.black.opacity(0.32)))
+        .overlay(ChamferRect33(cut: 4.8).strokeBorder(c.opacity(0.5)))
         .opacity(phase >= 3 ? 1 : 0)
     }
 
@@ -546,7 +548,7 @@ struct LevelUpBurst: View {
             }
             VStack(spacing: 0) {
                 Text(L.lang == .ar ? "مستوى جديد!" : L.tr("LEVEL UP!")).font(Theme.body(15, .black)).foregroundStyle(Theme.cyan)
-                Text("\(level)").font(.system(size: 80, weight: .bold, design: .default)).foregroundStyle(.white)
+                Text("\(level)").font(Obsidian33.serif(80, .semibold)).foregroundStyle(.white)
                     .shadow(color: Theme.cyan, radius: 20)
             }
             .scaleEffect(t ? 1 : 2)
@@ -595,7 +597,7 @@ struct UnlockReveal: View {
                     .opacity(t >= 1 ? 1 : 0)
                     .accessibilityIdentifier("revealModel_" + WeaponShowcase.modelKey(for: blaster))
                     Text(blaster.name.uppercased())
-                        .font(.system(size: compact ? 30 : 38, weight: .bold, design: .default)).italic()
+                        .font(Obsidian33.serif(compact ? 30 : 38, .semibold))
                         .lineLimit(1).minimumScaleFactor(0.45)
                         .foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0xFFE2A8)], startPoint: .top, endPoint: .bottom))
                         .shadow(color: c, radius: 10)
@@ -614,18 +616,17 @@ struct UnlockReveal: View {
                         .opacity(t >= 2 ? 1 : 0)
                     HStack(spacing: 12) {
                         Button { store.equip(blaster, secondary: false); Haptics.shared.success(); SFX.shared.play(.perk); done() } label: {
-                            Text(ar ? "جهّزه هسه" : L.tr("Equip now")).font(Theme.body(14, .black)).foregroundStyle(.black)
+                            Text(ar ? "جهّزه هسه" : L.tr("Equip now")).font(Obsidian33.serif(15, .semibold)).textCase(.uppercase).goldText33()
                                 .frame(width: 170, height: 40)
-                                .background(HexPlate29().fill(LinearGradient(colors: [Color(hex: Sunset29.teal), Color(hex: Sunset29.tealDeep)], startPoint: .top, endPoint: .bottom)))
-                                .overlay(HexPlate29().stroke(Color(hex: Sunset29.gold), lineWidth: 1.5))
+                                .background(GoldPlateBackground33())   // build 33: the gold-rimmed black plate
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("revealEquip")
                         Button { Haptics.shared.tap(); done() } label: {
-                            Text(ar ? "كمّل" : L.tr("Continue")).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+                            Text(ar ? "كمّل" : L.tr("Continue")).font(Theme.body(14, .semibold)).foregroundStyle(Theme.text)
                                 .frame(width: 140, height: 40)
                                 .background(HexPlate29().fill(Color.black.opacity(0.45)))
-                                .overlay(HexPlate29().stroke(Color(hex: Sunset29.gold).opacity(0.8), lineWidth: 1.2))
+                                .overlay(HexPlate29().stroke(Obsidian33.lineSoft, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("revealContinue")

@@ -20,7 +20,7 @@ struct RewardsPanel: View {
                         Text("\(r.sparks)").font(Theme.body(11, .heavy))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(done ? Theme.lime.opacity(0.18) : (i == next && can ? Theme.amber.opacity(0.18) : Color.white.opacity(0.05))))
+                    .background(ChamferRect33(cut: 3).fill(done ? Theme.lime.opacity(0.18) : (i == next && can ? Theme.amber.opacity(0.18) : Color.white.opacity(0.05))))
                 }
             }
             HStack {
@@ -109,7 +109,7 @@ struct StandingsView: View {
                                 Button { soloMode = m; Haptics.shared.tap() } label: {
                                     Label(m.title, systemImage: m.symbol).font(Theme.body(11, .heavy)).lineLimit(1)
                                         .padding(.horizontal, 10).padding(.vertical, 5)
-                                        .background(Capsule().fill(soloMode == m ? Color(hex: m.hex) : Color.white.opacity(0.08)))
+                                        .background(Capsule().fill(soloMode == m ? Obsidian33.modeTint : Color.white.opacity(0.08)))
                                         .foregroundStyle(soloMode == m ? .black : .white)
                                 }
                                 .accessibilityIdentifier("standings_" + m.rawValue)
@@ -181,7 +181,7 @@ struct StandingsView: View {
         Button { a(); Haptics.shared.tap() } label: {
             Text(t.uppercased()).font(Theme.display(12))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Theme.teal : Color.white.opacity(0.1)))
+                .background(ChamferRect33(cut: 3).fill(on ? Theme.teal : Color.white.opacity(0.1)))
                 .foregroundStyle(on ? .black : .white)
         }
     }
@@ -210,7 +210,7 @@ struct StandingsView: View {
             Text(c).font(Theme.body(14, .heavy)).foregroundStyle(Theme.amber).frame(width: 80, alignment: .trailing)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(me ? 0.09 : 0.04)))
+        .background(ChamferRect33(cut: 3).fill(Color.white.opacity(me ? 0.09 : 0.04)))
     }
 }
 

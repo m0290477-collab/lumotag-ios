@@ -118,8 +118,10 @@ jobs:
         run: |
           R=0
           mkdir -p out/snaps
+          # build 33: several filters, comma separated
+          ONLY=(); IFS=',' read -ra FILT <<< "${{ inputs.only || 'LumoTagTests' }}"; for f in "${FILT[@]}"; do ONLY+=("-only-testing:$f"); done
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/out/snaps" xcodebuild -project LumoTag.xcodeproj -scheme LumoTag -destination "id=$SIM" -derivedDataPath build/dd \
-            -only-testing:"${{ inputs.only || 'LumoTagTests' }}" -resultBundlePath out/unit.xcresult test-without-building > /tmp/unit.log 2>&1 || R=$?
+            "${ONLY[@]}" -resultBundlePath out/unit.xcresult test-without-building > /tmp/unit.log 2>&1 || R=$?
           echo "==== FAILURES ===="; grep -E "error: |failed \(|XCTAssert" /tmp/unit.log | sed 's/^.*Test Case/Test Case/' | head -80
           echo "passed: $(grep -cE "Test Case .*passed" /tmp/unit.log)  skipped: $(grep -cE "Test Case .*skipped" /tmp/unit.log)"
           grep -E "Executed [0-9]+ tests" /tmp/unit.log | tail -2

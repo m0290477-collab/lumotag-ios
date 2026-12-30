@@ -3,7 +3,7 @@ import SwiftUI
 // Build 10 in-match HUD pieces, in the Babylon style (lapis plate, thin gold edge), kept small and quiet.
 
 extension Theme {
-    static let lapisGlow = Color(hex: 0x3D6BFF)
+    static let lapisGlow = Color(hex: 0xD4AF5A)   // build 33 gold (b10 lapis 0x3D6BFF)
 }
 
 /// The shared HUD backing: deep lapis glass with a thin gold edge.

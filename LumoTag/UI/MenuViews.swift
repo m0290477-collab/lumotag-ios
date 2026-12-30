@@ -62,8 +62,8 @@ struct RewardsView: View {
                                 Text("\(r.sparks)").font(Theme.body(13, .heavy))
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(done ? Theme.lime.opacity(0.18) : (i == next && can ? Theme.amber.opacity(0.18) : Color.white.opacity(0.05))))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(i == next && can ? Theme.amber : .clear, lineWidth: 1.5))
+                            .background(ChamferRect33(cut: 3.6).fill(done ? Theme.lime.opacity(0.18) : (i == next && can ? Theme.amber.opacity(0.18) : Color.white.opacity(0.05))))
+                            .overlay(ChamferRect33(cut: 3.6).strokeBorder(i == next && can ? Theme.amber : .clear, lineWidth: 1.5))
                             .overlay(alignment: .topTrailing) { if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.lime).padding(4) } }
                         }
                     }
@@ -101,7 +101,7 @@ struct RewardsView: View {
                     if let message {
                         Text(message).font(Theme.body(16, .heavy)).foregroundStyle(Theme.lime)
                             .frame(maxWidth: .infinity).padding(12)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Theme.lime.opacity(0.1)))
+                            .background(ChamferRect33(cut: 3.6).fill(Theme.lime.opacity(0.1)))
                             .accessibilityIdentifier("rewardMessage")
                     }
 
@@ -136,7 +136,7 @@ struct BadgeView: View {
                 VStack(spacing: 18) {
                     Image(uiImage: img).resizable().interpolation(.none).scaledToFit()
                         .frame(maxWidth: 300)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(ChamferRect33(cut: 3.6))
                         .shadow(color: BeamColor.by(store.profile.colorID).color.opacity(0.6), radius: 20)
                         .accessibilityIdentifier("badgeImage")
                     Text(L.t("badge.body")).font(Theme.body(15, .medium)).foregroundStyle(.white).multilineTextAlignment(.center)
@@ -159,6 +159,6 @@ struct StatTile: View {
             Text(title).font(Theme.body(12, .bold)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 18)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+        .background(ChamferRect33(cut: 4.8).fill(Color.white.opacity(0.05)))
     }
 }

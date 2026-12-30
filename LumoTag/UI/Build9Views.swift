@@ -113,14 +113,14 @@ struct ProfileCard: View {
                 }
                 .font(Theme.body(11, .heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 8).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12)))
+                .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(0.12)))
             }
             .accessibilityIdentifier("progressButton")
             if store.canSpin() {
                 Button { spin() } label: {
                     Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11.5, .heavy))
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                        .background(ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                         .foregroundStyle(.black)
                 }
                 .accessibilityIdentifier("dailyBanner")
@@ -254,7 +254,7 @@ struct HangOverlay: View {
         }
         .foregroundStyle(dog.stalls.isEmpty ? Color.green : Color.yellow)
         .padding(5)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.6)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.6)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, 140).padding(.bottom, 4)
         .allowsHitTesting(false)
@@ -545,7 +545,7 @@ struct SkinSwatch: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(ChamferRect33(cut: 3.6))
     }
 }
 

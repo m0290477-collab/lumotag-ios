@@ -19,14 +19,16 @@ struct RingFace: View {
     var body: some View {
         let on = pressed || active
         ZStack {
-            Circle().fill(RadialGradient(colors: [Color.black.opacity(on ? 0.42 : 0.3), Color.black.opacity(on ? 0.22 : 0.12)], center: .center, startRadius: 2, endRadius: size * 0.5))
-            Circle().fill(tint.opacity(on ? 0.18 : 0.0))
-            Circle().strokeBorder(tint.opacity(on ? 1 : 0.85), lineWidth: on ? 2.4 : 1.8)
-                .shadow(color: tint.opacity(on ? 0.9 : 0.55), radius: on ? 7 : 4)
-            Circle().stroke(tint.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 4])).padding(size * 0.12)
-            Text(label).font(.system(size: max(10, size * 0.17), weight: .bold, design: .default)).italic()
-                .foregroundStyle(.white)
-                .shadow(color: tint.opacity(0.9), radius: 3)
+            // build 33 Obsidian & Gold HUD: a black glass disc, an engraved double gold ring, ivory serif label; a dark
+            // outline keeps it readable over a bright room (b26: glowing coloured ring + dashed inner ring)
+            Circle().fill(RadialGradient(colors: [Color.black.opacity(on ? 0.55 : 0.42), Color.black.opacity(on ? 0.35 : 0.22)], center: .center, startRadius: 2, endRadius: size * 0.5))
+            Circle().fill(tint.opacity(on ? 0.16 : 0.0))
+            Circle().strokeBorder(Color.black.opacity(0.45), lineWidth: 3.5)
+            Circle().strokeBorder(tint.opacity(on ? 1 : 0.9), lineWidth: on ? 2.2 : 1.6)
+            Circle().strokeBorder(tint.opacity(0.4), lineWidth: 0.8).padding(size * 0.1)
+            Text(label).font(Obsidian33.serif(max(10, size * 0.17), .semibold))
+                .foregroundStyle(Color(hex: Obsidian33.ivory))
+                .shadow(color: .black.opacity(0.85), radius: 2)
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, size * 0.12)
         }
         .frame(width: size, height: size)
@@ -46,16 +48,16 @@ struct ThinBar: View {
         let c: Color = tint == .white ? Theme.cyan : tint
         VStack(spacing: 4) {
             Image(systemName: "shield.lefthalf.filled").font(.system(size: 9, weight: .bold)).foregroundStyle(c)
-                .shadow(color: c.opacity(0.8), radius: 3)
-            Text("\(number)").font(.system(size: 12, weight: .bold, design: .default)).italic().foregroundStyle(.white)
-                .monospacedDigit().shadow(color: .black.opacity(0.7), radius: 2)
+                .shadow(color: .black.opacity(0.8), radius: 2)
+            Text("\(number)").font(.system(size: 12, weight: .semibold, design: .default)).foregroundStyle(Color(hex: Obsidian33.ivory))
+                .monospacedDigit().shadow(color: .black.opacity(0.8), radius: 2)
+            // build 33: black stone channel with a gold hairline, the bar in gold (red when low)
             ZStack(alignment: .bottom) {
-                Capsule().fill(Color.black.opacity(0.38))
-                Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.8)
-                Capsule().fill(LinearGradient(colors: [c, c.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                ChamferRect33(cut: 2).fill(Color.black.opacity(0.5))
+                ChamferRect33(cut: 2).strokeBorder(Obsidian33.line, lineWidth: 0.8)
+                ChamferRect33(cut: 1.5).fill(LinearGradient(colors: [c.opacity(0.95), c.opacity(0.6)], startPoint: .top, endPoint: .bottom))
                     .frame(height: max(3, height * v))
-                    .shadow(color: c.opacity(0.85), radius: 4)
-                    .padding(1)
+                    .padding(1.5)
             }
             .frame(width: MinimalHUDLayout.barW + 2, height: height)
         }
@@ -72,12 +74,12 @@ struct SegmentAmmoBar: View {
         let n = AmmoBar25.segments(mag: mag)
         let lit = AmmoBar25.lit(rounds: rounds, mag: mag)
         let st = AmmoBar25.state(rounds: rounds, mag: mag)
-        let c: Color = st == .empty ? Color(hex: 0xFF4A4A) : (st == .low ? Theme.amber : Color(hex: 0xFFD66B))
+        let c: Color = st == .empty ? Color(hex: 0xE0503F) : (st == .low ? Color(hex: 0xF0D592) : Color(hex: 0xD4AF5A))   // build 33 gold cells
         VStack(spacing: 4) {
             Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(c)
                 .shadow(color: c.opacity(0.8), radius: 3)
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(rounds)").font(.system(size: 12, weight: .bold, design: .default)).italic().foregroundStyle(.white).monospacedDigit()
+                Text("\(rounds)").font(.system(size: 12, weight: .semibold, design: .default)).foregroundStyle(Color(hex: Obsidian33.ivory)).monospacedDigit()
                 Text("/\(mag)").font(.system(size: 8, weight: .bold, design: .default)).foregroundStyle(.white.opacity(0.6))
             }
             .shadow(color: .black.opacity(0.7), radius: 2)
@@ -85,9 +87,8 @@ struct SegmentAmmoBar: View {
             VStack(spacing: 2) {
                 ForEach(0..<n, id: \.self) { i in
                     let on = n - 1 - i < lit
-                    RoundedRectangle(cornerRadius: 1.5).fill(on ? c : Color.black.opacity(0.38))
-                        .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(on ? .clear : Color.white.opacity(0.14), lineWidth: 0.6))
-                        .shadow(color: on ? c.opacity(0.7) : .clear, radius: 2.5)
+                    ChamferRect33(cut: 0.9).fill(on ? c : Color.black.opacity(0.38))
+                        .overlay(ChamferRect33(cut: 0.9).strokeBorder(on ? Color.black.opacity(0.35) : Obsidian33.lineSoft, lineWidth: 0.6))
                 }
             }
             .frame(width: MinimalHUDLayout.barW + 2, height: height)
@@ -135,7 +136,7 @@ struct EnemyTagLayer: View {
                                 .shadow(color: .black.opacity(0.8), radius: 2)
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.black.opacity(0.45))
-                                Capsule().fill(LinearGradient(colors: [Color(hex: 0xFF3B5C), Color(hex: 0xFF4FD8)], startPoint: .leading, endPoint: .trailing))
+                                Capsule().fill(LinearGradient(colors: [Color(hex: 0xE0503F), Color(hex: 0xC8483E)], startPoint: .leading, endPoint: .trailing))
                                     .frame(width: (t.kind == .boss ? 70 : 42) * CGFloat(t.hp))
                                     .shadow(color: Color(hex: 0xFF3B5C).opacity(0.8), radius: 2)
                             }
@@ -177,7 +178,7 @@ struct CalloutLine: View {
     var color: Color = .white
     var body: some View {
         if let t = text {
-            Text(Callout25.short(t)).font(.system(size: 12, weight: .bold, design: .default)).italic()
+            Text(Callout25.short(t)).font(.system(size: 12, weight: .bold, design: .default))
                 .foregroundStyle(color)
                 .shadow(color: .black.opacity(0.8), radius: 2)
                 .offset(y: 44)
@@ -243,10 +244,10 @@ struct MinimalHUD25: View {
             ZStack {
                 // pause
                 Button { Haptics.shared.tap(); game.setPaused(true) } label: {
-                    Image(systemName: "pause.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.9))
+                    Image(systemName: "pause.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(hex: Obsidian33.goldHi))
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(Color.black.opacity(0.38)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                        .background(ChamferRect33(cut: 6).fill(Color.black.opacity(0.5)))
+                        .overlay(ChamferRect33(cut: 6).strokeBorder(Obsidian33.line, lineWidth: 1))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("pauseButton")
@@ -256,15 +257,12 @@ struct MinimalHUD25: View {
 
                 // score / mode chip (one line, top centre)
                 Text(scoreLine)
-                    .font(.system(size: 12, weight: .bold, design: .default)).italic()
-                    .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                    .padding(.horizontal, 12).frame(height: 24)
-                    .background(Capsule().fill(Color.black.opacity(0.42)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
-                    .overlay(alignment: .bottom) {
-                        Capsule().fill(LinearGradient(colors: [.clear, Theme.cyan, .clear], startPoint: .leading, endPoint: .trailing))
-                            .frame(height: 1.5).padding(.horizontal, 14).shadow(color: Theme.cyan, radius: 3)
-                    }
+                    .font(.system(size: 12, weight: .semibold, design: .default)).monospacedDigit()
+                    .foregroundStyle(Color(hex: Obsidian33.ivory)).lineLimit(1).minimumScaleFactor(0.7)
+                    .padding(.horizontal, 14).frame(height: 24)
+                    // build 33: black stone plate with cut ends and a gold rim (b26: capsule + glowing underline)
+                    .background(GoldPlate33().fill(Color.black.opacity(0.55)))
+                    .overlay(GoldPlate33().stroke(Obsidian33.line, lineWidth: 1))
                     .fixedSize()
                     .environment(\.layoutDirection, .leftToRight)
                     .position(x: l.score.midX + dx, y: l.score.midY + dy)
@@ -321,14 +319,14 @@ struct MinimalHUD25: View {
                 // FIRE ring(s)
                 InstantPress(minHit: max(88, l.fire.width), a11y: L.lang == .ar ? "رمي" : L.tr("Fire"), onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
                     RingFace(size: l.fire.width, label: empty ? (L.lang == .ar ? "اشحن" : L.tr("CHARGE")) : (L.lang == .ar ? "رمي" : L.tr("FIRE")),
-                             tint: empty ? Theme.amber : Theme.magenta, pressed: pressed)
+                             tint: empty ? Color(hex: Obsidian33.danger) : Theme.amber, pressed: pressed)
                 }
                 .accessibilityIdentifier("fireButton")
                 .position(x: l.fire.midX + dx, y: l.fire.midY + dy)
                 .opacity(op(.fire))
                 if let lf = l.fireLeft {
                     InstantPress(minHit: max(72, lf.width), a11y: L.lang == .ar ? "رمي" : L.tr("Fire"), onChange: { game.setTrigger($0) }, onDrag: lookDrag) { pressed in
-                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : L.tr("FIRE"), tint: Theme.magenta, pressed: pressed)
+                        RingFace(size: lf.width, label: L.lang == .ar ? "رمي" : L.tr("FIRE"), tint: Theme.amber, pressed: pressed)
                     }
                     .accessibilityIdentifier("fireLeft")
                     .position(x: lf.midX + dx, y: lf.midY + dy)
@@ -379,7 +377,7 @@ struct MinimalHUD25: View {
                     }
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.35)))
+                    .background(ChamferRect33(cut: 3).fill(Color.black.opacity(0.35)))
                     .position(x: full.width - ins.right - 110 + dx, y: l.score.midY + 30 + dy)
                     .transition(.opacity)
                     .id(t.id)

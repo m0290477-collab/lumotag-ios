@@ -3,9 +3,9 @@ import SwiftUI
 // MARK: - Shared menu pieces (landscape, deep blue / navy with teal-neon accents)
 
 extension Theme {
-    static let navy = Color(hex: 0x1A110D)   // build 29 theme: deep warm dusk (was navy 0x0B1533)
-    static let teal = Color(hex: 0xE8A93E)
-    static let play = Color(hex: 0x39E46B)
+    static let navy = Color(hex: 0x0B0B0D)   // build 33 obsidian (b29 warm dusk 0x1A110D)
+    static let teal = Color(hex: 0xD4AF5A)   // build 33 gold (b30 amber 0xE8A93E)
+    static let play = Color(hex: 0xD4AF5A)   // build 33 gold (b8 green 0x39E46B)
 }
 
 enum Rarity: Int {
@@ -83,11 +83,12 @@ struct MenuHeader: View {
             Button { Haptics.shared.tap(); back() } label: {
                 Image(systemName: L.lang.isRTL ? "chevron.right" : "chevron.left").font(.system(size: 14, weight: .bold))
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12)))
+                    .background(ChamferRect33(cut: 5).fill(Color.white.opacity(0.04)))
+                    .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Color(hex: Obsidian33.goldHi))
             .accessibilityIdentifier("menuBack")
-            Text(title.uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
+            Text(title.uppercased()).font(Theme.display(MenuMetrics.title + 1)).foregroundStyle(Color(hex: Obsidian33.goldHi))
             Spacer()
         }
     }
@@ -176,7 +177,7 @@ struct SurroundingsCheck: View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
-                Text(L.t("check.title")).font(.system(size: 22, weight: .bold, design: .default)).italic().foregroundStyle(.white)
+                Text(L.t("check.title")).font(Obsidian33.serif(22, .semibold)).foregroundStyle(.white)
                 // build 7: a short, prominent driving reminder
                 HStack(spacing: 8) {
                     Image(systemName: "car.fill").font(.system(size: 13, weight: .bold))
@@ -314,33 +315,38 @@ struct HomeView: View {
             Spacer(minLength: 6)
             Button { sheet = .spin } label: {
                 Image(systemName: "gift.fill").font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(store.canSpin() ? Theme.amber : .white.opacity(0.7))
+                    .foregroundStyle(store.canSpin() ? Theme.amber : Theme.text.opacity(0.7))
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.black.opacity(0.45)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16)))
+                    .background(ChamferRect33(cut: 6).fill(Obsidian33.tileFill))
+                    .overlay(ChamferRect33(cut: 6).strokeBorder(Obsidian33.line, lineWidth: 1))
                     .overlay(alignment: .topTrailing) { if store.canSpin() { Circle().fill(Color.red).frame(width: 7, height: 7) } }
             }
             .accessibilityIdentifier("spinButton")
             TopChip(symbol: "sparkles", text: "\(store.profile.sparks)", tint: Theme.amber)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("sparksLabel")
-            TopChip(symbol: "chevron.up.2", text: "\(lv.level)", tint: .white)
+            TopChip(symbol: "chevron.up.2", text: "\(lv.level)", tint: Theme.text)
                 .accessibilityLabel(L.f("home.level", lv.level))
             Button { sheet = .settings } label: {
                 Image(systemName: "gearshape.fill").font(.system(size: 15, weight: .bold))
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.black.opacity(0.45)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.16)))
+                    .background(ChamferRect33(cut: 6).fill(Obsidian33.tileFill))
+                    .overlay(ChamferRect33(cut: 6).strokeBorder(Obsidian33.line, lineWidth: 1))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Color(hex: Obsidian33.goldHi))
             .accessibilityIdentifier("settingsButton")
         }
         .frame(height: MenuMetrics.topBar)
         .padding(.horizontal, 8)
-        // build 29 theme: a bronze strip with a thin gold edge under the tabs
+        // build 33: a black stone strip with an engraved gold line under the tabs (b29: bronze strip)
         .background(
-            LinearGradient(colors: [Color(hex: 0x1E120B).opacity(0.85), Color(hex: 0x1E120B).opacity(0.35)], startPoint: .top, endPoint: .bottom)
-                .overlay(alignment: .bottom) { Rectangle().fill(LinearGradient(colors: [.clear, Color(hex: Sunset29.gold).opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1) }
+            LinearGradient(colors: [Color(hex: 0x0C0C0E).opacity(0.92), Color(hex: 0x0C0C0E).opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 2) {
+                        Rectangle().fill(LinearGradient(colors: [.clear, Color(hex: Obsidian33.gold).opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
+                        Rectangle().fill(LinearGradient(colors: [.clear, Color(hex: Obsidian33.gold).opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 0.5)
+                    }
+                }
                 .ignoresSafeArea()
         )
     }
@@ -388,9 +394,8 @@ private struct HomeTab: View {
                         }
                         .padding(10)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
-                    .shadow(color: Theme.cyan.opacity(0.25), radius: 10)
+                    .clipShape(ChamferRect33())
+                    .overlay(ObsidianFrameOnly33())   // build 33: engraved gold frame, no glow
                 }
                 .buttonStyle(PressScale())
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -414,8 +419,9 @@ private struct HomeTab: View {
                         }
                             .font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1)
                             .padding(.horizontal, 14).frame(height: 34)
-                            .background(Capsule().fill(Theme.cyan.opacity(0.18)))
-                            .overlay(Capsule().strokeBorder(Theme.cyan.opacity(0.85)))
+                            .foregroundStyle(Color(hex: Obsidian33.goldHi))
+                            .background(ChamferRect33(cut: 6).fill(Color(hex: Obsidian33.gold).opacity(0.08)))
+                            .overlay(ChamferRect33(cut: 6).strokeBorder(Obsidian33.line, lineWidth: 1))
                     }
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("homeCustomise")
@@ -526,8 +532,8 @@ struct SoloModeMenu: View {
             }
             .padding(14)
             .frame(maxWidth: 900)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.96)))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.15)))
+            .background(ChamferRect33(cut: 4.8).fill(Theme.bg.opacity(0.96)))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(Color.white.opacity(0.15)))
             .padding(.horizontal, 20)
         }
     }
@@ -561,7 +567,7 @@ struct SoloModeMenu: View {
         return Button { Haptics.shared.tap(); SFX.shared.play(.tap); go() } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: c).opacity(0.9), Color(hex: c).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Color(hex: c).opacity(0.9), Color(hex: c).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
@@ -577,8 +583,8 @@ struct SoloModeMenu: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 214, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: c).opacity(0.6), lineWidth: 1.2))
+            .background(ChamferRect33(cut: 4.8).fill(Color.white.opacity(0.06)))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(Color(hex: c).opacity(0.6), lineWidth: 1.2))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("solo_treasure")
@@ -588,7 +594,7 @@ struct SoloModeMenu: View {
         Button { Haptics.shared.tap(); SFX.shared.play(.tap); pick(m) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: m.hex).opacity(0.9), Color(hex: m.hex).opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Obsidian33.modeTint.opacity(0.9), Obsidian33.modeTint.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     Image(systemName: m.symbol).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.4), radius: 4)
                 }
@@ -599,12 +605,12 @@ struct SoloModeMenu: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Label(m.rewardLine, systemImage: "gift.fill").font(Theme.body(9, .bold)).foregroundStyle(Theme.amber).lineLimit(2)
-                Text(best(m)).font(Theme.body(10, .heavy)).foregroundStyle(Color(hex: m.hex)).lineLimit(1)
+                Text(best(m)).font(Theme.body(10, .heavy)).foregroundStyle(Obsidian33.modeTint).lineLimit(1)
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 196, maxHeight: 214, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: m.hex).opacity(0.6), lineWidth: 1.2))
+            .background(ChamferRect33(cut: 4.8).fill(Color.white.opacity(0.06)))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(Obsidian33.modeTint.opacity(0.6), lineWidth: 1.2))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("solo_" + m.rawValue)

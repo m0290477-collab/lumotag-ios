@@ -45,13 +45,14 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30)
-                            .background(Circle().fill(Color.white.opacity(0.12)))
+                            .background(ChamferRect33(cut: 5).fill(Color.white.opacity(0.04)))
+                            .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(hex: Obsidian33.goldHi))
                     .accessibilityIdentifier("closeSheet")
-                    Text(L.t("home.settings").uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
-                    Capsule().fill(Theme.teal).frame(width: 14, height: 2).shadow(color: Theme.teal, radius: 3)
-                    Text(tab.title.uppercased()).font(Theme.body(MenuMetrics.body, .black)).italic().foregroundStyle(Theme.teal).lineLimit(1)
+                    Text(L.t("home.settings").uppercased()).font(Theme.display(MenuMetrics.title + 1)).foregroundStyle(Color(hex: Obsidian33.goldHi))
+                    Rectangle().fill(Theme.teal).frame(width: 5, height: 5).rotationEffect(.degrees(45))
+                    Text(tab.title.uppercased()).font(Obsidian33.serif(MenuMetrics.body + 1, .medium)).foregroundStyle(Theme.teal).lineLimit(1)
                     Spacer()
                 }
                 HStack(alignment: .top, spacing: 10) {
@@ -105,13 +106,13 @@ struct SettingsView: View {
                         // build 26: glass rail rows with an icon disc (same look as the Store rail)
                         HStack(spacing: 8) {
                             Image(systemName: t.symbol).font(.system(size: 11, weight: .bold)).frame(width: 22, height: 22)
-                                .foregroundStyle(tab == t ? .black : .white)
-                                .background(Circle().fill(tab == t ? Theme.teal : Color.white.opacity(0.08)))
+                                .foregroundStyle(tab == t ? Color(hex: Obsidian33.goldHi) : Theme.text.opacity(0.7))
+                                .background(ChamferRect33(cut: 4).strokeBorder(tab == t ? Obsidian33.line : Obsidian33.lineFaint, lineWidth: 1))   // build 33
                             Text(t.title).font(Theme.body(MenuMetrics.tab, .heavy)).lineLimit(2).minimumScaleFactor(0.75)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(tab == t ? .white : .white.opacity(0.75))
+                        .foregroundStyle(tab == t ? Color(hex: Obsidian33.goldHi) : Theme.text.opacity(0.72))
                         .padding(.horizontal, 7).padding(.vertical, 5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .glass26(radius: 10, tint: Theme.teal, selected: tab == t)
@@ -174,7 +175,7 @@ struct SettingsView: View {
                     Text(items[i].0).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(items[i].1 ? Color.black : .white)
                         .frame(maxWidth: .infinity, minHeight: 30)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(items[i].1 ? Theme.teal : Color.white.opacity(0.08)))
+                        .background(ChamferRect33(cut: 3).fill(items[i].1 ? Theme.teal : Color.white.opacity(0.08)))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -195,7 +196,7 @@ struct SettingsView: View {
             .font(Theme.body(MenuMetrics.body, .heavy))
             .foregroundStyle(tint)
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 5).strokeBorder(tint.opacity(0.7)))
+            .background(ChamferRect33(cut: 3).strokeBorder(tint.opacity(0.7)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -360,12 +361,12 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 4) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
+                        ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
                         Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false, style: s.crosshair, color: s.crosshairColor)
                             .scaleEffect(1.7)
                     }
                     .frame(width: 92, height: 92)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.15)))
+                    .overlay(ChamferRect33(cut: 3.6).strokeBorder(Color.white.opacity(0.15)))
                     .accessibilityIdentifier("crosshairPreview")
                     Text(ar ? "معاينة" : L.tr("Preview")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.dim)
                 }
@@ -413,7 +414,7 @@ struct SettingsView: View {
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.3)))
+                    .background(ChamferRect33(cut: 3).fill(Color.black.opacity(0.3)))
                     .accessibilityIdentifier("nameField")
                     .onAppear { nameDraft = store.profile.name }
                     // build 18: a typed name is kept when you switch tab or close Settings without tapping Save
@@ -627,7 +628,7 @@ private struct CompactStats: View {
                     Text(items[i].0).font(Theme.body(9.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
+                .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.05)))
             }
         }
     }
@@ -670,14 +671,14 @@ struct LayoutEditor: View {
                 let dx = -ins.left, dy = -ins.top
                 ZStack {
                     ghost(l.aim, tint: Theme.cyan, symbol: "viewfinder").position(x: l.aim.midX + dx, y: l.aim.midY + dy)
-                    RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.cyan.opacity(0.4)).frame(width: l.zoom.width, height: l.zoom.height - 10)
+                    ChamferRect33(cut: 3).strokeBorder(Theme.cyan.opacity(0.4)).frame(width: l.zoom.width, height: l.zoom.height - 10)
                         .position(x: l.zoom.midX + dx, y: l.zoom.midY + dy)
                     if let lf = l.fireLeft { ghost(lf, tint: Color(hex: 0xFF4A4A), symbol: "scope").position(x: lf.midX + dx, y: lf.midY + dy) }
                     ghost(l.reload, tint: Theme.amber, symbol: "arrow.triangle.2.circlepath").position(x: l.reload.midX + dx, y: l.reload.midY + dy)
-                    RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)).frame(width: l.ammo.width, height: l.ammo.height)
+                    ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.35)).frame(width: l.ammo.width, height: l.ammo.height)
                         .overlay(Text("30/30").font(Theme.num(18)).foregroundStyle(.white.opacity(0.5)))
                         .position(x: l.ammo.midX + dx, y: l.ammo.midY + dy)
-                    RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)).frame(width: l.switchRow.width, height: l.switchRow.height)
+                    ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.35)).frame(width: l.switchRow.width, height: l.switchRow.height)
                         .position(x: l.switchRow.midX + dx, y: l.switchRow.midY + dy)
                     Rectangle().strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [6, 6]))
                         .frame(width: full.width * 0.5, height: full.height * 0.5)

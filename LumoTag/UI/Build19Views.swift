@@ -148,7 +148,7 @@ struct HomeProfileCard: View {
                 }
                 .font(Theme.body(11, .heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 9).frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
+                .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.12)))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("progressButton")
@@ -156,7 +156,7 @@ struct HomeProfileCard: View {
                 Button { spin() } label: {
                     Label(L.t("spin.ready"), systemImage: "gift.fill").font(Theme.body(11, .heavy))
                         .frame(maxWidth: .infinity).frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                        .background(ChamferRect33(cut: 3).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                         .foregroundStyle(.black)
                 }
                 .buttonStyle(.plain)
@@ -169,7 +169,7 @@ struct HomeProfileCard: View {
                 MenuPanel()
                 // build 20: the chosen player-card background, dimmed so the text stays readable
                 if let bg = store.equippedLook(.background) {
-                    BackgroundArt(look: bg).opacity(0.45).clipShape(RoundedRectangle(cornerRadius: 6))
+                    BackgroundArt(look: bg).opacity(0.45).clipShape(ChamferRect33(cut: 3.6))
                 }
             }
         }
@@ -194,7 +194,7 @@ struct HomeProfileCard: View {
             Text(name).font(Theme.body(8.5, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.05)))
+        .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.05)))
     }
 }
 
@@ -268,7 +268,7 @@ struct DailySpinView: View {
                             p.addArc(center: CGPoint(x: 120, y: 120), radius: 118, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
                             p.closeSubpath()
                         }
-                        .fill(rare == .common ? (i % 2 == 0 ? Theme.navy : Color(hex: 0x16306B)) : rare.color.opacity(0.32))
+                        .fill(rare == .common ? (i % 2 == 0 ? Theme.navy : Color(hex: 0x19191D)) : Color(hex: Obsidian33.gold).opacity(0.10 + 0.09 * Double(rare.rawValue)))   // build 33: stone slices, rarer = more gold
                         // labels stay upright while the wheel turns (counter-rotated by the same angle)
                         segmentLabel(SpinReward.wheel[i])
                             .rotationEffect(.degrees(-layout.centre(i) - angle))
@@ -293,14 +293,14 @@ struct DailySpinView: View {
                 .accessibilityIdentifier("spinWheel")
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L.t("spin.title").uppercased()).font(.system(size: 22, weight: .bold, design: .default)).italic().foregroundStyle(.white)
+                    Text(L.t("spin.title").uppercased()).font(Obsidian33.serif(22, .semibold)).foregroundStyle(.white)
                     Text(ar ? "لفة مجانية وحدة كل يوم. الجوائز الكبيرة نادرة، والهدايا أشياء حقيقية من اللعبة." : L.tr("One free spin a day. Big prizes are rare; gifts are real items from the game."))
                         .font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     oddsTable
                     if let r = result {
                         VStack(alignment: .leading, spacing: 3) {
                             if outcome == .bigWin {
-                                Text(ar ? "فوز كبير!" : L.tr("BIG WIN!")).font(.system(size: 20, weight: .bold, design: .default)).italic()
+                                Text(ar ? "فوز كبير!" : L.tr("BIG WIN!")).font(Obsidian33.serif(20, .semibold))
                                     .foregroundStyle(Theme.goldHi).shadow(color: Theme.amber, radius: 8)
                                     .accessibilityIdentifier("spinBigWin")
                             }
@@ -370,7 +370,7 @@ struct DailySpinView: View {
             }
         }
         .padding(7)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.25)))
+        .background(ChamferRect33(cut: 3).fill(Color.black.opacity(0.25)))
         .accessibilityIdentifier("spinOdds")
     }
 
@@ -482,7 +482,7 @@ struct SpinBurst28: View {
             ForEach(0..<28, id: \.self) { k in
                 let a = Double(k) / 28 * 2 * .pi
                 let r = 120 + 140 * t * CGFloat(0.7 + Double(k % 4) * 0.12)
-                RoundedRectangle(cornerRadius: 1.5)
+                ChamferRect33(cut: 0.9)
                     .fill([Theme.goldHi, Theme.amber, Theme.teal, Theme.magenta, Color.white][k % 5])
                     .frame(width: 6, height: 11)
                     .rotationEffect(.degrees(Double(k) * 37 + Double(t) * 360))
@@ -614,9 +614,9 @@ struct RankingsView: View {
 
     private func toggle(_ t: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
         Button { a(); Haptics.shared.tap() } label: {
-            Text(t).font(Theme.body(11, .heavy)).foregroundStyle(on ? .black : .white)
+            Text(t).font(Theme.body(11, .heavy))
                 .padding(.horizontal, 10).frame(height: 28)
-                .background(Capsule().fill(on ? Theme.teal : Color.white.opacity(0.08)))
+                .obsidianSelect33(on)   // build 33
         }
         .buttonStyle(.plain)
     }
@@ -672,7 +672,7 @@ struct RankingsView: View {
                 .accessibilityIdentifier("gcSignInRankings")
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(0.06)))
     }
 
     private var sideCard: some View {
@@ -706,8 +706,8 @@ struct RankingsView: View {
                 }
                 .font(Theme.body(11.5, .heavy)).foregroundStyle(.white)
                 .padding(.horizontal, 10).frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Theme.teal.opacity(0.2)))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.teal.opacity(0.7)))
+                .background(ChamferRect33(cut: 3).fill(Theme.teal.opacity(0.2)))
+                .overlay(ChamferRect33(cut: 3).strokeBorder(Theme.teal.opacity(0.7)))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("gcDashboard")
@@ -760,7 +760,7 @@ struct RankingsView: View {
             Text(score).font(Theme.num(14)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 5).fill(me ? Theme.lapis.opacity(0.35) : Color.white.opacity(0.04)))
+        .background(ChamferRect33(cut: 3).fill(me ? Theme.lapis.opacity(0.35) : Color.white.opacity(0.04)))
     }
 }
 

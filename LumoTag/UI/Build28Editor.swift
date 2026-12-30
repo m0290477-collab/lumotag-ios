@@ -72,7 +72,7 @@ struct HUDLayoutEditor28: View {
         ghost(e, w: w, h: h)
             .opacity(op)
             .overlay(
-                RoundedRectangle(cornerRadius: 6).strokeBorder(isSel ? Theme.lime : Color.white.opacity(0.35), style: StrokeStyle(lineWidth: isSel ? 2 : 1, dash: isSel ? [] : [4, 3]))
+                ChamferRect33(cut: 3.6).strokeBorder(isSel ? Theme.lime : Color.white.opacity(0.35), style: StrokeStyle(lineWidth: isSel ? 2 : 1, dash: isSel ? [] : [4, 3]))
                     .padding(-5)
             )
             .overlay(alignment: .top) {
@@ -132,7 +132,7 @@ struct HUDLayoutEditor28: View {
         case .ability:
             AbilityMeter28(b: HUD28(streakFrac: 0.6, kills: 6), size: min(w, h))
         case .score:
-            Text(L.lang == .ar ? "الموجة 3  ·  1240" : L.tr("WAVE 3  ·  1240")).font(.system(size: 12, weight: .bold, design: .default)).italic()
+            Text(L.lang == .ar ? "الموجة 3  ·  1240" : L.tr("WAVE 3  ·  1240")).font(.system(size: 12, weight: .bold, design: .default))
                 .foregroundStyle(.white).frame(width: w, height: h).background(Capsule().fill(Color.black.opacity(0.42)))
         default:
             ZStack {

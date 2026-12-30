@@ -29,6 +29,7 @@ struct LumoTagApp: App {
             s.profile.xp = 2600; s.profile.sparks = 640; s.profile.caches = 2
         }
         _store = StateObject(wrappedValue: s)
+        Obsidian33.applyUIKitLook()   // build 33: system segmented controls / switches in obsidian & gold
     }
 
     var body: some Scene {

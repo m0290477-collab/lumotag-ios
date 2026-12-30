@@ -141,8 +141,8 @@ struct ZoomChip: View {
                 .font(.system(size: 13, weight: .bold, design: .default))
                 .foregroundStyle(aiming ? Theme.cyan : .white.opacity(0.85))
                 .frame(width: 44, height: 30)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.45)))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder((aiming ? Theme.cyan : Color.white).opacity(0.5)))
+                .background(ChamferRect33(cut: 3).fill(Color.black.opacity(0.45)))
+                .overlay(ChamferRect33(cut: 3).strokeBorder((aiming ? Theme.cyan : Color.white).opacity(0.5)))
         }
         .frame(minWidth: 48, minHeight: 44)
         .accessibilityIdentifier("zoomChip")
@@ -223,8 +223,8 @@ struct ResumeMatchCard: View {
             }
             .padding(22)
             .frame(maxWidth: 420)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.15)))
+            .background(ChamferRect33(cut: 4.8).fill(Theme.navy))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(Color.white.opacity(0.15)))
         }
     }
 }

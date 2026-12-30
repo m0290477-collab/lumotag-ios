@@ -43,7 +43,7 @@
         <image name="LamassuEmblem" width="180" height="180"/>
         <image name="LaunchBackdrop" width="932" height="430"/>
         <namedColor name="LaunchBG">
-            <color red="0.039" green="0.071" blue="0.251" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.031" green="0.031" blue="0.039" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>

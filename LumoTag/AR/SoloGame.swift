@@ -58,6 +58,8 @@ final class SoloGame: ObservableObject {
         var shake = 0
         var countdown: Int? = nil
         var letterbox = false
+        /// Build 33: the obsidian gate's opening sequence is playing (shows Skip).
+        var portalIntro = false
         var slowmo = false
         // round-4 modes
         var coreFrac: Double? = nil
@@ -278,6 +280,9 @@ final class SoloGame: ObservableObject {
     var chargeShot: Double = 1
     var chargeRelease = false
     var portalOpened = false
+    /// Build 33: the player tapped Skip on the gate's opening sequence.
+    var skipPortalRequested = false
+    func skipPortal() { skipPortalRequested = true; hud.portalIntro = false; Haptics.shared.tap() }
     var aiming: Bool { hud.aiming }
 
     // build 10 state
@@ -690,7 +695,14 @@ final class SoloGame: ObservableObject {
         stepReprobe()
         switch state {
         case .warmup(let t):
-            let left = t - Double(dt)
+            var left = t - Double(dt)
+            // build 33: Skip on the gate's opening sequence = gate open now and GO in a second
+            if skipPortalRequested {
+                skipPortalRequested = false
+                core.portal.skipIntro()
+                left = min(left, 1.0)
+            }
+            if hud.portalIntro && !core.portal.introRunning { hud.portalIntro = false }
             // build 16: the room is measured one direction per frame from the start of the warm-up
             if !portalOpened {
                 if probeJob == nil { probeJob = RoomProbeJob(pose: pose) }
@@ -715,6 +727,7 @@ final class SoloGame: ObservableObject {
                 }
                 if kind != .practice && kind != .treasure, core.openPortal(pose, arena: a) != nil {
                     hud.banner = L.lang == .ar ? "البوابة تنفتح…" : L.tr("PORTAL OPENING…")
+                    hud.portalIntro = true   // build 33: the gate's opening sequence (skippable)
                 }
             }
             // cinematic 3 · 2 · 1 · GO over the last seconds of warm-up (gives tracking time to settle too)

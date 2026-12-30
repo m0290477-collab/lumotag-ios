@@ -30,7 +30,8 @@ struct MenuLookBackdrop: View {
                 .frame(width: g.size.width, height: g.size.height)
                 .clipped()
         }
-        .overlay(LinearGradient(colors: [Color.black.opacity(0.30), Color.black.opacity(0.12), Color.black.opacity(0.38)], startPoint: .top, endPoint: .bottom))
+        // build 33: a deeper veil so an equipped background never fights the obsidian & gold panels
+        .overlay(LinearGradient(colors: [Color.black.opacity(0.50), Color.black.opacity(0.32), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
         .ignoresSafeArea()
         .onAppear {
             guard animated, !MotionRule.current, !SnapshotEnv.active, !AppEnv.uiTest else { return }
@@ -47,14 +48,14 @@ struct StudioBackdrop: View {
     var body: some View {
         Canvas { g, size in
             let w = size.width, h = size.height
-            g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: [Color(hex: 0x1B2A66), Color(hex: 0x0D1638)]),
+            g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: [Color(hex: 0x17171B), Color(hex: 0x09090B)]),   // build 33 obsidian (b21 blue)
                                                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
             // spotlight from above
             g.fill(Path(ellipseIn: CGRect(x: w * 0.15, y: -h * 0.5, width: w * 0.7, height: h * 1.2)),
                    with: .radialGradient(Gradient(colors: [Color.white.opacity(0.16), .clear]), center: CGPoint(x: w / 2, y: h * 0.1), startRadius: 0, endRadius: w * 0.45))
             // floor with perspective grid
             let horizon = h * 0.66
-            g.fill(Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)), with: .linearGradient(Gradient(colors: [Color(hex: 0x16245A), Color(hex: 0x0A1230)]),
+            g.fill(Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)), with: .linearGradient(Gradient(colors: [Color(hex: 0x111114), Color(hex: 0x060607)]),
                                                                                                       startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)))
             var lines = Path()
             for i in -8...8 {
@@ -66,7 +67,7 @@ struct StudioBackdrop: View {
                 let y = horizon + (h - horizon) * p * p
                 lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: w, y: y))
             }
-            g.stroke(lines, with: .color(Color(hex: 0x7FD4FF).opacity(0.2)), lineWidth: 0.8)
+            g.stroke(lines, with: .color(Color(hex: 0xD4AF5A).opacity(0.16)), lineWidth: 0.7)
             g.fill(Path(ellipseIn: CGRect(x: w * 0.2, y: horizon - h * 0.06, width: w * 0.6, height: h * 0.2)),
                    with: .radialGradient(Gradient(colors: [tint.opacity(0.28), .clear]), center: CGPoint(x: w / 2, y: horizon + h * 0.04), startRadius: 0, endRadius: w * 0.3))
         }
@@ -91,7 +92,7 @@ struct StudioPreview: View {
                 if case .look(let l) = item.kind, l.kind == .background {
                     ZStack(alignment: .bottom) {
                         MenuLookBackdrop(look: l, animated: false)
-                        PlayerCardPreview(preview: l).padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35))).padding(8)
+                        PlayerCardPreview(preview: l).padding(6).background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.35))).padding(8)
                     }
                     .clipped()
                 } else {
@@ -119,7 +120,7 @@ struct StudioPreview: View {
                 StudioRange2D(spec: spec, renderer: CosmeticPreview.renderer(item) ?? .tracer, blaster: store.blaster, charm: spec.charm)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(ChamferRect33(cut: 3.6))
         .accessibilityIdentifier("studioPreview_\(cfg.mode.rawValue)")
     }
 
@@ -229,7 +230,7 @@ struct MenuPreviewMock: View {
                     WeaponThumb(model: store.blaster.gearKey, height: 90)
                     Spacer()
                     Text(ar ? "العب" : L.tr("PLAY")).font(Theme.display(26)).foregroundStyle(.black)
-                        .frame(width: 150, height: 64).background(RoundedRectangle(cornerRadius: 6).fill(Theme.lime))
+                        .frame(width: 150, height: 64).background(ChamferRect33(cut: 3.6).fill(Theme.lime))
                 }
                 .padding(.horizontal, 60)
                 Spacer()

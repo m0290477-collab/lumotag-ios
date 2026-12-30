@@ -600,28 +600,27 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     // MARK: - Portal
 
-    /// Build 10: the gate opens ONLY on a real wall at least 2 m away (found by the room probes; LiDAR mesh or an
-    /// estimated vertical plane). No wall = no gate (enemies materialise in open space instead). Never on a near
-    /// surface such as a windscreen. Returns its centre (content root), or nil.
+    /// Build 33: the obsidian gate stands on the real floor ~2 m straight ahead, facing the player (closer only when a
+    /// real surface is nearer, never inside it; the room's most open direction when a wall is right in front). The
+    /// floor is the detected plane, or ~1.4 m under the phone until one is found. Returns its base (content root).
+    /// (b10-b32: only on a real wall >= 2.5-3 m away, otherwise no gate.)
     @discardableResult
     func openPortal(_ p: Pose, arena: RoomArena?) -> SIMD3<Float>? {
-        guard isAR, let a = arena else { return nil }
-        let facing = atan2(p.fwd.z, p.fwd.x)
-        guard let i = a.portalWall(facing: facing) else { return nil }
-        let ang = a.probes[i].angle
-        let dir = SIMD3<Float>(cos(ang), 0, sin(ang))
-        guard let hit = room.raycast(origin: p.pos, dir: dir, maxDist: RoomArena.range),
-              PortalRules.allowed(distance: hit.distance, kindIsWall: hit.kind == .wall, normalY: hit.normal.y) else { return nil }
-        var center = hit.position + hit.normal * 0.03
-        let r: Float = hit.distance > 3 ? 0.72 : 0.6
-        // build 16: the Ishtar gate stands on the real floor (its centre is half its height up)
-        let half = PortalFX.gateSize.y / 2 * r / 0.62
-        if let fy = floorY { center.y = fy + half + 0.01 } else { center.y = max(p.pos.y - 1.35 + half, min(center.y, p.pos.y)) }
-        let c = root.convert(position: center, from: nil)
-        let n = simd_normalize(root.convert(direction: hit.normal, from: nil))
-        portal.open(at: c, normal: n, radius: r)
-        lightFlash(at: c + n * 0.3, color: UIColor(hex: 0xE2B04A), intensity: 60000, radius: 3, life: 0.6)
-        sprite("fx_glow", at: portal.center + n * 0.05, size: 0.7, color: UIColor(hex: 0xE2B04A), alpha: 1, life: 0.5, grow: 2)
+        guard isAR else { return nil }
+        var dir = SIMD3<Float>(p.fwd.x, 0, p.fwd.z)
+        if simd_length(dir) < 0.01 { dir = SIMD3<Float>(0, 0, -1) }
+        dir = simd_normalize(dir)
+        var wall = room.raycast(origin: p.pos, dir: dir, maxDist: 4)?.distance
+        if let w = wall, w < 2.0, let a = arena, !a.probes.isEmpty, a.bestFree > w + 0.3 {
+            let ang = a.bestAngle
+            dir = SIMD3<Float>(cos(ang), 0, sin(ang))
+            wall = room.raycast(origin: p.pos, dir: dir, maxDist: 4)?.distance
+        }
+        var base = p.pos + dir * PortalIntro33.distance(wall: wall)
+        base.y = PortalIntro33.floorY(detected: floorY, cameraY: p.pos.y)
+        let c = root.convert(position: base, from: nil)
+        let n = root.convert(direction: -dir, from: nil)
+        portal.open(at: c, normal: n, radius: 0.62)
         return c
     }
 

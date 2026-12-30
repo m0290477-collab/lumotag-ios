@@ -312,7 +312,7 @@ struct PlayerCardPreview: View {
         }
         .padding(8)
         .background {
-            if let bg { BackgroundArt(look: bg) } else { LinearGradient(colors: [Theme.navy, Color(hex: 0x1A2550)], startPoint: .top, endPoint: .bottom) }
+            if let bg { BackgroundArt(look: bg) } else { LinearGradient(colors: [Theme.navy, Color(hex: 0x17171B)], startPoint: .top, endPoint: .bottom) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.15)))

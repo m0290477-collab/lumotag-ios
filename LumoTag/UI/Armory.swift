@@ -145,7 +145,7 @@ struct ArmoryView: View {
                     } label: {
                         Text(tune >= Blaster.maxTune ? L.t("loadout.tune.max") : (L.lang == .ar ? "طوّر للمستوى \(Blaster.level(tune: tune) + 1) · ✦\(cost)" : L.trf("Upgrade to Lv {0} · ✦{1}", "\(Blaster.level(tune: tune) + 1)", "\(cost)")))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.amber.opacity(0.7)))
+                            .background(ChamferRect33(cut: 3).strokeBorder(Theme.amber.opacity(0.7)))
                             .foregroundStyle(tune >= Blaster.maxTune || store.profile.sparks < cost ? Theme.dim : Theme.amber)
                     }
                     .disabled(tune >= Blaster.maxTune || store.profile.sparks < cost)
@@ -167,8 +167,8 @@ struct ArmoryView: View {
                     } label: {
                         Text(L.lang == .ar ? "افتحه هسه · ✦\(early)" : L.trf("Unlock now · ✦{0}", "\(early)"))
                             .font(Theme.body(12, .heavy)).frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Theme.amber.opacity(0.16)))
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.amber.opacity(0.7)))
+                            .background(ChamferRect33(cut: 3).fill(Theme.amber.opacity(0.16)))
+                            .overlay(ChamferRect33(cut: 3).strokeBorder(Theme.amber.opacity(0.7)))
                             .foregroundStyle(store.profile.sparks >= early ? Theme.amber : Theme.dim)
                     }
                     .disabled(store.profile.sparks < early)
@@ -206,8 +206,8 @@ struct ArmoryView: View {
                                 .font(Theme.body(9, .bold)).foregroundStyle(on ? Theme.teal : (lvOK || owned ? Theme.amber : Theme.dim))
                         }
                         .frame(width: 66).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(on ? Theme.teal.opacity(0.2) : Color.white.opacity(0.05)))
-                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(preview == a ? Theme.gold : (on ? Theme.teal : Color.white.opacity(0.12)), lineWidth: preview == a ? 2 : 1))
+                        .background(ChamferRect33(cut: 3).fill(on ? Theme.teal.opacity(0.2) : Color.white.opacity(0.05)))
+                        .overlay(ChamferRect33(cut: 3).strokeBorder(preview == a ? Theme.gold : (on ? Theme.teal : Color.white.opacity(0.12)), lineWidth: preview == a ? 2 : 1))
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.white)
@@ -253,7 +253,7 @@ struct ArmoryView: View {
                     Text((L.lang == .ar ? "المستوى " : L.tr("LEVEL ")) + "\(Blaster.level(tune: tune))/5").font(Theme.body(11, .heavy)).foregroundStyle(Theme.amber)
                     Spacer()
                     ForEach(1...5, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 2).fill(i <= Blaster.level(tune: tune) ? Theme.amber : Color.white.opacity(0.15)).frame(width: 18, height: 6)
+                        ChamferRect33(cut: 1.2).fill(i <= Blaster.level(tune: tune) ? Theme.amber : Color.white.opacity(0.15)).frame(width: 18, height: 6)
                     }
                 }
                 .accessibilityIdentifier("weaponLevel")
@@ -277,7 +277,7 @@ struct ArmoryView: View {
             }
             HStack(spacing: 2) {
                 ForEach(0..<10, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1.5)
+                    ChamferRect33(cut: 0.9)
                         .fill(i < lit ? AnyShapeStyle(LinearGradient(colors: [c, c.opacity(0.7)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.1)))
                         .frame(height: 5)
                         .shadow(color: i < lit ? c.opacity(0.7) : .clear, radius: 2)
@@ -308,10 +308,10 @@ struct ArmoryView: View {
                         VStack(spacing: 2) {
                             ZStack(alignment: .topTrailing) {
                                 SkinSwatch(skin: sk)
-                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sk.isPro ? Color(hex: 0xE2B04A) : (sk.glow.map { Color(hex: $0) } ?? Color.white.opacity(0.15)), lineWidth: sk.isPro || sk.glow != nil ? 2 : 1))
+                                    .overlay(ChamferRect33(cut: 3.6).strokeBorder(sk.isPro ? Color(hex: 0xE2B04A) : (sk.glow.map { Color(hex: $0) } ?? Color.white.opacity(0.15)), lineWidth: sk.isPro || sk.glow != nil ? 2 : 1))
                                     .frame(width: 46, height: 22)
                                     .shimmer(sk.isPro)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .clipShape(ChamferRect33(cut: 3.6))
                                     .overlay { if !owned && !sk.isPro { Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.white) } }
                                 if sk.isPro { ProBadge().scaleEffect(0.8).offset(x: 6, y: -6) }
                             }
@@ -320,7 +320,7 @@ struct ArmoryView: View {
                                 .frame(maxWidth: 64)
                         }
                         .padding(4)
-                        .background(RoundedRectangle(cornerRadius: 5).strokeBorder(on ? Theme.teal : .clear, lineWidth: 1.5))
+                        .background(ChamferRect33(cut: 3).strokeBorder(on ? Theme.teal : .clear, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("skin_\(sk.id)")
@@ -395,9 +395,7 @@ struct ArmoryView: View {
                         Text(railName(s)).font(Theme.body(8.5, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .frame(width: 66, height: 50)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(slot == s ? Theme.teal : Color.white.opacity(0.08)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(slot == s ? Color.white.opacity(0.6) : Color.white.opacity(0.08)))
-                    .foregroundStyle(slot == s ? .black : .white)
+                    .obsidianSelect33(slot == s, cut: 5)   // build 33
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("slot_\(s.rawValue)")
@@ -409,7 +407,7 @@ struct ArmoryView: View {
             }
             .foregroundStyle(Theme.amber)
             .frame(width: 66, height: 40)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.3)))
+            .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.3)))
             .accessibilityIdentifier("armorySparks")
         }
         .frame(width: 66)
@@ -444,8 +442,7 @@ struct ArmoryView: View {
                             Text("\(n)").font(Theme.num(9)).opacity(0.7)
                         }
                         .padding(.horizontal, 10).frame(height: 24)
-                        .background(Capsule().fill(cat == c ? Theme.cyan.opacity(0.9) : Color.white.opacity(0.08)))
-                        .foregroundStyle(cat == c ? .black : .white)
+                        .obsidianSelect33(cat == c)   // build 33
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("cat_\(c.rawValue)")
@@ -492,7 +489,7 @@ struct ArmoryView: View {
             Image(systemName: symbol).font(.system(size: 12, weight: .bold))
                 .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.25))
                 .frame(width: 26, height: 62)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(enabled ? 0.1 : 0.03)))
+                .background(ChamferRect33(cut: 3).fill(Color.white.opacity(enabled ? 0.1 : 0.03)))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(symbol == "chevron.forward" ? "stripNext" : "stripPrev")
@@ -519,8 +516,8 @@ struct ArmoryView: View {
             }
             .padding(5)
             .frame(width: width, height: 62)
-            .background(RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
+            .background(ChamferRect33(cut: 3).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
+            .overlay(ChamferRect33(cut: 3).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("weapon_\(b.id)")
@@ -559,7 +556,7 @@ struct ArmoryView: View {
                 }
             }
             .padding(9)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+            .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(on ? 0.1 : 0.04)))
         }
         .buttonStyle(.plain)
         .disabled(locked)
@@ -588,7 +585,7 @@ struct ArmoryView: View {
                                     Image(systemName: unlocked ? (on ? "checkmark.circle.fill" : "circle") : "lock.fill").foregroundStyle(on ? Theme.lime : Theme.dim)
                                 }
                                 .padding(9)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(on ? 0.1 : 0.04)))
+                                .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(on ? 0.1 : 0.04)))
                             }
                             .buttonStyle(.plain)
                             .disabled(!unlocked)

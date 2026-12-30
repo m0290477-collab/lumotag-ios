@@ -206,7 +206,7 @@ final class Build26Tests: XCTestCase {
 
     func testMenuArtShips() {
         // build 29: one sunset backdrop for every menu; each weapon's own stage picture
-        XCTAssertNotNil(MenuArt26.ui("sunset29_bg"))
+        XCTAssertNotNil(MenuArt26.ui("obsidian33_bg"))   // build 33: obsidian backdrop replaced the sunset
         for b in Blaster.all { XCTAssertNotNil(StageArt29.image(b.stageKey), b.id) }
     }
 

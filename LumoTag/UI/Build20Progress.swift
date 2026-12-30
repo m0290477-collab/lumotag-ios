@@ -43,7 +43,7 @@ struct RankMedal: View {
                 StarShape(points: 16, inner: 0.62).fill(fill).overlay(StarShape(points: 16, inner: 0.62).stroke(edge, lineWidth: size * 0.025))
             }
             // inner disc
-            Circle().fill(locked ? AnyShapeStyle(Color(white: 0.1)) : AnyShapeStyle(RadialGradient(colors: [Color(hex: 0x1A2550), Color(hex: 0x0A1030)], center: .topLeading, startRadius: 1, endRadius: size * 0.5)))
+            Circle().fill(locked ? AnyShapeStyle(Color(white: 0.1)) : AnyShapeStyle(RadialGradient(colors: [Color(hex: 0x1C1C20), Color(hex: 0x09090B)], center: .topLeading, startRadius: 1, endRadius: size * 0.5)))
                 .frame(width: size * 0.56, height: size * 0.56)
                 .overlay(Circle().strokeBorder(edge, lineWidth: max(1, size * 0.035)))
             Image(systemName: step.symbol).font(.system(size: size * 0.26, weight: .bold))
@@ -320,7 +320,7 @@ struct ChallengeCard: View {
         let ar = L.lang == .ar
         HStack(alignment: .center, spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: 5).fill(c.tier.color.opacity(claimed ? 0.1 : 0.2))
+                ChamferRect33(cut: 3).fill(c.tier.color.opacity(claimed ? 0.1 : 0.2))
                 Image(systemName: claimed ? "checkmark" : c.kind.symbol).font(.system(size: 15, weight: .bold))
                     .foregroundStyle(claimed ? Theme.lime : c.tier.color)
             }
@@ -378,8 +378,8 @@ struct ChallengeCard: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(done && !claimed ? Theme.amber.opacity(0.12) : Color.white.opacity(claimed ? 0.025 : 0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(done && !claimed ? Theme.amber.opacity(0.7) : Color.white.opacity(0.06)))
+        .background(ChamferRect33(cut: 3.6).fill(done && !claimed ? Theme.amber.opacity(0.12) : Color.white.opacity(claimed ? 0.025 : 0.05)))
+        .overlay(ChamferRect33(cut: 3.6).strokeBorder(done && !claimed ? Theme.amber.opacity(0.7) : Color.white.opacity(0.06)))
     }
 }
 
@@ -421,7 +421,7 @@ struct WeeklySummaryCard: View {
             Spacer(minLength: 0)
         }
         .padding(9)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.05)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(0.05)))
         .accessibilityIdentifier("weeklySummary")
     }
 }
@@ -445,8 +445,8 @@ struct EliteChestCard: View {
                 Spacer(minLength: 0)
             }
             .padding(9)
-            .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Theme.magenta.opacity(0.16), Color.white.opacity(0.03)], startPoint: .leading, endPoint: .trailing)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.magenta.opacity(ready ? 0.8 : 0.3)))
+            .background(ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Theme.magenta.opacity(0.16), Color.white.opacity(0.03)], startPoint: .leading, endPoint: .trailing)))
+            .overlay(ChamferRect33(cut: 3.6).strokeBorder(Theme.magenta.opacity(ready ? 0.8 : 0.3)))
         }
         .buttonStyle(.plain)
         .onAppear { if ready && !MotionRule.current { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glow = true } } }
@@ -464,10 +464,10 @@ struct ChestArt: View {
             ZStack {
                 if glow { Ellipse().fill(Theme.amber.opacity(0.45)).blur(radius: 10).frame(width: w * 1.1, height: h * 0.8) }
                 // body
-                RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [Color(hex: 0x8A5A2E), Color(hex: 0x4E2E14)], startPoint: .top, endPoint: .bottom))
+                ChamferRect33(cut: 2.4).fill(LinearGradient(colors: [Color(hex: 0x8A5A2E), Color(hex: 0x4E2E14)], startPoint: .top, endPoint: .bottom))
                     .frame(width: w * 0.86, height: h * 0.5).offset(y: h * 0.2)
                 // lid
-                RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(hex: 0xA8703A), Color(hex: 0x6A3E1A)], startPoint: .top, endPoint: .bottom))
+                ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Color(hex: 0xA8703A), Color(hex: 0x6A3E1A)], startPoint: .top, endPoint: .bottom))
                     .frame(width: w * 0.9, height: h * 0.32)
                     .rotationEffect(.degrees(open ? -24 : 0), anchor: .bottomLeading)
                     .offset(y: open ? -h * 0.14 : -h * 0.1)
@@ -477,7 +477,7 @@ struct ChestArt: View {
                         .frame(width: w * 0.08, height: h * 0.78).offset(x: w * x, y: h * 0.06)
                 }
                 // lock gem
-                Circle().fill(Color(hex: 0x2F5BFF)).frame(width: w * 0.14, height: w * 0.14)
+                Circle().fill(Color(hex: 0x111114)).frame(width: w * 0.14, height: w * 0.14)
                     .overlay(Circle().strokeBorder(Color(hex: 0xFFE7A0), lineWidth: 1.5)).offset(y: h * 0.08)
                 if open {
                     Image(systemName: "sparkles").font(.system(size: h * 0.3, weight: .bold)).foregroundStyle(Theme.amber).offset(y: -h * 0.32)
@@ -511,8 +511,8 @@ struct ChestContentsCard: View {
             }
             .padding(18)
             .frame(width: 320)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.magenta.opacity(0.6)))
+            .background(ChamferRect33(cut: 4.8).fill(Theme.navy))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(Theme.magenta.opacity(0.6)))
         }
         .accessibilityIdentifier("chestContents")
     }
@@ -548,8 +548,8 @@ private struct RanksPanel: View {
                                     Text(L.f("home.level", r.level)).font(Theme.body(8, .bold)).foregroundStyle(r.id == cur.id ? Theme.amber : Theme.dim)
                                 }
                                 .frame(maxWidth: .infinity).padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(r.id == cur.id ? r.tierColor.opacity(0.2) : Color.white.opacity(0.04)))
-                                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(r.id == cur.id ? r.tierColor : .clear, lineWidth: 1.2))
+                                .background(ChamferRect33(cut: 3).fill(r.id == cur.id ? r.tierColor.opacity(0.2) : Color.white.opacity(0.04)))
+                                .overlay(ChamferRect33(cut: 3).strokeBorder(r.id == cur.id ? r.tierColor : .clear, lineWidth: 1.2))
                             }
                             .buttonStyle(.plain)
                             .id(r.id)
@@ -605,8 +605,8 @@ private struct RankHero: View {
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [cur.tierColor.opacity(0.24), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(cur.tierColor.opacity(0.75)))
+            .background(ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [cur.tierColor.opacity(0.24), Color.white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(ChamferRect33(cut: 3.6).strokeBorder(cur.tierColor.opacity(0.75)))
         }
         .buttonStyle(.plain)
         .onAppear { if !MotionRule.current && !SnapshotEnv.active { withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { shine = true } } }
@@ -638,8 +638,8 @@ struct RankRewardCard: View {
             }
             .padding(18)
             .frame(maxWidth: 440)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.navy))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(step.tierColor.opacity(0.7)))
+            .background(ChamferRect33(cut: 4.8).fill(Theme.navy))
+            .overlay(ChamferRect33(cut: 4.8).strokeBorder(step.tierColor.opacity(0.7)))
         }
         .accessibilityIdentifier("rankRewardCard")
     }

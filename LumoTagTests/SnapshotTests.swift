@@ -887,3 +887,107 @@ extension SnapshotTests {
         }
     }
 }
+
+extension SnapshotTests {
+    /// Build 33 (Obsidian & Gold everywhere): every screen and every screen inside the sections, EN + AR, iPhone SE /
+    /// 16e / 17 Pro Max, so the review sheets show no leftover amber / sunset / blue styling and no clipped text.
+    func testSnapshotBuild33() throws {
+        guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"].map({ !$0.isEmpty }) == true else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        ResultCinematic.instant = true
+        defer { SnapshotEnv.active = false; ResultCinematic.instant = false }
+        let se = SnapshotTests.devices24.filter { $0.name == "SE" }
+        let e16 = SnapshotTests.devices24.filter { $0.name == "16e" }
+        let pm = SnapshotTests.devices24.filter { $0.name == "17PM" }
+        for lang in [Lang.en, Lang.ar] {
+            let st = snapStore28(lang)
+            st.profile.xp = Progression.totalXP(toLevel: 14)
+            st.refreshDaily()
+            // sections
+            shoot28("b33_01_home", lang: lang, store: st, devices: se + e16 + pm) { HomeView(open: { _ in }, initialTab: .home) }
+            for g in ArenaGroup.playable {
+                shoot28("b33_02_modes_\(g.rawValue)", lang: lang, store: st, devices: e16) { ChooseModeView(close: {}, open: { _ in }, initial: g) }
+            }
+            shoot28("b33_02_modes_pm", lang: lang, store: st, devices: pm + se) { ChooseModeView(close: {}, open: { _ in }) }
+            for s in ArmoryView.Slot.allCases {
+                shoot28("b33_03_armory_\(s.rawValue)", lang: lang, store: st, devices: pm) { HomeView(open: { _ in }, initialTab: .armory, armorySlot: s) }
+            }
+            shoot28("b33_03_armory_se", lang: lang, store: st, devices: se + e16) { HomeView(open: { _ in }, initialTab: .armory) }
+            let sections: [StoreView.Section] = lang == .en ? StoreView.Section.allCases : [.featured, .pro, .shop]
+            for sec in sections {
+                shoot28("b33_04_store_\(sec.rawValue)", lang: lang, store: st, devices: pm) { HomeView(open: { _ in }, initialTab: .store, storeSection: sec) }
+            }
+            shoot28("b33_04_store_se", lang: lang, store: st, devices: se) { HomeView(open: { _ in }, initialTab: .store, storeSection: .shop) }
+            shoot28("b33_05_standings", lang: lang, store: st, devices: e16 + pm) { HomeView(open: { _ in }, initialTab: .standings) }
+            for t in SettingsTab.allCases {
+                shoot28("b33_06_settings_\(t.rawValue)", lang: lang, store: st, devices: e16) { SettingsView(initialTab: t) }
+            }
+            shoot28("b33_06_settings_se", lang: lang, store: st, devices: se + pm) { SettingsView(initialTab: .graphics) }
+            // sheets and cards
+            shoot28("b33_07_spin_ready", lang: lang, store: st, devices: e16) { DailySpinView() }
+            shoot28("b33_07_spin_bigwin", lang: lang, store: st, devices: e16) { DailySpinView(demoResult: 8) }
+            shoot28("b33_07_spin_nearmiss", lang: lang, store: st, devices: se) { DailySpinView(demoResult: 0) }
+            shoot28("b33_08_challenges", lang: lang, store: st, devices: e16 + se) { ProgressSheet() }
+            shoot28("b33_08_rank_reward", lang: lang, store: st, devices: e16) { ZStack { ProgressSheet(); RankRewardCard(step: RankStep.ladder[5], reached: false) {} } }
+            shoot28("b33_08_chest", lang: lang, store: st, devices: e16) { ZStack { ProgressSheet(); ChestContentsCard {} } }
+            let fresh = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap33.\(UUID().uuidString)")!)
+            fresh.profile.settings.lang = lang
+            shoot28("b33_09_language", lang: lang, store: fresh, devices: e16 + se) { FirstLanguagePicker(onDone: {}) }
+            let gate = ProfileStore(defaults: UserDefaults(suiteName: "lumotag.snap33g.\(UUID().uuidString)")!)
+            gate.profile.settings.lang = lang
+            gate.profile.settings.langChosen = true
+            shoot28("b33_09_age_gate", lang: lang, store: gate, devices: e16 + se) { EntryGate(onDone: {}) }
+            shoot28("b33_09_how_to_play", lang: lang, store: st, devices: e16) { ZStack { DemoRoom(); HowToPlayCard {} } }
+            shoot28("b33_09_training", lang: lang, store: st, devices: e16) { ZStack { DemoRoom(); Training28Card(done: {}) } }
+            shoot28("b33_10_unlock_reveal", lang: lang, store: st, devices: e16 + se) { UnlockReveal(blaster: Blaster.by("discl")) {} }
+            shoot28("b33_11_surroundings", lang: lang, store: st, devices: e16) { SurroundingsCheck(onAgree: {}, onBack: {}) }
+            shoot28("b33_11_arena_intro", lang: lang, store: st, devices: e16) { ArenaIntroCard(mode: .botsTDM, start: { _, _ in }, close: {}) }
+            shoot28("b33_11_small_room", lang: lang, store: st, devices: e16) { ZStack { DemoRoom(); SmallRoomCard(recheck: {}, anyway: {}, leave: {}) } }
+            // in the match
+            let room = snapAsset("snap26_room")
+            shoot28("b33_12_pause", lang: lang, store: st, devices: e16 + se) {
+                ZStack { if let room { Image(uiImage: room).resizable().scaledToFill().ignoresSafeArea() } else { DemoRoom() }
+                    Color.black.opacity(0.35).ignoresSafeArea()
+                    PauseCard33(resume: {}, restart: {}, settings: {}, editHUD: {}, leave: {}) }
+            }
+            shoot28("b33_12_leave_stay", lang: lang, store: st, devices: e16) {
+                ZStack { if let room { Image(uiImage: room).resizable().scaledToFill().ignoresSafeArea() } else { DemoRoom() }
+                    LeaveConfirm28(leave: {}, stay: {}) }
+            }
+            shoot28("b33_13_results_win", lang: lang, store: st, devices: e16 + se) {
+                ZStack { DemoRoom(); ResultCinematic(model: resultModel(win: true), primary: (L.t("solo.again"), {}), secondary: (L.t("solo.home"), {})) }
+            }
+            shoot28("b33_13_results_over", lang: lang, store: st, devices: pm) {
+                ZStack { DemoRoom(); ResultCinematic(model: resultModel(win: false), primary: (L.t("solo.again"), {}), secondary: (L.t("solo.home"), {})) }
+            }
+            for (i, w) in ["w_ar", "w_p9"].enumerated() {
+                let b = Blaster.all.first { $0.gearKey == w } ?? Blaster.all[0]
+                var h = SoloGame.HUD()
+                h.shield = [86, 22][i]; h.maxShield = 100
+                h.mag = b.mag; h.rounds = [max(1, b.mag * 7 / 10), 0][i]
+                h.wave = 3 + i; h.score = [4_830, 9_120][i]
+                h.weaponName = b.name; h.weaponModel = b.gearKey
+                h.portalIntro = i == 0
+                h.tags25 = [EnemyTag25(id: "a", kind: .enemy, name: "BOT-07", hp: 0.6, x: 300, y: 150, onScreen: true),
+                            EnemyTag25(id: "b", kind: .enemy, name: "BOT-11", hp: 1, x: 30, y: 200, onScreen: false, angle: .pi)]
+                let pic = snapAsset("snap27_\(w)") ?? room
+                let hud = h
+                shoot28("b33_14_hud_\(i)", lang: lang, store: st, devices: e16 + pm + se) {
+                    ZStack {
+                        if let pic { Image(uiImage: pic).resizable().scaledToFill().ignoresSafeArea() } else { DemoRoom() }
+                        Crosshair(locked: i == 0, spread: 4, hitPulse: 0, hidden: false, killPulse: 0)
+                        MinimalHUD25(game: HUDStandIn26(), hud: hud, lefty: false, bars: 0)
+                        if hud.portalIntro { VStack { PortalSkipChip33(); Spacer() }.padding(.top, 52) }
+                    }
+                }
+            }
+            shoot28("b33_15_hud_editor", lang: lang, store: st, devices: pm) { HUDLayoutEditor28() }
+            shoot28("b33_15_emote_wheel", lang: lang, store: st, devices: e16) {
+                ZStack { DemoRoom(); EmoteWheel28(emotes: [.twirl, .tossCatch, .flourish, .powerGlow], pick: { _ in }, close: {}) }
+            }
+            shoot28("b33_16_try_it", lang: lang, store: st, devices: e16) { TryItView(item: StoreCatalog.proEffects[0]) {} }
+        }
+        // splash (first frame and title)
+        shoot28("b33_17_splash", lang: .en, store: snapStore28(.en), devices: e16) { IntroView(long: true) {} }
+    }
+}

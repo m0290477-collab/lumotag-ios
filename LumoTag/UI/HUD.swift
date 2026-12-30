@@ -85,7 +85,7 @@ struct TagFeedView: View {
                     Text(l.right).font(Theme.body(12, .heavy)).foregroundStyle(Color(hex: l.color)).lineLimit(1)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.45)))
+                .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.45)))
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
@@ -342,8 +342,8 @@ struct ScopeOverlay: View {
                     .offset(x: cx, y: cy)
                     .shadow(color: c.opacity(0.9), radius: 3)
                 }
-                Circle().fill(Color(hex: 0xFF4FD8)).frame(width: 4, height: 4).position(x: cx, y: cy)
-                    .shadow(color: Color(hex: 0xFF4FD8), radius: 4)
+                Circle().fill(Color(hex: 0xF0D592)).frame(width: 4, height: 4).position(x: cx, y: cy)
+                    .shadow(color: Color(hex: 0xD4AF5A), radius: 4)
             }
         }
         .ignoresSafeArea()
@@ -364,12 +364,12 @@ struct HealthBar: View {
         VStack(spacing: 3) {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.45))
-                    RoundedRectangle(cornerRadius: 3).fill(c).frame(width: g.size.width * f)
+                    ChamferRect33(cut: 1.8).fill(Color.black.opacity(0.45))
+                    ChamferRect33(cut: 1.8).fill(c).frame(width: g.size.width * f)
                 }
             }
             .frame(width: compact ? 170 : 230, height: compact ? 7 : 9)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            .overlay(ChamferRect33(cut: 1.8).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
             if !compact {
                 HStack(spacing: 4) {
                     Image(systemName: "shield.lefthalf.filled").font(.system(size: 10, weight: .bold))
@@ -407,7 +407,7 @@ struct AmmoView: View {
         HStack(spacing: 8) {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(rounds)").font(.system(size: 26, weight: .bold, design: .default))
+                    Text("\(rounds)").font(Obsidian33.serif(26, .semibold))
                         .foregroundStyle(rounds == 0 ? Color(hex: 0xFF3B3B) : .white)
                     Text("/\(mag)").font(.system(size: 13, weight: .bold, design: .default)).foregroundStyle(.white.opacity(0.7))
                 }
@@ -422,7 +422,7 @@ struct AmmoView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.4)))
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("ammo")
@@ -436,7 +436,7 @@ struct BarAmmo: View {
     var reload: Double?
     var body: some View {
         VStack(spacing: 0) {
-            Text("\(rounds)").font(.system(size: 22, weight: .bold, design: .default))
+            Text("\(rounds)").font(Obsidian33.serif(22, .semibold))
                 .foregroundStyle(rounds == 0 ? Color(hex: 0xFF3B3B) : .white)
                 .minimumScaleFactor(0.6).lineLimit(1)
             if let r = reload {
@@ -451,7 +451,7 @@ struct BarAmmo: View {
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.4)))
+        .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.4)))
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("ammo")

@@ -6,18 +6,18 @@ import UIKit
 // in builds 9-11 keeps working, but they now draw in the build 8 style.
 
 extension Theme {
-    static let night = Color(hex: 0x07080D)
-    /// build 8 blues (used where build 9 used lapis)
-    static let lapis = Color(hex: 0x1F4FD8)
-    static let lapisDeep = Color(hex: 0x0B1533)
-    /// build 8 accent (teal) and white titles (used where build 9 used gold)
-    static let gold = Color(hex: 0xE8A93E)   // build 30 amber (was teal 0xE8A93E)
-    static let goldHi = Color.white
-    static let clay = Color(hex: 0xFFB13D)
+    // build 33 Obsidian & Gold (b30: night 0x07080D, lapis 0x1F4FD8, lapisDeep 0x0B1533, gold 0xE8A93E, goldHi white, clay 0xFFB13D)
+    static let night = Color(hex: 0x060607)
+    static let lapis = Color(hex: 0x2A2A30)
+    static let lapisDeep = Color(hex: 0x0E0E11)
+    static let gold = Color(hex: 0xD4AF5A)
+    static let goldHi = Color(hex: 0xF0D592)
+    static let clay = Color(hex: 0xC9963E)
 
     /// Titles: build 8's heavy rounded italic.
     /// Build 30: condensed bold, upright (no bubbly heavy rounded italic).
-    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .default).width(.condensed) }
+    /// Build 33: serif capitals (engraved stone), like the owner's chosen mockup.
+    static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
     static func num(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .default).monospacedDigit() }
 }
 
@@ -74,7 +74,7 @@ struct HeritagePanel: View {
 /// A thin divider line (was the cuneiform border).
 struct CuneiformRule: View {
     var body: some View {
-        Rectangle().fill(Color.white.opacity(0.15)).frame(height: 1)
+        Rectangle().fill(Obsidian33.lineSoft).frame(height: 1)   // build 33: engraved gold line
             .allowsHitTesting(false)
     }
 }
@@ -85,17 +85,14 @@ struct IgniteButtonStyle: ButtonStyle {
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
         // build 29 theme: teal plate with hexagon ends and a gold rim (was build 8's green parallelogram)
+        // build 33: the black plate with a double gold rim and gold serif capitals (one primary action per screen)
         configuration.label
-            .font(.system(size: compact ? 16 : 20, weight: .bold, design: .default)).italic()
-            .foregroundStyle(enabled ? Color(hex: 0x06211F) : Color.white.opacity(0.5))
+            .font(Obsidian33.serif(compact ? 16 : 21, .semibold))
+            .textCase(.uppercase)
+            .goldText33(enabled)
             .frame(maxWidth: .infinity)
             .padding(.vertical, compact ? 9 : 12)
-            .background(
-                HexPlate29().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0xF4C163), Color(hex: Sunset29.teal), Color(hex: Sunset29.tealDeep)], startPoint: .top, endPoint: .bottom))
-                                  : AnyShapeStyle(Color.white.opacity(0.15)))
-            )
-            .overlay(HexPlate29().stroke(enabled ? Color.white.opacity(0.35) : Color.white.opacity(0.15), lineWidth: 1))
-            .shadow(color: enabled ? Color(hex: Sunset29.teal).opacity(configuration.isPressed ? 0.2 : 0.5) : .clear, radius: 12)
+            .background(GoldPlateBackground33(enabled: enabled, pressed: configuration.isPressed))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.fire() } }
@@ -119,9 +116,9 @@ struct NavDock: View {
                 let on = selection == it.id
                 Button { Haptics.shared.tap(); selection = it.id } label: {
                     VStack(spacing: 3) {
-                        Text(it.title.uppercased()).font(.system(size: 13, weight: .bold, design: .default))
-                            .foregroundStyle(on ? .white : .white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
-                        Capsule().fill(on ? Color(hex: Sunset29.teal) : .clear).frame(height: 3)
+                        Text(it.title.uppercased()).font(Obsidian33.serif(13, .medium))
+                            .foregroundStyle(on ? Color(hex: Obsidian33.goldHi) : Color(hex: Obsidian33.ivory).opacity(0.55)).lineLimit(1).minimumScaleFactor(0.7)
+                        Rectangle().fill(on ? Color(hex: Obsidian33.gold) : .clear).frame(height: 1.5)
                     }
                     .padding(.horizontal, 8)
                 }

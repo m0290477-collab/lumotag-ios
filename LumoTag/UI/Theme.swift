@@ -6,19 +6,20 @@ enum AppEnv {
 }
 
 enum Theme {
-    static let bg = Color(hex: 0x0C0B0A)   // build 29 theme (was 0x07081A)
-    static let panel = Color(hex: 0x15130F)   // build 29 theme (was 0x12142B)
-    static let cyan = Color(hex: 0xE8A93E)   // build 30: one signal-amber accent (was teal 0xE8A93E)
-    static let magenta = Color(hex: 0xC9566E)   // build 30 muted (was 0xFF4FD8)
-    static let lime = Color(hex: 0x9DBE5A)   // build 30 muted (was 0xB6FF3B)
-    static let amber = Color(hex: 0xF0B354)
-    static let violet = Color(hex: 0x9A86C8)   // build 30 muted (was 0xB07CFF)
-    static let text = Color.white
-    static let dim = Color.white.opacity(0.58)
-    static let gradient = LinearGradient(colors: [cyan, Color(hex: 0xFFB547), Color(hex: 0xFF7A2F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    // build 33 Obsidian & Gold: black stone, ONE gold accent; the old names keep every screen compiling
+    static let bg = Color(hex: 0x08080A)   // build 33 obsidian (b29 0x0C0B0A)
+    static let panel = Color(hex: 0x121215)   // build 33 stone (b29 0x15130F)
+    static let cyan = Color(hex: 0xD4AF5A)   // build 33: the gold accent (b30 signal amber 0xE8A93E)
+    static let magenta = Color(hex: 0xB0574E)   // build 33 muted carnelian (b30 0xC9566E)
+    static let lime = Color(hex: 0xC9C27E)   // build 33 pale gold-olive for "done / owned" (b30 0x9DBE5A)
+    static let amber = Color(hex: 0xE6C574)   // build 33 light gold (b30 0xF0B354)
+    static let violet = Color(hex: 0x9A8C76)   // build 33 warm grey (b30 0x9A86C8)
+    static let text = Color(hex: 0xF2EBDD)   // build 33 warm ivory
+    static let dim = Color(hex: 0xF2EBDD).opacity(0.58)
+    static let gradient = LinearGradient(colors: [Color(hex: 0xF0D592), Color(hex: 0xD4AF5A), Color(hex: 0x8A6A2E)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-    /// Build 30 premium type: SF Pro (not rounded), condensed bold titles like a military HUD, calmer weights.
-    static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .bold, design: .default).width(.condensed) }
+    /// Build 33: titles in a serif (New York) like engraved stone capitals; body stays SF Pro.
+    static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .semibold, design: .serif) }
     static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: Premium30.weight(w), design: .default) }
 }
 
@@ -76,8 +77,7 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous).fill(Premium30.panelFill))
-            .overlay(RoundedRectangle(cornerRadius: Premium30.radius, style: .continuous).strokeBorder(Premium30.hairline, lineWidth: 1))
+            .background(ObsidianPanel33())   // build 33
     }
 }
 
@@ -86,14 +86,17 @@ struct NeonButtonStyle: ButtonStyle {
     var filled = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.body(17, .heavy))
-            .foregroundStyle(filled ? Color.black : color)
-            .padding(.vertical, 14).padding(.horizontal, 20)
+            // build 33: filled = the gold-rimmed black plate (one primary per screen); outline = a single hairline
+            .font(filled ? Obsidian33.serif(16, .semibold) : Theme.body(15, .semibold))
+            .textCase(filled ? .uppercase : nil)
+            .foregroundStyle(filled ? AnyShapeStyle(Obsidian33.goldMetal) : AnyShapeStyle(Color(hex: Obsidian33.ivory)))
+            .padding(.vertical, 13).padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(filled ? AnyShapeStyle(LinearGradient(colors: [color, color.opacity(0.86)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.05)))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(color.opacity(filled ? 0 : 0.7), lineWidth: 1))
+            .background {
+                if filled { GoldPlateBackground33(pressed: configuration.isPressed) }
+                else { ChamferRect33(cut: 5).fill(Color.white.opacity(configuration.isPressed ? 0.08 : 0.03)) }
+            }
+            .overlay { if !filled { ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1) } }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.tap() } }
@@ -107,8 +110,8 @@ struct PillLabel: View {
         Text(text)
             .font(Theme.body(12, .bold))
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 2).fill(color.opacity(0.14)))
-            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(color.opacity(0.45), lineWidth: 1))
+            .background(ChamferRect33(cut: 4).fill(color.opacity(0.10)))
+            .overlay(ChamferRect33(cut: 4).strokeBorder(color.opacity(0.45), lineWidth: 1))
             .foregroundStyle(color)
     }
 }
@@ -297,7 +300,7 @@ struct HurtFlash: View {
     var pulse: Int
     @State private var on = false
     var body: some View {
-        RoundedRectangle(cornerRadius: 0)
+        ChamferRect33(cut: 0)
             .strokeBorder(LinearGradient(colors: [Theme.violet, Theme.cyan], startPoint: .top, endPoint: .bottom), lineWidth: on ? 26 : 0)
             .blur(radius: 14)
             .opacity(on ? 0.9 : 0)

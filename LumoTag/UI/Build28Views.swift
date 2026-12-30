@@ -95,7 +95,7 @@ struct SciFiScope28: View {
                     Capsule().fill(accent.opacity(0.8)).frame(width: i % 2 == 0 ? 10 : 6, height: 1.5).offset(y: CGFloat(i) * d * 0.05 + 6)
                 }
             }
-            Circle().fill(Color(hex: 0xFF4FD8)).frame(width: 4.5, height: 4.5).shadow(color: Color(hex: 0xFF4FD8), radius: 4)
+            Circle().fill(Color(hex: 0xF0D592)).frame(width: 4.5, height: 4.5).shadow(color: Color(hex: 0xD4AF5A), radius: 4)
         }
         .shadow(color: accent.opacity(0.9), radius: 3)
     }
@@ -111,27 +111,28 @@ struct LeaveConfirm28: View {
         ZStack {
             Color.black.opacity(0.62).ignoresSafeArea()
             VStack(spacing: 12) {
-                Image(systemName: "door.left.hand.open").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.magenta)
-                Text(ar ? "تطلع من الجولة؟" : L.tr("Leave the match?")).font(Theme.title(22)).foregroundStyle(.white)
+                Image(systemName: "door.left.hand.open").font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.amber)
+                Text(ar ? "تطلع من الجولة؟" : L.tr("Leave the match?")).font(Theme.title(22)).foregroundStyle(Color(hex: Obsidian33.goldHi))
                 Text(ar ? "اللي كسبته لهسه ينحفظ، بس الجولة تخلص." : L.tr("What you earned so far is kept, but this match ends."))
                     .font(Theme.body(12, .semibold)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
                 HStack(spacing: 12) {
                     Button { Haptics.shared.tap(); stay() } label: {
-                        Text(ar ? "ابقى" : L.tr("Stay")).font(Theme.body(15, .heavy)).frame(maxWidth: .infinity).frame(height: 44)
-                            .background(Capsule().fill(Theme.lime)).foregroundStyle(.black)
+                        // build 33: Stay is the gold primary plate, Leave a quiet hairline (b28: lime / magenta capsules)
+                        Text(ar ? "ابقى" : L.tr("Stay")).font(Obsidian33.serif(15, .semibold)).textCase(.uppercase).goldText33()
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .background(GoldPlateBackground33())
                     }
                     .accessibilityIdentifier("stayButton")
                     Button { Haptics.shared.warning(); leave() } label: {
-                        Text(ar ? "اطلع" : L.tr("Leave")).font(Theme.body(15, .heavy)).frame(maxWidth: .infinity).frame(height: 44)
-                            .background(Capsule().strokeBorder(Theme.magenta, lineWidth: 2)).foregroundStyle(Theme.magenta)
+                        Text(ar ? "اطلع" : L.tr("Leave")).font(Theme.body(15, .semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                            .background(ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1)).foregroundStyle(Theme.text)
                     }
                     .accessibilityIdentifier("confirmLeave")
                 }
             }
             .padding(22)
             .frame(maxWidth: 340)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.96)))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.magenta.opacity(0.5)))
+            .background(ObsidianPanel33(emphasis: true))
         }
         .accessibilityIdentifier("leaveConfirm")
     }
@@ -250,7 +251,7 @@ struct Training28Card: View {
                     .accessibilityIdentifier("trainingSkip")
             }
             .padding(18)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bg.opacity(0.85)))
+            .background(ChamferRect33(cut: 4.8).fill(Theme.bg.opacity(0.85)))
         }
         .onAppear { speak(); schedule() }
         .onDisappear { timer?.invalidate() }
@@ -332,7 +333,7 @@ struct AbilityActivation28: View {
             VStack(spacing: 4) {
                 Image(systemName: ability.symbol).font(.system(size: CGFloat(AbilityCall31.symbolSize), weight: .bold)).foregroundStyle(c)
                     .shadow(color: c, radius: 12)
-                Text(ability.name).font(.system(size: 24, weight: .bold, design: .default)).italic().foregroundStyle(.white)
+                Text(ability.name).font(Obsidian33.serif(24, .semibold)).foregroundStyle(.white)
                     .shadow(color: c, radius: 10)
                 Text(ability.line).font(Theme.body(12, .bold)).foregroundStyle(.white.opacity(0.9))
                     .padding(.horizontal, 8).padding(.vertical, 2)
@@ -397,8 +398,8 @@ struct EmoteWheel28: View {
                         }
                         .foregroundStyle(.white)
                         .frame(width: 70, height: 58)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.1)))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0xFFC13D).opacity(0.5)))
+                        .background(ChamferRect33(cut: 3.6).fill(Color.white.opacity(0.1)))
+                        .overlay(ChamferRect33(cut: 3.6).strokeBorder(Color(hex: 0xFFC13D).opacity(0.5)))
                     }
                     .buttonStyle(.plain)
                     .offset(x: shown ? CGFloat(cos(a)) * 80 : 0, y: shown ? CGFloat(sin(a)) * 80 : 0)

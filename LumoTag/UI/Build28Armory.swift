@@ -7,31 +7,34 @@ import SwiftUI
 struct ArmoryStage28: View {
     var tint: Color
     var accent: Color
-    @State private var turn = false
     var body: some View {
+        // build 33 Obsidian & Gold: a black stone niche lit from above in warm gold, a two-ring gold pedestal like the
+        // owner's chosen mockup; static (b28 had a rarity-tinted cone and a dashed ring turning forever)
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
+            let gold = Color(hex: Obsidian33.gold)
             ZStack {
-                // cone of light from the top
                 Path { p in
                     p.move(to: CGPoint(x: w * 0.42, y: 0)); p.addLine(to: CGPoint(x: w * 0.58, y: 0))
-                    p.addLine(to: CGPoint(x: w * 0.82, y: h * 0.86)); p.addLine(to: CGPoint(x: w * 0.18, y: h * 0.86)); p.closeSubpath()
+                    p.addLine(to: CGPoint(x: w * 0.80, y: h * 0.86)); p.addLine(to: CGPoint(x: w * 0.20, y: h * 0.86)); p.closeSubpath()
                 }
-                .fill(LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0.04)], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: [gold.opacity(0.20), gold.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                 .blur(radius: 10)
-                RadialGradient(colors: [accent.opacity(0.22), .clear], center: .center, startRadius: 10, endRadius: max(40, min(w, h) * 0.6))
-                // floor disc + turning ring
-                Ellipse().fill(RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.05), .clear], center: .center, startRadius: 2, endRadius: w * 0.3))
-                    .frame(width: w * 0.62, height: h * 0.16).position(x: w / 2, y: h * 0.84)
-                Ellipse().strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 8]))
-                    .foregroundStyle(accent.opacity(0.7))
-                    .frame(width: w * 0.56, height: h * 0.12)
-                    .rotation3DEffect(.degrees(turn ? 360 : 0), axis: (x: 0, y: 1, z: 0))
-                    .position(x: w / 2, y: h * 0.84)
+                RadialGradient(colors: [gold.opacity(0.12), .clear], center: .center, startRadius: 10, endRadius: max(40, min(w, h) * 0.6))
+                // pedestal: dark stone top, two thin gold rings, a soft pool of light
+                Ellipse().fill(RadialGradient(colors: [gold.opacity(0.30), gold.opacity(0.03), .clear], center: .center, startRadius: 2, endRadius: w * 0.3))
+                    .frame(width: w * 0.66, height: h * 0.17).position(x: w / 2, y: h * 0.85)
+                Ellipse().fill(LinearGradient(colors: [Color(hex: 0x1C1C20), Color(hex: 0x09090B)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: w * 0.46, height: h * 0.085).position(x: w / 2, y: h * 0.835)
+                Ellipse().strokeBorder(gold.opacity(0.85), lineWidth: 1.2)
+                    .frame(width: w * 0.46, height: h * 0.085).position(x: w / 2, y: h * 0.835)
+                Ellipse().strokeBorder(gold.opacity(0.45), lineWidth: 1)
+                    .frame(width: w * 0.60, height: h * 0.12).position(x: w / 2, y: h * 0.85)
+                // a tiny rarity jewel on the front of the pedestal (the only other colour)
+                Rectangle().fill(tint).frame(width: 5, height: 5).rotationEffect(.degrees(45)).position(x: w / 2, y: h * 0.835 + h * 0.0425)
             }
         }
         .allowsHitTesting(false)
-        .onAppear { if !SnapshotEnv.active { withAnimation(.linear(duration: 9).repeatForever(autoreverses: false)) { turn = true } } }
     }
 }
 
@@ -47,11 +50,11 @@ struct UpgradeTrack28: View {
                     Text("Lv\(lv)").font(.system(size: 8, weight: .bold, design: .default))
                     Text(UpgradeLook28.label(level: lv)).font(.system(size: 7.5, weight: .bold, design: .default)).lineLimit(1).minimumScaleFactor(0.6)
                 }
-                .foregroundStyle(on ? Color.black : Color.white.opacity(0.55))
+                .foregroundStyle(on ? Color(hex: Obsidian33.goldHi) : Color.white.opacity(0.5))
                 .frame(width: 58, height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(on ? accent : Color.black.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(accent.opacity(on ? 0.9 : 0.3)))
-                .shadow(color: on ? accent.opacity(0.7) : .clear, radius: 3)
+                // build 33: lit steps = gold rim + faint gold wash (b28: filled with the weapon's accent colour)
+                .background(ChamferRect33(cut: 4).fill(on ? Color(hex: Obsidian33.gold).opacity(0.16) : Color.black.opacity(0.4)))
+                .overlay(ChamferRect33(cut: 4).strokeBorder(on ? Obsidian33.line : Obsidian33.lineFaint, lineWidth: 1))
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -150,8 +153,8 @@ struct Armory28Emotes: View {
             }
         }
         .padding(9)
-        .background(RoundedRectangle(cornerRadius: 6).fill(owned ? Color(hex: 0x1A2A55) : Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(onWheel ? Theme.lime.opacity(0.7) : Color.white.opacity(0.1)))
+        .background(ChamferRect33(cut: 3.6).fill(owned ? Color(hex: 0x1A2A55) : Color.white.opacity(0.05)))
+        .overlay(ChamferRect33(cut: 3.6).strokeBorder(onWheel ? Theme.lime.opacity(0.7) : Color.white.opacity(0.1)))
     }
 }
 

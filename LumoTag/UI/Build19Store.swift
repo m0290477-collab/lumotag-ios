@@ -282,7 +282,7 @@ struct StoreView: View {
                             Button { spin() } label: {
                                 Label(store.canSpin() ? L.t("spin.ready") : L.t("spin.done"), systemImage: "gift.fill").font(Theme.body(14, .heavy))
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
+                                    .background(ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Theme.amber, Theme.magenta], startPoint: .leading, endPoint: .trailing)))
                                     .foregroundStyle(.black)
                             }
                             .buttonStyle(.plain)
@@ -361,9 +361,9 @@ struct StoreView: View {
             }
             .foregroundStyle(.black)
             .padding(.horizontal, 10).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .background(ChamferRect33(cut: 3)
                 .fill(LinearGradient(colors: [Color(hex: 0xFFD66B), Theme.amber], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(on ? 0.9 : 0.25), lineWidth: on ? 1.5 : 1))
+            .overlay(ChamferRect33(cut: 3).strokeBorder(Color.white.opacity(on ? 0.9 : 0.25), lineWidth: on ? 1.5 : 1))
             .shadow(color: Theme.amber.opacity(on ? 0.6 : 0.3), radius: on ? 8 : 4)
             .contentShape(Rectangle())
         }
@@ -415,10 +415,8 @@ struct StoreView: View {
                     let names = ar ? ["أطقم ✦3500", "تأثيرات ✦1800", "ميداليات ✦1200"] : ["Sets ✦3,500", "Effects ✦1,800", "Charms ✦1,200"].map(L.tr)
                     Button { proTab = i; Haptics.shared.tap() } label: {
                         Text(names[i]).font(Theme.body(10.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(proTab == i ? .black : .white)
                             .frame(maxWidth: .infinity).frame(height: 26)
-                            .background(Capsule().fill(proTab == i ? Theme.amber : Color.black.opacity(0.35)))
-                            .overlay(Capsule().strokeBorder(proTab == i ? .clear : Color.white.opacity(0.14)))
+                            .obsidianSelect33(proTab == i)   // build 33
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("proTab_\(i)")
@@ -471,12 +469,12 @@ struct StoreView: View {
                 stateLabel(st).font(Theme.body(9.5, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 86).padding(.horizontal, 5)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
-            .background(RoundedRectangle(cornerRadius: 6).fill(cardFill(r, pro: it.isPro)))
+            .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.35)))
+            .background(ChamferRect33(cut: 3.6).fill(cardFill(r, pro: it.isPro)))
             .overlay(alignment: .top) { Capsule().fill(r.color).frame(height: 2).padding(.horizontal, 14).shadow(color: r.color, radius: 3) }
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(cardEdge(r, pro: it.isPro, on: on), lineWidth: on || it.isPro ? 1.6 : 1))
+            .overlay(ChamferRect33(cut: 3.6).strokeBorder(cardEdge(r, pro: it.isPro, on: on), lineWidth: on || it.isPro ? 1.6 : 1))
             .shimmer(it.isPro || r == .legendary)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(ChamferRect33(cut: 3.6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -517,7 +515,7 @@ struct StoreView: View {
             CharmChip(charm: c, size: big ? 70 : 32)
         case .look(let l):
             switch l.kind {
-            case .background: BackgroundArt(look: l).frame(width: big ? 180 : 70, height: big ? 90 : 34).clipShape(RoundedRectangle(cornerRadius: 6))
+            case .background: BackgroundArt(look: l).frame(width: big ? 180 : 70, height: big ? 90 : 34).clipShape(ChamferRect33(cut: 3.6))
             case .frame:
                 // build 26b: a soft player silhouette inside, so a frame never reads as an empty box
                 ZStack {
@@ -537,7 +535,7 @@ struct StoreView: View {
         let r = it.rarity
         return VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(RadialGradient(colors: [r.color.opacity(it.isPro ? 0.45 : 0.25), .clear], center: .center, startRadius: 4, endRadius: 120))
+                ChamferRect33(cut: 3.6).fill(RadialGradient(colors: [r.color.opacity(it.isPro ? 0.45 : 0.25), .clear], center: .center, startRadius: 4, endRadius: 120))
                 // build 20: every item plays its real look (3D on iPhone, animated 2D in the Simulator)
                 LivePreview(item: it).id(it.id)
             }
