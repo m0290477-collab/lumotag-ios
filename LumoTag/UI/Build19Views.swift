@@ -308,7 +308,7 @@ struct DailySpinView: View {
                                 rewardIcon(SpinReward.wheel[r]).font(.system(size: 18))
                                 Text(note ?? L.f("spin.won", SpinReward.wheel[r].label)).font(Theme.title(15)).foregroundStyle(Theme.teal).lineLimit(2).minimumScaleFactor(0.7)
                             }
-                            if case .nearMiss(let j) = outcome {
+                            if case .nearMiss(let j)? = outcome {
                                 Text(ar ? "قريبة! «\(oddsName(SpinReward.wheel[j]))» كانت جنبها. جرّب باچر." : L.trf("So close! {0} was right next to it. Try again tomorrow.", oddsName(SpinReward.wheel[j])))
                                     .font(Theme.body(11, .bold)).foregroundStyle(Theme.amber).fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("spinNearMiss")
