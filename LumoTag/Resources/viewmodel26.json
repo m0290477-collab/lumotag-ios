@@ -219,7 +219,7 @@
     0.7615,
     0.9412
    ],
-   "backDepth": 0.3,
+   "backDepth": 0.45,
    "roll": -0.35
   },
   "w_maul": {
@@ -232,7 +232,7 @@
     0.7789,
     1.0159
    ],
-   "backDepth": 0.3,
+   "backDepth": 0.36,
    "roll": -0.3
   },
   "w_stun": {
@@ -414,13 +414,13 @@
     0.7965,
     0.9446
    ],
-   "backDepth": 0.3,
+   "backDepth": 0.34,
    "roll": -0.35
   }
  },
  "adsShift": [
-  -0.02,
-  -0.012
+  -0.06,
+  -0.02
  ],
  "classOf": {
   "pistol": "short",

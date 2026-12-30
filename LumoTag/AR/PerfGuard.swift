@@ -118,8 +118,9 @@ final class PerfGuard: ObservableObject {
         sinceLine30 += dt
         if sinceLine30 >= 1 {
             sinceLine30 = 0
-            let l = stats30.summary(budget: expect30 ? 1.0 / 30 : 1.0 / 60)
+            var l = stats30.summary(budget: expect30 ? 1.0 / 30 : 1.0 / 60)
                 + (Perf30.launchMS > 0 ? " · launch \(Perf30.launchMS)" : "") + (Perf30.matchLoadMS > 0 ? " · load \(Perf30.matchLoadMS)" : "")
+            l += Perf30.handsSuffix(Perf30.handsTris)   // build 32: arms on screen
             if l != perfLine30 { perfLine30 = l }
         }
         if thermal == .fair {

@@ -92,7 +92,8 @@ final class Build26Tests: XCTestCase {
             let hip = Viewmodel26.screenBox(d, aspect: 2.164, ads: 0)
             let ads = Viewmodel26.screenBox(d, aspect: 2.164, ads: 1)
             XCTAssertLessThan(ads.minX, hip.minX + 0.001, b.id)
-            XCTAssertLessThan(abs(ads.minX - hip.minX), 0.05, b.id)
+            // build 32: aiming brings it further toward the centre (0.06 / 0.02 of the screen), still clear of the crosshair
+            XCTAssertLessThan(abs(ads.minX - hip.minX), 0.075, b.id)
         }
     }
 

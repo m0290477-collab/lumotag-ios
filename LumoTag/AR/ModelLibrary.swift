@@ -333,7 +333,8 @@ enum ModelLibrary {
         // build 14: drones and bosses share one set of materials per model (built on the first spawn, usually the
         // loading screen), so a new wave never builds fresh PBR materials mid-fight. Weapons keep their own (skins,
         // texture tiers).
-        let shareMats = skin == nil && name.hasPrefix("d_")
+        // build 32: so do the gloved arms (one material set per weapon, built once per match)
+        let shareMats = skin == nil && (name.hasPrefix("d_") || name.hasPrefix("hg_"))
         var mats: [RealityKit.Material]
         if shareMats, let cached = sharedMats[name], cached.count == m.parts.count {
             mats = cached
@@ -385,10 +386,14 @@ enum ModelLibrary {
     /// and the held weapons' materials on the main thread in small steps, so nothing is loaded during play.
     static func gearFor(model: String, gear: String?) -> String { (gear?.isEmpty == false ? gear : nil) ?? model }
     static func preloadAsync(_ names: [String], weapons: [(model: String, skin: WeaponSkin?, gear: String?)], done: @escaping () -> Void) {
-        // build 30: the v3 gear floats without gloved hands, so the hands models (~0.35 MB each + 3 textures) are
-        // only loaded for a weapon that has no v3 design
-        let hands = weapons.filter { GearCatalog.design(gearFor(model: $0.model, gear: $0.gear))?.muzzle == nil }
+        // build 30: the old round-4 arms are only loaded for a weapon that has no v3 design (none today).
+        // Build 32: every v3 gear has its own gloved arms (hg_<gear>, ~0.25 MB, shared glove maps + a 256 px AO map),
+        // parsed off the main thread with the match and warmed on the loading screen, never mid-match.
+        let oldHands: [String] = weapons.filter { GearCatalog.design(gearFor(model: $0.model, gear: $0.gear))?.muzzle == nil }
             .map { "hands_" + $0.model }.filter { LMesh.url($0) != nil }
+        let gearKeys: Set<String> = Set(weapons.map { gearFor(model: $0.model, gear: $0.gear) })
+        let arms32: [String] = gearKeys.map { Hands32.model($0) }.filter { LMesh.url($0) != nil }.sorted()
+        let hands: [String] = oldHands + arms32
         let need = Array(Set(names + weapons.map { $0.model } + hands)).filter { meshCache[$0] == nil }
         DispatchQueue.global(qos: .userInitiated).async {
             var parsed: [(String, LMesh)] = []
@@ -399,6 +404,7 @@ enum ModelLibrary {
             // build 29: warm each weapon's OWN gear design (build 28 warmed the shared base model, e.g. w_ar for the bow)
             for w in weapons { steps.append { _ = entity(gearFor(model: w.model, gear: w.gear), skin: w.skin, shader: false) } }   // build 11: match look
             for h in hands { steps.append { _ = entity(h) } }
+            steps.append { Perf30.handsLoaded(count: hands.count) }
             for d in droneIDs where names.contains(d) { steps.append { _ = entity(d) } }
             let all = steps
             DispatchQueue.main.async { run(all[...], done) }

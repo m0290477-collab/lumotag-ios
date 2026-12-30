@@ -67,6 +67,21 @@ final class WeaponRig {
     private var handLMag: Entity?
     private var restHandL: Transform?
 
+    // build 32: gloved arms for the v3 gear (Hands32). They hang under the holder in gear space next to `spin`,
+    // which carries the gear itself, so a spinning emote turns the gear between the fingers while the arms stay.
+    private let spin = Entity()
+    let armsCache = Hands32Cache<Entity>()
+    private(set) var arms: Entity?
+    private var armL: Entity?
+    private var armLRest = Transform.identity
+    private var idx0: Entity?
+    private var idx1: Entity?
+    private(set) var hold32: Hands32.Hold = .foreEnd
+    private var triggerHold: Float = 0
+    private var simpleArms: Set<ObjectIdentifier> = []
+    private var fullArmMats: [ObjectIdentifier: [RealityKit.Material]] = [:]
+    private var spinActive = false
+
     /// Ejected casings: 6 entities built once, hard cap of 6 live; the oldest is recycled when a 7th is needed.
     private struct Casing { let e: ModelEntity; var v: SIMD3<Float>; var spin: SIMD3<Float>; var life: Float; var clink: Bool }
     static let maxCasings = 6
@@ -112,6 +127,7 @@ final class WeaponRig {
         flashLight.light.attenuationRadius = 1.6
         flashLight.isEnabled = false
         root.addChild(holder)
+        holder.addChild(spin)
         holder.addChild(flash)
         holder.addChild(flame)
         holder.addChild(flashLight)
@@ -162,8 +178,9 @@ final class WeaponRig {
             gearV3 = g
             gearMuzzle = SIMD3<Float>(mzz[0], mzz[1], mzz[2])
             e.scale = .one
-            holder.addChild(e)
+            spin.addChild(e)
             hands = nil; handL = nil; handLMag = nil; restHandL = nil
+            attachArms(b.gearKey)
             if !lightTag { mountCharm() }
             flash.position = gearMuzzle + SIMD3<Float>(0, 0, -0.01)
             flame.position = gearMuzzle
@@ -172,6 +189,7 @@ final class WeaponRig {
             return true
         }
         gearV3 = nil
+        detachArms()
         e.scale = SIMD3<Float>(repeating: b.hold.scale)
         holder.addChild(e)
         attachHands(to: e, model: b.model)
@@ -227,6 +245,7 @@ final class WeaponRig {
         } else {
             model = nil
             mesh = nil
+            detachArms()
             hands = nil; handL = nil; handLMag = nil; restHandL = nil
             opticRise = 0; suppressed = false; laser = nil
         }
@@ -249,6 +268,72 @@ final class WeaponRig {
         restHandL = handL?.transform
         handLMag?.isEnabled = false
     }
+
+    // MARK: build 32 arms
+
+    /// The gloved arms for a v3 gear: built once per gear per rig (cache) and re-parented on every switch.
+    private func attachArms(_ key: String) {
+        detachArms()
+        hold32 = Hands32.hold(key)
+        guard Hands32.available(key), let a = armsCache.get(key, make: { ModelLibrary.entity(Hands32.model(key))?.0 }) else { return }
+        a.transform = .identity
+        holder.addChild(a)
+        arms = a
+        armL = a.children.first { $0.name == "hand_l" }
+        armLRest = armL?.transform ?? .identity
+        idx0 = a.children.first { $0.name == "idx_0" }
+        idx1 = a.children.first { $0.name == "idx_1" }
+        idx0?.isEnabled = true
+        idx1?.isEnabled = false
+        triggerHold = 0
+        Perf30.handsTris = ModelLibrary.mesh(Hands32.model(key))?.0.triangleCount ?? 0
+    }
+
+    private func detachArms() {
+        if let l = armL { l.transform = armLRest }
+        idx0?.isEnabled = true
+        idx1?.isEnabled = false
+        arms?.removeFromParent()
+        arms = nil; armL = nil; idx0 = nil; idx1 = nil
+        spin.transform = .identity
+        spinActive = false
+    }
+
+    /// The support arm during a reload (gear-space offset + roll about the wrist, Hands32.supportOffset).
+    private func moveSupport(_ u: Float) {
+        guard let l = armL else { return }
+        let (o, r) = Hands32.supportOffset(hold32, u)
+        var t = armLRest
+        t.translation = armLRest.translation + o
+        t.rotation = armLRest.rotation * simd_quatf(angle: r, axis: [0, 0, 1])
+        l.transform = t
+    }
+
+    private func resetSupport() { if let l = armL { l.transform = armLRest } }
+
+    /// Lowest effects level (hot phone / battery saver): the arms switch to one albedo-only material; back when it recovers.
+    private func setArmsSimple(_ simple: Bool) {
+        guard let a = arms else { return }
+        let id = ObjectIdentifier(a)
+        guard simple != simpleArms.contains(id) else { return }
+        if simple { simpleArms.insert(id) } else { simpleArms.remove(id) }
+        func walk(_ e: Entity) {
+            if let m = e as? ModelEntity {
+                let mid = ObjectIdentifier(m)
+                if simple {
+                    if fullArmMats[mid] == nil { fullArmMats[mid] = m.model?.materials }
+                    m.model?.materials = [Hands32.simpleMaterial]
+                } else if let full = fullArmMats[mid] {
+                    m.model?.materials = full
+                }
+            }
+            for c in e.children { walk(c) }
+        }
+        walk(a)
+    }
+
+    /// Test / diagnostics: arms on screen for this weapon, how many arm sets were built this rig, the support arm present.
+    var armsStats: (shown: Bool, built: Int, support: Bool) { (arms != nil, armsCache.builds, armL != nil) }
 
     private func mountAttachments(_ b: Blaster, on e: Entity, mesh m: LMesh) {
         opticRise = b.attachments.map(AttachmentFactory.opticRise).max() ?? 0
@@ -364,6 +449,12 @@ final class WeaponRig {
             let imp: [Float] = [rp.back, rp.up, rp.pitch, rp.yaw * side, rp.roll * side]
             for i in 0..<5 { gkV[i] += imp[i] * ak * 16 }
             gearFire = 1
+            // build 32: the index finger squeezes the trigger for a moment
+            if idx1 != nil {
+                triggerHold = Hands32.triggerTime
+                idx0?.isEnabled = false
+                idx1?.isEnabled = true
+            }
             // energy bloom at the emitter in the weapon's own colour (pooled sprite; skipped when the phone is busy)
             if !lightTag, let core, core.perf.level >= 1, let mw = muzzleWorld() {
                 let p = core.pose()
@@ -436,6 +527,7 @@ final class WeaponRig {
         for (k, e) in parts { if let t = rest[k] { e.transform = t } }
         parts["magazine"]?.isEnabled = true
         resetHands()
+        resetSupport()
     }
 
     /// A brass casing (or a red shotgun shell) pops out of the ejection port.
@@ -556,6 +648,13 @@ final class WeaponRig {
             gearFire = max(0, gearFire - dt * 5)
             g.step(dt, firing: gearFire)
         }
+        if arms != nil {
+            if triggerHold > 0 {
+                triggerHold -= dt
+                if triggerHold <= 0 { idx0?.isEnabled = true; idx1?.isEnabled = false }
+            }
+            setArmsSimple(core.perf.level == 0)
+        }
 
         // reload pose
         var dip: Float = 0, roll: Float = 0, tilt: Float = 0, side: Float = 0
@@ -566,8 +665,17 @@ final class WeaponRig {
                 // build 28: every weapon has its own reload choreography and foley (Reload28)
                 let st = Reload28.style(for: blaster.id), v = Reload28.variant(blaster.id)
                 let u = min(1, reload)
-                p28 = Reload28.pose(st, u, sign: v.sign, amp: v.amp)
-                for (i, c) in Reload28.cues(st).enumerated() { once(200 + i, at: c.0, u) { sound(c.1, c.2) } }
+                if arms != nil {
+                    // build 32: the hands do the reload (support hand fetches and seats a cell); the gear only tilts,
+                    // with each weapon's own foley re-timed to the hands
+                    p28 = Hands32.reloadPose(hold32, u, sign: v.sign, amp: v.amp)
+                    let cues = Reload28.cues(st), times = Hands32.cueTimes(count: cues.count)
+                    for (i, c) in cues.enumerated() { once(200 + i, at: times[i], u) { sound(c.1, c.2) } }
+                    moveSupport(u)
+                } else {
+                    p28 = Reload28.pose(st, u, sign: v.sign, amp: v.amp)
+                    for (i, c) in Reload28.cues(st).enumerated() { once(200 + i, at: c.0, u) { sound(c.1, c.2) } }
+                }
             } else {
                 let k = smooth(min(1, reload) < 0.5 ? min(1, reload * 5) : min(1, (1 - reload) * 5))
                 switch arch {
@@ -586,12 +694,17 @@ final class WeaponRig {
             }
         }
         // build 28: emote animation (emote wheel); never while reloading
+        var spinPose: ReloadPose28?
         if emoteT >= 0 {
             if reload >= 0 { emoteT = -1 } else {
                 emoteT += dt / Float(max(0.3, emote.duration))
                 if emoteT >= 1 { emoteT = -1 } else {
                     let e = emote.pose(emoteT)
-                    p28.dx += e.dx; p28.dy += e.dy; p28.dz += e.dz; p28.yaw += e.yaw; p28.pitch += e.pitch; p28.roll += e.roll
+                    if arms != nil && Hands32.spinsGear(emote) {
+                        spinPose = e                       // build 32: the gear spins between the fingers
+                    } else {
+                        p28.dx += e.dx; p28.dy += e.dy; p28.dz += e.dz; p28.yaw += e.yaw; p28.pitch += e.pitch; p28.roll += e.roll
+                    }
                     p28.glow = max(p28.glow, e.glow)
                 }
             }
@@ -644,6 +757,16 @@ final class WeaponRig {
             let pitch = kick.y * 0.03 + gk[2] + tilt + iPitch - draw * 0.55 + sway.y * 0.06 * free + p28.pitch
             let rollAll = roll + iRoll + kick.w * 0.02 + gk[4] + sin(bobPhase * 0.5) * 0.015 * moving * free - sway.x * 0.08 * free + p28.roll - draw * 0.35
             holder.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: rollAll, axis: [0, 0, 1]) * pl.rotation
+            if let sp = spinPose {
+                // camera-space emote offset into the holder's own (scaled, turned) frame
+                let s = max(0.01, holder.scale.x)
+                spin.position = holder.orientation.inverse.act(SIMD3<Float>(sp.dx, sp.dy, sp.dz)) / s
+                spin.orientation = simd_quatf(angle: sp.yaw, axis: [0, 1, 0]) * simd_quatf(angle: sp.pitch, axis: [1, 0, 0]) * simd_quatf(angle: sp.roll, axis: [0, 0, 1])
+                spinActive = true
+            } else if spinActive {
+                spin.transform = .identity
+                spinActive = false
+            }
         } else {
             let h = blaster.hold
             // build 10: smaller, lower and further by default; Settings › HUD sets size and reach (weapon FOV)

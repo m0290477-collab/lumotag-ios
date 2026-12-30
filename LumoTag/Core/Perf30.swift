@@ -14,6 +14,12 @@ enum Perf30 {
     static func hudInterval(level: Int) -> Double { level == 0 ? 1.0 / 15 : 1.0 / 20 }
 
     private(set) static var launchMS: Int = 0
+    /// Build 32: triangles of the arms on screen now, and how many arm sets the last match load warmed.
+    static var handsTris: Int = 0
+    private(set) static var handsSets: Int = 0
+    static func handsLoaded(count: Int) { handsSets = count; StartupLog.mark("perf32 hands \(count) sets") }
+    /// FPS meter suffix for the arms (" · hands 4.1k tri").
+    static func handsSuffix(_ tris: Int) -> String { tris > 0 ? String(format: " · hands %.1fk tri", Double(tris) / 1000) : "" }
     private(set) static var matchLoadMS: Int = 0
     private static var matchStart: CFTimeInterval = 0
 
