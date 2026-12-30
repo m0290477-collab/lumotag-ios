@@ -114,9 +114,8 @@ struct HomeHeroTile25: View {
             Text(ar ? "العب" : L.tr("PLAY")).font(Theme.body(MenuMetrics.caption, .heavy)).foregroundStyle(Theme.teal)
             Button { Haptics.shared.tap(); SFX.shared.play(.tap); choose(m.group) } label: {
                 ZStack(alignment: .bottomLeading) {
+                    // build 31: still picture (the endless 6 s zoom redrew Home every frame: heat + battery in menus)
                     ModeArt(mode: m)
-                        .scaleEffect(glow ? 1.06 : 1.0)
-                        .animation(MotionRule.current ? nil : .easeInOut(duration: 6).repeatForever(autoreverses: true), value: glow)
                     LinearGradient(colors: [.clear, Color.black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(m.group.title.uppercased()).font(Theme.body(9, .black)).foregroundStyle(Color(hex: m.hex))
@@ -213,11 +212,12 @@ struct ModePicker25: View {
             ZStack {
                 ArenaBackdrop()
                 // slow drifting key art of the selected mode behind everything
+                // build 31: no endless drift: a full-screen blurred picture re-blurred every frame was the heaviest thing
+                // in the menus
                 ModeArt(mode: sel)
                     .opacity(0.22)
                     .blur(radius: 18)
-                    .scaleEffect(drift ? 1.12 : 1.02)
-                    .animation(MotionRule.current ? nil : .easeInOut(duration: 9).repeatForever(autoreverses: true), value: drift)
+                    .scaleEffect(1.06)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: compact ? 6 : 10) {
@@ -242,7 +242,7 @@ struct ModePicker25: View {
             guard !didInit else { return }
             didInit = true
             let cur = ModeCatalog25.mode(id: ModeSelection25.current)
-            group = cur?.group == initial ? initial : initial
+            group = ModeGroup31.opening(initial, current: cur?.group)
             if cur?.group != group { selected = ModeCatalog25.modes(in: group).first?.id ?? selected }
             scrolled = selected
         }
@@ -388,7 +388,8 @@ struct ModePicker25: View {
         .padding(12)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(MenuPanel(tint: Color(hex: m.hex)))
-        .animation(.easeOut(duration: 0.2), value: m.id)
+        // build 31: the text swaps at once (the 0.2 s cross-fade drew two modes' rules on top of each other)
+        .transaction { $0.animation = nil }
     }
 
     private func select(_ id: String, sound: Bool) {

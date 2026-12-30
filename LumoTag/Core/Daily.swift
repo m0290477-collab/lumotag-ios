@@ -87,7 +87,7 @@ struct DailyChallenge: Identifiable, Equatable {
     /// The day's five challenges (same for everyone on that date, all different kinds).
     static func forDay(_ day: String) -> [DailyChallenge] {
         var g = SeededRandom(seed: seed(day))
-        let kinds = Kind.allCases.shuffled(using: &g).prefix(ChallengeRules.dailyTiers.count)
+        let kinds = Challenge31.pickable.shuffled(using: &g).prefix(ChallengeRules.dailyTiers.count)
         return zip(kinds, ChallengeRules.dailyTiers).map { k, t in
             let tb = table(k)
             return DailyChallenge(id: "\(day)-\(k.rawValue)", kind: k, goal: tb.goals[t.rawValue], reward: tb.rewards[t.rawValue], tier: t)
@@ -97,7 +97,7 @@ struct DailyChallenge: Identifiable, Equatable {
     /// The week's three challenges.
     static func forWeek(_ week: String) -> [DailyChallenge] {
         var g = SeededRandom(seed: seed("week-" + week))
-        let kinds = Kind.allCases.shuffled(using: &g).prefix(ChallengeRules.weeklyTiers.count)
+        let kinds = Challenge31.pickable.shuffled(using: &g).prefix(ChallengeRules.weeklyTiers.count)
         return zip(kinds, ChallengeRules.weeklyTiers).map { k, t in
             let tb = weeklyTable(k)
             return DailyChallenge(id: "\(week)-\(k.rawValue)", kind: k, goal: tb.goals[t.rawValue], reward: tb.rewards[t.rawValue], tier: t,

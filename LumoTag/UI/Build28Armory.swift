@@ -79,15 +79,22 @@ struct Armory28Emotes: View {
                     .font(Theme.body(10, .heavy)).foregroundStyle(Theme.dim)
             }
             .padding(10)
-            .frame(width: 230)
+            .frame(width: CGFloat(Emote31.previewWidth))
             .background(MenuPanel())
-            ScrollView(showsIndicators: false) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(Emote28.allCases) { e in tile(e) }
+            // build 31: the grid takes all the width beside the preview (build 28-30 shrank it to its ideal width,
+            // so names, "Unlocks at level" and the buttons were squeezed to one letter per line on every iPhone)
+            GeometryReader { g in
+                let cols = Emote31.columns(width: Double(g.size.width))
+                ScrollView(showsIndicators: false) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
+                        ForEach(Emote28.allCases) { e in tile(e) }
+                    }
+                    .padding(.bottom, 8)
                 }
-                .padding(.bottom, 8)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .spendConfirm($spend, balance: store.profile.sparks)
         .accessibilityIdentifier("armoryEmotes")
     }
@@ -108,6 +115,7 @@ struct Armory28Emotes: View {
             HStack(spacing: 6) {
                 Button { preview = e; play += 1; Haptics.shared.tap() } label: {
                     Label(ar ? "شوف" : L.tr("Preview"), systemImage: "play.fill").font(Theme.body(10, .heavy))
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 8).frame(height: 24).background(Capsule().fill(Color.white.opacity(0.1)))
                 }
                 .buttonStyle(.plain).foregroundStyle(.white)
@@ -116,7 +124,7 @@ struct Armory28Emotes: View {
                 if owned {
                     Button { store.toggleEmoteSlot(e); Haptics.shared.tap() } label: {
                         Text(onWheel ? (ar ? "شيل" : L.tr("Remove")) : (ar ? "حط بالعجلة" : L.tr("Equip")))
-                            .font(Theme.body(10, .heavy)).padding(.horizontal, 9).frame(height: 24)
+                            .font(Theme.body(10, .heavy)).lineLimit(1).fixedSize().padding(.horizontal, 9).frame(height: 24)
                             .background(Capsule().fill(onWheel ? Color.white.opacity(0.12) : Theme.lime))
                             .foregroundStyle(onWheel ? .white : .black)
                     }
@@ -124,13 +132,14 @@ struct Armory28Emotes: View {
                     .accessibilityIdentifier("emoteEquip_\(e.rawValue)")
                 } else if locked {
                     Label(L.f("common.locked", e.unlockLevel), systemImage: "lock.fill").font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.dim)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 } else {
                     Button {
                         spend = SpendRequest(what: ar ? "حركة «\(e.name)»" : L.trf("Emote: {0}", e.name), cost: e.price) {
                             if store.buyEmote(e) { SFX.shared.play(.perk); Haptics.shared.success() } else { Haptics.shared.warning() }
                         }
                     } label: {
-                        Text("✦\(e.price)").font(Theme.num(11)).padding(.horizontal, 9).frame(height: 24)
+                        Text("✦\(e.price)").font(Theme.num(11)).lineLimit(1).fixedSize().padding(.horizontal, 9).frame(height: 24)
                             .background(Capsule().strokeBorder(Theme.amber.opacity(0.8)))
                             .foregroundStyle(store.profile.sparks >= e.price ? Theme.amber : Theme.dim)
                     }
@@ -152,6 +161,7 @@ struct EmotePreview28: View {
     var key: Int
     var model: String
     @State private var u: Double = 1
+    @State private var timer: Timer?
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: u >= 1)) { _ in
             let p = emote.pose(Float(min(1, max(0, u))))
@@ -163,12 +173,17 @@ struct EmotePreview28: View {
         }
         .onChange(of: key) { _, _ in run() }
         .onAppear { if key > 0 { run() } }
+        .onDisappear { timer?.invalidate(); timer = nil }
     }
     private func run() {
+        // build 31: one preview timer at a time (each tap on Preview used to start another 30 Hz timer, and the old
+        // ones kept writing the pose until their own end)
+        timer?.invalidate()
         u = 0
         let start = Date()
-        Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { t in
-            let v = Date().timeIntervalSince(start) / emote.duration
+        let length = max(0.1, emote.duration)
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { t in
+            let v = Date().timeIntervalSince(start) / length
             DispatchQueue.main.async { u = min(1, v) }
             if v >= 1 { t.invalidate() }
         }

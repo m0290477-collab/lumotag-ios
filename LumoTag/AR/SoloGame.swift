@@ -447,7 +447,24 @@ final class SoloGame: ObservableObject {
         startVoice()
     }
 
+    /// Build 31: true once `stop()` ran (it is safe to call more than once).
+    private(set) var stopped = false
+
+    /// Build 31: the match screen is covered (not left): pause the run, the camera and the frame loop, keep everything
+    /// else (kill-streak meter, gadgets, resume point, loaded weapons). `resume()` carries on.
+    func suspend() {
+        guard !stopped else { return }
+        trigger = false
+        burstLeft = 0
+        autoPause()
+        core.pause()
+        core.onFrame = nil
+        VoiceCommander.shared.stop()
+    }
+
     func stop() {
+        guard !stopped else { return }
+        stopped = true
         MatchResume.clear()   // build 23: left on purpose (or Play again): nothing to resume
         gadgetCleanup()
         b28Cleanup()
@@ -515,9 +532,10 @@ final class SoloGame: ObservableObject {
 
     /// The screen came back after `stop()` (it was covered): pick the same match up again.
     func resume() {
-        guard core.onFrame == nil, state != .over else { return }
+        guard !stopped, core.onFrame == nil, state != .over else { return }
         core.onFrame = { [weak self] dt in self?.frame(dt) }
-        core.resume()
+        // build 31: the camera stays off while the pause card is up (Resume starts it), as after backgrounding
+        if MatchLife31.cameraOnReturn(paused: paused, backgrounded: backgrounded, online: OnlineSession.current != nil) { core.resume() }
         startVoice()
     }
 

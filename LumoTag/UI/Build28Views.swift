@@ -330,13 +330,17 @@ struct AbilityActivation28: View {
                     .rotationEffect(.degrees(Double(i) * 30))
             }
             VStack(spacing: 4) {
-                Image(systemName: ability.symbol).font(.system(size: 54, weight: .bold)).foregroundStyle(c)
-                    .shadow(color: c, radius: 16)
-                Text(ability.name).font(.system(size: 26, weight: .bold, design: .default)).italic().foregroundStyle(.white)
+                Image(systemName: ability.symbol).font(.system(size: CGFloat(AbilityCall31.symbolSize), weight: .bold)).foregroundStyle(c)
+                    .shadow(color: c, radius: 12)
+                Text(ability.name).font(.system(size: 24, weight: .bold, design: .default)).italic().foregroundStyle(.white)
                     .shadow(color: c, radius: 10)
                 Text(ability.line).font(Theme.body(12, .bold)).foregroundStyle(.white.opacity(0.9))
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.35)))
             }
             .scaleEffect(0.7 + 0.4 * min(1, t * 3))
+            // build 31: under the crosshair, never on it (it hid the aim point for 1.4 s at the moment you need it)
+            .offset(y: CGFloat(AbilityCall31.offsetY))
             .opacity(Double(t < 0.75 ? 1 : (1 - t) * 4))
         }
         .ignoresSafeArea()

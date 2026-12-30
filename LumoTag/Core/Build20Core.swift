@@ -105,7 +105,7 @@ extension ProfileStore {
         var h: UInt64 = 1469598103934665603
         for b in ("reroll-" + day + c.kind.rawValue).utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
         var g = SeededRandom(seed: h)
-        guard let to = DailyChallenge.Kind.allCases.filter({ !used.contains($0) }).randomElement(using: &g) else { return false }
+        guard let to = Challenge31.pickable.filter({ !used.contains($0) }).randomElement(using: &g) else { return false }
         profile.reroll = "\(day)|\(c.kind.rawValue)|\(to.rawValue)"
         return true
     }

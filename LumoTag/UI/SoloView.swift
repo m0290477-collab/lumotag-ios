@@ -64,7 +64,10 @@ struct SoloView: View {
                 if game.game == nil { restart() }
             }
         }
-        .onDisappear { game.game?.stop() }
+        // build 31: covered (Settings › Edit HUD / How to play pages open full screen on top) = suspend only. Builds
+        // 28-30 ran the full stop here, so those pages reset the kill-streak meter, removed placed gadgets and forgot
+        // the resume point. Leaving on purpose still stops the match (onExit / Play again / the box going away).
+        .onDisappear { game.game?.suspend() }
     }
 
     private func restart() {
@@ -86,7 +89,11 @@ struct SoloView: View {
     }
 }
 
-final class SoloGameBox: ObservableObject { @Published var game: SoloGame? }
+final class SoloGameBox: ObservableObject {
+    @Published var game: SoloGame?
+    /// Build 31: the screen went away without Leave (e.g. the app closed the match page): stop the match for good.
+    deinit { game?.stop() }
+}
 
 private struct SoloStage: View {
     @ObservedObject var game: SoloGame
@@ -324,6 +331,14 @@ private struct SoloStage: View {
             if hud.over { overCard(hud) }
             if hud.howTo && !hud.over { HowToPlayCard { game.finishHowTo() } }
             if hud.cameraBlocked { CameraProblemCard(denied: true, leave: onExit) }
+            // build 31: Edit HUD from the pause menu opens over the match in place (a full-screen cover made the match
+            // screen disappear underneath, which stopped the run)
+            if showHUDEditor {
+                HUDLayoutEditor28(onClose: { showHUDEditor = false })
+                    .environmentObject(store)
+                    .transition(.opacity)
+                    .zIndex(20)
+            }
         }
         .background(GeometryReader { g in
             Color.clear
@@ -339,11 +354,6 @@ private struct SoloStage: View {
         // delay or steal a touch on the corner controls
         .defersSystemGestures(on: .all)
         .persistentSystemOverlays(.hidden)
-        .fullScreenCover(isPresented: $showHUDEditor) {
-            HUDLayoutEditor28(onClose: { showHUDEditor = false })
-                .environmentObject(store)
-                .preferredColorScheme(.dark)
-        }
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(store)
