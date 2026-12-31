@@ -275,7 +275,8 @@ extension SettingsView {
         let v: String = (info["CFBundleShortVersionString"] as? String) ?? "1.0"
         let b: String = (info["CFBundleVersion"] as? String) ?? ""
         let head: String = "Babylon AR · " + T("version", "الإصدار") + " \(v) (\(b))"
-        let credit: String = T("Glove model: CC0 FPS arms rig. Everything else made for Babylon.", "نموذج القفازات: CC0. كل الباقي مصنوع لبابل.")
+        let credit: String = T("First-person arms: \"fps arms (rigged)\" by para (OpenGameArt, CC0), posed and skinned for Babylon. Glove textures: ambientCG (CC0). Weapons, drones, sounds and everything else made for Babylon.",
+                               "الأيادي: \"fps arms (rigged)\" من para (OpenGameArt، CC0) مركّبة ومحرّكة لبابل. خامات القفازات: ambientCG (CC0). الأسلحة والدرونات والأصوات وكل الباقي مصنوع لبابل.")
         return head + "\n" + credit
     }
 }
@@ -285,6 +286,7 @@ struct AccountSettings: View {
     @EnvironmentObject var store: ProfileStore
     @ObservedObject private var gc = GameCenter.shared
     @State private var confirmReset = false
+    @State private var confirmTestReset = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -334,16 +336,25 @@ struct AccountSettings: View {
                 }
                 ButtonRow(title: T("Reset progress", "صفّر التقدم"), icon: "trash", destructive: true) { confirmReset = true }
             }
+            // build 38: where every Spark came from and went (TEST = Apple sandbox purchase, no money charged)
+            SSection(T("Sparks history", "سجل الشرارات")) {
+                SparkHistoryView()
+            }
             #if TESTFLIGHT_TOOLS
             SSection(T("Tester tools (TestFlight only)", "أدوات الاختبار (TestFlight فقط)")) {
-                ButtonRow(title: "+5,000 Sparks", icon: "plus") { store.update { $0.addSparks(5_000, "tester") } }
-                ButtonRow(title: "+50,000 Sparks", icon: "plus") { store.update { $0.addSparks(50_000, "tester") } }
+                // build 38 (owner 12:10 PST: Sparks appeared without buying): no free Sparks / unlock buttons any more
+                ButtonRow(title: T("Reset test balance & items", "صفّر رصيد وأغراض الاختبار"), icon: "arrow.counterclockwise", destructive: true) { confirmTestReset = true }
                 ButtonRow(title: T("Reset daily spin", "صفّر العجلة"), icon: "dial.medium") { store.update { $0.lastSpinDay = nil } }
-                ButtonRow(title: T("Unlock all weapons", "افتح كل الأسلحة"), icon: "lock.open") { store.update { $0.ownedWeapons = Catalog.weapons.map(\.id) } }
                 ButtonRow(title: "+300 LP", icon: "trophy") { store.update { $0.league.lp += 300 } }
                 ButtonRow(title: T("Replay first launch", "أعد أول تشغيل"), icon: "arrow.uturn.backward") { store.update { $0.onboarded = false; $0.safetyOK = false; $0.birthYear = nil } }
             }
             #endif
+        }
+        .confirmationDialog(T("Reset the test balance and items?", "تصفّر رصيد وأغراض الاختبار؟"), isPresented: $confirmTestReset, titleVisibility: .visible) {
+            Button(T("Reset Sparks and items", "صفّر الشرارات والأغراض"), role: .destructive) { store.resetTestEconomy() }
+        } message: {
+            Text(T("Sparks go to 0 and every bought or won item is removed (weapons back to the starter). Records, level and settings stay.",
+                   "الشرارات تصير ٠ وينشال كل غرض مشترى أو مربوح (الأسلحة ترجع للأول). الأرقام والمستوى والإعدادات تبقى."))
         }
         .confirmationDialog(T("Reset all progress?", "تصفّر كل التقدم؟"), isPresented: $confirmReset, titleVisibility: .visible) {
             Button(T("Reset progress", "صفّر التقدم"), role: .destructive) {

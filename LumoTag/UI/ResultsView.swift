@@ -79,7 +79,7 @@ struct ResultsView: View {
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 0) {
                                     Text("+\(r.xp) XP").font(Theme.label(13, .bold)).foregroundStyle(Theme.teal)
-                                    if app.lastLP > 0 { Text("+\(app.lastLP) LP").font(Theme.label(12, .bold)).foregroundStyle(Theme.amberHot) }
+                                    if app.lastLP > 0 && store.profile.settings.leagueNotes { Text("+\(app.lastLP) LP").font(Theme.label(12, .bold)).foregroundStyle(Theme.amberHot) }
                                 }
                             }
                             .padding(10)

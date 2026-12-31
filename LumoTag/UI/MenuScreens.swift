@@ -42,6 +42,11 @@ struct SplashView: View {
             SFX.shared.playMusic("music_menu")
             withAnimation(.easeOut(duration: 0.9)) { shown = true }
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
+            // build 38: Settings > Gameplay > Intro on launch off = straight past the title screen
+            let p = store.profile
+            if !SnapshotEnv.active && !p.settings.introOnLaunch && p.onboarded && p.signIn != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { app.go(.home) }
+            }
         }
         .accessibilityIdentifier("screen.splash")
     }
