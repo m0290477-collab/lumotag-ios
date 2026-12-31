@@ -967,7 +967,6 @@ extension SnapshotTests {
                 h.mag = b.mag; h.rounds = [max(1, b.mag * 7 / 10), 0][i]
                 h.wave = 3 + i; h.score = [4_830, 9_120][i]
                 h.weaponName = b.name; h.weaponModel = b.gearKey
-                h.portalIntro = i == 0
                 h.tags25 = [EnemyTag25(id: "a", kind: .enemy, name: "BOT-07", hp: 0.6, x: 300, y: 150, onScreen: true),
                             EnemyTag25(id: "b", kind: .enemy, name: "BOT-11", hp: 1, x: 30, y: 200, onScreen: false, angle: .pi)]
                 let pic = snapAsset("snap27_\(w)") ?? room
@@ -977,7 +976,6 @@ extension SnapshotTests {
                         if let pic { Color.clear.overlay(Image(uiImage: pic).resizable().scaledToFill()).clipped().ignoresSafeArea() } else { DemoRoom() }
                         Crosshair(locked: i == 0, spread: 4, hitPulse: 0, hidden: false, killPulse: 0)
                         MinimalHUD25(game: HUDStandIn26(), hud: hud, lefty: false, bars: 0)
-                        if hud.portalIntro { VStack { PortalSkipChip33(); Spacer() }.padding(.top, 52) }
                     }
                 }
             }

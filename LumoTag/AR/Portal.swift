@@ -35,39 +35,23 @@ struct PortalTimeline {
     static func canSpawn(at t: Double, closedAt: Double? = nil) -> Bool { t >= spawnFrom && closedAt == nil }
 }
 
-// Build 33: PortalFX (the gate) lives in Portal33.swift; the build-16 flat Ishtar quad is retired.
+// Build 34: no gate / portal in the room at all (b33 obsidian gate removed: owner said it messed up the camera view).
+// PortalTimeline above is kept as a pure helper for the older unit tests only.
+
+/// Build 34: the match camera stays fully clear. Owner (2026-12-30, on build 33): "the gate that appears messes up
+/// the whole camera". Nothing big is drawn into the room or over the camera image at match start or during play.
+enum CameraClear34 {
+    /// No entry gate / portal in the room (b8-b32 wall portal, b33 obsidian gate: all gone).
+    static let gate = false
+    /// No black letterbox bars over the camera (countdown, final-tag slow motion).
+    static let letterbox = false
+    /// No glowing ring on the floor at GO (an invisible anchor still finds the real floor).
+    static let floorRing = false
+    /// Home › PLAY goes straight to the match screen (no full-screen portal iris).
+    static let playIris = false
+}
 
 private extension SIMD3 where Scalar == Float {
     func with(z: Float) -> SIMD3<Float> { SIMD3<Float>(x, y, z) }
 }
 
-/// Home › PLAY: a short "through the gate" iris before the match screen (SwiftUI only, ~0.9 s).
-struct PortalIris: View {
-    @State private var open = false
-    @State private var spin = false
-    var body: some View {
-        ZStack {
-            Color.black.opacity(open ? 0.95 : 0).ignoresSafeArea()
-            ZStack {
-                // build 33: obsidian core with a gold rim (b16: lapis / teal)
-                Circle().fill(RadialGradient(colors: [Color(hex: 0x050505), Color(hex: 0x16130C), .clear], center: .center, startRadius: 0, endRadius: 160))
-                AngularGradient(colors: [Color(hex: 0xF0D592), Color(hex: 0x3A2E16), Color(hex: 0xD4AF5A).opacity(0.25), Color(hex: 0x8A6A2E), Color(hex: 0xF0D592)], center: .center)
-                    .mask(Circle().strokeBorder(lineWidth: 14))
-                    .blur(radius: 1.5)
-                    .rotationEffect(.degrees(spin ? 360 : 0))
-                Circle().strokeBorder(Color(hex: 0xF0D592).opacity(0.8), lineWidth: 1.5).padding(10)
-                    .rotationEffect(.degrees(spin ? -360 : 0))
-            }
-            .frame(width: 300, height: 300)
-            .shadow(color: Color(hex: 0xE2B04A).opacity(0.8), radius: 30)
-            .scaleEffect(open ? 6 : 0.05)
-            .opacity(open ? 0 : 1)
-        }
-        .allowsHitTesting(false)
-        .onAppear {
-            withAnimation(.linear(duration: 0.9)) { spin = true }
-            withAnimation(.easeIn(duration: 0.85)) { open = true }
-        }
-        .accessibilityIdentifier("portalIris")
-    }
-}

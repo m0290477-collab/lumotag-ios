@@ -214,20 +214,6 @@ extension Obsidian33 {
     static var modeTint: Color { Color(hex: gold) }
 }
 
-/// Build 33: the "Skip" chip shown while the gate opens at the start of a match.
-struct PortalSkipChip33: View {
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(L.lang == .ar ? "تخطّي" : L.tr("Skip")).font(Obsidian33.serif(13, .semibold))
-            Image(systemName: L.lang.isRTL ? "chevron.left.2" : "chevron.right.2").font(.system(size: 10, weight: .bold))
-        }
-        .goldText33()
-        .padding(.horizontal, 16).frame(height: 30)
-        .background(GoldPlateBackground33())
-        .contentShape(Rectangle())
-    }
-}
-
 /// Build 33: the one "selected" look for tabs, chips and segments: a gold rim, a faint gold wash and gold-ivory text
 /// (unselected: dark stone with a faint line). Replaces the solid teal/amber fills with black text.
 struct ObsidianSelect33: ViewModifier {

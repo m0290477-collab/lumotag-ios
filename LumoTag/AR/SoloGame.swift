@@ -58,8 +58,6 @@ final class SoloGame: ObservableObject {
         var shake = 0
         var countdown: Int? = nil
         var letterbox = false
-        /// Build 33: the obsidian gate's opening sequence is playing (shows Skip).
-        var portalIntro = false
         var slowmo = false
         // round-4 modes
         var coreFrac: Double? = nil
@@ -280,9 +278,6 @@ final class SoloGame: ObservableObject {
     var chargeShot: Double = 1
     var chargeRelease = false
     var portalOpened = false
-    /// Build 33: the player tapped Skip on the gate's opening sequence.
-    var skipPortalRequested = false
-    func skipPortal() { skipPortalRequested = true; hud.portalIntro = false; Haptics.shared.tap() }
     var aiming: Bool { hud.aiming }
 
     // build 10 state
@@ -695,14 +690,7 @@ final class SoloGame: ObservableObject {
         stepReprobe()
         switch state {
         case .warmup(let t):
-            var left = t - Double(dt)
-            // build 33: Skip on the gate's opening sequence = gate open now and GO in a second
-            if skipPortalRequested {
-                skipPortalRequested = false
-                core.portal.skipIntro()
-                left = min(left, 1.0)
-            }
-            if hud.portalIntro && !core.portal.introRunning { hud.portalIntro = false }
+            let left = t - Double(dt)
             // build 16: the room is measured one direction per frame from the start of the warm-up
             if !portalOpened {
                 if probeJob == nil { probeJob = RoomProbeJob(pose: pose) }
@@ -725,17 +713,14 @@ final class SoloGame: ObservableObject {
                     publish()
                     return
                 }
-                if kind != .practice && kind != .treasure, core.openPortal(pose, arena: a) != nil {
-                    hud.banner = L.lang == .ar ? "البوابة تنفتح…" : L.tr("PORTAL OPENING…")
-                    hud.portalIntro = true   // build 33: the gate's opening sequence (skippable)
-                }
+                // build 34: no gate / portal opens in the room (owner 2026-12-30: it messed up the camera view)
             }
             // cinematic 3 · 2 · 1 · GO over the last seconds of warm-up (gives tracking time to settle too)
             let n: Int? = left > 3 ? nil : Int(ceil(left))
             if n != lastCountdown {
                 lastCountdown = n
                 hud.countdown = n
-                hud.letterbox = n != nil && n! > 0
+                hud.letterbox = CameraClear34.letterbox && n != nil && n! > 0   // build 34: off (camera stays clear)
                 if let n, n > 0 { SFX.shared.play(.countdownTick); Haptics.shared.tap() }
             }
             if left <= 0 {
@@ -743,7 +728,6 @@ final class SoloGame: ObservableObject {
                 hud.letterbox = false
                 SFX.shared.play(.go)
                 Haptics.shared.heavy()
-                if hud.banner == (L.lang == .ar ? "البوابة تنفتح…" : L.tr("PORTAL OPENING…")) { hud.banner = nil }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.hud.countdown = nil }
                 origin = pose.pos
                 if kind != .treasure {
@@ -934,7 +918,6 @@ final class SoloGame: ObservableObject {
         spawnQueue = plan.drones.map { spec -> (DroneSpec?, BossKind?, Int) in (spec, nil, spec.hp) }
         if let b = plan.boss { spawnQueue.insert((nil, b, plan.bossHP), at: 0) }
         spawnTimer = 0.6
-        core.portal.wave(boss: plan.boss != nil)
         if let b = plan.boss {
             hud.banner = L.f("solo.boss", b.name)
             SFX.shared.play(.boss)
@@ -994,13 +977,8 @@ final class SoloGame: ObservableObject {
         d.planAfter = now + Double.random(in: 1.5...3.5)
         d.parts.root.scale = SIMD3<Float>(repeating: 0.01)
         d.parts.root.position = orbitPos(d)
-        if core.portal.canSpawn {
-            d.emerge = core.portal.center + core.portal.normal * 0.05
-            d.parts.root.position = d.emerge!
-            core.portal.pulse()
-        }
-        if d.emerge == nil {
-            // no gate / wall: materialise in open space, at least 3.5 m from you (2.5 m in a small room; bosses 4 m)
+        do {
+            // build 34 (as b10-b32 without a gate): materialise in open space, at least 3.5 m from you (2.5 m in a small room; bosses 4 m)
             let minD = d.boss != nil ? Spawn25.bossMin : Spawn25.spawnMin
             d.parts.root.position = SpawnRules.pushOut(d.parts.root.position, from: pose.pos, fallbackDir: pose.fwd, minimum: minD)
         }
@@ -1352,7 +1330,6 @@ final class SoloGame: ObservableObject {
     }
 
     func endRun() {
-        core.portal.close()
         state = .over
         trigger = false
         hud.over = true
@@ -1472,7 +1449,6 @@ final class SoloGame: ObservableObject {
     /// End of a round-4 mode run: rewards, standings, results card.
     func endMode(won: Bool) {
         guard state != .over, let m = mode, m != .waves else { return }
-        core.portal.close()
         state = .over
         trigger = false
         hud.over = true
@@ -1503,7 +1479,6 @@ final class SoloGame: ObservableObject {
     // MARK: - Practice
 
     func beginPractice(_ pose: ArenaCore.Pose) {
-        core.portal.close()
         practiceEnd = now + (longRange ? LongRangeRules.seconds : 60)
         hud.longRange = longRange
         hud.banner = longRange ? (L.lang == .ar ? "المدى البعيد" : L.tr("LONG RANGE")) : L.t("home.practice")
@@ -1940,7 +1915,7 @@ final class SoloGame: ObservableObject {
         core.timeScale = 0.25
         core.post.slowmo = 1
         hud.slowmo = true
-        hud.letterbox = true
+        hud.letterbox = CameraClear34.letterbox   // build 34: no bars over the camera
         Music.shared.duck(for: Double(seconds) + 0.3)
         Haptics.shared.heavy()
     }
@@ -2401,7 +2376,6 @@ extension SoloGame {
     /// Six Babylonian artifacts hidden under tables and behind seats the LiDAR mesh found (real furniture hides them
     /// thanks to scene occlusion); without LiDAR they lie around the floor, invisible until a scanner pulse.
     func beginTreasure(_ pose: ArenaCore.Pose) {
-        core.portal.close()
         core.setRoomOcclusion(true)
         let fy = core.floorY ?? (pose.pos.y - 1.35)
         var spots: [SIMD3<Float>] = []

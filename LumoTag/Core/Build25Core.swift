@@ -360,8 +360,8 @@ enum ModeCatalog25 {
                             players: "1", minutes: "1", enDiff: "50–100 m", arDiff: "50–100 م", launch: .screen(.longRange)))
         // Solo
         a.append(PlayMode25(id: "waves", group: .solo, hex: 0xFF8A3D, symbol: "water.waves",
-                            en: ("Waves of Babylon", "Endless drone waves, a boss every 5", ["Drones come through the gate", "A boss every 5 waves", "Pick a perk between waves"], "XP + Sparks + caches"),
-                            ar: ("أمواج بابل", "موجات درونات بلا نهاية وزعيم كل 5", ["الدرونات تطلع من البوابة", "زعيم كل 5 موجات", "اختار ميزة بين الموجات"], "خبرة + شرارات + صناديق"),
+                            en: ("Waves of Babylon", "Endless drone waves, a boss every 5", ["Drones appear around your room", "A boss every 5 waves", "Pick a perk between waves"], "XP + Sparks + caches"),
+                            ar: ("أمواج بابل", "موجات درونات بلا نهاية وزعيم كل 5", ["الدرونات تطلع بالغرفة حواليك", "زعيم كل 5 موجات", "اختار ميزة بين الموجات"], "خبرة + شرارات + صناديق"),
                             players: "1", minutes: "5–15", enDiff: "Gets harder", arDiff: "تصعب تدريجياً", launch: .screen(.solo)))
         a.append(PlayMode25(id: "defend", group: .solo, hex: 0x3DF5FF, symbol: "shield.lefthalf.filled",
                             en: ("Defend the Ziggurat", "Drones dive at a core on your floor", ["A core stands on your floor", "Stop the drones before they hit it", "Hold 6 waves"], "XP + Sparks"),

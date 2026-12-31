@@ -369,7 +369,7 @@ enum ModelLibrary {
     static func preload(_ names: [String]) { for n in names { _ = mesh(n) } }
 
     static let fxTextures = ["fx_flash", "fx_glow", "fx_fire", "fx_smoke", "fx_ring", "fx_floor", "fx_mflame0",
-                                  "dec_scorch", "portal_ring", "portal_vortex", "boss_wing"]
+                                  "dec_scorch", "boss_wing"]   // build 34: portal textures removed with the gate
 
     /// Picks the texture tier for this match: the primary weapon gets 2048 maps on A17 Pro / A18 / A19 iPhones.
     static func chooseTier(primaryModel: String) {

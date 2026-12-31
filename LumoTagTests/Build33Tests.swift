@@ -4,8 +4,8 @@ import UIKit
 import simd
 @testable import LumoTag
 
-/// Build 33: Obsidian & Gold on every screen (owner's pick 2026-12-30), the obsidian gate that opens in the room at
-/// match start, and the support-hand pose fixes.
+/// Build 33: Obsidian & Gold on every screen (owner's pick 2026-12-30) and the support-hand pose fixes.
+/// (The build-33 gate was removed in build 34.)
 @MainActor
 final class Build33Tests: XCTestCase {
 
@@ -70,77 +70,7 @@ final class Build33Tests: XCTestCase {
         return (cnt > 0 ? sum / cnt : 0, cnt > 0 ? blue / cnt : 0)
     }
 
-    // MARK: the gate's opening sequence
-
-    func testGateOpeningSequence() {
-        typealias P = PortalIntro33
-        XCTAssertEqual(P.duration, 2.6, accuracy: 0.001)
-        XCTAssertLessThanOrEqual(P.duration, 3.0, "short: about 2-3 s")
-        // floor sigil draws in first, the gate rises, then the doors open and light spills out
-        XCTAssertLessThan(P.sigil(0).alpha, 0.05)
-        XCTAssertGreaterThan(P.sigil(0.5).alpha, 0.95)
-        XCTAssertLessThan(P.rise(0.2), 0.05)
-        XCTAssertEqual(P.rise(1.4), 1, accuracy: 0.01)
-        XCTAssertEqual(P.doors(1.0), 0, accuracy: 0.001)
-        XCTAssertEqual(P.doors(1.95), 1, accuracy: 0.001)
-        XCTAssertEqual(P.spill(1.1), 0, accuracy: 0.001)
-        XCTAssertEqual(P.spill(2.0), 1, accuracy: 0.001)
-        var last: Float = -1
-        for i in 0...26 {
-            let t = Double(i) * 0.1
-            XCTAssertGreaterThanOrEqual(P.rise(t), last - 1e-6, "the gate only rises while opening")
-            last = P.rise(t)
-        }
-        // enemies come through only once the doors are open
-        XCTAssertFalse(P.canSpawn(1.5))
-        XCTAssertTrue(P.canSpawn(1.9))
-        XCTAssertFalse(P.done(2.5))
-        XCTAssertTrue(P.done(2.6))
-        // the gate opens inside the match warm-up (it starts 3.3 s before GO)
-        XCTAssertLessThan(P.duration, 3.3)
-    }
-
-    func testGateStandsOnTheFloorAboutTwoMetresAhead() {
-        typealias P = PortalIntro33
-        XCTAssertEqual(P.distance(wall: nil), 2.0, accuracy: 0.001)
-        XCTAssertEqual(P.distance(wall: 6), 2.0, accuracy: 0.001)
-        XCTAssertEqual(P.distance(wall: 2.3), 1.7, accuracy: 0.001, "never inside a nearer wall")
-        XCTAssertEqual(P.distance(wall: 0.8), 1.4, accuracy: 0.001, "never closer than 1.4 m")
-        XCTAssertEqual(P.floorY(detected: -1.2, cameraY: 0.3), -1.2, accuracy: 0.001)
-        XCTAssertEqual(P.floorY(detected: nil, cameraY: 0.3), -1.1, accuracy: 0.001, "fallback when no plane is found yet")
-    }
-
-    func testGateProportions() {
-        let g = PortalGate33.self
-        XCTAssertGreaterThan(g.outerR, g.innerR)
-        XCTAssertEqual(g.top, g.spring + g.outerR, accuracy: 0.001)
-        XCTAssertGreaterThan(g.top, 1.8, "a gate you could walk through")
-        XCTAssertLessThan(g.top + 0.3, 2.4, "fits under a room ceiling")
-        XCTAssertGreaterThan(g.depth, 0.2, "real depth, not a flat picture")
-        XCTAssertLessThan(g.doorCenter.y, g.spring, "enemies come out of the doorway")
-    }
-
-    func testGateGeometryAndMaterialsBuild() throws {
-        #if arch(x86_64)
-        throw XCTSkip("RealityKit needs an Apple-silicon Simulator or a real iPhone")
-        #else
-        let m = PortalMesh33.build()
-        let b = m.stone.bounds
-        XCTAssertEqual(b.max.y, PortalGate33.top + 0.26, accuracy: 0.02)
-        XCTAssertEqual(b.min.y, 0, accuracy: 0.01, "stands on the floor")
-        XCTAssertGreaterThan(b.extents.z, 0.3)
-        XCTAssertNotNil(PortalTexture33.make())
-        XCTAssertNotNil(PortalTexture33.interior())
-        let p = PortalFX()
-        XCTAssertFalse(p.isOpen)
-        p.open(at: .zero, normal: [0, 0, 1])
-        XCTAssertTrue(p.introRunning)
-        XCTAssertFalse(p.canSpawn)
-        p.skipIntro()
-        XCTAssertTrue(p.canSpawn)
-        XCTAssertFalse(p.introRunning)
-        #endif
-    }
+    // (build 34: the gate tests are gone with the gate; see Build34Tests)
 
     // MARK: support hands
 

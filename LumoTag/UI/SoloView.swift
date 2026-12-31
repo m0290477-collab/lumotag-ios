@@ -158,7 +158,8 @@ private struct SoloStage: View {
             if minimal {
                 if store.profile.settings.enemyTags && !hud.over { EnemyTagLayer(tags: hud.tags25) }
             } else if store.profile.settings.damageNumbers { PopupLayer(popups: hud.popups) }
-            Letterbox(on: hud.letterbox)
+            // build 34: no letterbox bars over the camera (countdown / slow motion); the camera stays fully clear
+            if CameraClear34.letterbox { Letterbox(on: hud.letterbox) }
 
             // top bar
             if !minimal {
@@ -286,16 +287,6 @@ private struct SoloStage: View {
                 StreakBannerView(call: s).id(s.id).offset(y: -96)
             }
             CountdownCinematic(value: hud.countdown)
-            if hud.portalIntro && !hud.over {
-                // build 33: skip the obsidian gate's opening sequence
-                VStack {
-                    Button { game.skipPortal() } label: { PortalSkipChip33() }
-                        .accessibilityIdentifier("skipPortal")
-                    Spacer()
-                }
-                .padding(.top, 52)
-                .transition(.opacity)
-            }
             CaptionsLayer()   // build 17: optional sound captions
 
             if let b = hud.banner, !hud.over, !minimal {

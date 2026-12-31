@@ -69,7 +69,6 @@ struct RootView: View {
     @EnvironmentObject var store: ProfileStore
     @State private var screen: Screen?
     @State private var showIntro = true
-    @State private var iris = false
     @AppStorage("lumo.introSeen") private var introSeen = false
     @AppStorage("lumo.introDay") private var introDay = ""
     /// Build 23: a Waves run iOS ended in the background, offered once on the way back in.
@@ -91,11 +90,9 @@ struct RootView: View {
             ArenaBackdrop()
             if gatePassed {
                 HomeView(open: { s in
-                    // through the gate: a short portal iris, then the match screen
-                    SFX.shared.play(.portal, volume: 0.6); Haptics.shared.heavy()
-                    iris = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + (AppEnv.uiTest ? 0.05 : 0.55)) { screen = s }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { iris = false }
+                    // build 34: straight to the match screen (no portal iris over the camera)
+                    Haptics.shared.heavy()
+                    screen = s
                 }, initialTab: TabMemory.last())
             } else {
                 EntryGate { withAnimation(.easeOut(duration: 0.3)) { gatePassed = true } }
@@ -110,7 +107,6 @@ struct RootView: View {
                 .transition(.opacity)
                 .zIndex(10)
             }
-            if iris { PortalIris().zIndex(20) }
             if let r = resumeOffer, gatePassed, screen == nil {
                 ResumeMatchCard(snap: r, resume: {
                     resumeOffer = nil

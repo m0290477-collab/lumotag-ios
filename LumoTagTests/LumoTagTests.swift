@@ -1050,7 +1050,8 @@ final class Build8Tests: XCTestCase {
         XCTAssertTrue(PortalTimeline.isOpen(at: 3.2, closedAt: 3))
         XCTAssertFalse(PortalTimeline.isOpen(at: 3 + PortalTimeline.closeTime + 0.01, closedAt: 3))
         XCTAssertLessThan(PortalTimeline.scale(at: 3.3, closedAt: 3), 1)
-        for t in ["portal_ring", "portal_vortex"] { XCTAssertNotNil(Bundle.main.url(forResource: t, withExtension: "png"), t) }
+        // build 34: the gate and its textures are gone from the app
+        for t in ["portal_ring", "portal_vortex"] { XCTAssertNil(Bundle.main.url(forResource: t, withExtension: "png"), t) }
     }
 
     func testAttachmentsAndUpgradeLevels() {

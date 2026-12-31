@@ -56,7 +56,6 @@ extension SoloGame {
 
     func beginArena(_ pose: ArenaCore.Pose) {
         guard let m = arenaMode else { return }
-        core.portal.close()
         b24 = Arena24State()
         b24.start = now
         b24.end = now + m.defaultSeconds

@@ -548,7 +548,7 @@ enum Training28 {
     static func reset(_ d: UserDefaults = .standard) { d.removeObject(forKey: key) }
     struct Step: Equatable { let callout: Callout28; let hintEN: String; let hintAR: String }
     static let steps: [Step] = [
-        Step(callout: .forward, hintEN: "Take a step forward — enemies come from the portal ahead.", hintAR: "خطوة لقدّام — الأعداء يطلعون من البوابة قدّامك."),
+        Step(callout: .forward, hintEN: "Take a step forward — enemies appear in the room ahead.", hintAR: "خطوة لقدّام — الأعداء يطلعون بالغرفة قدّامك."),
         Step(callout: .left, hintEN: "A red arrow points to an enemy off screen. Turn left.", hintAR: "السهم الأحمر يأشّر على عدو برّه الشاشة. لف يسار."),
         Step(callout: .right, hintEN: "Now one on your right. Turn right.", hintAR: "هسه واحد على يمينك. لف يمين."),
         Step(callout: .behind, hintEN: "The edge glows red when something is behind you. Turn around!", hintAR: "الحافة تضوي أحمر إذا اكو شي وراك. لف لورا!"),

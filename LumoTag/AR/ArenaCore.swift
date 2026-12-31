@@ -50,8 +50,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     /// Build 8: shots mark the real room (decals, debris, camera-textured breaks).
     private(set) lazy var room = RoomDamage(core: self)
     private var roomReady = false
-    /// Build 8: the entry gate enemies come out of.
-    private(set) lazy var portal = PortalFX()
+    // Build 34: no entry gate / portal in the room any more (owner: the gate messed up the camera view). Enemies
+    // materialise in open space; nothing big is ever placed in front of the camera at match start.
     /// Steady aim (Settings › Controls): a smoothed aim direction for shots.
     private var steadyFwd: SIMD3<Float>?
     var aimingDownSights = false
@@ -593,50 +593,20 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         updateFloorMarker(d)
         updateBlobs()
         updateSteady(d)
-        if roomReady { room.update(dt: sd); portal.update(dt: d, arena: self) }
+        if roomReady { room.update(dt: sd) }
         post.hurt = max(0, post.hurt - d * 1.8)
         onFrame?(sd)
     }
 
-    // MARK: - Portal
-
-    /// Build 33: the obsidian gate stands on the real floor ~2 m straight ahead, facing the player (closer only when a
-    /// real surface is nearer, never inside it; the room's most open direction when a wall is right in front). The
-    /// floor is the detected plane, or ~1.4 m under the phone until one is found. Returns its base (content root).
-    /// (b10-b32: only on a real wall >= 2.5-3 m away, otherwise no gate.)
-    @discardableResult
-    func openPortal(_ p: Pose, arena: RoomArena?) -> SIMD3<Float>? {
-        guard isAR else { return nil }
-        var dir = SIMD3<Float>(p.fwd.x, 0, p.fwd.z)
-        if simd_length(dir) < 0.01 { dir = SIMD3<Float>(0, 0, -1) }
-        dir = simd_normalize(dir)
-        var wall = room.raycast(origin: p.pos, dir: dir, maxDist: 4)?.distance
-        if let w = wall, w < 2.0, let a = arena, !a.probes.isEmpty, a.bestFree > w + 0.3 {
-            let ang = a.bestAngle
-            dir = SIMD3<Float>(cos(ang), 0, sin(ang))
-            wall = room.raycast(origin: p.pos, dir: dir, maxDist: 4)?.distance
-        }
-        var base = p.pos + dir * PortalIntro33.distance(wall: wall)
-        base.y = PortalIntro33.floorY(detected: floorY, cameraY: p.pos.y)
-        let c = root.convert(position: base, from: nil)
-        let n = root.convert(direction: -dir, from: nil)
-        portal.open(at: c, normal: n, radius: 0.62)
-        return c
-    }
 
     // MARK: - Floor marker (AR ground ring where the action is centred)
 
     func placeFloorMarker(near p: SIMD3<Float>) {
         floorMarker?.removeFromParent()
+        // build 34: an invisible anchor only (it still finds the real floor for shadows and grounded enemies);
+        // the glowing 1.4-2.2 m floor ring is gone so nothing big covers the camera view at match start
         let e = Entity()
-        if let t = ModelLibrary.texture("fx_floor") {
-            let plane = ModelEntity(mesh: .generatePlane(width: 1.4, depth: 1.4), materials: [FX.sprite(t, color: UIColor(hex: 0x3DF5FF), alpha: 0.75)])
-            plane.name = "spin"
-            e.addChild(plane)
-            let glow = ModelEntity(mesh: .generatePlane(width: 2.2, depth: 2.2), materials: [FX.sprite(ModelLibrary.texture("fx_glow") ?? t, color: UIColor(hex: 0x2A6BFF), alpha: 0.35)])
-            glow.position.y = -0.002
-            e.addChild(glow)
-        }
+        e.name = "floorAnchor"
         e.position = SIMD3<Float>(p.x, p.y - 1.35, p.z)
         if !isAR { e.position.y = Self.previewFloorY + 0.003 }
         root.addChild(e)
@@ -752,7 +722,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     func prewarmSteps(colors: [UIColor] = []) -> [() -> Void] {
         [
             { [weak self] in self?.prewarmMaterials(colors) },
-            { [weak self] in guard let self, !self.roomReady else { return }; self.room.prewarm(); self.root.addChild(self.portal.root); self.roomReady = true },
+            { [weak self] in guard let self, !self.roomReady else { return }; self.room.prewarm(); self.roomReady = true },
             { [weak self] in self?.spritePool.prewarm(45) },
             { [weak self] in self?.spritePool.prewarm(90) },
             { [weak self] in self?.sparkPool.prewarm(70) },
@@ -803,7 +773,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     /// RealityKit builds a material's GPU pipeline the first time it draws it. Pooled effects are disabled until the
     /// first shot / explosion / spawn, so that build used to land mid-match (a hitch). This draws one small copy of
-    /// every effect material, the portal, the given models (drones, orbs) and a point light for a few frames, 1.4 m in
+    /// every effect material, the given models (drones, orbs) and a point light for a few frames, 1.4 m in
     /// front of the camera while the loading curtain still covers the screen, then removes them.
     func warmRender(models: [Entity], _ done: @escaping () -> Void) {
         let rack = Entity()
@@ -819,10 +789,6 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         items.append(ModelEntity(mesh: FX.unitSphere, materials: [FX.glow(.white, alpha: 1)]))
         items.append(ModelEntity(mesh: FX.unitBox, materials: [Self.hullMat]))
         items.append(ModelEntity(mesh: FX.unitBox, materials: [hotMat(UIColor(hex: 0xFFB547))]))
-        let gate = portal.root.clone(recursive: true)
-        gate.isEnabled = true
-        gate.transform = .identity
-        items.append(gate)
         for m in models { items.append(m) }
         let cols = 8
         for (i, e) in items.enumerated() {
