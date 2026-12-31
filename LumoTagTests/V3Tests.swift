@@ -259,9 +259,9 @@ final class V3Tests: XCTestCase {
     func testArmoryPurchases() {
         let (store, _) = freshStore()
         XCTAssertFalse(store.buyWeapon("storm"))
-        store.update { $0.sparks = 2_000 }
+        store.update { $0.sparks = 2_200 }
         XCTAssertTrue(store.buyWeapon("storm"))
-        XCTAssertEqual(store.profile.sparks, 500)
+        XCTAssertEqual(store.profile.sparks, 700)
         XCTAssertTrue(store.buySkin("crimson", for: "storm"))
         store.equip("storm", skin: "crimson")
         XCTAssertEqual(store.profile.equippedWeapon.id, "storm")
