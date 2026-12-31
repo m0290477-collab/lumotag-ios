@@ -189,6 +189,7 @@ struct AmberButton: View {
         Button(action: { Haptics.shared.ui(); action() }) {
             Text(title)
                 .font(Theme.title(height * 0.5))
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(enabled ? Color.white : Theme.dim)
                 .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
                 .padding(.horizontal, 30)

@@ -162,6 +162,7 @@ final class V37Tests: XCTestCase {
         for c in Cosmetic.Cat.allCases { XCTAssertTrue(Cosmetics.all.contains { $0.id == "\(c.rawValue).default" }, "default \(c)") }
         XCTAssertTrue(Cosmetics.all.filter { $0.rarity == .mythic }.allSatisfy { !$0.sellable }, "Mythics are crate-only")
         XCTAssertTrue(Cosmetics.list(.title).allSatisfy { !$0.sellable }, "titles are never sold")
+        XCTAssertTrue(Cosmetics.all.filter { Cosmetics.isDefault($0.id) }.allSatisfy { !$0.sellable && $0.price == 0 }, "defaults are never on sale")
         for t in Cosmetics.earnedTitles(Profile()) { XCTAssertNotNil(Cosmetics.item(t), t) }
         for b in Bundle37.all { for i in b.items { XCTAssertNotNil(Cosmetics.item(i), i) } }
         for t in [0, 3, 6, 9, 12, 15, 16] { if let i = League.seasonReward(t).1 { XCTAssertNotNil(Cosmetics.item(i), i) } }
@@ -211,7 +212,7 @@ final class V37Tests: XCTestCase {
 
     func testBuyingCosmeticsAndBundles() {
         let (store, _) = freshStore()
-        let c = Cosmetics.list(.beam).first { $0.sellable && $0.rarity <= .rare }!
+        let c = Cosmetics.list(.beam).first { $0.sellable && $0.rarity <= .rare && !Cosmetics.isDefault($0.id) }!
         XCTAssertFalse(store.buyCosmetic(c.id, price: c.price))
         store.update { $0.sparks = 400_000; $0.xp = 30_000 }
         XCTAssertTrue(store.buyCosmetic(c.id, price: c.price))

@@ -58,7 +58,7 @@ struct Cosmetic: Identifiable, Equatable {
     var rgb: SIMD3<Float> { SIMD3<Float>(Float((c1 >> 16) & 0xFF) / 255, Float((c1 >> 8) & 0xFF) / 255, Float(c1 & 0xFF) / 255) }
     var animated: Bool { rarity == .mythic || (cat == .background && rarity >= .epic) }
     /// Sparks price in the store (0 = not sold: crates, league or level only).
-    var price: Int { source == .store && rarity != .mythic && cat != .flag ? rarity.price : 0 }
+    var price: Int { source == .store && rarity != .mythic && cat != .flag && !Cosmetics.isDefault(id) ? rarity.price : 0 }
     var sellable: Bool { price > 0 }
     var inCrates: Bool { cat != .title && cat != .flag && source != .league }
     /// Build 38: rarer store items need a player level first.

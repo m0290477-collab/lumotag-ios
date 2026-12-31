@@ -525,8 +525,11 @@ struct InventoryView: View {
         Button(action: { Haptics.shared.tick(); tap() }) {
             VStack(spacing: 3) {
                 art().frame(height: 52).frame(maxWidth: .infinity).clipped()
-                Text(name).font(Theme.label(10, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                Text(name).font(Theme.label(10, .semibold)).foregroundStyle(Theme.text)
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26)
                 Text(worn ? T("EQUIPPED", "مجهّز") : T("EQUIP", "جهّز")).font(Theme.label(9, .heavy)).foregroundStyle(worn ? Theme.teal : Theme.amberHot)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(5)
             .background(Plate(cut: 7).fill(Color(hex: 0x10161B, alpha: 0.9)))
