@@ -988,4 +988,24 @@ extension SnapshotTests {
         // splash (first frame and title)
         shoot28("b33_17_splash", lang: .en, store: snapStore28(.en), devices: e16) { IntroView(long: true) {} }
     }
+
+    /// Build 35: the d1-mockup Home (EN + AR), the Armory with the obsidian + gold weapons, and the new Progress tab.
+    func testSnapshotBuild35() throws {
+        guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"].map({ !$0.isEmpty }) == true else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let se = SnapshotTests.devices24.filter { $0.name == "SE" }
+        let e16 = SnapshotTests.devices24.filter { $0.name == "16e" }
+        let pm = SnapshotTests.devices24.filter { $0.name == "17PM" }
+        for lang in [Lang.en, Lang.ar] {
+            let st = snapStore28(lang)
+            st.profile.xp = Progression.totalXP(toLevel: 14)
+            st.refreshDaily()
+            shoot28("b35_01_home", lang: lang, store: st, devices: lang == .en ? pm + e16 + se : pm) { HomeView(open: { _ in }, initialTab: .home) }
+            if lang == .en {
+                shoot28("b35_02_armory", lang: lang, store: st, devices: pm) { HomeView(open: { _ in }, initialTab: .armory) }
+                shoot28("b35_03_progress", lang: lang, store: st, devices: e16) { HomeView(open: { _ in }, initialTab: .progress) }
+            }
+        }
+    }
 }

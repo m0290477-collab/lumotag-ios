@@ -513,6 +513,7 @@ final class WeaponRig {
     }
 
     func startReload(duration: Double) {
+        Haptics.shared.reloadStart()   // build 35: unlatch click in the hand
         reload = 0
         reloadDur = Float(max(0.3, duration))
         reloadEvents = []

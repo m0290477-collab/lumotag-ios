@@ -315,6 +315,7 @@ enum L {
         "tab.armory": ("Armory", "الأسلحة"),
         "tab.standings": ("Standings", "الترتيب"),
         "tab.store": ("Store", "المتجر"),
+        "tab.progress": ("Progress", "التقدم"),
         "home.armory": ("Armory", "الأسلحة"),
         "home.play": ("PLAY", "العب"),
         "home.secondary": ("Secondary", "السلاح الثاني"),

@@ -352,7 +352,14 @@ final class Haptics {
         guard enabled else { return }
         let t = CACurrentMediaTime()
         if t - lastFire < 0.07 { return }
+        if feel(.hit) { return }
         medium.impactOccurred(intensity: k)
+    }
+    /// Build 35: a confirmed takedown: a firm double knock.
+    func kill() {
+        guard enabled else { return }
+        if feel(.kill) { return }
+        heavyGen.impactOccurred(intensity: k)
     }
     func heavy() { if enabled { heavyGen.impactOccurred(intensity: k) } }
     func success() { if enabled { notify.notificationOccurred(.success) } }
@@ -360,6 +367,7 @@ final class Haptics {
     /// Being tagged: a strong double thump.
     func tagged() {
         guard enabled else { return }
+        if feel(.damage) { return }
         heavyGen.impactOccurred(intensity: k)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { self.notify.notificationOccurred(.error) }
     }
@@ -377,11 +385,16 @@ final class Haptics {
     func fire(_ cls: WeaponClass, recoil k: Float) {
         guard enabled else { return }
         lastFire = CACurrentMediaTime()
-        if engineOK && strength >= 0.7 {
+        if engineOK {
+            // build 35: Core Haptics at every strength (scaled by the intensity control), not only above 70 %
+            let level = Self.control(strength)
             hq.async {
                 guard let p = self.players[cls] else { DispatchQueue.main.async { self.recoil(k) }; return }
                 if self.needsStart, let e = self.engine { try? e.start(); self.needsStart = false }
-                do { try p.start(atTime: CHHapticTimeImmediate) } catch {
+                do {
+                    try p.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: level, relativeTime: 0)], atTime: CHHapticTimeImmediate)
+                    try p.start(atTime: CHHapticTimeImmediate)
+                } catch {
                     self.needsStart = true
                     DispatchQueue.main.async { self.recoil(k) }
                 }
@@ -394,7 +407,64 @@ final class Haptics {
     /// Dry fire: a thin, sharp click.
     func dryFire() { if enabled { rigid.impactOccurred(intensity: 0.45 * k) } }
     /// Magazine seated / reload complete.
-    func reloadDone() { if enabled { rigid.impactOccurred(intensity: 0.75 * k) } }
+    func reloadDone() {
+        guard enabled else { return }
+        if feel(.reloadIn) { return }
+        rigid.impactOccurred(intensity: 0.75 * k)
+    }
+    /// Build 35: reload starts: the cell / magazine unlatches (a light sharp click).
+    func reloadStart() {
+        guard enabled else { return }
+        if feel(.reloadOut) { return }
+        rigid.impactOccurred(intensity: 0.4 * k)
+    }
+
+    /// Build 35: Core Haptics feel for hits, takedowns, damage and reloads (one player each, built with the engine).
+    enum Feel35: String, CaseIterable { case hit, kill, damage, reloadOut, reloadIn }
+    private var feelPlayers: [Feel35: CHHapticPatternPlayer] = [:]
+    /// Settings strength -> Core Haptics intensity control (never fully silent while haptics are on).
+    static func control(_ strength: Float) -> Float { max(0.25, min(1, strength)) }
+
+    /// Plays a designed pattern; false when Core Haptics is unavailable (the caller uses the simple feedback).
+    @discardableResult
+    func feel(_ f: Feel35) -> Bool {
+        guard enabled, engineOK, feelPlayers[f] != nil else { return false }
+        let level = Self.control(strength)
+        hq.async {
+            guard let p = self.feelPlayers[f] else { return }
+            if self.needsStart, let e = self.engine { try? e.start(); self.needsStart = false }
+            do {
+                try p.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: level, relativeTime: 0)], atTime: CHHapticTimeImmediate)
+                try p.start(atTime: CHHapticTimeImmediate)
+            } catch { self.needsStart = true }
+        }
+        return true
+    }
+
+    private func makeFeelPlayers(_ e: CHHapticEngine) {
+        feelPlayers = [:]
+        for f in Feel35.allCases {
+            if let pat = try? CHHapticPattern(events: Self.feelEvents(f), parameters: []) { feelPlayers[f] = try? e.makePlayer(with: pat) }
+        }
+    }
+
+    static func feelEvents(_ f: Feel35) -> [CHHapticEvent] {
+        func tr(_ i: Float, _ s: Float, _ t: TimeInterval = 0) -> CHHapticEvent {
+            CHHapticEvent(eventType: .hapticTransient, parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: i),
+                                                                   CHHapticEventParameter(parameterID: .hapticSharpness, value: s)], relativeTime: t)
+        }
+        func co(_ i: Float, _ s: Float, _ t: TimeInterval, _ d: TimeInterval) -> CHHapticEvent {
+            CHHapticEvent(eventType: .hapticContinuous, parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: i),
+                                                                    CHHapticEventParameter(parameterID: .hapticSharpness, value: s)], relativeTime: t, duration: d)
+        }
+        switch f {
+        case .hit: return [tr(0.75, 0.9), tr(0.45, 1.0, 0.045)]                       // crisp tick-tick on the target
+        case .kill: return [tr(1.0, 0.7), co(0.6, 0.25, 0.01, 0.08), tr(0.8, 0.5, 0.11)]  // firm double knock
+        case .damage: return [tr(1.0, 0.2), co(0.9, 0.1, 0.0, 0.18), co(0.35, 0.05, 0.2, 0.22)] // body thump + rumble
+        case .reloadOut: return [tr(0.55, 0.95), tr(0.35, 0.6, 0.06)]                   // latch click + slide
+        case .reloadIn: return [tr(0.95, 0.75), co(0.4, 0.3, 0.012, 0.04), tr(0.6, 0.95, 0.09)] // seat clunk + lock
+        }
+    }
 
     private func setupEngine() {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
@@ -412,6 +482,7 @@ final class Haptics {
                     players[c] = try? e.makePlayer(with: pat)
                 }
             }
+            makeFeelPlayers(e)
             engineOK = true
         } catch {
             engineOK = false
@@ -426,6 +497,7 @@ final class Haptics {
             for c in WeaponClass.allCases {
                 if let pat = try? CHHapticPattern(events: Self.events(c), parameters: []) { players[c] = try? e.makePlayer(with: pat) }
             }
+            makeFeelPlayers(e)
             engineOK = true
         } catch { engineOK = false }
     }
@@ -440,9 +512,10 @@ final class Haptics {
                                                                     CHHapticEventParameter(parameterID: .hapticSharpness, value: s)], relativeTime: t, duration: d)
         }
         switch c {
-        case .pistol: return [tr(0.85, 0.95), co(0.3, 0.6, 0.01, 0.035)]
-        case .smg: return [tr(0.6, 0.75), co(0.22, 0.8, 0.005, 0.03)]
-        case .rifle: return [tr(0.85, 0.6), co(0.45, 0.35, 0.008, 0.05)]
+        // build 35: every shot a little stronger with a short low tail (weight in the hand)
+        case .pistol: return [tr(1.0, 0.9), co(0.45, 0.4, 0.01, 0.05)]
+        case .smg: return [tr(0.75, 0.75), co(0.32, 0.5, 0.005, 0.035)]
+        case .rifle: return [tr(1.0, 0.6), co(0.6, 0.3, 0.008, 0.065)]
         case .shotgun: return [tr(1.0, 0.3), co(0.85, 0.18, 0.005, 0.12), tr(0.4, 0.2, 0.12)]
         case .sniper: return [tr(1.0, 0.85), co(0.7, 0.15, 0.01, 0.16), tr(0.35, 0.3, 0.2)]
         case .launcher: return [tr(1.0, 0.15), co(1.0, 0.05, 0.0, 0.28), co(0.4, 0.05, 0.3, 0.2)]

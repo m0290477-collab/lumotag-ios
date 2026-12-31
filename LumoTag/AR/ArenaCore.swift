@@ -40,6 +40,11 @@ final class ArenaCore: NSObject, ARSessionDelegate {
     private(set) var floorY: Float?
     /// Cheap blob shadows under drones (a soft dark disc on the real floor; no shadow-map rendering).
     private var blobs: [(target: Entity, blob: ModelEntity, size: Float)] = []
+    /// Build 35: last alpha step of each contact shadow (materials are swapped only when the step changes).
+    private var blobSteps: [ObjectIdentifier: Int] = [:]
+    /// Build 35: the gear's key light, matched to the real room's light every half second.
+    private var keyLight: DirectionalLight?
+    private var roomLightClock: Float = 0
     /// Cinematic state (slow motion / hurt). Never post-processes the camera image.
     let post = PostFX()
     /// Frame-time / thermal guard: lowers effects automatically when the phone is busy or warm.
@@ -143,6 +148,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         key.light.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
         key.look(at: [0, 0, -1], from: [0.4, 0.8, 0.3], relativeTo: nil)
         camRig.addChild(key)
+        keyLight = key
         camRig.addChild(weapon.root)
         sub = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in
             self?.tick(Float(e.deltaTime))
@@ -185,6 +191,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         // (owner: "cartoon / virtual"); kept on in Battery saver while the phone is cool, dropped when hot or at the
         // lowest effects level
         c.environmentTexturing = Realism30.wantsEnvironment(level: perf.level, hot: perf.isHot) ? .automatic : .none
+        // build 35: HDR room reflections in the glossy obsidian + gold gear
+        c.wantsHDREnvironmentTextures = c.environmentTexturing != .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
         // build 16: 30 fps by default (60 = Performance), always 30 when the phone is warm or Battery saver is on
@@ -592,6 +600,7 @@ final class ArenaCore: NSObject, ARSessionDelegate {
         updateFX(sd)
         updateFloorMarker(d)
         updateBlobs()
+        updateRoomLight(d)
         updateSteady(d)
         if roomReady { room.update(dt: sd) }
         post.hurt = max(0, post.hurt - d * 1.8)
@@ -655,7 +664,8 @@ final class ArenaCore: NSObject, ARSessionDelegate {
 
     /// A soft dark disc that follows `target` on the floor (fades out when it flies high).
     func addBlobShadow(under target: Entity, size: Float) {
-        guard !PowerSaver25.now, let t = ModelLibrary.texture("fx_glow") else { return }
+        // build 35: kept in Battery saver too (one cached sprite each); it is what grounds a drone in the real room
+        guard let t = ModelLibrary.texture("fx_glow") else { return }
         let b = ModelEntity(mesh: FX.planeXZ(), materials: [FX.sprite(t, color: .black, alpha: 0.5)])
         b.scale = SIMD3<Float>(size, 1, size)
         b.isEnabled = false
@@ -670,15 +680,40 @@ final class ArenaCore: NSObject, ARSessionDelegate {
             if item.target.parent == nil { item.blob.removeFromParent(); return true }
             return false
         }
+        let tex = ModelLibrary.texture("fx_glow")
         for item in blobs {
             let p = item.target.position(relativeTo: root)
             let h = p.y - fy
-            guard h > 0.05, h < 3 else { item.blob.isEnabled = false; continue }
+            // build 35: grounded robots get one too (was only above 5 cm); darker + tighter near the floor
+            let a = ContactShadow35.alpha(height: h)
+            guard a > 0.01 else { item.blob.isEnabled = false; continue }
             item.blob.isEnabled = true
-            let k = item.size * (1 + h * 0.25)
+            let k = ContactShadow35.scale(height: h, size: item.size)
             item.blob.position = SIMD3<Float>(p.x, fy + 0.004, p.z)
             item.blob.scale = SIMD3<Float>(k, 1, k)
+            let step = Int(a * 12)
+            let id = ObjectIdentifier(item.blob)
+            if blobSteps[id] != step, let t = tex {
+                blobSteps[id] = step
+                item.blob.model?.materials = [FX.sprite(t, color: .black, alpha: Float(step) / 12)]
+            }
         }
+        if blobSteps.count > blobs.count * 2 + 16 {
+            let live = Set(blobs.map { ObjectIdentifier($0.blob) })
+            blobSteps = blobSteps.filter { live.contains($0.key) }
+        }
+    }
+
+    /// Build 35: the held gear's key light follows the room's real brightness and colour (ARKit light estimate).
+    private func updateRoomLight(_ dt: Float) {
+        guard isAR, let key = keyLight else { return }
+        roomLightClock += dt
+        guard roomLightClock >= 0.5 else { return }
+        roomLightClock = 0
+        guard let e = view.session.currentFrame?.lightEstimate else { return }
+        key.light.intensity = RoomLight35.intensity(base: Realism30.keyLight, ambient: Float(e.ambientIntensity))
+        let c = RoomLight35.color(kelvin: Float(e.ambientColorTemperature))
+        key.light.color = UIColor(red: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: 1)
     }
 
     // MARK: - Effects

@@ -74,7 +74,10 @@ enum ArenaGearFactory {
         // a finish recolours the shell (its tint) and the light (its glow, else its second colour)
         let skinGlow = skin.flatMap { $0.glow ?? ($0.colorB != 0 ? $0.colorB : nil) }
         let accent = team ?? UIColor(hex: skinGlow ?? d.accent)
-        var mats = materials(accent, body: d.body.map { UIColor(hex: $0) }, trim: d.trim.map { UIColor(hex: $0) }, metal: d.metal ?? 0.05)
+        // build 35: obsidian lacquer + polished gold for every weapon (team colours keep the per-team look)
+        var mats = (team == nil && Obsidian35.on && model.hasPrefix("w_"))
+            ? Obsidian35.materials(glow: skinGlow.map { UIColor(hex: $0) })
+            : materials(accent, body: d.body.map { UIColor(hex: $0) }, trim: d.trim.map { UIColor(hex: $0) }, metal: d.metal ?? 0.05)
         if let t = skin?.tint {
             var m = PhysicallyBasedMaterial()
             let c = UIColor(hex: t)

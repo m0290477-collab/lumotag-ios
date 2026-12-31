@@ -215,7 +215,7 @@ struct SurroundingsCheck: View {
 // MARK: - Main shell: top tab bar (Home · Armory · Standings · Store) + settings / spin
 
 enum ShellTab: String, CaseIterable, Identifiable {
-    case home, armory, store, standings
+    case home, armory, store, progress, standings   // build 35: Progress (challenges / ranks / stats moved off Home)
     var id: String { rawValue }
     var title: String { L.t("tab.\(rawValue)") }
 }
@@ -248,10 +248,11 @@ struct HomeView: View {
                 topBar
                 Group {
                     switch tab {
-                    case .home: HomeTab(play: { g in SFX.shared.play(.tap); chooseGroup = g; chooseLaunch = nil; chooseMode = true },
-                                        start: { id in chooseLaunch = id; chooseGroup = ModeCatalog25.mode(id: id)?.group ?? .solo; chooseMode = true },
-                                        spin: { sheet = .spin },
-                                        progress: { sheet = .progress }, armory: { tab = .armory }, menuCovered: sheet != nil || chooseMode)
+                    // build 35: the d1-mockup Home (wordmark, small profile card, weapon on a gold pedestal, one PLAY)
+                    case .home: HomeTab35(play: { g in SFX.shared.play(.tap); chooseGroup = g; chooseLaunch = nil; chooseMode = true },
+                                          start: { id in chooseLaunch = id; chooseGroup = ModeCatalog25.mode(id: id)?.group ?? .solo; chooseMode = true },
+                                          progress: { tab = .progress }, armory: { tab = .armory })
+                    case .progress: ProgressTab35(spin: { sheet = .spin })
                     case .armory: ArmoryView(isSheet: false, initialSlot: armorySlot)
                     case .standings: RankingsView(play: { tab = .home; chooseMode = true })
                     case .store: StoreView(spin: { sheet = .spin }, initialSection: storeSection)

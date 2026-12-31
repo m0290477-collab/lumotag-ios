@@ -19,7 +19,7 @@ enum Real30 {
     /// A glow / core part bigger than this (bounding box, metres) is energy glass (mirror of ENERGY_GLASS).
     static let energyGlass: Float = 0.045
     /// Chamfer size as a fraction of a box's smallest side (mirror of CH30).
-    static let chamfer: Float = 0.14
+    static let chamfer: Float = 0.28   // build 35: rounder, smoother edges (was 0.14)
     /// The detail roughness map averages ~0.8; a material's roughness is applied as scale = target / 0.8.
     static let roughMean: Float = 0.8
 
@@ -177,9 +177,21 @@ extension GearMesh {
         guard s.count >= 3 else { return nil }
         let w = s[0] / 2, h = s[1] / 2, d = s[2] / 2, c = min(s[0], min(s[1], s[2])) * Real30.chamfer
         var b = Builder()
+        let ext = SIMD3<Float>(w, h, d)
+        // build 35: smooth bevels: each vertex takes the normal of the flat face it sits on, so a bevel shades as a
+        // rounded edge (glossy highlights roll over it) instead of a hard facet (mirror of gearmesh.box vn)
+        func vn(_ p: SIMD3<Float>) -> SIMD3<Float> {
+            let q = simd_abs(p) - ext
+            var k = 0
+            if q.y > q[k] { k = 1 }
+            if q.z > q[k] { k = 2 }
+            var n = SIMD3<Float>(0, 0, 0)
+            n[k] = p[k] > 0 ? 1 : -1
+            return n
+        }
         func tri(_ a: SIMD3<Float>, _ bb: SIMD3<Float>, _ cc: SIMD3<Float>, _ n: SIMD3<Float>) {
             let k = UInt32(b.pos.count)
-            b.pos += [a, bb, cc]; b.nrm += [n, n, n]
+            b.pos += [a, bb, cc]; b.nrm += [vn(a), vn(bb), vn(cc)]
             b.idx += simd_dot(simd_cross(bb - a, cc - a), n) < 0 ? [k, k + 2, k + 1] : [k, k + 1, k + 2]
         }
         func quad(_ a: SIMD3<Float>, _ bb: SIMD3<Float>, _ cc: SIMD3<Float>, _ dd: SIMD3<Float>, _ n0: SIMD3<Float>) {

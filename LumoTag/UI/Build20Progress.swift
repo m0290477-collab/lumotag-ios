@@ -144,13 +144,18 @@ struct ProgressSheet: View {
     @State private var celebrate: RankStep?
     @State private var chestOpen = false
     @State private var streakMsg: String?
+    /// Build 35: shown inside the Progress tab (no own backdrop, no close button).
+    var embedded = false
+    init(embedded: Bool = false) { self.embedded = embedded }
 
     private var ar: Bool { L.lang == .ar }
 
     var body: some View {
         ZStack {
-            Theme.navy.ignoresSafeArea()
-            LinearGradient(colors: [Color(hex: 0x1C1912).opacity(0.6), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea()
+            if !embedded {
+                Theme.navy.ignoresSafeArea()
+                LinearGradient(colors: [Color(hex: 0x1C1912).opacity(0.6), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea()
+            }
             VStack(alignment: .leading, spacing: 8) {
                 header
                 HStack(alignment: .top, spacing: 10) {
@@ -195,7 +200,7 @@ struct ProgressSheet: View {
             .background(GeometryReader { g in Color.clear.onAppear { counterFrame = g.frame(in: .named("progress")) }
                 .onChange(of: g.size) { _, _ in counterFrame = g.frame(in: .named("progress")) } })
             .accessibilityIdentifier("sparksCounter")
-            CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet")
+            if !embedded { CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet") }
         }
     }
 

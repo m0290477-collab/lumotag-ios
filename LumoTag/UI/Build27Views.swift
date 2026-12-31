@@ -116,13 +116,15 @@ struct ArchetypeTag27: View {
     var showLine = false
     /// Build 29: one line only (Armory title row).
     var oneLine = false
+    /// Build 35: fixed colour (Home keeps the weapon class blue); nil = the weapon's own accent.
+    var tint: UInt32? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 Image(systemName: blaster.symbol).font(.system(size: 9, weight: .bold))
                 Text(blaster.archLabel.uppercased()).font(Theme.body(9, .black)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(Color(hex: GearCatalog.design(blaster.gearKey)?.accent ?? 0x3DF5FF))
+            .foregroundStyle(Color(hex: tint ?? GearCatalog.design(blaster.gearKey)?.accent ?? 0x3DF5FF))
             if showLine {
                 Text(blaster.kindLine).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
                     .lineLimit(oneLine ? 1 : 2).minimumScaleFactor(oneLine ? 0.7 : 0.8).fixedSize(horizontal: false, vertical: !oneLine)

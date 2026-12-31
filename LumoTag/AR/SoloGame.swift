@@ -1824,6 +1824,7 @@ final class SoloGame: ObservableObject {
         if d.boss != nil { modeBosses += 1 } else { modeTags += 1 }
         SFX.shared.play(d.boss != nil ? .explosionBig : .explosion, volume: 0.9)
         SFX.shared.play(.tagConfirm, volume: 0.8)
+        Haptics.shared.kill()   // build 35: a firm double knock on every takedown
         let before = engine.score
         if d.boss != nil {
             engine.bossCleared()
