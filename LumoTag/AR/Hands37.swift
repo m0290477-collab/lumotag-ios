@@ -226,7 +226,6 @@ final class Viewmodel37 {
         if let m = e as? ModelEntity, var mc = m.model {
             mc.materials = mc.materials.map { mat -> RealityKit.Material in
                 if var p = mat as? PhysicallyBasedMaterial { p.faceCulling = .none; return p }
-                if var u = mat as? UnlitMaterial { u.faceCulling = .none; return u }
                 return mat
             }
             m.model = mc
