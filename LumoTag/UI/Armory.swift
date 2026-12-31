@@ -400,15 +400,8 @@ struct ArmoryView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("slot_\(s.rawValue)")
             }
+            // build 36: the Sparks balance lives in the top bar only (this second counter repeated it)
             Spacer(minLength: 4)
-            VStack(spacing: 1) {
-                Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
-                Text("\(store.profile.sparks)").font(Theme.num(11)).lineLimit(1).minimumScaleFactor(0.5)
-            }
-            .foregroundStyle(Theme.amber)
-            .frame(width: 66, height: 40)
-            .background(ChamferRect33(cut: 3.6).fill(Color.black.opacity(0.3)))
-            .accessibilityIdentifier("armorySparks")
         }
         .frame(width: 66)
     }

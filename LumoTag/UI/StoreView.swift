@@ -16,7 +16,7 @@ struct RewardsPanel: View {
                     let done = can ? i < next : i <= next
                     VStack(spacing: 2) {
                         Text(L.f("rewards.day", i + 1)).font(Theme.body(9, .heavy)).foregroundStyle(Theme.dim)
-                        Image(systemName: r.cache > 0 ? "shippingbox.fill" : "sparkles").foregroundStyle(r.cache > 0 ? Theme.magenta : Theme.amber)
+                        Glyph36(symbol: r.cache > 0 ? "shippingbox.fill" : "sparkles", size: 13).foregroundStyle(r.cache > 0 ? Theme.magenta : Theme.amber)
                         Text("\(r.sparks)").font(Theme.body(11, .heavy))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -231,7 +231,7 @@ struct LumoShop: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(ar ? "شحن الشرارات" : L.tr("GET SPARKS")).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
                 Spacer()
-                TopChip(symbol: "sparkles", text: "\(store.profile.sparks)", tint: Theme.amber)
+                // build 36: the balance is in the top bar (this chip repeated it)
             }
             if let m = shop.message {
                 Text(m).font(Theme.body(12, .heavy)).foregroundStyle(Theme.lime).accessibilityIdentifier("shopMessage")
@@ -263,7 +263,7 @@ struct LumoShop: View {
         return VStack(spacing: 6) {
             ZStack {
                 RadialGradient(colors: [Theme.amber.opacity(0.45), .clear], center: .center, startRadius: 2, endRadius: 60)
-                SparkCluster(count: min(3, tier / 2 + 1)).frame(width: 64, height: 46)
+                SparkCluster(count: min(5, tier / 2 + 1)).frame(width: 72, height: 46)
                     .scaleEffect(1 + CGFloat(tier) * 0.04)
                 let bonus = SparkPacks28.bonusPercent(id)
                 if bonus > 0 {
@@ -300,23 +300,27 @@ struct LumoShop: View {
     }
 }
 
-/// Glowing Spark crystals (1-3) for the pack cards.
+/// Build 36: the pack art is the same Sparks gem as everywhere else, stacked (1-5) and scaled with the pack.
 struct SparkCluster: View {
     var count: Int
+    static func spots(_ n: Int) -> [(CGFloat, CGFloat, CGFloat)] {
+        switch n {
+        case ..<2: return [(0.5, 0.5, 1)]
+        case 2: return [(0.38, 0.56, 0.82), (0.62, 0.44, 1)]
+        case 3: return [(0.26, 0.6, 0.74), (0.5, 0.44, 1), (0.74, 0.6, 0.78)]
+        case 4: return [(0.2, 0.62, 0.66), (0.4, 0.46, 0.86), (0.6, 0.44, 1), (0.8, 0.62, 0.7)]
+        default: return [(0.14, 0.64, 0.6), (0.32, 0.5, 0.8), (0.5, 0.4, 1), (0.68, 0.5, 0.84), (0.86, 0.64, 0.62)]
+        }
+    }
     var body: some View {
-        Canvas { g, size in
-            let spots: [(CGFloat, CGFloat, CGFloat)] = count == 1 ? [(0.5, 0.5, 1)] : (count == 2 ? [(0.38, 0.55, 0.85), (0.64, 0.42, 1)] : [(0.28, 0.6, 0.75), (0.52, 0.42, 1), (0.74, 0.6, 0.8)])
-            for (x, y, k) in spots {
-                let w = size.height * 0.42 * k, h = size.height * 0.8 * k
-                let c = CGPoint(x: size.width * x, y: size.height * y)
-                var p = Path()
-                p.move(to: CGPoint(x: c.x, y: c.y - h / 2)); p.addLine(to: CGPoint(x: c.x + w / 2, y: c.y))
-                p.addLine(to: CGPoint(x: c.x, y: c.y + h / 2)); p.addLine(to: CGPoint(x: c.x - w / 2, y: c.y)); p.closeSubpath()
-                g.fill(p, with: .linearGradient(Gradient(colors: [Color(hex: 0xFFF3C4), Color(hex: 0xFFC13D), Color(hex: 0xE07A10)]),
-                                                startPoint: CGPoint(x: c.x - w / 2, y: c.y - h / 2), endPoint: CGPoint(x: c.x + w / 2, y: c.y + h / 2)))
-                var hl = Path()
-                hl.move(to: CGPoint(x: c.x, y: c.y - h / 2)); hl.addLine(to: CGPoint(x: c.x, y: c.y + h / 2))
-                g.stroke(hl, with: .color(.white.opacity(0.55)), lineWidth: 1)
+        GeometryReader { g in
+            let sp = Self.spots(count)
+            ZStack {
+                ForEach(0..<sp.count, id: \.self) { i in
+                    SparkIcon36(size: g.size.height * 0.84 * sp[i].2)
+                        .position(x: g.size.width * sp[i].0, y: g.size.height * sp[i].1)
+                        .zIndex(Double(sp[i].2))
+                }
             }
         }
         .shadow(color: Theme.amber.opacity(0.9), radius: 8)

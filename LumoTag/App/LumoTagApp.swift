@@ -92,7 +92,10 @@ struct RootView: View {
                 HomeView(open: { s in
                     // build 34: straight to the match screen (no portal iris over the camera)
                     Haptics.shared.heavy()
-                    screen = s
+                    // build 36: no slide-up; the match fades in over the menu once the camera is live
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { screen = s }
                 }, initialTab: TabMemory.last())
             } else {
                 EntryGate { withAnimation(.easeOut(duration: 0.3)) { gatePassed = true } }
@@ -170,6 +173,13 @@ struct RootView: View {
             .environment(\.layoutDirection, store.profile.settings.lang.isRTL ? .rightToLeft : .leftToRight)
             .preferredColorScheme(.dark)
             .statusBarHidden(true)
+            .presentationBackground(Self.clearBehind(s) ? Color.clear : Color.black)
         }
+    }
+
+    /// Build 36: solo matches start over the menu (transparent until the camera is live); party keeps black.
+    static func clearBehind(_ s: Screen) -> Bool {
+        if case .party = s { return false }
+        return true
     }
 }

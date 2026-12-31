@@ -57,8 +57,8 @@ struct RewardsView: View {
                             let done = can ? i < next : i <= next
                             VStack(spacing: 4) {
                                 Text(L.f("rewards.day", i + 1)).font(Theme.body(11, .heavy)).foregroundStyle(Theme.dim)
-                                Image(systemName: r.cache > 0 ? "shippingbox.fill" : "sparkles")
-                                    .font(.title3).foregroundStyle(r.cache > 0 ? Theme.magenta : Theme.amber)
+                                Glyph36(symbol: r.cache > 0 ? "shippingbox.fill" : "sparkles", size: 19)
+                                    .foregroundStyle(r.cache > 0 ? Theme.magenta : Theme.amber)
                                 Text("\(r.sparks)").font(Theme.body(13, .heavy))
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 10)

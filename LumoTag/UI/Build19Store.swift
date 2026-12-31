@@ -316,20 +316,24 @@ struct StoreView: View {
 
     private var rail: some View {
         // build 26: the section list scrolls; Get Sparks is pinned under it (it was cut off at the bottom on iPhone)
+        // build 36: rows shrink to fit every section (the list scrolled and "Featured" sat cut off at the top)
         VStack(spacing: 6) {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 4) {
-                    ForEach(Section.allCases.filter { $0 != .shop }, id: \.self) { s in railRow(s) }
+            GeometryReader { g in
+                let list = Section.allCases.filter { $0 != .shop }
+                let rh = Build36.railRow(height: g.size.height, rows: list.count)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 3) {
+                        ForEach(list, id: \.self) { s in railRow(s, height: rh) }
+                    }
                 }
-                .padding(.bottom, 8)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .mask(ScrollFade())
             shopRow
         }
         .frame(width: 132)
     }
 
-    private func railRow(_ s: Section) -> some View {
+    private func railRow(_ s: Section, height: CGFloat = 30) -> some View {
         Button { section = s; Haptics.shared.tap() } label: {
             let on = section == s
             HStack(spacing: 7) {
@@ -340,7 +344,7 @@ struct StoreView: View {
                     .foregroundStyle(on ? .white : .white.opacity(0.75))
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6).frame(height: 30)
+            .padding(.horizontal, 6).frame(height: height)
             .glass26(radius: 9, tint: Theme.amber, selected: on)
             .contentShape(Rectangle())
         }

@@ -761,7 +761,7 @@ struct RewardChip: View {
     var color: Color
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+            Glyph36(symbol: symbol, size: 11)
             Text("+\(value)").font(Theme.num(13))
             if !unit.isEmpty { Text(unit).font(Theme.body(10, .heavy)).opacity(0.85) }
         }

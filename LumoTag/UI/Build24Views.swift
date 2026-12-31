@@ -9,6 +9,8 @@ struct TierName: View {
     var pro: Bool = false
     var size: CGFloat = 14
     var bot: Bool = false
+    /// Build 36: fixed colour (Home keeps the player's name blue, owner rule); nil = the tier's own colour.
+    var color: UInt32? = nil
     @State private var phase: CGFloat = -1
 
     var body: some View {
@@ -27,7 +29,7 @@ struct TierName: View {
     @ViewBuilder private var text: some View {
         let base = Text(name).font(Theme.title(size)).lineLimit(1).minimumScaleFactor(0.6)
         if tier.animated && !MotionRule.current && !SnapshotEnv.active {
-            base.foregroundStyle(Color(hex: tier.hex))
+            base.foregroundStyle(Color(hex: color ?? tier.hex))
                 .overlay {
                     GeometryReader { g in
                         LinearGradient(colors: [.clear, Color(hex: 0xD4AF5A).opacity(0.9), Color(hex: 0xF0D592).opacity(0.9), .clear],
@@ -39,7 +41,7 @@ struct TierName: View {
                 }
                 .onAppear { withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) { phase = 1.4 } }
         } else {
-            base.foregroundStyle(Color(hex: tier.hex))
+            base.foregroundStyle(Color(hex: color ?? tier.hex))
         }
     }
 }

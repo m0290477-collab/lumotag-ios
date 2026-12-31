@@ -9,7 +9,8 @@ enum Home35 {
     /// The weapon class line on Home stays blue (same blue as the player's name tier), not gold.
     static let classBlue: UInt32 = 0x3DA9FF
     /// What Home shows (used by the tests).
-    static let elements = ["wordmark", "profileCard", "weaponStage", "pedestal", "playButton", "cuneiform"]
+    static let elements = ["wordmark", "profileCard", "weaponStage", "pedestal", "playButton", "cuneiform",
+                           "levelRing", "weaponStats", "modeSelector", "party"]   // build 36
 }
 
 struct HomeTab35: View {
@@ -38,7 +39,12 @@ struct HomeTab35: View {
             }
             .frame(width: g.size.width, height: g.size.height)
         }
-        .onAppear { selected = ModeSelection25.current }
+        .onAppear {
+            selected = ModeSelection25.current
+            // build 36: build the match models quietly while Home is idle, so PLAY opens straight into the camera
+            let st = store
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MatchPreload36.warm(st) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             let c = ModeSelection25.current
             if c != selected { selected = c }
@@ -85,6 +91,8 @@ struct HomeTab35: View {
                     ArchetypeTag27(blaster: b, tint: Home35.classBlue)
                     Text(b.name.uppercased()).font(Obsidian33.serif(17, .semibold)).foregroundStyle(Color(hex: Obsidian33.ivory))
                         .lineLimit(1).minimumScaleFactor(0.6)
+                    // build 36: damage / fire rate / range at a glance (the d1 mockup shows the weapon's stats)
+                    HomeWeaponStats36(blaster: b).frame(maxWidth: 230).padding(.top, 3)
                 }
                 Spacer(minLength: 4)
                 customise
@@ -111,6 +119,7 @@ struct HomeTab35: View {
     private func endSide(_ m: PlayMode25, locked: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 8) {
             Spacer(minLength: 0)
+            partyChip
             modeChip(m)
             if locked {
                 Text(m.unlockText).font(Theme.body(9, .semibold)).foregroundStyle(Color(hex: Obsidian33.ivory).opacity(0.7))
@@ -120,9 +129,36 @@ struct HomeTab35: View {
         }
     }
 
+    /// Build 36: play with friends in the same room (party), one tap from Home.
+    private var partyChip: some View {
+        let ar = L.lang == .ar
+        return Button { Haptics.shared.tap(); play(.room) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "person.2.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(hex: Obsidian33.gold))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(ar ? "مع الأصدقاء" : L.tr("WITH FRIENDS")).font(Theme.body(7.5, .heavy)).foregroundStyle(Color(hex: Obsidian33.gold).opacity(0.85))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(ArenaGroup.room.title).font(Obsidian33.serif(11.5, .semibold)).foregroundStyle(Color(hex: Obsidian33.ivory))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
+                Spacer(minLength: 2)
+            }
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(ChamferRect33(cut: 5).fill(Color.black.opacity(0.4)))
+            .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.lineFaint, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home36_party")
+    }
+
     private func modeChip(_ m: PlayMode25) -> some View {
         Button { Haptics.shared.tap(); play(m.group) } label: {
             HStack(spacing: 6) {
+                // build 36: the mode's own icon in a gold-rimmed tile, like the mockup's mode selector
+                Image(systemName: m.group.symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(Color(hex: Obsidian33.goldHi))
+                    .frame(width: 26, height: 26)
+                    .background(ChamferRect33(cut: 4).fill(Color.black.opacity(0.5)))
+                    .overlay(ChamferRect33(cut: 4).strokeBorder(Obsidian33.line, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(m.group.title.uppercased()).font(Theme.body(8.5, .heavy)).foregroundStyle(Color(hex: Obsidian33.gold))
                     Text(m.title).font(Obsidian33.serif(12.5, .semibold)).foregroundStyle(Color(hex: Obsidian33.ivory))
@@ -132,7 +168,7 @@ struct HomeTab35: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Color(hex: Obsidian33.gold))
                     .flipsForRightToLeftLayoutDirection(true)
             }
-            .padding(.horizontal, 10).frame(height: 40)
+            .padding(.horizontal, 8).frame(height: 42)
             .background(ChamferRect33(cut: 5).fill(Color.black.opacity(0.45)))
             .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.lineSoft, lineWidth: 1))
         }
@@ -172,6 +208,8 @@ struct PlayPlate35: ButtonStyle {
 
 /// Small profile card: avatar in an engraved frame, the player's name and title (blue, owner rule), level + XP.
 /// Tap = Progress (challenges, ranks, stats).
+/// Build 36 ("the Level box isn't nice"): the rank emblem sits in a gold XP ring with the level number on a gold badge,
+/// serif level figure beside it, name + title in blue (they rendered white for the first tier), no plain bar.
 struct ProfileCard35: View {
     var progress: () -> Void
     @EnvironmentObject var store: ProfileStore
@@ -179,26 +217,27 @@ struct ProfileCard35: View {
 
     var body: some View {
         let lv = Progression.level(for: store.profile.xp)
-        let rank = RankStep.current(level: lv.level)
         let tier = store.nameTier
         Button { Haptics.shared.tap(); progress() } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack {
-                    if let av = store.equippedLook(.avatar) { AvatarArt(look: av, size: 46) } else { RankEmblem(step: rank, size: 48) }
-                    if let fr = store.equippedLook(.frame) { FrameArt(look: fr, size: 58) }
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .center, spacing: 10) {
+                    LevelRing36(size: 64)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text((L.lang == .ar ? "المستوى" : L.tr("LEVEL"))).font(Theme.body(8, .heavy)).tracking(1.2)
+                            .foregroundStyle(Color(hex: Obsidian33.gold).opacity(0.85)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("\(lv.level)").font(Obsidian33.serif(26, .semibold)).goldText33()
+                            .lineLimit(1).minimumScaleFactor(0.6).environment(\.layoutDirection, .leftToRight)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .frame(width: 60, height: 60)
-                .background(ChamferRect33(cut: 4).fill(Color.black.opacity(0.4)))
-                .overlay(ChamferRect33(cut: 4).strokeBorder(Obsidian33.line, lineWidth: 1))
-                TierName(name: gc.isSignedIn ? gc.alias : store.profile.name, tier: tier, pro: store.ownsAnyPro, size: 15)
-                Text(tier.title).font(Theme.body(9.5, .heavy)).foregroundStyle(Color(hex: tier.hex)).lineLimit(1).minimumScaleFactor(0.7)
-                HStack(spacing: 6) {
-                    Text("XP").font(Obsidian33.serif(10, .semibold)).foregroundStyle(Color(hex: Obsidian33.ivory).opacity(0.85))
-                        .environment(\.layoutDirection, .leftToRight)
-                    NumberBar(value: XPText25.frac(level: lv.level, into: lv.into, needed: lv.needed), total: 1, tint: Color(hex: Obsidian33.gold))
-                        .frame(height: 5)
-                }
-                Text(L.f("home.level", lv.level)).font(Theme.body(9.5, .bold)).foregroundStyle(Color(hex: Obsidian33.ivory).opacity(0.7))
+                TierName(name: gc.isSignedIn ? gc.alias : store.profile.name, tier: tier, pro: store.ownsAnyPro, size: 15, color: Home35.classBlue)
+                    .accessibilityIdentifier("home36_name")
+                Text(tier.title).font(Theme.body(9.5, .heavy)).foregroundStyle(Color(hex: Home35.classBlue).opacity(0.9))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("home36_title")
+                Text(XPText25.line(level: lv.level, into: lv.into, needed: lv.needed))
+                    .font(Theme.num(9)).foregroundStyle(Color(hex: Obsidian33.ivory).opacity(0.6))
+                    .lineLimit(1).minimumScaleFactor(0.7).environment(\.layoutDirection, .leftToRight)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,28 +253,47 @@ struct ProfileCard35: View {
 /// warm pool of light behind it and its soft shadow on the pedestal top.
 struct WeaponStage35: View {
     var blaster: Blaster
+    /// Build 36: idle life stops in a match, with Reduce Motion, in Battery saver and in snapshots.
+    @ObservedObject private var activity = AppActivity.shared
     var body: some View {
+        let live = HomeLife36.active(inMatch: activity.inMatch)
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !live)) { ctx in
+            stage(t: live ? ctx.date.timeIntervalSinceReferenceDate : 0)
+        }
+        .accessibilityIdentifier("home35_weaponStage")
+    }
+
+    private func stage(t: Double) -> some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             let pw = min(w * 0.72, h * 1.5)
+            let pulse = HomeLife36.pulse(t)
             ZStack {
-                RadialGradient(colors: [Color(hex: Obsidian33.gold).opacity(0.20), Color(hex: Obsidian33.gold).opacity(0.05), .clear],
+                RadialGradient(colors: [Color(hex: Obsidian33.gold).opacity(0.16 + 0.08 * pulse), Color(hex: Obsidian33.gold).opacity(0.05), .clear],
                                center: UnitPoint(x: 0.5, y: 0.45), startRadius: 4, endRadius: max(w, h) * 0.55)
                 Pedestal35()
                     .frame(width: pw, height: pw * 0.26)
                     .position(x: w / 2, y: h - pw * 0.13 - 2)
                     .accessibilityIdentifier("home35_pedestal")
+                // build 36: the pedestal ring breathes and warm motes rise from it
+                Ellipse().fill(Color(hex: Obsidian33.gold).opacity(0.08 + 0.14 * pulse))
+                    .frame(width: pw * 0.78, height: max(6, pw * 0.09))
+                    .blur(radius: 7)
+                    .position(x: w / 2, y: h - pw * 0.215)
+                    .allowsHitTesting(false)
+                PedestalMotes36(t: t)
+                    .frame(width: pw * 0.66, height: max(20, h * 0.72))
+                    .position(x: w / 2, y: h - pw * 0.2 - max(20, h * 0.72) / 2)
                 Ellipse().fill(Color.black.opacity(0.6))
                     .frame(width: pw * 0.55, height: max(6, pw * 0.04))
                     .blur(radius: 6)
                     .position(x: w / 2, y: h - pw * 0.2)
-                StageArt29(blaster: blaster, skin: nil)
+                WeaponLife36(t: t) { StageArt29(blaster: blaster, skin: nil) }
                     .frame(width: w, height: max(40, h - pw * 0.2))
                     .position(x: w / 2, y: max(40, h - pw * 0.2) / 2)
             }
             .frame(width: w, height: h)
         }
-        .accessibilityIdentifier("home35_weaponStage")
     }
 }
 
@@ -334,17 +392,12 @@ struct SplitMix35 {
 }
 
 /// Build 35: challenges, season track, ranks and stats (moved off Home into their own tab).
+/// Build 36: one panel set, nothing twice: a narrow profile + ranks + stats column and Today / This week (the old left
+/// card repeated today's challenges, had a dead "Challenges & ranks" button and was cut off at its edge).
 struct ProgressTab35: View {
     var spin: () -> Void
     var body: some View {
-        HStack(alignment: .top, spacing: MenuMetrics.gap) {
-            HomeProfileCard24(spin: spin, progress: {})
-                .frame(width: 196)
-                .frame(maxHeight: .infinity)
-            ProgressSheet(embedded: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .accessibilityIdentifier("progressTab35")
+        ProgressSheet(embedded: true)
+            .accessibilityIdentifier("progressTab35")
     }
 }

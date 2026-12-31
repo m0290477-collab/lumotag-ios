@@ -23,10 +23,14 @@ struct SoloView: View {
         ZStack {
             if let g = game.game {
                 SoloStage(game: g, layout: g.core.stageLayout, lefty: store.profile.settings.lefty, onExit: { g.bankBeforeLeaving(); g.stop(); OnlineSession.current?.leave(); Music.shared.play(.menu); dismiss() }, onAgain: restart)
+                    // build 36: no black "Getting ready" screen: the match stays invisible (still rendering, so it warms
+                    // up) until the camera is live, then fades in; the menu shows behind it meanwhile
+                    .opacity(loading ? 0.001 : 1)
+                    .animation(.easeOut(duration: 0.35), value: loading)
             } else {
-                Color.black.ignoresSafeArea()
+                Color.clear.ignoresSafeArea()
             }
-            if loading { LoadingCurtain() }
+            if loading { ScanningChip36() }
             if cameraDenied {
                 // build 18: same card as mid-match, with Open Settings (before: Back only)
                 CameraProblemCard(denied: true, leave: { dismiss() })

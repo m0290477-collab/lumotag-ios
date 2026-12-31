@@ -197,7 +197,7 @@ struct TopChip: View {
     var tint: Color = .white
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+            Glyph36(symbol: symbol, size: 11)   // build 36: the Sparks gem for "sparkles"
             Text(text).font(Theme.num(MenuMetrics.body)).lineLimit(1)
         }
         .foregroundStyle(tint)

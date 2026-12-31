@@ -224,10 +224,14 @@ struct DailySpinView: View {
     @State private var flying = false
     @State private var shownSparks: Int?
     @State private var counterBump = false
+    /// Build 36: the prize card (also shown when the sheet was closed mid-spin and opened again).
+    @State private var reveal = false
+    @State private var revealBefore: Int?
 
     init() {}
     /// Snapshot tests: open on a finished spin (slice index) with its celebration / near-miss line.
-    init(demoResult i: Int) {
+    init(demoResult i: Int, reveal: Bool = false) {
+        _reveal = State(initialValue: reveal)   // build 36: snapshot of the prize card
         _result = State(initialValue: i)
         _outcome = State(initialValue: SpinOutcome28.of(i))
         _celebrate = State(initialValue: SpinOutcome28.of(i) == .bigWin ? 1 : 0)
@@ -244,7 +248,7 @@ struct DailySpinView: View {
                 HStack {
                     Spacer()
                     HStack(spacing: 5) {
-                        Image(systemName: "sparkles").foregroundStyle(Theme.goldHi)
+                        SparkIcon36(size: 17)
                         Text("\(shownSparks ?? store.profile.sparks)").font(Theme.num(15)).foregroundStyle(.white).monospacedDigit()
                             .contentTransition(.numericText())
                     }
@@ -276,7 +280,7 @@ struct DailySpinView: View {
                             .rotationEffect(.degrees(layout.centre(i)))
                     }
                     Circle().strokeBorder(Theme.teal, lineWidth: 4)
-                    Circle().fill(Theme.navy).frame(width: 40).overlay(Image(systemName: "sparkles").foregroundStyle(Theme.amber))
+                    Circle().fill(Theme.navy).frame(width: 40).overlay(SparkIcon36(size: 20, glow: true))
                 }
                 .frame(width: 240, height: 240)
                 // the wheel always turns clockwise, in Arabic too (RTL mirrored it, so the pointer could land wrong)
@@ -305,7 +309,7 @@ struct DailySpinView: View {
                                     .accessibilityIdentifier("spinBigWin")
                             }
                             HStack(spacing: 6) {
-                                rewardIcon(SpinReward.wheel[r]).font(.system(size: 18))
+                                rewardIcon(SpinReward.wheel[r], size: 18).font(.system(size: 18))
                                 Text(note ?? L.f("spin.won", SpinReward.wheel[r].label)).font(Theme.title(15)).foregroundStyle(Theme.teal).lineLimit(2).minimumScaleFactor(0.7)
                             }
                             if case .nearMiss(let j)? = outcome {
@@ -342,11 +346,51 @@ struct DailySpinView: View {
             // build 28: the reward flies from the wheel into the Sparks counter
             if flying, let r = result {
                 GeometryReader { g in
-                    rewardIcon(SpinReward.wheel[r]).font(.system(size: 30, weight: .bold))
+                    rewardIcon(SpinReward.wheel[r], size: 30).font(.system(size: 30, weight: .bold))
                         .shadow(color: Theme.goldHi, radius: 10)
                         .modifier(FlyToCorner28(size: g.size))
                 }
                 .allowsHitTesting(false)
+            }
+            if reveal, let r = result {
+                SpinReveal36(reward: SpinReward.wheel[r], note: note, big: outcome == .bigWin) { collect() }
+                    .transition(.opacity)
+                    .zIndex(5)
+            }
+        }
+        .interactiveDismissDisabled(spinning || reveal)
+        .onAppear(perform: restoreToday)
+    }
+
+    /// Build 36: today's spin is remembered, so the wheel opens on the slice it landed on (not on a slice edge) and an
+    /// unseen prize is revealed even if the sheet was closed during the spin.
+    private func restoreToday() {
+        guard result == nil, !spinning, !store.canSpin(), let e = SpinMemory36.today(Progression.dayKey(Date())),
+              e.index >= 0, e.index < SpinReward.wheel.count else { return }
+        result = e.index
+        note = e.note
+        outcome = SpinOutcome28.of(e.index)
+        angle = layout.target(for: e.index, turns: 0)
+        if !e.seen { reveal = true; revealBefore = nil }
+    }
+
+    /// Collect: close the card, count the Sparks up in the counter, remember it was seen.
+    private func collect() {
+        SpinMemory36.markSeen()
+        withAnimation(.easeOut(duration: 0.2)) { reveal = false }
+        let to = store.profile.sparks
+        let from = revealBefore ?? to
+        revealBefore = nil
+        guard to != from else { shownSparks = nil; return }
+        let steps = 18
+        for k in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04 * Double(k)) {
+                shownSparks = from + (to - from) * k / steps
+                if k == steps {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { counterBump = true }
+                    SFX.shared.play(.perk, volume: 0.5)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { counterBump = false }; shownSparks = nil }
+                }
             }
         }
     }
@@ -360,7 +404,7 @@ struct DailySpinView: View {
                 ForEach(0..<SpinReward.wheel.count, id: \.self) { i in
                     let r = SpinReward.wheel[i]
                     HStack(spacing: 4) {
-                        rewardIcon(r).font(.system(size: 9, weight: .bold)).frame(width: 12)
+                        rewardIcon(r, size: 11).font(.system(size: 9, weight: .bold)).frame(width: 12)
                         Text(oddsName(r)).font(Theme.body(9.5, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
                         Text(String(format: "%g%%", SpinReward.percent(i))).font(Theme.num(9.5)).foregroundStyle(SpinReward.rarity(i).color)
@@ -386,7 +430,7 @@ struct DailySpinView: View {
 
     private func segmentLabel(_ r: SpinReward) -> some View {
         VStack(spacing: 1) {
-            rewardIcon(r).font(.system(size: 14, weight: .bold))
+            rewardIcon(r, size: 17).font(.system(size: 14, weight: .bold))
             Text(segmentText(r)).font(Theme.body(12, .heavy)).foregroundStyle(.white).lineLimit(1).fixedSize()
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -401,9 +445,9 @@ struct DailySpinView: View {
         }
     }
 
-    @ViewBuilder private func rewardIcon(_ r: SpinReward) -> some View {
+    @ViewBuilder private func rewardIcon(_ r: SpinReward, size: CGFloat = 14) -> some View {
         switch r {
-        case .sparks: Image(systemName: "sparkles").foregroundStyle(Theme.goldHi)
+        case .sparks: SparkIcon36(size: size)   // build 36: the one Sparks gem
         case .xp: Image(systemName: "bolt.fill").foregroundStyle(Theme.teal)
         case .cache: Image(systemName: "shippingbox.fill").foregroundStyle(Theme.magenta)
         case .gift: Image(systemName: "gift.fill").foregroundStyle(Theme.amber)
@@ -414,6 +458,7 @@ struct DailySpinView: View {
         let before = store.profile.sparks
         guard let i = store.spin() else { return }
         let won = store.lastSpinNote
+        SpinMemory36.save(.init(day: Progression.dayKey(Date()), index: i, note: won, seen: false))
         let o = SpinOutcome28.of(i)
         spinning = true
         result = nil
@@ -448,25 +493,11 @@ struct DailySpinView: View {
             result = i
             note = won
             outcome = o
-            switch o {
-            case .bigWin:
-                celebrate += 1
-                SFX.shared.play(.spinWin)
-                Haptics.shared.success()
-            case .win:
-                SFX.shared.play(.cache)
-                Haptics.shared.success()
-            case .nearMiss:
-                SFX.shared.play(.spinMiss)
-                Haptics.shared.warning()
-            }
-            flying = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
-                flying = false
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { counterBump = true; shownSparks = store.profile.sparks }
-                if store.profile.sparks != before { SFX.shared.play(.perk, volume: 0.5) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { counterBump = false } }
-            }
+            if o == .bigWin { celebrate += 1 }
+            if case .nearMiss = o { SFX.shared.play(.spinMiss, volume: 0.6) }
+            // build 36: a prize card with Collect (the card plays the win sound + haptic); the counter counts up on Collect
+            revealBefore = before
+            withAnimation(.easeOut(duration: 0.2)) { reveal = true }
         }
     }
 }
@@ -639,19 +670,53 @@ struct RankingsView: View {
             } else if entries.isEmpty {
                 emptyState
             } else {
+                // build 36: top three on a podium, the rest as rows; few players = an inviting strip, not an empty box
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 4) { ForEach(Array(entries.enumerated()), id: \.offset) { _, e in line(e.0, e.1, e.2, e.3) } }
+                    VStack(spacing: 6) {
+                        StandingsPodium36(entries: Array(entries.prefix(3)))
+                            .padding(.horizontal, 12).padding(.top, 2)
+                        let rest = Array(entries.dropFirst(3))
+                        ForEach(Array(rest.enumerated()), id: \.offset) { _, e in line(e.0, e.1, e.2, e.3) }
+                        if entries.count < 6 { inviteStrip }
+                    }
+                    .padding(.bottom, 10)
                 }
+                .mask(ScrollFade())
                 if !gc.isSignedIn { signInStrip }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
+    /// Build 36: an engraved invite under a short board.
+    private var inviteStrip: some View {
+        HStack(spacing: 10) {
+            Cuneiform35(seed: 7, edgeTrailing: true).frame(width: 22, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(weekly ? (ar ? "كون الأول هالأسبوع" : L.tr("Be the first this week")) : (ar ? "كون الأول بالعالم" : L.tr("Climb to the top")))
+                    .font(Obsidian33.serif(13, .semibold)).foregroundStyle(Color(hex: Obsidian33.goldHi)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(ar ? "كل جولة تحسب. العب وخلي اسمك فوق." : L.tr("Every run counts. Play and put your name up here."))
+                    .font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 4)
+            Button(L.t("home.play")) { play() }
+                .font(Theme.body(11, .heavy)).foregroundStyle(Color(hex: Obsidian33.goldHi))
+                .padding(.horizontal, 12).frame(height: 28)
+                .background(ChamferRect33(cut: 4).fill(Color.black.opacity(0.45)))
+                .overlay(ChamferRect33(cut: 4).strokeBorder(Obsidian33.line, lineWidth: 1))
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("standingsInvitePlay")
+        }
+        .padding(8)
+        .background(ChamferRect33(cut: 4).fill(Color.white.opacity(0.035)))
+        .overlay(ChamferRect33(cut: 4).strokeBorder(Obsidian33.lineFaint, lineWidth: 1))
+        .accessibilityIdentifier("standingsInvite")
+    }
+
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Image(systemName: mode.symbol).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.teal)
-            Text(ar ? "ماكو نتايج بعد بهذا النمط" : L.tr("No scores in this mode yet")).font(Theme.body(14, .heavy)).foregroundStyle(.white)
+            StandingsPodium36(entries: []).frame(maxWidth: 360)
+            Text(ar ? "ماكو نتايج بعد بهذا النمط" : L.tr("No scores in this mode yet")).font(Obsidian33.serif(15, .semibold)).foregroundStyle(.white)
             Text(ar ? "العب جولة وخلي اسمك أول واحد بالقائمة." : L.tr("Play a round and put your name at the top.")).font(Theme.body(11)).foregroundStyle(Theme.dim)
             Button(L.t("home.play")) { play() }.buttonStyle(PlayButtonStyle()).frame(width: 180)
                 .accessibilityIdentifier("standingsPlay")
@@ -678,29 +743,51 @@ struct RankingsView: View {
     private var sideCard: some View {
         let lv = Progression.level(for: store.profile.xp).level
         let rank = RankStep.current(level: lv)
-        let st = store.profile.stats
         let got = store.profile.achievements.count
+        // build 36: bests from the saved runs too (the board showed 550 pts while "Best score" said 0)
+        let b = StandingsBests36.of(store.profile)
+        let myRank: Int? = {
+            if let rows, gc.isSignedIn { return rows.first { $0.me }?.rank }
+            return localRows.isEmpty ? nil : 1
+        }()
         return VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                PlayerAvatar(size: 34)
+            HStack(spacing: 9) {
+                ZStack {
+                    if gc.avatar != nil { PlayerAvatar(size: 44) } else { RankEmblem(step: rank, size: 46) }
+                }
+                .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.body(13, .heavy)).foregroundStyle(.white).lineLimit(1)
+                    Text(gc.isSignedIn ? gc.alias : store.profile.name).font(Theme.body(13, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                     Text(rank.name).font(Theme.body(10, .heavy)).foregroundStyle(rank.tierColor).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(ar ? "مركزك" : L.tr("Your place")).font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.dim).lineLimit(1)
+                Spacer(minLength: 2)
+                Text(myRank.map { "#\($0)" } ?? "—").font(Obsidian33.serif(20, .semibold)).goldText33()
+                    .environment(\.layoutDirection, .leftToRight)
+                Text(mode.name).font(Theme.body(9, .bold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.05)))
+            .accessibilityIdentifier("standingsPlace")
             Text(ar ? "أفضل نتايجك" : L.tr("Your bests")).font(Theme.body(10, .heavy)).foregroundStyle(Theme.teal)
-            best("water.waves", L.t("stats.bestWave"), "\(st.bestWave)")
-            best("star.fill", ar ? "أعلى نقاط" : L.tr("Best score"), "\(st.bestScore)")
-            best("shield.lefthalf.filled", ar ? "احمِ الزقورة" : L.tr("Defend"), store.profile.modeBest["defend"].map { "\($0)" } ?? "—")
-            best("timer", ar ? "سباق الوقت" : L.tr("Time Attack"), store.profile.modeBest["timeAttack"].map { "\($0)" } ?? "—")
-            best("trophy.fill", L.t("stats.wins"), "\(st.wins)")
+            best("water.waves", L.t("stats.bestWave"), "\(b.bestWave)")
+            best("star.fill", ar ? "أعلى نقاط" : L.tr("Best score"), "\(b.bestScore)")
+            best("shield.lefthalf.filled", ar ? "احمِ الزقورة" : L.tr("Defend"), b.defend.map { "\($0)" } ?? "—")
+            best("timer", ar ? "سباق الوقت" : L.tr("Time Attack"), b.timeAttack.map { "\($0)" } ?? "—")
+            best("flame.fill", ar ? "تحدي الزعماء" : L.tr("Boss Rush"), b.bossRushWave.map { "\($0)/5" } ?? "—")
+            if b.recentWaves.count >= 2 {
+                Text(ar ? "آخر جولات الأمواج" : L.tr("Last Waves runs")).font(Theme.body(9, .heavy)).foregroundStyle(Theme.dim)
+                MiniBars36(values: b.recentWaves)
+            }
             Spacer(minLength: 0)
             Button {
                 if gc.isSignedIn { gc.showDashboard(nil) } else { gc.signIn() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "rosette")
-                    Text(ar ? "الإنجازات" : L.tr("Achievements"))
+                    Text(ar ? "الإنجازات" : L.tr("Achievements")).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
                     Text("\(got)/\(Achievement.all.count)").font(Theme.num(11)).environment(\.layoutDirection, .leftToRight)
                 }
@@ -753,8 +840,7 @@ struct RankingsView: View {
     private func line(_ rank: Int, _ name: String, _ score: String, _ me: Bool) -> some View {
         HStack(spacing: 10) {
             Text("\(rank)").font(Theme.num(14)).foregroundStyle(rank <= 3 ? Theme.amber : Theme.dim).frame(width: 32)
-            Circle().fill(me ? Theme.teal : Color.white.opacity(0.2)).frame(width: 22, height: 22)
-                .overlay(Text(String(name.prefix(1)).uppercased()).font(Theme.body(11, .black)).foregroundStyle(.black))
+            PodiumMedal36(place: min(rank, 4), me: me, name: name, size: 24)   // build 36: emblem, not a letter dot
             Text(name).font(Theme.body(12.5, .heavy)).foregroundStyle(me ? Theme.teal : .white).lineLimit(1)
             Spacer()
             Text(score).font(Theme.num(14)).foregroundStyle(.white).environment(\.layoutDirection, .leftToRight)

@@ -1008,4 +1008,30 @@ extension SnapshotTests {
             }
         }
     }
+
+    // MARK: build 36
+
+    func testSnapshotBuild36() throws {
+        guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"].map({ !$0.isEmpty }) == true else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let se = SnapshotTests.devices24.filter { $0.name == "SE" }
+        let e16 = SnapshotTests.devices24.filter { $0.name == "16e" }
+        let pm = SnapshotTests.devices24.filter { $0.name == "17PM" }
+        for lang in [Lang.en, Lang.ar] {
+            let st = snapStore28(lang)
+            st.profile.xp = Progression.totalXP(toLevel: 1) + 120
+            st.profile.runs = [RunRecord(wave: 4, score: 550, date: Date())]
+            st.refreshDaily()
+            shoot28("b36_01_progress", lang: lang, store: st, devices: pm + e16 + se) { HomeView(open: { _ in }, initialTab: .progress) }
+            shoot28("b36_02_home", lang: lang, store: st, devices: lang == .en ? pm + e16 + se : pm + se) { HomeView(open: { _ in }, initialTab: .home) }
+            shoot28("b36_03_standings", lang: lang, store: st, devices: lang == .en ? pm + e16 + se : e16) { HomeView(open: { _ in }, initialTab: .standings) }
+            shoot28("b36_04_store_sparks", lang: lang, store: st, devices: lang == .en ? e16 + se : e16) { HomeView(open: { _ in }, initialTab: .store, storeSection: .shop) }
+            shoot28("b36_05_spin_reveal", lang: lang, store: st, devices: e16) { DailySpinView(demoResult: 2, reveal: true) }
+            if lang == .en {
+                shoot28("b36_06_armory", lang: lang, store: st, devices: e16 + se) { HomeView(open: { _ in }, initialTab: .armory) }
+                shoot28("b36_07_store_featured", lang: lang, store: st, devices: e16 + se) { HomeView(open: { _ in }, initialTab: .store) }
+            }
+        }
+    }
 }

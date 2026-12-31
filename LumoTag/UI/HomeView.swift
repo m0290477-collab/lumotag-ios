@@ -300,8 +300,7 @@ struct HomeView: View {
     /// Standings); on the other side the daily gift, Sparks, level and Settings. The background runs edge to edge,
     /// the buttons stay inside the safe area (clear of the Dynamic Island and the rounded corners).
     private var topBar: some View {
-        let lv = Progression.level(for: store.profile.xp)
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             LumoMark(size: 24)
             HStack(spacing: 4) {
                 ForEach(ShellTab.allCases) { t in
@@ -324,10 +323,11 @@ struct HomeView: View {
             }
             .accessibilityIdentifier("spinButton")
             TopChip(symbol: "sparkles", text: "\(store.profile.sparks)", tint: Theme.amber)
+                .contentTransition(.numericText())   // build 36: the balance counts up
+                .animation(.easeOut(duration: 0.7), value: store.profile.sparks)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("sparksLabel")
-            TopChip(symbol: "chevron.up.2", text: "\(lv.level)", tint: Theme.text)
-                .accessibilityLabel(L.f("home.level", lv.level))
+            // build 36: the level lives on the Home card and in Progress (this chip repeated it on every tab)
             Button { sheet = .settings } label: {
                 Image(systemName: "gearshape.fill").font(.system(size: 15, weight: .bold))
                     .frame(width: 30, height: 30)
@@ -477,11 +477,12 @@ struct ChooseModeView: View {
             // with its rules and rewards; START launches it
             ModePicker25(initial: initial, close: close, launch: launch)
             if let m = arenaPick, pending == nil {
-                ArenaIntroCard(mode: m, start: { d, k in arenaPick = nil; pending = .arena(m, d, k) }, close: { arenaPick = nil })
+                ArenaIntroCard(mode: m, start: { d, k in arenaPick = nil; go(.arena(m, d, k)) }, close: { arenaPick = nil })
                     .transition(.opacity)
             }
             if pending != nil {
                 SurroundingsCheck(onAgree: {
+                    SurroundingsOnce36.agreed = true
                     if onlinePending { pending = nil; onlinePending = false; onlineOpen = true; return }
                     if let p = pending { pending = nil; open(p) }
                 }, onBack: { pending = nil; onlinePending = false })
@@ -489,6 +490,7 @@ struct ChooseModeView: View {
             // build 28: the Online Arena lobby is gone (Online removed from play)
         }
         .onAppear {
+            MatchPreload36.warm(store)   // build 36: models ready before START
             guard !didInit else { return }
             didInit = true
             if let id = autoLaunch, let m = ModeCatalog25.mode(id: id), !m.locked(level: store.level) { launch(m) }
@@ -497,10 +499,18 @@ struct ChooseModeView: View {
 
     private func launch(_ m: PlayMode25) {
         switch m.launch {
-        case .screen(let s): pending = s
-        case .arena(let a): arenaPick = a
+        case .screen(let s): go(s)
+        // build 36: the intro card repeated the rules already on the mode screen; it stays only where you pick
+        // something (robot difficulty, drill type)
+        case .arena(let a):
+            if a.hasDifficulty || a == .aimDrills { arenaPick = a } else { go(.arena(a, .normal, .flick)) }
         case .online: break   // build 28: Online removed from play
         }
+    }
+
+    /// Build 36: the surroundings card once per launch (it came before every single match).
+    private func go(_ s: Screen) {
+        if SurroundingsOnce36.agreed { open(s) } else { pending = s }
     }
 }
 

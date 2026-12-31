@@ -156,16 +156,37 @@ struct ProgressSheet: View {
                 Theme.navy.ignoresSafeArea()
                 LinearGradient(colors: [Color(hex: 0x1C1912).opacity(0.6), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea()
             }
-            VStack(alignment: .leading, spacing: 8) {
-                header
-                HStack(alignment: .top, spacing: 10) {
-                    dailyColumn
-                    weeklyColumn
-                    RanksPanel(info: $rankInfo)
+            if embedded {
+                // build 36: profile + ranks + stats once in a narrow column, then Today and This week with room to breathe
+                GeometryReader { g in
+                    HStack(alignment: .top, spacing: 10) {
+                        ProgressSide36(info: $rankInfo)
+                            .frame(width: Build36.progressSide(width: g.size.width))
+                            .frame(maxHeight: .infinity)
+                        VStack(alignment: .leading, spacing: 8) {
+                            header
+                            HStack(alignment: .top, spacing: 10) {
+                                dailyColumn
+                                weeklyColumn
+                            }
+                            .frame(maxHeight: .infinity)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
-                .frame(maxHeight: .infinity)
+                .padding(.horizontal, 8).padding(.vertical, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    header
+                    HStack(alignment: .top, spacing: 10) {
+                        dailyColumn
+                        weeklyColumn
+                        RanksPanel(info: $rankInfo)
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 8)
             }
-            .padding(.horizontal, 8).padding(.vertical, 8)
             ForEach(flies) { f in SparkFlyView(fly: f) }
             if let r = rankInfo { RankRewardCard(step: r, reached: Progression.level(for: store.profile.xp).level >= r.level) { rankInfo = nil } }
             if chestOpen { ChestContentsCard { chestOpen = false } }
@@ -180,15 +201,23 @@ struct ProgressSheet: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text((ar ? "التحديات والرتب" : L.tr("Challenges & ranks")).uppercased()).font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Spacer()
+            Text(embedded ? (ar ? "التحديات" : L.tr("CHALLENGES")) : (ar ? "التحديات والرتب" : L.tr("Challenges & ranks")).uppercased())
+                .font(Theme.display(MenuMetrics.title)).foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .layoutPriority(-1)
+            Spacer(minLength: 6)
             if let m = streakMsg {
                 Text(m).font(Theme.body(10.5, .heavy)).foregroundStyle(Theme.lime).transition(.opacity)
             }
             StreakChip(days: store.streakNow(), countedToday: store.streakCountedToday())
+                .fixedSize()
+            if embedded {
+                // build 36: the balance is in the top bar; this is only where claimed Sparks fly to
+                Color.clear.frame(width: 1, height: 30)
+                    .background(GeometryReader { g in Color.clear.onAppear { counterFrame = g.frame(in: .named("progress")) } })
+            } else {
             HStack(spacing: 4) {
-                Image(systemName: "sparkles").font(.system(size: 12, weight: .bold))
+                SparkIcon36(size: 15)
                 Text("\(store.profile.sparks)").font(Theme.num(13))
             }
             .foregroundStyle(Theme.amber)
@@ -200,6 +229,7 @@ struct ProgressSheet: View {
             .background(GeometryReader { g in Color.clear.onAppear { counterFrame = g.frame(in: .named("progress")) }
                 .onChange(of: g.size) { _, _ in counterFrame = g.frame(in: .named("progress")) } })
             .accessibilityIdentifier("sparksCounter")
+            }
             if !embedded { CircleIconButton(symbol: "xmark") { dismiss() }.accessibilityIdentifier("closeSheet") }
         }
     }
@@ -285,8 +315,9 @@ struct StreakChip: View {
             Image(systemName: "flame.fill").font(.system(size: 12, weight: .bold))
                 .foregroundStyle(days > 0 ? Theme.amber : Theme.dim)
             Text(ar ? "سلسلة \(days)" : L.trf("Streak {0}", "\(days)")).font(Theme.body(11, .heavy)).foregroundStyle(.white)
+                .lineLimit(1).fixedSize()
             Text(ar ? "· الجائزة باليوم \(next)" : L.trf("· reward on day {0}", "\(next)")).font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
-                .lineLimit(1)
+                .lineLimit(1).fixedSize()   // build 36: was cut ("reward on…ay 3")
         }
         .padding(.horizontal, 10).frame(height: 30)
         .background(Capsule().fill(Color.white.opacity(countedToday ? 0.12 : 0.06)))
@@ -392,7 +423,7 @@ struct ChallengeRewardChips: View {
     let c: DailyChallenge
     var body: some View {
         HStack(spacing: 3) {
-            Image(systemName: "sparkles").font(.system(size: 9, weight: .bold))
+            SparkIcon36(size: 12)
             Text("\(c.reward)").font(Theme.num(10.5))
             if c.cache > 0 { Image(systemName: "shippingbox.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.magenta) }
         }
@@ -420,8 +451,12 @@ struct WeeklySummaryCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(ar ? "تقدّم الأسبوع" : L.tr("Week progress")).font(Theme.body(11, .heavy)).foregroundStyle(.white)
                 Label(ar ? "اليوم: \(dailyDone)/5 مستلمة" : L.trf("Today: {0}/5 claimed", "\(dailyDone)"), systemImage: "sun.max.fill").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.dim)
-                Label(ar ? "باقي \(WeeklySummary.sparksLeft(store)) شرارة تنتظرك" : L.trf("{0} Sparks still to win", "\(WeeklySummary.sparksLeft(store))"), systemImage: "sparkles").font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.amber)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                HStack(spacing: 5) {
+                    SparkIcon36(size: 11)
+                    Text(ar ? "باقي \(WeeklySummary.sparksLeft(store)) شرارة تنتظرك" : L.trf("{0} Sparks still to win", "\(WeeklySummary.sparksLeft(store))"))
+                }
+                .font(Theme.body(9.5, .semibold)).foregroundStyle(Theme.amber)
+                .lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }
@@ -719,3 +754,125 @@ struct SparkFlyView: View {
 
 /// True while the snapshot tests render (no repeating animations, so pictures are stable).
 enum SnapshotEnv { static var active = false }
+
+// MARK: - Build 36: Progress side column (profile + level ring, season, stats, ranks: each once)
+
+struct ProgressSide36: View {
+    @Binding var info: RankStep?
+    @EnvironmentObject var store: ProfileStore
+    @ObservedObject private var gc = GameCenter.shared
+
+    var body: some View {
+        let lv = Progression.level(for: store.profile.xp)
+        let rank = RankStep.current(level: lv.level)
+        let next = RankStep.next(level: lv.level)
+        let tier = store.nameTier
+        let ar = L.lang == .ar
+        let c = store.profile.career
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 9) {
+                    // who: emblem in the gold XP ring + name, title, rank
+                    HStack(alignment: .center, spacing: 9) {
+                        LevelRing36(size: 54)
+                        VStack(alignment: .leading, spacing: 1) {
+                            TierName(name: gc.isSignedIn ? gc.alias : store.profile.name, tier: tier, pro: store.ownsAnyPro, size: 13.5)
+                            Text(tier.title).font(Theme.body(9.5, .heavy)).foregroundStyle(Color(hex: tier.hex)).lineLimit(1).minimumScaleFactor(0.6)
+                            Text(rank.name + " · " + rank.tierName).font(Theme.body(9, .bold)).foregroundStyle(rank.tierColor).lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.top, 2).padding(.bottom, 4)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text(L.f("home.level", lv.level)).font(Theme.body(10, .heavy)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                            Spacer(minLength: 2)
+                            Text(XPText25.line(level: lv.level, into: lv.into, needed: lv.needed)).font(Theme.num(9)).foregroundStyle(Theme.dim)
+                                .lineLimit(1).minimumScaleFactor(0.6).environment(\.layoutDirection, .leftToRight)
+                        }
+                        if let n = next {
+                            Text(ar ? "باقي \(Progression.xpToReach(level: n.level, from: store.profile.xp)) XP لـ \(n.name)" : L.trf("{0} XP to {1}", "\(Progression.xpToReach(level: n.level, from: store.profile.xp))", "\(n.name)"))
+                                .font(Theme.body(8.5, .semibold)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.8)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    title(ar ? "مسار الموسم المجاني" : L.tr("Free season track"))
+                    HStack(spacing: 5) {
+                        Text("\(store.seasonTier)/\(SeasonTrack.tiers)").font(Theme.num(10)).foregroundStyle(Theme.amber)
+                            .environment(\.layoutDirection, .leftToRight).fixedSize()
+                        NumberBar(value: Double(store.seasonTier), total: Double(SeasonTrack.tiers), tint: Theme.amber)
+                        if SeasonTrack.tier(seasonXP: store.seasonXP) > c.seasonClaimed {
+                            Button(ar ? "استلم" : L.tr("Claim")) { _ = store.claimSeason(); Haptics.shared.success() }
+                                .font(Theme.body(9.5, .black)).foregroundStyle(.black).lineLimit(1).fixedSize()
+                                .padding(.horizontal, 7).frame(height: 22)
+                                .background(Capsule().fill(Theme.amber))
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("seasonClaim")
+                        }
+                    }
+                    title(ar ? "إحصائياتك" : L.tr("Your stats"))
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
+                        stat("sparkle", "\(c.kills)", ar ? "إسقاطات" : L.tr("Takedowns"))
+                        stat("target", "\(c.weakSpots)", ar ? "نقاط ضعف" : L.tr("Weak spots"))
+                        stat("ruler", "\(Int(c.longestShot))m", ar ? "أبعد رمية" : L.tr("Longest shot"))
+                        stat("trophy.fill", "\(store.profile.stats.wins + c.botWins)", L.t("stats.wins"))
+                        stat("percent", "\(store.profile.stats.accuracyPercent)%", L.t("stats.accuracy"))
+                        stat("clock.fill", Self.playTime(c.playSeconds), ar ? "وقت اللعب" : L.tr("Play time"))
+                    }
+                    .accessibilityIdentifier("progressStats36")
+                    title(ar ? "الرتب" : L.tr("RANKS"))
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: Build36.rankColumns), spacing: 6) {
+                        ForEach(RankStep.ladder) { r in
+                            let have = lv.level >= r.level
+                            Button { info = r; Haptics.shared.tap() } label: {
+                                VStack(spacing: 3) {
+                                    RankMedal(step: r, size: 34, locked: !have)
+                                    Text(r.name).font(Theme.body(8.5, .heavy)).foregroundStyle(have ? .white : Theme.dim)
+                                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                                        .frame(maxWidth: .infinity).frame(height: 22)
+                                    Text(L.f("home.level", r.level)).font(Theme.body(8, .bold)).foregroundStyle(r.id == rank.id ? Theme.amber : Theme.dim)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                }
+                                .padding(.horizontal, 4).padding(.vertical, 5)
+                                .frame(maxWidth: .infinity)
+                                .background(ChamferRect33(cut: 3).fill(r.id == rank.id ? r.tierColor.opacity(0.2) : Color.white.opacity(0.04)))
+                                .overlay(ChamferRect33(cut: 3).strokeBorder(r.id == rank.id ? r.tierColor : .clear, lineWidth: 1.2))
+                            }
+                            .buttonStyle(.plain)
+                            .id(r.id)
+                            .accessibilityIdentifier("rank_\(r.id)")
+                        }
+                    }
+                }
+                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 16)
+            }
+            .mask(ScrollFade())
+            .onAppear { if lv.level > 10 { proxy.scrollTo(rank.id, anchor: .center) } }
+        }
+        .background(MenuPanel())
+        .accessibilityIdentifier("progressSide36")
+    }
+
+    private func title(_ t: String) -> some View {
+        Text(t.uppercased()).font(Theme.body(9.5, .heavy)).foregroundStyle(Theme.teal).lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    private func stat(_ sym: String, _ v: String, _ name: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: sym).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.amber).frame(width: 14)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(v).font(Theme.num(12)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
+                    .environment(\.layoutDirection, .leftToRight)
+                Text(name).font(Theme.body(8, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 5)
+        .background(ChamferRect33(cut: 3).fill(Color.white.opacity(0.05)))
+    }
+
+    static func playTime(_ s: Double) -> String {
+        let h = Int(s) / 3600, m = (Int(s) % 3600) / 60
+        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
+    }
+}
