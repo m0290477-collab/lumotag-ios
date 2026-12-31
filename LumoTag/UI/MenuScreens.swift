@@ -113,18 +113,22 @@ struct HomeView: View {
     @EnvironmentObject var store: ProfileStore
     @EnvironmentObject var app: AppModel
     @State private var appear = false
+    @State private var showDaily = false
+    @State private var showMissions = false
 
     var body: some View {
         let p = store.profile
         GeometryReader { g in
             ZStack {
-                Backdrop(name: "bg_home")
+                // build 38 (owner 12:06 PST): the equipped Background is the Home backdrop
+                MenuBackdrop(fallback: "bg_home")
                 Embers()
                 // build 37: no opacity fade on the hero (the Arabic 16e snapshot caught it invisible)
+                // build 38 (owner 11:50 PST "everything too close"): smaller hero, clear of the bottom row
                 WeaponHero(weapon: p.equippedWeapon.id, skin: p.equippedSkin, glow: p.equippedWeapon.beamColor)
-                    .frame(width: g.size.width * 0.66, height: g.size.height * 0.72)
+                    .frame(width: g.size.width * 0.56, height: g.size.height * 0.56)
                     .scaleEffect(appear ? 1 : 0.94)
-                    .position(x: g.size.width * 0.5, y: g.size.height * 0.47)
+                    .position(x: g.size.width * 0.5, y: g.size.height * 0.45)
                 VStack {
                     HStack(alignment: .top) {
                         Wordmark(size: 30, flare: false)
@@ -132,6 +136,16 @@ struct HomeView: View {
                         MiniPlayer(profile: p) { app.go(.profile) }
                             .padding(.leading, 10)
                         Spacer()
+                        Button { Haptics.shared.ui(); showMissions = true } label: {
+                            Image(systemName: "checklist").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
+                                .frame(width: 40, height: 36)
+                                .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))
+                                .overlay(alignment: .topTrailing) {
+                                    if Missions.unclaimed(p) > 0 { Circle().fill(Theme.danger).frame(width: 9, height: 9).offset(x: 2, y: -2) }
+                                }
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("home.missions")
                         Button { Haptics.shared.ui(); app.showSettings = true } label: {
                             Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
                                 .frame(width: 42, height: 40)
@@ -142,8 +156,8 @@ struct HomeView: View {
                         CurrencyChip(amount: p.sparks)
                     }
                     Spacer()
-                    HStack(alignment: .bottom) {
-                        HStack(spacing: 10) {
+                    HStack(alignment: .center) {
+                        HStack(alignment: .top, spacing: 6) {
                             IconTile(icon: "wrench.and.screwdriver.fill", title: T("Armory", "الأسلحة")) { app.go(.armory) }
                             IconTile(icon: "cart.fill", title: T("Store", "المتجر")) { app.go(.store) }
                             IconTile(icon: "shippingbox.fill", title: T("Crates", "الصناديق")) { app.storeTab = StoreTab.crates.rawValue; app.go(.store) }
@@ -152,15 +166,24 @@ struct HomeView: View {
                             IconTile(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
                         }
                         Spacer()
-                        AmberButton(title: T("PLAY", "العب"), height: 64, minWidth: 220) { app.go(.modes) }
+                        AmberButton(title: T("PLAY", "العب"), height: 54, minWidth: 190) { app.go(.modes) }
                             .accessibilityIdentifier("home.play")
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 16)
+                if showDaily { DailyRewardSheet { withAnimation { showDaily = false } }.transition(.opacity) }
+                if showMissions { MissionsView { withAnimation { showMissions = false } }.transition(.opacity) }
             }
         }
-        .onAppear { if SnapshotEnv.active { appear = true } else { withAnimation(.spring(duration: 0.6)) { appear = true } } }
+        .onAppear {
+            if SnapshotEnv.active { appear = true } else { withAnimation(.spring(duration: 0.6)) { appear = true } }
+            store.rollMissions()
+            // build 38: the daily reward greets the player once a day (UTC)
+            if !SnapshotEnv.active && store.profile.onboarded && DailyLogin.due(store.profile) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { withAnimation { showDaily = true } }
+            }
+        }
         .accessibilityIdentifier("screen.home")
     }
 }
@@ -177,6 +200,9 @@ struct ModesView: View {
         GeometryReader { g in
             ZStack {
                 LinearGradient(colors: [Color(hex: 0x1A222A), Color(hex: 0x0B0F13)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                if let id = store.profile.wearing(.background), !Cosmetics.isDefault(id), let c = Cosmetics.item(id) {
+                    BackgroundArt(item: c).ignoresSafeArea().overlay(Color.black.opacity(0.45).ignoresSafeArea())
+                }
                 Plate(cut: 26, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: true, cutBottomLeading: true)
                     .stroke(LinearGradient(colors: [Theme.steel.opacity(0.5), Theme.steel.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
                     .padding(8)

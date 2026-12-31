@@ -267,9 +267,11 @@ struct CosmeticSwatch: View {
                 case .glove:
                     Image(systemName: "hand.raised.fill").font(.system(size: s * 0.5)).foregroundStyle(LinearGradient(colors: [item.color, item.color2], startPoint: .top, endPoint: .bottom))
                 case .charm:
-                    Path { p in p.move(to: CGPoint(x: g.size.width / 2, y: s * 0.08)); p.addLine(to: CGPoint(x: g.size.width / 2, y: s * 0.3)) }
+                    Path { p in p.move(to: CGPoint(x: g.size.width / 2, y: s * 0.04)); p.addLine(to: CGPoint(x: g.size.width / 2, y: s * 0.2)) }
                         .stroke(Theme.steel.opacity(0.6), lineWidth: 1.5)
-                    Image(systemName: item.symbol).font(.system(size: s * 0.36)).foregroundStyle(item.color).offset(y: s * 0.08)
+                    SpaceArt(kind: item.symbol, c1: item.color, c2: item.color2).frame(width: s * 0.62, height: s * 0.62).offset(y: s * 0.08)
+                case .flag:
+                    Text(item.symbol).font(.system(size: s * 0.5))
                 default:
                     Circle().fill(RadialGradient(colors: [item.color.opacity(0.5), .clear], center: .center, startRadius: 0, endRadius: s * 0.45))
                     Image(systemName: item.symbol).font(.system(size: s * 0.4, weight: .bold)).foregroundStyle(item.color)

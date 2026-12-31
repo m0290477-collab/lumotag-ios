@@ -255,22 +255,28 @@ struct IconTile: View {
     let title: String
     var badge = false
     let action: () -> Void
+    /// Build 38 (owner IMG_0327): every tile the same size, one aligned row, the label on one line.
+    static let size = CGSize(width: 64, height: 44)
     var body: some View {
         Button(action: { Haptics.shared.ui(); action() }) {
-            VStack(spacing: 5) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: icon).font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .frame(width: 68, height: 50)
-                        .background(Plate(cut: 8, cutTopLeading: true, cutBottomTrailing: true).fill(LinearGradient(colors: [Color(hex: 0x2B333A), Color(hex: 0x14191D)], startPoint: .top, endPoint: .bottom)))
-                        .overlay(Plate(cut: 8).stroke(Theme.steel.opacity(0.35), lineWidth: 1))
-                    if badge {
-                        Circle().fill(Theme.danger).frame(width: 11, height: 11).offset(x: 3, y: -3)
-                            .shadow(color: Theme.danger, radius: 4)
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: Self.size.width, height: Self.size.height)
+                    .background(Plate(cut: 7, cutTopLeading: true, cutBottomTrailing: true).fill(LinearGradient(colors: [Color(hex: 0x2B333A), Color(hex: 0x14191D)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(Plate(cut: 7).stroke(Theme.steel.opacity(0.35), lineWidth: 1))
+                    .overlay(alignment: .topTrailing) {
+                        if badge {
+                            Circle().fill(Theme.danger).frame(width: 10, height: 10).offset(x: 3, y: -3)
+                                .shadow(color: Theme.danger, radius: 4)
+                        }
                     }
-                }
-                Text(title).font(Theme.label(13, .medium)).foregroundStyle(Theme.text.opacity(0.9))
+                Text(title).font(Theme.label(11, .semibold)).foregroundStyle(Theme.text.opacity(0.9))
+                    .lineLimit(1).minimumScaleFactor(0.55)
+                    .frame(width: Self.size.width + 6, height: 14)
             }
+            .frame(width: Self.size.width + 6, height: Self.size.height + 18)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
     }

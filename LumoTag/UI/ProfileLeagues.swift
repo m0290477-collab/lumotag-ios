@@ -84,7 +84,7 @@ struct ProfileView: View {
         let p = store.profile
         GeometryReader { g in
             ZStack {
-                Backdrop(name: "bg_armory", dim: 0.45)
+                MenuBackdrop(fallback: "bg_armory", dim: 0.45)
                 VStack(spacing: 8) {
                     HStack(alignment: .top) {
                         BackButton(title: T("PROFILE", "الملف الشخصي")) { app.go(.home) }
