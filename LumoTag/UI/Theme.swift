@@ -36,8 +36,9 @@ enum Art {
         if let i = ui(name) { return Image(uiImage: i) }
         return Image(systemName: "photo")
     }
-    static func weapon(_ id: String, _ skin: String) -> String { "w_\(id)_\(skin)" }
-    static func thumb(_ id: String, _ skin: String) -> String { "t_\(id)_\(skin)" }
+    /// Pictures exist for the four v3 models; the other lasers use their model's set (Catalog.Weapon.model).
+    static func weapon(_ id: String, _ skin: String) -> String { "w_\(Catalog.weapon(id).model)_\(skin)" }
+    static func thumb(_ id: String, _ skin: String) -> String { "t_\(Catalog.weapon(id).model)_\(skin)" }
 }
 
 /// Full-screen art backdrop.

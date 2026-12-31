@@ -2,6 +2,7 @@ import SwiftUI
 
 enum Screen: Equatable {
     case splash, signIn, home, modes, armory, store, spin, ranks, results
+    case onboarding, profile, leagues
     case match(GameMode)
 }
 
@@ -9,6 +10,9 @@ enum Screen: Equatable {
 /// Flip to true once the capability and entitlement are added.
 enum Flags {
     static let appleSignIn = false
+    /// League tables on Game Center recurring leaderboards: off until the owner OKs creating them in App Store Connect
+    /// (babylon.league.weekly / .season / .weekend). The leagues run on the phone until then.
+    static let leaguesGC = false
 }
 
 final class AppModel: ObservableObject {
@@ -19,6 +23,12 @@ final class AppModel: ObservableObject {
     var lastPlace: Int?
     var lastNewBest = false
     var lastSparksBefore = 0
+    /// League Points the last match gave.
+    var lastLP = 0
+    /// The next Time Attack run counts for the weekend tournament.
+    var weekendRun = false
+    /// Store tab to open (Home tiles jump straight to Crates / Spins).
+    var storeTab: String?
 
     init(start: Screen = .splash) { screen = start }
 
@@ -55,7 +65,9 @@ struct BabylonApp: App {
 enum Boot {
     static func run(_ store: ProfileStore) {
         apply(store.profile.settings)
+        store.rollLeague()
         Task { @MainActor in Shop.shared.start(store: store) }
+        Task { @MainActor in await LootRules.shared.check() }
         if store.profile.signIn == .gameCenter {
             GameCenter.shared.onSignedIn = {
                 store.update { $0.name = GameCenter.shared.alias }
@@ -67,7 +79,15 @@ enum Boot {
     static func apply(_ s: GameSettings) {
         SFX.shared.soundOn = s.sound
         SFX.shared.musicOn = s.music
+        SFX.shared.master = Float(s.master)
+        SFX.shared.sfxVolume = Float(s.sfxVolume)
+        SFX.shared.musicVolume = Float(s.musicVolume)
+        SFX.shared.voiceVolume = Float(s.voiceVolume)
         Haptics.shared.on = s.haptics
+        Haptics.shared.strength = Float(s.hapticStrength)
+        Quality.shared.allow60 = s.fps60
+        Quality.shared.density = s.effectsDensity
+        Quality.shared.preset = s.qualityPreset
         Quality.shared.batterySaver = s.batterySaver
         L.current = L.resolve(s.lang)
     }
@@ -91,6 +111,9 @@ struct RootView: View {
                 case .spin: SpinView()
                 case .ranks: RanksView()
                 case .results: ResultsView()
+                case .onboarding: OnboardingView()
+                case .profile: ProfileView()
+                case .leagues: LeaguesView()
                 case .match(let m): MatchView(mode: m, store: store)
                 }
             }
@@ -106,7 +129,7 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
-        .sheet(isPresented: $app.showSettings) { SettingsView().environmentObject(store).environmentObject(app) }
+        .fullScreenCover(isPresented: $app.showSettings) { SettingsView().environmentObject(store).environmentObject(app) }
         .onChange(of: app.screen) { _, s in
             switch s {
             case .match: SFX.shared.playMusic(nil)

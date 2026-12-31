@@ -2,7 +2,7 @@ import Foundation
 import Security
 import StoreKit
 
-/// Sparks packs: the existing consumable products only (no new IAPs). StoreKit 2 verifies every transaction on the
+/// Sparks packs: the 10 consumable products in App Store Connect (no others). StoreKit 2 verifies every transaction on the
 /// phone; a Keychain ledger (same key as before) makes sure a transaction never pays out twice.
 enum SparkPacks {
     static let all: [(id: String, sparks: Int, usd: String)] = [
@@ -14,6 +14,8 @@ enum SparkPacks {
         ("com.irqus.lumotag.sparks.14000", 14_000, "$19.99"),
         ("com.irqus.lumotag.sparks.37500", 37_500, "$49.99"),
         ("com.irqus.lumotag.sparks.80000", 80_000, "$99.99"),
+        ("com.irqus.lumotag.sparks.180000", 180_000, "$199.99"),
+        ("com.irqus.lumotag.sparks.300000", 300_000, "$299.99"),
     ]
     static var ids: [String] { all.map(\.id) }
     static func sparks(_ id: String) -> Int { all.first { $0.id == id }?.sparks ?? 0 }
@@ -108,7 +110,8 @@ final class Shop: ObservableObject {
     }
 
     @MainActor
-    func price(_ id: String) -> String { products[id]?.displayPrice ?? (SparkPacks.all.first { $0.id == id }?.usd ?? "") }
+    /// The App Store's own local price; nothing (no made-up dollar price) until StoreKit has answered.
+    func price(_ id: String) -> String { products[id]?.displayPrice ?? "…" }
 
     @MainActor
     func buy(_ id: String) async {
@@ -138,9 +141,11 @@ final class Shop: ObservableObject {
     @MainActor
     private func handle(_ r: VerificationResult<StoreKit.Transaction>, announce: Bool) async {
         guard case .verified(let t) = r else { message = T("The purchase couldn't be verified.", "ما قدرنا نتأكد من الشراء."); return }
+        // no save to pay into yet: leave the transaction unfinished so StoreKit delivers it again (never lost)
+        guard let store else { return }
         if t.revocationDate == nil {
             let n = Ledger.shared.record(transactionID: String(t.id), product: t.productID)
-            if n > 0, let store {
+            if n > 0 {
                 store.update { $0.sparks += n }
                 if announce { message = T("+\(n.grouped) Sparks", "+\(n.grouped) شرارة") }
             }

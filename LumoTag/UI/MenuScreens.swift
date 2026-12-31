@@ -34,7 +34,8 @@ struct SplashView: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptics.shared.ui()
-                app.go(store.profile.signIn == nil ? .signIn : .home)
+                // build 37 first launch: language, birth year, safety, then sign-in
+                app.go(!store.profile.onboarded ? .onboarding : (store.profile.signIn == nil ? .signIn : .home))
             }
         }
         .onAppear {
@@ -119,15 +120,17 @@ struct HomeView: View {
             ZStack {
                 Backdrop(name: "bg_home")
                 Embers()
-                WeaponHero(weapon: p.equippedWeapon.id, skin: p.equippedSkin)
+                // build 37: no opacity fade on the hero (the Arabic 16e snapshot caught it invisible)
+                WeaponHero(weapon: p.equippedWeapon.id, skin: p.equippedSkin, glow: p.equippedWeapon.beamColor)
                     .frame(width: g.size.width * 0.66, height: g.size.height * 0.72)
                     .scaleEffect(appear ? 1 : 0.94)
-                    .opacity(appear ? 1 : 0)
                     .position(x: g.size.width * 0.5, y: g.size.height * 0.47)
                 VStack {
                     HStack(alignment: .top) {
                         Wordmark(size: 30, flare: false)
                             .padding(.top, 6)
+                        MiniPlayer(profile: p) { app.go(.profile) }
+                            .padding(.leading, 10)
                         Spacer()
                         Button { Haptics.shared.ui(); app.showSettings = true } label: {
                             Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
@@ -140,9 +143,11 @@ struct HomeView: View {
                     }
                     Spacer()
                     HStack(alignment: .bottom) {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 10) {
                             IconTile(icon: "wrench.and.screwdriver.fill", title: T("Armory", "الأسلحة")) { app.go(.armory) }
                             IconTile(icon: "cart.fill", title: T("Store", "المتجر")) { app.go(.store) }
+                            IconTile(icon: "shippingbox.fill", title: T("Crates", "الصناديق")) { app.storeTab = StoreTab.crates.rawValue; app.go(.store) }
+                            IconTile(icon: "shield.lefthalf.filled", title: T("Leagues", "الدوريات"), badge: League.weekendOpen(Date()) && p.league.tourneyTries == 0) { app.go(.leagues) }
                             IconTile(icon: "trophy.fill", title: T("Ranks", "الترتيب")) { app.go(.ranks) }
                             IconTile(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
                         }
@@ -155,7 +160,7 @@ struct HomeView: View {
                 .padding(.vertical, 14)
             }
         }
-        .onAppear { withAnimation(.spring(duration: 0.6)) { appear = true } }
+        .onAppear { if SnapshotEnv.active { appear = true } else { withAnimation(.spring(duration: 0.6)) { appear = true } } }
         .accessibilityIdentifier("screen.home")
     }
 }
@@ -178,10 +183,11 @@ struct ModesView: View {
                     .ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 14) {
                     BackButton(title: T("SELECT MODE", "اختر الطور")) { app.go(.home) }
-                    let w = (g.size.width - 40 - 4 * 14) / 5
-                    let h = min(g.size.height - 110, w * 2.2)
-                    HStack(spacing: 14) {
-                        ForEach(Array(GameMode.allCases.enumerated()), id: \.element) { i, m in
+                    // build 37: only modes that work are shown (no "Soon" cards: Apple 2.1)
+                    let w = min(260, (g.size.width - 40 - 2 * 18) / 3)
+                    let h = min(g.size.height - 110, w * 1.55)
+                    HStack(spacing: 18) {
+                        ForEach(Array(GameMode.playable.enumerated()), id: \.element) { i, m in
                             PosterCard(mode: m, best: store.profile.bests[m.rawValue], selected: picked == m, width: w, height: h)
                                 .opacity(appear ? 1 : 0)
                                 .offset(y: appear ? 0 : 30)
@@ -247,6 +253,34 @@ struct PosterCard: View {
         .scaleEffect(selected ? 1.03 : 1)
         .contentShape(Rectangle())
         .accessibilityIdentifier("mode." + mode.rawValue)
+    }
+}
+
+/// Small profile chip on Home (avatar, name, level, league crest); opens the Profile screen.
+struct MiniPlayer: View {
+    let profile: Profile
+    let action: () -> Void
+    var body: some View {
+        let av = Cosmetics.item(profile.wearing(.avatar) ?? "avatar.default")
+        let fr = Cosmetics.item(profile.wearing(.frame) ?? "frame.default")
+        Button(action: { Haptics.shared.ui(); action() }) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle().fill(av?.color2 ?? Theme.gunmetal).frame(width: 30, height: 30)
+                    Image(systemName: av?.symbol ?? "person.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(av?.color ?? Theme.text)
+                    Circle().stroke(fr?.color ?? Theme.steel, lineWidth: 2).frame(width: 34, height: 34)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(profile.name).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                    Text(T("LV ", "مستوى ") + "\(profile.level)").font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot)
+                }
+                LeagueCrest(tier: League.tier(profile.league.lp), size: 16)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("home.profile")
     }
 }
 

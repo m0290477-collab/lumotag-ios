@@ -3,6 +3,24 @@ import Combine
 
 enum SignInKind: String, Codable { case gameCenter, guest, apple }
 
+extension KeyedDecodingContainer {
+    /// Tolerant read: a missing or wrong-typed key keeps the default (old saves never fail to load).
+    func v<T: Decodable>(_ key: Key, _ fallback: T) -> T {
+        if let x = try? decodeIfPresent(T.self, forKey: key) { return x }
+        return fallback
+    }
+}
+
+/// One HUD control in the layout editor: centre (fraction of the screen), size multiplier, opacity, shown.
+struct HUDItem: Codable, Equatable {
+    var x: Double
+    var y: Double
+    var scale: Double = 1
+    var opacity: Double = 1
+    var shown = true
+}
+
+/// Every setting of the game (build 37 brings back the old 8-tab Settings). Tolerant decoding: new keys default.
 struct GameSettings: Codable, Equatable {
     var lang: Lang = .system
     var sound = true
@@ -10,15 +28,114 @@ struct GameSettings: Codable, Equatable {
     var haptics = true
     /// Battery saver: the lowest quality tier all the time.
     var batterySaver = false
+    // graphics
+    var qualityPreset = 0          // 0 auto, 1 low, 2 medium, 3 high
+    var fps60 = true
+    var effectsDensity = 1.0       // 0.3 ... 1
+    var shotMarks = true
+    var cinematic = true           // kill shake + slow-mo on bosses
+    var showFPS = false
+    // controls
+    var aimHelp = 2                // 0 off, 1 low, 2 normal, 3 strong
+    var fireMode = 0               // 0 auto, 1 single, 2 burst
+    var leftHanded = false
+    var secondFire = false
+    var dodgeButton = true
+    var switchButton = true
+    var fireSize = 1.0
+    var weaponSize = 1.0
+    var weaponDistance = 1.0
+    var sensitivity = 1.0
+    var steadyAim = true
+    // audio
+    var master = 1.0
+    var musicVolume = 0.6
+    var musicInMatch = true
+    var sfxVolume = 1.0
+    var voiceVolume = 1.0
+    var hapticStrength = 1.0
+    // HUD / gameplay
+    var crosshair = 0              // 0 cross, 1 dot, 2 circle, 3 chevron
+    var crossColor = 0             // CrossColors index
+    var crossSize = 1.0
+    var hitMarker = 0              // 0 X, 1 ring, 2 off
+    var minimalHUD = false
+    var enemyTags = true
+    var offscreenArrows = true
+    var callouts = true
+    var spokenCallouts = false
+    var radar = true
+    var damageNumbers = true
+    var overheatWarning = true
+    var leagueNotes = true
+    var introOnLaunch = true
+    var dailyReminder = false
+    // accessibility
+    var colorBlind = 0             // 0 off, 1 protan, 2 deutan, 3 tritan
+    var reduceMotion = false
+    var captions = false
+    var hudSize = 1.0
+    var hudOpacity = 1.0
+    /// Saved HUD layouts per screen size key ("844x390") -> control -> item.
+    var hudLayouts: [String: [String: HUDItem]] = [:]
 
     init() {}
     init(from d: Decoder) throws {
+        self.init()
         let c = try d.container(keyedBy: CodingKeys.self)
-        lang = (try? c.decodeIfPresent(Lang.self, forKey: .lang)) ?? .system
-        sound = (try? c.decodeIfPresent(Bool.self, forKey: .sound)) ?? true
-        music = (try? c.decodeIfPresent(Bool.self, forKey: .music)) ?? true
-        haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
-        batterySaver = (try? c.decodeIfPresent(Bool.self, forKey: .batterySaver)) ?? false
+        lang = c.v(.lang, lang); sound = c.v(.sound, sound); music = c.v(.music, music); haptics = c.v(.haptics, haptics)
+        batterySaver = c.v(.batterySaver, batterySaver)
+        qualityPreset = c.v(.qualityPreset, qualityPreset); fps60 = c.v(.fps60, fps60); effectsDensity = c.v(.effectsDensity, effectsDensity)
+        shotMarks = c.v(.shotMarks, shotMarks); cinematic = c.v(.cinematic, cinematic); showFPS = c.v(.showFPS, showFPS)
+        aimHelp = c.v(.aimHelp, aimHelp); fireMode = c.v(.fireMode, fireMode); leftHanded = c.v(.leftHanded, leftHanded)
+        secondFire = c.v(.secondFire, secondFire); dodgeButton = c.v(.dodgeButton, dodgeButton); switchButton = c.v(.switchButton, switchButton)
+        fireSize = c.v(.fireSize, fireSize); weaponSize = c.v(.weaponSize, weaponSize); weaponDistance = c.v(.weaponDistance, weaponDistance)
+        sensitivity = c.v(.sensitivity, sensitivity); steadyAim = c.v(.steadyAim, steadyAim)
+        master = c.v(.master, master); musicVolume = c.v(.musicVolume, musicVolume); musicInMatch = c.v(.musicInMatch, musicInMatch)
+        sfxVolume = c.v(.sfxVolume, sfxVolume); voiceVolume = c.v(.voiceVolume, voiceVolume); hapticStrength = c.v(.hapticStrength, hapticStrength)
+        crosshair = c.v(.crosshair, crosshair); crossColor = c.v(.crossColor, crossColor); crossSize = c.v(.crossSize, crossSize)
+        hitMarker = c.v(.hitMarker, hitMarker); minimalHUD = c.v(.minimalHUD, minimalHUD); enemyTags = c.v(.enemyTags, enemyTags)
+        offscreenArrows = c.v(.offscreenArrows, offscreenArrows); callouts = c.v(.callouts, callouts); spokenCallouts = c.v(.spokenCallouts, spokenCallouts)
+        radar = c.v(.radar, radar); damageNumbers = c.v(.damageNumbers, damageNumbers); overheatWarning = c.v(.overheatWarning, overheatWarning)
+        leagueNotes = c.v(.leagueNotes, leagueNotes); introOnLaunch = c.v(.introOnLaunch, introOnLaunch); dailyReminder = c.v(.dailyReminder, dailyReminder)
+        colorBlind = c.v(.colorBlind, colorBlind); reduceMotion = c.v(.reduceMotion, reduceMotion); captions = c.v(.captions, captions)
+        hudSize = c.v(.hudSize, hudSize); hudOpacity = c.v(.hudOpacity, hudOpacity); hudLayouts = c.v(.hudLayouts, hudLayouts)
+    }
+}
+
+/// One finished match in the history list (Profile screen).
+struct MatchRecord: Codable, Equatable, Identifiable {
+    var id: Double { date }
+    var mode: String
+    var score: Int
+    var kills: Int
+    var accuracy: Int
+    var wave: Int
+    var victory: Bool
+    var date: Double
+}
+
+/// League progress kept on the phone (Game Center boards come later, behind Flags.leaguesGC).
+struct LeagueState: Codable, Equatable {
+    var lp = 0                 // total League Points this season
+    var week = ""              // ISO week key the weekly LP belongs to
+    var weekLP = 0
+    var season = ""            // season key (4-week block)
+    var day = ""
+    var runsToday = 0
+    var tourney = ""           // weekend key
+    var tourneyTries = 0
+    var tourneyBest = 0
+    var claimed: [String] = [] // season keys whose rewards were paid
+    var lastSeasonTier: Int?
+    init() {}
+    init(from d: Decoder) throws {
+        self.init()
+        let c = try d.container(keyedBy: CodingKeys.self)
+        lp = c.v(.lp, lp); week = c.v(.week, week); weekLP = c.v(.weekLP, weekLP); season = c.v(.season, season)
+        day = c.v(.day, day); runsToday = c.v(.runsToday, runsToday); tourney = c.v(.tourney, tourney)
+        tourneyTries = c.v(.tourneyTries, tourneyTries); tourneyBest = c.v(.tourneyBest, tourneyBest); claimed = c.v(.claimed, claimed)
+        lastSeasonTier = (try? c.decodeIfPresent(Int.self, forKey: .lastSeasonTier)) ?? nil
     }
 }
 
@@ -43,8 +160,33 @@ struct Profile: Codable, Equatable {
     var hits = 0
     var kills = 0
     var settings = GameSettings()
+    // build 37
+    var onboarded = false
+    var birthYear: Int?
+    var safetyOK = false
+    /// Cosmetic ids owned (beams, frames, backgrounds, gloves, emotes, titles ...).
+    var cos: [String] = []
+    /// Equipped cosmetic per category (Cosmetic.Cat raw value -> item id).
+    var worn: [String: String] = [:]
+    var shards = 0
+    /// Crate pity counters ("premium.epic" -> opens since the last Epic or better).
+    var pity: [String: Int] = [:]
+    var crates = 0
+    var history: [MatchRecord] = []
+    var league = LeagueState()
+    var bestWave = 0
 
     init() {}
+
+    /// Years old this calendar year (nil = not asked yet).
+    func age(now: Date = Date()) -> Int? {
+        guard let y = birthYear else { return nil }
+        return Calendar(identifier: .gregorian).component(.year, from: now) - y
+    }
+    /// Paid crates / premium spins are for adults only (Apple 3.1.1 + age 17+ rating).
+    var adult: Bool { (age() ?? 0) >= 18 }
+    func ownsCos(_ id: String) -> Bool { Cosmetics.isDefault(id) || cos.contains(id) }
+    func wearing(_ c: Cosmetic.Cat) -> String? { worn[c.rawValue] }
 
     var level: Int { 1 + xp / 1_000 }
     var levelProgress: Double { Double(xp % 1_000) / 1_000 }
@@ -62,6 +204,7 @@ struct Profile: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
+        case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -82,6 +225,19 @@ struct Profile: Codable, Equatable {
         hits = (try? c.decodeIfPresent(Int.self, forKey: .hits)) ?? 0
         kills = (try? c.decodeIfPresent(Int.self, forKey: .kills)) ?? 0
         settings = (try? c.decodeIfPresent(GameSettings.self, forKey: .settings)) ?? GameSettings()
+        onboarded = c.v(.onboarded, false)
+        birthYear = (try? c.decodeIfPresent(Int.self, forKey: .birthYear)) ?? nil
+        safetyOK = c.v(.safetyOK, false)
+        cos = c.v(.cos, [String]())
+        worn = c.v(.worn, [String: String]())
+        shards = c.v(.shards, 0)
+        pity = c.v(.pity, [String: Int]())
+        crates = c.v(.crates, 0)
+        history = c.v(.history, [MatchRecord]())
+        league = c.v(.league, LeagueState())
+        bestWave = c.v(.bestWave, 0)
+        // players from build 36 already went through sign-in: they skip the new first-launch steps once
+        if signIn != nil && !c.contains(.onboarded) { onboarded = true; safetyOK = true }
     }
 }
 
@@ -167,6 +323,10 @@ final class ProfileStore: ObservableObject {
             p.kills += r.kills
             p.sparks += r.sparks
             p.xp += r.xp
+            p.bestWave = max(p.bestWave, r.mode == .waves ? r.wave : 0)
+            p.history.insert(MatchRecord(mode: r.mode.rawValue, score: r.score, kills: r.kills, accuracy: r.accuracy, wave: r.wave,
+                                         victory: r.victory, date: Date().timeIntervalSince1970), at: 0)
+            if p.history.count > 20 { p.history = Array(p.history.prefix(20)) }
             guard r.ranked, let v = r.rankValue else { return }
             let lower = r.mode.lowerIsBetter
             let key = r.mode.rawValue

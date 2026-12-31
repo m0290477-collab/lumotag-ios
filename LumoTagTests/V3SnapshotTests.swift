@@ -74,6 +74,15 @@ final class V3SnapshotTests: XCTestCase {
         }
     }
 
+    private func resultsApp() -> AppModel {
+        let app = AppModel()
+        app.lastResult = MatchResult(mode: .waves, score: 2_450, shots: 44, hits: 38, kills: 22, wave: 7, seconds: 140, victory: true, sparks: 150, xp: 600, ranked: true)
+        app.lastPlace = 0
+        app.lastNewBest = true
+        app.lastLP = 46
+        return app
+    }
+
     func testSnapshotV3() throws {
         guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
         SnapshotEnv.active = true
@@ -82,6 +91,14 @@ final class V3SnapshotTests: XCTestCase {
             let st = store(lang)
             shoot("04_home", lang, st) { HomeView() }
             shoot("05_modes", lang, st) { ModesView() }
+            if lang == .ar {
+                // build 37: Arabic coverage for the new screens
+                shoot("10_results", lang, st, app: resultsApp(), wait: 1.2) { ResultsView() }
+                shoot("14_store_featured", lang, st) { StoreView(tab: .featured) }
+                shoot("12_settings_controls", lang, st) { SettingsView(tab: .controls) }
+                shoot("13a_onb_language", lang, st) { OnboardingView() }
+                shoot("17_leagues", lang, st) { LeaguesView() }
+            }
             guard lang == .en else { continue }
             shoot("01_splash", lang, st, wait: 1.4) { SplashView() }
             shoot("02_signin", lang, st) { SignInView() }
@@ -95,11 +112,7 @@ final class V3SnapshotTests: XCTestCase {
             shoot("09_spin_won", lang, store(lang, spun: true)) {
                 SpinView(previewOutcome: SpinOutcome(segment: 4, sparks: 300, xp: 0, skinKey: nil, chest: false))
             }
-            let app = AppModel()
-            app.lastResult = MatchResult(mode: .waves, score: 2_450, shots: 44, hits: 38, kills: 22, wave: 7, seconds: 140, victory: true, sparks: 150, xp: 600, ranked: true)
-            app.lastPlace = 0
-            app.lastNewBest = true
-            shoot("10_results", lang, st, app: app, wait: 1.2) { ResultsView() }
+            shoot("10_results", lang, st, app: resultsApp(), wait: 1.2) { ResultsView() }
             shoot("11_ranks", lang, st) {
                 RanksView(previewRows: [
                     GameCenter.Row(id: "a", rank: 1, name: "NovaStrike", value: 8_420, me: false),
@@ -110,6 +123,35 @@ final class V3SnapshotTests: XCTestCase {
                 ])
             }
             shoot("12_settings", lang, st) { SettingsView() }
+            // build 37
+            for t in SettingsView.Tab.allCases { shoot("12_settings_" + t.rawValue, lang, st) { SettingsView(tab: t) } }
+            shoot("13a_onb_language", lang, st) { OnboardingView() }
+            shoot("13b_onb_age", lang, st) { OnboardingView(start: .age, digits: "199") }
+            shoot("13c_onb_safety", lang, st) { OnboardingView(start: .safety) }
+            let rich = store(lang)
+            rich.update { p in
+                p.birthYear = 1990
+                p.shards = 640
+                p.cos = ["beam.5", "frame.3", "avatar.4", "card.11", "background.8", "title.4", "glove.6"]
+                p.worn = ["frame": "frame.3", "avatar": "avatar.4", "card": "card.11", "background": "background.8", "title": "title.4", "beam": "beam.5"]
+                p.league.lp = 640
+                p.league.weekLP = 210
+                p.history = [MatchRecord(mode: "waves", score: 2_450, kills: 22, accuracy: 86, wave: 7, victory: true, date: Date().timeIntervalSince1970 - 600),
+                             MatchRecord(mode: "bossRush", score: 4_100, kills: 9, accuracy: 74, wave: 3, victory: false, date: Date().timeIntervalSince1970 - 7_200)]
+            }
+            for t in StoreTab.allCases { shoot("14_store_" + t.rawValue, lang, rich) { StoreView(tab: t) } }
+            shoot("15_crate_open", lang, rich) {
+                CrateOpenOverlay(crate: Crates.crate("premium"), results: [CrateResult(rarity: .legendary, reward: "frame.8", duplicate: false, shards: 0)]) {}
+            }
+            shoot("15b_crate_ten", lang, rich) {
+                CrateOpenOverlay(crate: Crates.crate("premium"), results: (0..<10).map { i in
+                    CrateResult(rarity: i == 3 ? .epic : .rare, reward: i % 2 == 0 ? "beam.\(i + 1)" : "skin:storm.crimson", duplicate: i % 3 == 0, shards: i % 3 == 0 ? 50 : 0) }) {}
+            }
+            shoot("16_profile", lang, rich) { ProfileView() }
+            shoot("17_leagues", lang, rich) { LeaguesView() }
+            shoot("18_hud_editor", lang, rich) { HUDEditorView(backdrop: true, onClose: {}) }
+            shoot("19_no_camera", lang, rich) { CameraDeniedView {} }
+            shoot("04b_home_rich", lang, rich) { HomeView() }
         }
     }
 }

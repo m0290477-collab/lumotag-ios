@@ -1,14 +1,15 @@
 import Foundation
 import SwiftUI
 
-enum Rarity: String, Codable, CaseIterable {
-    case common, rare, epic, legendary
+enum Rarity: String, Codable, CaseIterable, Comparable {
+    case common, rare, epic, legendary, mythic
     var title: String {
         switch self {
         case .common: return T("COMMON", "عادي")
         case .rare: return T("RARE", "نادر")
         case .epic: return T("EPIC", "ملحمي")
         case .legendary: return T("LEGENDARY", "أسطوري")
+        case .mythic: return T("MYTHIC", "خرافي")
         }
     }
     var color: Color {
@@ -17,30 +18,63 @@ enum Rarity: String, Codable, CaseIterable {
         case .rare: return Color(hex: 0x3FD8E0)
         case .epic: return Color(hex: 0xB77CFF)
         case .legendary: return Color(hex: 0xFFB43C)
+        case .mythic: return Color(hex: 0xFF4F7A)
         }
     }
+    var rank: Int { Rarity.allCases.firstIndex(of: self) ?? 0 }
+    static func < (a: Rarity, b: Rarity) -> Bool { a.rank < b.rank }
+    /// Sparks price in the store for a cosmetic of this rarity (Mythic = crates only, shown as 12,000 in the shard shop).
+    var price: Int { [300, 800, 2_000, 5_000, 12_000][rank] }
+    /// Shards paid for a duplicate from a crate.
+    var shards: Int { [20, 50, 150, 400, 1_000][rank] }
 }
 
+/// How a laser weapon fires (each has its own beam look and rule).
+enum BeamStyle: String, Codable {
+    case bolt, rapid, dual, rail, cannon, arc, heavy
+}
+
+/// The 8 laser weapons. `model` is the 3D model / picture set used (the 4 v3 Blender guns serve as placeholders for
+/// the new designs until their own models land).
 struct Weapon: Identifiable, Equatable {
     let id: String
     let nameEN: String
     let nameAR: String
     let rarity: Rarity
-    let power: Int      // 0...100: damage per shot
-    let speed: Int      // 0...100: fire rate
-    let range: Int      // 0...100: aim assist + max distance
-    let price: Int      // Sparks (0 = owned from the start)
+    let model: String
+    let damage: Int          // per hit (scout drone health = 100)
+    let interval: Double     // seconds between shots while FIRE is held
+    let magazine: Int        // shots per cell (or shots until overheat)
+    let reload: Double       // seconds to swap the cell / cool down after overheating
+    let overheats: Bool      // true: no cells, the gun heats up and cools by itself when you stop firing
+    let range: Int           // 0...100: aim help + max distance
+    let price: Int           // Sparks (0 = owned from the start)
     let defaultSkin: String
     let sound: String
+    let style: BeamStyle
+    let beam: SIMD3<Float>   // beam colour (linear 0...1)
     var name: String { T(nameEN, nameAR) }
-    /// Damage per hit (drone health is 100).
-    var damage: Int { 20 + power * 3 / 5 }               // 47 ... 71
-    /// Seconds between shots while FIRE is held.
-    var interval: Double { 0.42 - Double(speed) * 0.0028 } // ~0.19 ... 0.29
-    var magazine: Int { speed >= 75 ? 30 : (speed >= 60 ? 24 : 16) }
+    /// Display stats 0...100 (Armory bars).
+    var power: Int { min(100, Int((Double(damage) / 1.5).rounded())) }
+    var speed: Int { max(5, min(100, Int((100 - (interval - 0.07) / 1.03 * 95).rounded()))) }
     /// Aim assist cone in degrees.
-    var assist: Float { 3.0 + Float(range) * 0.045 }       // 5.2 ... 7.1
+    var assist: Float { style == .rail ? 2.0 + Float(range) * 0.02 : 3.0 + Float(range) * 0.045 }
     var maxDistance: Float { 6 + Float(range) * 0.08 }
+    /// Splash radius (m) for the cannon, chain jumps for the arc gun.
+    var splash: Float { style == .cannon ? 0.9 : 0 }
+    var chains: Int { style == .arc ? 2 : 0 }
+    var beamColor: Color { Color(.sRGB, red: Double(beam.x), green: Double(beam.y), blue: Double(beam.z), opacity: 1) }
+    var styleName: String {
+        switch style {
+        case .bolt: return T("Plasma bolts", "طلقات بلازما")
+        case .rapid: return T("Rapid fire · overheats", "سريع · يسخن")
+        case .dual: return T("Two pistols, alternating", "مسدسين بالتناوب")
+        case .rail: return T("Charged rail · one-shot scouts", "سكة مشحونة · طلقة وحدة")
+        case .cannon: return T("Splash blast", "انفجار يصيب اللي حوله")
+        case .arc: return T("Lightning chains to 2 more", "برق ينط لاثنين بعد")
+        case .heavy: return T("Heavy plasma · overheats", "بلازما ثقيلة · يسخن")
+        }
+    }
 }
 
 struct Skin: Identifiable, Equatable {
@@ -60,10 +94,22 @@ struct Skin: Identifiable, Equatable {
 
 enum Catalog {
     static let weapons: [Weapon] = [
-        Weapon(id: "vex", nameEN: "VEX SIDEARM", nameAR: "فيكس", rarity: .common, power: 45, speed: 80, range: 50, price: 0, defaultSkin: "factory", sound: "shot_pistol"),
-        Weapon(id: "storm", nameEN: "STORM CARBINE", nameAR: "كاربين العاصفة", rarity: .rare, power: 65, speed: 72, range: 70, price: 1_500, defaultSkin: "factory", sound: "shot_pulse"),
-        Weapon(id: "lance", nameEN: "EMBER LANCE", nameAR: "رمح الجمر", rarity: .epic, power: 80, speed: 55, range: 85, price: 3_500, defaultSkin: "ivory", sound: "shot_lance"),
-        Weapon(id: "warden", nameEN: "SOLAR WARDEN", nameAR: "حارس الشمس", rarity: .legendary, power: 85, speed: 70, range: 92, price: 8_000, defaultSkin: "obsidian", sound: "shot_beamc"),
+        Weapon(id: "vex", nameEN: "BLUE PLASMA BLASTER", nameAR: "بلاستر البلازما الزرقاء", rarity: .common, model: "vex", damage: 34, interval: 0.24, magazine: 18, reload: 1.0, overheats: false,
+               range: 50, price: 0, defaultSkin: "factory", sound: "shot_pistol", style: .bolt, beam: [0.25, 0.62, 1.0]),
+        Weapon(id: "smg", nameEN: "RAPID LASER SMG", nameAR: "رشاش الليزر السريع", rarity: .rare, model: "storm", damage: 18, interval: 0.075, magazine: 40, reload: 1.1, overheats: true,
+               range: 45, price: 2_000, defaultSkin: "factory", sound: "shot_pulse", style: .rapid, beam: [1.0, 0.85, 0.2]),
+        Weapon(id: "duals", nameEN: "DUAL LASER PISTOLS", nameAR: "مسدسات الليزر المزدوجة", rarity: .rare, model: "vex", damage: 26, interval: 0.12, magazine: 32, reload: 1.0, overheats: false,
+               range: 48, price: 2_500, defaultSkin: "violet", sound: "shot_pistol", style: .dual, beam: [1.0, 0.3, 0.8]),
+        Weapon(id: "storm", nameEN: "RED ENERGY RIFLE", nameAR: "بندقية الطاقة الحمراء", rarity: .rare, model: "storm", damage: 40, interval: 0.15, magazine: 30, reload: 1.1, overheats: false,
+               range: 70, price: 1_500, defaultSkin: "factory", sound: "shot_rifle", style: .bolt, beam: [1.0, 0.2, 0.15]),
+        Weapon(id: "arc", nameEN: "ELECTRIC ENERGY GUN", nameAR: "سلاح الطاقة الكهربائي", rarity: .epic, model: "lance", damage: 30, interval: 0.3, magazine: 20, reload: 1.1, overheats: true,
+               range: 60, price: 4_500, defaultSkin: "violet", sound: "shot_beamc", style: .arc, beam: [0.55, 0.5, 1.0]),
+        Weapon(id: "lance", nameEN: "ADVANCED SNIPER LASER", nameAR: "قناص الليزر المتطور", rarity: .epic, model: "lance", damage: 110, interval: 0.9, magazine: 6, reload: 1.1, overheats: false,
+               range: 98, price: 3_500, defaultSkin: "ivory", sound: "shot_lance", style: .rail, beam: [0.7, 1.0, 1.0]),
+        Weapon(id: "cannon", nameEN: "GREEN LASER CANNON", nameAR: "مدفع الليزر الأخضر", rarity: .legendary, model: "warden", damage: 150, interval: 1.1, magazine: 4, reload: 1.1, overheats: false,
+               range: 75, price: 6_000, defaultSkin: "factory", sound: "shot_beamc", style: .cannon, beam: [0.3, 1.0, 0.35]),
+        Weapon(id: "warden", nameEN: "HEAVY PLASMA RIFLE", nameAR: "بندقية البلازما الثقيلة", rarity: .legendary, model: "warden", damage: 60, interval: 0.2, magazine: 24, reload: 1.1, overheats: true,
+               range: 82, price: 8_000, defaultSkin: "obsidian", sound: "shot_beamc", style: .heavy, beam: [1.0, 0.5, 0.1]),
     ]
     static let skins: [Skin] = [
         Skin(id: "factory", nameEN: "Factory", nameAR: "المصنع", price: 400, body: [0.78, 0.78, 0.77], bodyMetal: 0.8, bodyRough: 0.2, frame: [0.07, 0.075, 0.08], core: [1.0, 0.42, 0.04], accent: [0.05, 0.9, 0.8]),
@@ -74,6 +120,8 @@ enum Catalog {
         Skin(id: "solar", nameEN: "Solar", nameAR: "شمسي", price: 1_200, body: [0.85, 0.62, 0.22], bodyMetal: 1.0, bodyRough: 0.22, frame: [0.03, 0.03, 0.035], core: [1.0, 0.7, 0.2], accent: [1.0, 0.8, 0.35]),
     ]
     static func weapon(_ id: String) -> Weapon { weapons.first { $0.id == id } ?? weapons[0] }
+    /// The three v3 models that have their own Blender mesh and pictures.
+    static let models = ["vex", "storm", "lance", "warden"]
     static func skin(_ id: String) -> Skin { skins.first { $0.id == id } ?? skins[0] }
     /// "storm.crimson"
     static func skinKey(_ weapon: String, _ skin: String) -> String { weapon + "." + skin }
@@ -118,7 +166,7 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .teams: return Color(hex: 0x6CB8FF)
         }
     }
-    /// Party modes need the multiplayer code, which v3 does not ship yet: shown as "Soon".
+    /// Party modes need the multiplayer code, which v3 does not ship yet: their cards are hidden (build 37).
     var available: Bool { self == .waves || self == .timeAttack || self == .bossRush }
     /// Game Center leaderboard (existing ids, unchanged).
     var board: String? {

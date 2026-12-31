@@ -1,0 +1,603 @@
+import Foundation
+import SwiftUI
+
+/// Build 37 cosmetics catalogue (no images needed: every item draws itself from its colours / symbol).
+struct Cosmetic: Identifiable, Equatable {
+    enum Cat: String, CaseIterable, Codable, Identifiable {
+        case beam, hit, kill, muzzle, background, frame, avatar, card, emote, glove, charm, title
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .beam: return T("Beam colours", "ألوان الشعاع")
+            case .hit: return T("Hit effects", "مؤثرات الإصابة")
+            case .kill: return T("Kill effects", "مؤثرات التدمير")
+            case .muzzle: return T("Muzzle flashes", "وهج الفوهة")
+            case .background: return T("Backgrounds", "الخلفيات")
+            case .frame: return T("Frames", "الإطارات")
+            case .avatar: return T("Avatars", "الصور الرمزية")
+            case .card: return T("Name cards", "بطاقات الاسم")
+            case .emote: return T("Emotes", "الحركات")
+            case .glove: return T("Gloves", "القفازات")
+            case .charm: return T("Charms", "التعليقات")
+            case .title: return T("Titles", "الألقاب")
+            }
+        }
+        var icon: String {
+            switch self {
+            case .beam: return "line.diagonal"
+            case .hit: return "burst.fill"
+            case .kill: return "sparkles"
+            case .muzzle: return "sun.max.fill"
+            case .background: return "photo.fill"
+            case .frame: return "circle.circle"
+            case .avatar: return "person.crop.circle.fill"
+            case .card: return "rectangle.fill"
+            case .emote: return "hand.wave.fill"
+            case .glove: return "hand.raised.fill"
+            case .charm: return "star.circle.fill"
+            case .title: return "textformat"
+            }
+        }
+    }
+    enum Source: String { case store, crate, league, level }
+
+    let id: String
+    let cat: Cat
+    let nameEN: String
+    let nameAR: String
+    let rarity: Rarity
+    let c1: UInt32
+    let c2: UInt32
+    let symbol: String
+    let source: Source
+    var name: String { T(nameEN, nameAR) }
+    var color: Color { Color(hex: c1) }
+    var color2: Color { Color(hex: c2) }
+    var rgb: SIMD3<Float> { SIMD3<Float>(Float((c1 >> 16) & 0xFF) / 255, Float((c1 >> 8) & 0xFF) / 255, Float(c1 & 0xFF) / 255) }
+    var animated: Bool { rarity == .mythic || (cat == .background && rarity >= .epic) }
+    /// Sparks price in the store (0 = not sold: crates, league or level only).
+    var price: Int { source == .store && rarity != .mythic ? rarity.price : 0 }
+    var sellable: Bool { price > 0 }
+    var inCrates: Bool { cat != .title && source != .league }
+}
+
+enum Cosmetics {
+    private static func make(_ cat: Cosmetic.Cat, _ rows: [(String, String, Rarity, UInt32, UInt32, String)], source: Cosmetic.Source = .store) -> [Cosmetic] {
+        rows.enumerated().map { i, r in
+            Cosmetic(id: "\(cat.rawValue).\(i == 0 ? "default" : String(i))", cat: cat, nameEN: r.0, nameAR: r.1, rarity: i == 0 ? .common : r.2,
+                     c1: r.3, c2: r.4, symbol: r.5, source: r.2 == .mythic ? .crate : source)
+        }
+    }
+
+    static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles].flatMap { $0 }
+
+    static let beams = make(.beam, [
+        ("Weapon default", "لون السلاح", .common, 0x45E6D6, 0xFFFFFF, "line.diagonal"),
+        ("Plasma Blue", "أزرق بلازما", .common, 0x3F9EFF, 0xD6ECFF, "line.diagonal"),
+        ("Ember", "جمر", .common, 0xFF6A2B, 0xFFD2B8, "line.diagonal"),
+        ("Venom", "سم", .rare, 0x5BFF6A, 0xE0FFE3, "line.diagonal"),
+        ("Royal Violet", "بنفسجي ملكي", .rare, 0xA86BFF, 0xEADBFF, "line.diagonal"),
+        ("Babylon Gold", "ذهب بابل", .epic, 0xFFC94A, 0xFFF2C8, "line.diagonal"),
+        ("Glacier", "جليدي", .rare, 0x9FF4FF, 0xFFFFFF, "line.diagonal"),
+        ("Rose", "وردي", .common, 0xFF5FA8, 0xFFD6EA, "line.diagonal"),
+        ("Crimson", "قرمزي", .rare, 0xFF2E3B, 0xFFC2C6, "line.diagonal"),
+        ("Tigris Teal", "فيروز دجلة", .common, 0x2FE0C8, 0xD0FFF8, "line.diagonal"),
+        ("Sunset", "غروب", .rare, 0xFF8F4A, 0xFFE0C8, "line.diagonal"),
+        ("Lime", "ليموني", .common, 0xC8FF3A, 0xF4FFD6, "line.diagonal"),
+        ("Cobalt", "كوبالت", .epic, 0x2E5BFF, 0xC9D5FF, "line.diagonal"),
+        ("Ivory Light", "نور عاجي", .epic, 0xFFF4DD, 0xFFFFFF, "line.diagonal"),
+        ("Nebula", "سديم", .legendary, 0xC04BFF, 0x3FD8FF, "line.diagonal"),
+        ("Ishtar Rainbow", "قوس عشتار", .mythic, 0xFF4F7A, 0x45E6D6, "rainbow"),
+    ])
+    static let hits = make(.hit, [
+        ("Spark", "شرارة", .common, 0xFFB43C, 0xFFFFFF, "burst.fill"),
+        ("Prism", "منشور", .rare, 0x9FF4FF, 0xFF8FE0, "triangle.fill"),
+        ("Nova", "نوفا", .rare, 0xFFE14A, 0xFFFFFF, "sun.max.fill"),
+        ("Star", "نجمة", .common, 0xFFFFFF, 0xFFD27A, "star.fill"),
+        ("Ring", "حلقة", .common, 0x45E6D6, 0xFFFFFF, "circle"),
+        ("Shards", "شظايا", .rare, 0xB77CFF, 0xFFFFFF, "sparkle"),
+        ("Glitch", "خلل", .epic, 0x5BFF6A, 0xFF4FD8, "square.grid.3x3.fill"),
+        ("Lotus", "لوتس", .epic, 0xFF5FA8, 0xFFE0F0, "camera.macro"),
+        ("Comet", "مذنب", .rare, 0x3F9EFF, 0xFFFFFF, "moon.stars.fill"),
+        ("Halo", "هالة", .legendary, 0xFFF4DD, 0xFFC94A, "circle.dashed"),
+        ("Lightning", "برق", .epic, 0x8FA8FF, 0xFFFFFF, "bolt.fill"),
+        ("Supernova", "سوبرنوفا", .mythic, 0xFF4F7A, 0xFFE14A, "sparkles"),
+    ])
+    static let kills = make(.kill, [
+        ("Burst", "انفجار", .common, 0xFF8C2B, 0xFFE0B0, "burst.fill"),
+        ("Shockwave", "موجة صدمة", .rare, 0x45E6D6, 0xFFFFFF, "dot.radiowaves.left.and.right"),
+        ("Gold Rain", "مطر ذهب", .epic, 0xFFC94A, 0xFFF2C8, "cloud.rain.fill"),
+        ("Pixel Pop", "بكسلات", .rare, 0x5BFF6A, 0x3F9EFF, "square.grid.2x2.fill"),
+        ("Vortex", "دوامة", .epic, 0xA86BFF, 0x45E6D6, "hurricane"),
+        ("Phoenix", "عنقاء", .legendary, 0xFF5A2B, 0xFFD27A, "flame.fill"),
+        ("Black Hole", "ثقب أسود", .legendary, 0x2A1450, 0xB77CFF, "circle.fill"),
+        ("Fireworks", "ألعاب نارية", .rare, 0xFF4FD8, 0xFFE14A, "sparkles"),
+        ("Cinder", "رماد متوهج", .common, 0xFF6A2B, 0x3A2A22, "smoke.fill"),
+        ("Ziggurat Fall", "سقوط الزقورة", .mythic, 0xFFB43C, 0x45E6D6, "building.columns.fill"),
+    ])
+    static let muzzles = make(.muzzle, [
+        ("Standard", "عادي", .common, 0xFFD27A, 0xFFFFFF, "sun.max.fill"),
+        ("Star", "نجمة", .common, 0xFFFFFF, 0x9FF4FF, "star.fill"),
+        ("Ring", "حلقة", .rare, 0x45E6D6, 0xFFFFFF, "circle.circle"),
+        ("Crown", "تاج", .epic, 0xFFC94A, 0xFFFFFF, "crown.fill"),
+        ("Spike", "شوكة", .rare, 0xFF4D3D, 0xFFE0D0, "asterisk"),
+        ("Bloom", "زهرة", .rare, 0xFF5FA8, 0xFFFFFF, "camera.macro"),
+        ("Hex", "سداسي", .epic, 0x5BFF6A, 0xE0FFE3, "hexagon.fill"),
+        ("Solar Flare", "وهج شمسي", .legendary, 0xFF8F4A, 0xFFF4DD, "sun.haze.fill"),
+    ])
+    static let backgrounds = make(.background, [
+        ("Babylon Night", "ليل بابل", .common, 0x0B1A2A, 0xFFB43C, "moon.stars.fill"),
+        ("Ishtar Gate", "بوابة عشتار", .rare, 0x123A8C, 0xFFC94A, "building.columns.fill"),
+        ("Desert Storm", "عاصفة الصحراء", .common, 0x6A4A28, 0xF2C98A, "wind"),
+        ("Neon Grid", "شبكة نيون", .rare, 0x12062A, 0xFF4FD8, "square.grid.3x3"),
+        ("Hanging Gardens", "الجنائن المعلقة", .epic, 0x0E3A22, 0x8CFF9A, "leaf.fill"),
+        ("Ziggurat Dawn", "فجر الزقورة", .rare, 0x3A1E3A, 0xFF8F4A, "sunrise.fill"),
+        ("Deep Space", "الفضاء العميق", .epic, 0x05060F, 0x7A8CFF, "sparkles"),
+        ("Tigris Blue", "أزرق دجلة", .common, 0x0A2A3A, 0x45E6D6, "water.waves"),
+        ("Lion Frieze", "جدارية الأسد", .legendary, 0x10306E, 0xE8B04A, "pawprint.fill"),
+        ("Starfall", "سقوط النجوم", .epic, 0x0A0A22, 0xFFFFFF, "star.fill"),
+        ("Aurora", "الشفق", .legendary, 0x041A1E, 0x5BFF9A, "wand.and.stars"),
+        ("Golden Hour", "الساعة الذهبية", .rare, 0x3A2210, 0xFFC94A, "sun.max.fill"),
+    ])
+    static let frames = make(.frame, [
+        ("Steel", "فولاذ", .common, 0x9AA8B2, 0x3A4248, "circle"),
+        ("Lapis", "لازورد", .rare, 0x2456C8, 0xFFC94A, "circle.hexagongrid.fill"),
+        ("Cuneiform", "مسماري", .rare, 0xC9A36A, 0x5A3E20, "text.alignleft"),
+        ("Winged Lion", "الأسد المجنح", .epic, 0xFFC94A, 0x123A8C, "pawprint.fill"),
+        ("Circuit", "دائرة", .rare, 0x45E6D6, 0x0A2A2A, "cpu"),
+        ("Flame", "لهب", .epic, 0xFF6A2B, 0xFFE14A, "flame.fill"),
+        ("Frost", "صقيع", .rare, 0x9FF4FF, 0xFFFFFF, "snowflake"),
+        ("Royal", "ملكي", .legendary, 0xA86BFF, 0xFFC94A, "crown.fill"),
+        ("Neon", "نيون", .epic, 0xFF4FD8, 0x45E6D6, "light.max"),
+        ("Eternal", "الخالد", .mythic, 0xFF4F7A, 0xFFF4DD, "infinity"),
+    ]) + leagueFrames
+    /// League frames: earned by the final tier of a season (not sold, not in crates).
+    static let leagueFrames: [Cosmetic] = {
+        let rows: [(String, String, Rarity, UInt32, UInt32, String)] = [
+            ("Bronze League", "دوري البرونز", .rare, 0xCD7F32, 0x5A3A1A, "shield.fill"),
+            ("Silver League", "دوري الفضة", .rare, 0xC9D2D8, 0x5A646A, "shield.fill"),
+            ("Gold League", "دوري الذهب", .epic, 0xFFC94A, 0x7A5A10, "shield.fill"),
+            ("Platinum League", "دوري البلاتين", .epic, 0x7FE0E8, 0x1A5A60, "shield.fill"),
+            ("Diamond League", "دوري الماس", .legendary, 0x8FB8FF, 0x1A2A6A, "shield.fill"),
+            ("Master League", "دوري الأساتذة", .legendary, 0xB77CFF, 0x2A1450, "shield.fill"),
+            ("Legend S1", "أسطورة م١", .mythic, 0xFF4F7A, 0xFFC94A, "crown.fill"),
+        ]
+        return rows.enumerated().map { i, r in
+            Cosmetic(id: "frame.league.\(i + 1)", cat: .frame, nameEN: r.0, nameAR: r.1, rarity: r.2, c1: r.3, c2: r.4, symbol: r.5, source: .league)
+        }
+    }()
+    static let avatars = make(.avatar, [
+        ("Bolt", "صاعقة", .common, 0x45E6D6, 0x0A2A2A, "bolt.fill"), ("Flame", "لهب", .common, 0xFF6A2B, 0x2A1208, "flame.fill"),
+        ("Star", "نجمة", .common, 0xFFE14A, 0x2A2208, "star.fill"), ("Shield", "درع", .common, 0x9AA8B2, 0x1A2026, "shield.fill"),
+        ("Crown", "تاج", .epic, 0xFFC94A, 0x2A1E08, "crown.fill"), ("Night", "ليل", .rare, 0x7A8CFF, 0x0A0E2A, "moon.stars.fill"),
+        ("Sun", "شمس", .rare, 0xFF8F4A, 0x2A1408, "sun.max.fill"), ("Hare", "أرنب", .common, 0xF2C98A, 0x2A2010, "hare.fill"),
+        ("Tortoise", "سلحفاة", .common, 0x8CFF9A, 0x0A2A12, "tortoise.fill"), ("Falcon", "صقر", .rare, 0xC9A36A, 0x2A1E10, "bird.fill"),
+        ("Ant", "نملة", .common, 0xFF4D3D, 0x2A0A08, "ant.fill"), ("Ladybug", "دعسوقة", .rare, 0xFF2E3B, 0x1A0A0A, "ladybug.fill"),
+        ("Leaf", "ورقة", .common, 0x5BFF6A, 0x0A2A0E, "leaf.fill"), ("Snow", "ثلج", .rare, 0x9FF4FF, 0x0A1E2A, "snowflake"),
+        ("Hurricane", "إعصار", .epic, 0xA86BFF, 0x14082A, "hurricane"), ("Tornado", "زوبعة", .rare, 0x9AA8B2, 0x14181C, "tornado"),
+        ("Eye", "عين", .epic, 0x45E6D6, 0x061A1A, "eye.fill"), ("Scope", "منظار", .rare, 0xFF4D3D, 0x1A0808, "scope"),
+        ("Target", "هدف", .common, 0xFFB43C, 0x2A1A08, "target"), ("Atom", "ذرة", .epic, 0x3F9EFF, 0x081A2A, "atom"),
+        ("World", "العالم", .rare, 0x2FE0C8, 0x082A26, "globe.europe.africa.fill"), ("Sparkles", "بريق", .legendary, 0xFFC94A, 0x2A1E08, "sparkles"),
+        ("Wizard", "ساحر", .legendary, 0xB77CFF, 0x1A0A2A, "wand.and.stars"), ("Gamer", "لاعب", .common, 0x9AA8B2, 0x14181C, "gamecontroller.fill"),
+    ])
+    static let cards = make(.card, [
+        ("Steel Plate", "لوح فولاذ", .common, 0x2A3238, 0x14181C, "rectangle.fill"),
+        ("Ishtar Blue", "أزرق عشتار", .rare, 0x123A8C, 0x2456C8, "building.columns.fill"),
+        ("Desert Gold", "ذهب الصحراء", .rare, 0x7A5A28, 0xF2C98A, "sun.max.fill"),
+        ("Neon Wave", "موجة نيون", .epic, 0xFF4FD8, 0x3F9EFF, "waveform"),
+        ("Toxic", "سام", .rare, 0x2A4A10, 0x9BFF2E, "allergens"),
+        ("Crimson Ops", "عمليات قرمزية", .rare, 0x4A0A10, 0xFF2E3B, "scope"),
+        ("Arctic", "قطبي", .common, 0xC8E8F0, 0x5A8090, "snowflake"),
+        ("Midnight", "منتصف الليل", .common, 0x0A0E1A, 0x2A3A5A, "moon.fill"),
+        ("Carbon", "كربون", .rare, 0x1A1A1A, 0x3A3A3A, "square.grid.3x3.fill"),
+        ("Sunset Strip", "شريط الغروب", .epic, 0xFF8F4A, 0xA86BFF, "sunset.fill"),
+        ("Hanging Garden", "حديقة معلقة", .epic, 0x0E3A22, 0x5BFF6A, "leaf.fill"),
+        ("Lion Gate", "بوابة الأسد", .legendary, 0x10306E, 0xFFC94A, "pawprint.fill"),
+        ("Circuit Board", "لوحة إلكترونية", .rare, 0x062A26, 0x45E6D6, "cpu"),
+        ("Lava", "حمم", .epic, 0x3A0A04, 0xFF6A2B, "flame.fill"),
+        ("Starlight", "ضوء النجوم", .legendary, 0x0A0A22, 0xFFF4DD, "sparkles"),
+        ("Eternal Flame", "الشعلة الخالدة", .mythic, 0xFF4F7A, 0xFFC94A, "flame.circle.fill"),
+    ])
+    static let emotes = make(.emote, [
+        ("Inspect", "تفحّص", .common, 0x45E6D6, 0x0A2A2A, "eye.fill"), ("Wave", "تلويح", .common, 0xFFB43C, 0x2A1A08, "hand.wave.fill"),
+        ("Thumbs up", "عاشت إيدك", .common, 0x5BFF6A, 0x0A2A0E, "hand.thumbsup.fill"), ("Salute", "تحية", .rare, 0x9AA8B2, 0x14181C, "hand.raised.fill"),
+        ("Twirl", "لف السلاح", .rare, 0xA86BFF, 0x14082A, "arrow.triangle.2.circlepath"), ("Toss & catch", "رمي ومسك", .epic, 0xFFC94A, 0x2A1E08, "arrow.up.and.down"),
+        ("Blow the barrel", "نفخ الفوهة", .rare, 0x9FF4FF, 0x0A1E2A, "wind"), ("Heart", "قلب", .common, 0xFF5FA8, 0x2A0A1A, "heart.fill"),
+        ("Clap", "تصفيق", .rare, 0xFFE14A, 0x2A2208, "hands.clap.fill"), ("Point", "إشارة", .common, 0x3F9EFF, 0x081A2A, "hand.point.up.left.fill"),
+        ("Victory", "نصر", .legendary, 0xFFC94A, 0x2A1E08, "trophy.fill"), ("Spin out", "دوران", .epic, 0xFF4D3D, 0x2A0A08, "tornado"),
+    ])
+    static let gloves = make(.glove, [
+        ("Tactical Black", "تكتيكي أسود", .common, 0x3A3A3A, 0x1A1A1A, "hand.raised.fill"),
+        ("Desert Tan", "رملي", .common, 0xC9A36A, 0x5A3E20, "hand.raised.fill"),
+        ("Arctic White", "أبيض قطبي", .rare, 0xE8EEF0, 0x9AA8B2, "hand.raised.fill"),
+        ("Crimson", "قرمزي", .rare, 0xB01E28, 0x3A0A0E, "hand.raised.fill"),
+        ("Royal Purple", "بنفسجي ملكي", .epic, 0x6A2AB0, 0x1A0A2A, "hand.raised.fill"),
+        ("Neon Teal", "فيروزي نيون", .epic, 0x2FE0C8, 0x062A26, "hand.raised.fill"),
+        ("Gold Leaf", "ورق ذهب", .legendary, 0xE8B04A, 0x5A3E10, "hand.raised.fill"),
+        ("Carbon", "كربون", .rare, 0x222428, 0x0A0A0C, "hand.raised.fill"),
+        ("Camo Green", "مموّه أخضر", .common, 0x4A5A2A, 0x1A2A0A, "hand.raised.fill"),
+        ("Molten", "منصهر", .mythic, 0xFF6A2B, 0xFFE14A, "hand.raised.fill"),
+    ])
+    static let charms = make(.charm, [
+        ("None", "بدون", .common, 0x9AA8B2, 0x14181C, "circle.slash"), ("Star", "نجمة", .common, 0xFFE14A, 0x2A2208, "star.fill"),
+        ("Moon", "هلال", .common, 0x9FF4FF, 0x0A1E2A, "moon.fill"), ("Bolt", "صاعقة", .rare, 0x45E6D6, 0x0A2A2A, "bolt.fill"),
+        ("Heart", "قلب", .common, 0xFF5FA8, 0x2A0A1A, "heart.fill"), ("Crown", "تاج", .epic, 0xFFC94A, 0x2A1E08, "crown.fill"),
+        ("Flame", "لهب", .rare, 0xFF6A2B, 0x2A1208, "flame.fill"), ("Leaf", "ورقة", .common, 0x5BFF6A, 0x0A2A0E, "leaf.fill"),
+        ("Key", "مفتاح", .rare, 0xC9A36A, 0x2A1E10, "key.fill"), ("Bell", "جرس", .rare, 0xFFC94A, 0x2A1E08, "bell.fill"),
+        ("Anchor", "مرساة", .common, 0x3F9EFF, 0x081A2A, "anchor"), ("Note", "نوتة", .rare, 0xA86BFF, 0x14082A, "music.note"),
+        ("Paw", "مخلب", .common, 0xF2C98A, 0x2A2010, "pawprint.fill"), ("Dice", "زار", .epic, 0xFFFFFF, 0x3A3A3A, "dice.fill"),
+        ("Lion", "أسد", .legendary, 0xE8B04A, 0x10306E, "pawprint.circle.fill"), ("Eye of Ishtar", "عين عشتار", .mythic, 0xFF4F7A, 0x45E6D6, "eye.circle.fill"),
+    ])
+    static let titles = make(.title, [
+        ("Rookie", "مبتدئ", .common, 0x9AA8B2, 0, "textformat"), ("Drone Hunter", "صياد الدرونات", .common, 0x45E6D6, 0, "scope"),
+        ("Sharpshooter", "قنّاص ماهر", .rare, 0x3F9EFF, 0, "target"), ("Wave Rider", "راكب الموج", .rare, 0x2FE0C8, 0, "water.waves"),
+        ("Boss Breaker", "محطم الزعماء", .epic, 0xFF4D3D, 0, "bolt.shield.fill"), ("Speed Demon", "شيطان السرعة", .epic, 0xFF8F4A, 0, "timer"),
+        ("Untouchable", "ما ينلمس", .legendary, 0xFFF4DD, 0, "shield.fill"), ("Gatekeeper", "حارس البوابة", .rare, 0x2456C8, 0, "building.columns.fill"),
+        ("Lionheart", "قلب الأسد", .epic, 0xE8B04A, 0, "pawprint.fill"), ("Star of Ishtar", "نجمة عشتار", .legendary, 0xFFC94A, 0, "star.fill"),
+        ("Sky Guard", "حارس السماء", .rare, 0x9FF4FF, 0, "cloud.fill"), ("Iron Will", "إرادة حديد", .rare, 0x9AA8B2, 0, "hammer.fill"),
+        ("Laser Lord", "سيد الليزر", .epic, 0xFF4FD8, 0, "light.max"), ("Garden Keeper", "حارس الجنائن", .rare, 0x5BFF6A, 0, "leaf.fill"),
+        ("Tigris Storm", "عاصفة دجلة", .epic, 0x2FE0C8, 0, "hurricane"), ("Euphrates Ghost", "شبح الفرات", .epic, 0xB77CFF, 0, "eye.slash.fill"),
+        ("Clay Tablet", "لوح الطين", .common, 0xC9A36A, 0, "doc.plaintext"), ("Scribe", "الكاتب", .common, 0xF2C98A, 0, "pencil"),
+        ("Archer of Babylon", "رامي بابل", .rare, 0xFFB43C, 0, "arrow.up.right"), ("Ziggurat King", "ملك الزقورة", .legendary, 0xFFC94A, 0, "crown.fill"),
+        ("Bronze Ace", "بطل البرونز", .rare, 0xCD7F32, 0, "shield.fill"), ("Silver Ace", "بطل الفضة", .rare, 0xC9D2D8, 0, "shield.fill"),
+        ("Gold Ace", "بطل الذهب", .epic, 0xFFC94A, 0, "shield.fill"), ("Platinum Ace", "بطل البلاتين", .epic, 0x7FE0E8, 0, "shield.fill"),
+        ("Diamond Ace", "بطل الماس", .legendary, 0x8FB8FF, 0, "shield.fill"), ("Master", "أستاذ", .legendary, 0xB77CFF, 0, "graduationcap.fill"),
+        ("Legend S1", "أسطورة الموسم ١", .mythic, 0xFF4F7A, 0, "crown.fill"), ("Collector", "جامع", .epic, 0x45E6D6, 0, "square.stack.3d.up.fill"),
+        ("Crate Lord", "سيد الصناديق", .legendary, 0xFFB43C, 0, "shippingbox.fill"), ("Eternal", "الخالد", .mythic, 0xFFF4DD, 0, "infinity"),
+    ], source: .level)
+
+    static func isDefault(_ id: String) -> Bool { id.hasSuffix(".default") }
+    static func item(_ id: String) -> Cosmetic? { all.first { $0.id == id } }
+    static func list(_ c: Cosmetic.Cat) -> [Cosmetic] { all.filter { $0.cat == c } }
+
+    /// Titles unlocked by what the player has done (granted automatically after a match).
+    static func earnedTitles(_ p: Profile) -> [String] {
+        var t = ["title.default"]
+        func add(_ i: Int, _ ok: Bool) { if ok { t.append("title.\(i)") } }
+        add(1, p.kills >= 50)
+        add(2, p.shots >= 100 && p.hits * 100 >= p.shots * 70)
+        add(3, p.bestWave >= 10)
+        add(4, (p.bests[GameMode.bossRush.rawValue] ?? 0) > 0)
+        add(5, (p.bests[GameMode.timeAttack.rawValue] ?? 0) >= 6_000)
+        add(8, p.kills >= 500)
+        add(11, p.matches >= 50)
+        add(16, p.matches >= 1)
+        add(17, p.level >= 5)
+        add(18, p.level >= 10)
+        add(19, p.level >= 30)
+        add(27, p.cos.count >= 40)
+        add(28, p.crates >= 50)
+        let tier = League.tier(p.league.lp)
+        add(20, tier >= 3); add(21, tier >= 6); add(22, tier >= 9); add(23, tier >= 12); add(24, tier >= 15); add(25, tier >= 15)
+        return t
+    }
+}
+
+// MARK: - Crates (PUBG style, paid with Sparks; odds always shown)
+
+struct CrateDef: Identifiable, Equatable {
+    let id: String
+    let nameEN: String
+    let nameAR: String
+    let price: Int
+    let odds: [Rarity: Double]   // percent
+    let pityEpic: Int?
+    let pityLegendary: Int?
+    let tint: UInt32
+    var name: String { T(nameEN, nameAR) }
+    /// Ten crates cost nine.
+    var priceTen: Int { price * 9 }
+    var oddsRows: [(Rarity, Double)] { Rarity.allCases.compactMap { r in odds[r].map { (r, $0) } } }
+}
+
+struct CrateResult: Equatable, Identifiable {
+    let id = UUID()
+    let rarity: Rarity
+    let reward: String           // cosmetic id or "skin:weapon.skin"
+    let duplicate: Bool
+    let shards: Int
+    var name: String {
+        if reward.hasPrefix("skin:") {
+            let k = reward.dropFirst(5).split(separator: ".").map(String.init)
+            return Catalog.weapon(k.first ?? "vex").name + " · " + Catalog.skin(k.last ?? "factory").name
+        }
+        return Cosmetics.item(reward)?.name ?? reward
+    }
+}
+
+enum Crates {
+    static let all: [CrateDef] = [
+        CrateDef(id: "standard", nameEN: "STANDARD CRATE", nameAR: "صندوق عادي", price: 500,
+                 odds: [.common: 60, .rare: 30, .epic: 8.5, .legendary: 1.4, .mythic: 0.1], pityEpic: 10, pityLegendary: nil, tint: 0x9FB3BF),
+        CrateDef(id: "premium", nameEN: "PREMIUM CRATE", nameAR: "صندوق مميز", price: 1_500,
+                 odds: [.rare: 60, .epic: 30, .legendary: 9, .mythic: 1], pityEpic: 10, pityLegendary: 40, tint: 0xB77CFF),
+        CrateDef(id: "legendary", nameEN: "LEGENDARY CRATE", nameAR: "صندوق أسطوري", price: 4_000,
+                 odds: [.epic: 70, .legendary: 26, .mythic: 4], pityEpic: nil, pityLegendary: 10, tint: 0xFFB43C),
+    ]
+    static func crate(_ id: String) -> CrateDef { all.first { $0.id == id } ?? all[0] }
+
+    /// Rarity of a weapon skin when it drops from a crate.
+    static func skinRarity(_ s: String) -> Rarity {
+        switch s {
+        case "factory": return .common
+        case "crimson", "ivory": return .rare
+        case "obsidian", "violet": return .epic
+        default: return .legendary
+        }
+    }
+
+    /// Everything a crate can give, by rarity.
+    static func pool(_ r: Rarity) -> [String] {
+        var out = Cosmetics.all.filter { $0.inCrates && $0.rarity == r && !Cosmetics.isDefault($0.id) }.map(\.id)
+        for w in Catalog.weapons { for s in Catalog.skins where skinRarity(s.id) == r { out.append("skin:\(w.id).\(s.id)") } }
+        return out
+    }
+
+    static func roll(_ odds: [Rarity: Double], _ u: Double) -> Rarity {
+        let rows = Rarity.allCases.compactMap { r in odds[r].map { (r, $0) } }
+        let total = rows.reduce(0) { $0 + $1.1 }
+        var x = max(0, min(u, 0.999_999)) * total
+        for (r, w) in rows {
+            if x < w { return r }
+            x -= w
+        }
+        return rows.last?.0 ?? .common
+    }
+
+    static func owns(_ p: Profile, _ reward: String) -> Bool {
+        if reward.hasPrefix("skin:") {
+            let k = reward.dropFirst(5).split(separator: ".").map(String.init)
+            guard k.count == 2 else { return true }
+            return p.ownedSkins.contains(Catalog.skinKey(k[0], k[1])) || Catalog.weapon(k[0]).defaultSkin == k[1]
+        }
+        return p.ownsCos(reward)
+    }
+
+    static func grant(_ p: inout Profile, _ reward: String) {
+        if reward.hasPrefix("skin:") {
+            let k = reward.dropFirst(5).split(separator: ".").map(String.init)
+            if k.count == 2 { p.ownedSkins.append(Catalog.skinKey(k[0], k[1])) }
+        } else if !p.cos.contains(reward) {
+            p.cos.append(reward)
+        }
+    }
+
+    /// One open (pure: the caller pays). Pity: Epic or better every `pityEpic` opens, Legendary every `pityLegendary`.
+    static func open(_ c: CrateDef, _ p: inout Profile, u: Double, pick: Double) -> CrateResult {
+        let ke = c.id + ".epic", kl = c.id + ".leg"
+        let sinceE = (p.pity[ke] ?? 0) + 1
+        let sinceL = (p.pity[kl] ?? 0) + 1
+        var r = roll(c.odds, u)
+        if let n = c.pityLegendary, sinceL >= n { r = max(r, .legendary) } else if let n = c.pityEpic, sinceE >= n { r = max(r, .epic) }
+        p.pity[ke] = r >= .epic ? 0 : sinceE
+        p.pity[kl] = r >= .legendary ? 0 : sinceL
+        var rr = r
+        var list = pool(rr)
+        while list.isEmpty, rr != .common { rr = Rarity.allCases[rr.rank - 1]; list = pool(rr) }
+        let reward = list.isEmpty ? "title.default" : list[min(list.count - 1, Int(pick * Double(list.count)))]
+        p.crates += 1
+        if owns(p, reward) {
+            p.shards += r.shards
+            return CrateResult(rarity: r, reward: reward, duplicate: true, shards: r.shards)
+        }
+        grant(&p, reward)
+        return CrateResult(rarity: r, reward: reward, duplicate: false, shards: 0)
+    }
+
+    /// Shard shop: any store cosmetic for shards (price = Sparks price / 4), Mythics for 3,000.
+    static func shardPrice(_ c: Cosmetic) -> Int { c.rarity == .mythic ? 3_000 : max(60, c.rarity.price / 4) }
+}
+
+// MARK: - Premium spin (paid with Sparks; odds on the wheel)
+
+enum PremiumSpin {
+    enum Prize: Equatable { case sparks(Int), shards(Int), item(Rarity) }
+    static let price = 300
+    static let priceFive = 1_350
+    static let segments: [Prize] = [.sparks(200), .item(.rare), .sparks(500), .item(.epic), .shards(300), .item(.legendary), .sparks(2_000), .item(.mythic)]
+    static let weights: [Double] = [30, 25, 20, 12, 8, 3.5, 1.2, 0.3]
+    static var count: Int { segments.count }
+    static func pick(_ u: Double) -> Int {
+        let total = weights.reduce(0, +)
+        var x = max(0, min(u, 0.999_999)) * total
+        for (i, w) in weights.enumerated() {
+            if x < w { return i }
+            x -= w
+        }
+        return count - 1
+    }
+    static func label(_ p: Prize) -> String {
+        switch p {
+        case .sparks(let n): return n.grouped
+        case .shards(let n): return "\(n) " + T("shards", "شظية")
+        case .item(let r): return r.title
+        }
+    }
+    static func color(_ p: Prize) -> Color {
+        switch p {
+        case .sparks: return Theme.amber
+        case .shards: return Theme.teal
+        case .item(let r): return r.color
+        }
+    }
+    /// Spins once (pure: the caller pays). Returns the segment and what was given.
+    static func spin(_ p: inout Profile, u: Double, pick: Double) -> (segment: Int, result: CrateResult?, sparks: Int, shards: Int) {
+        let i = self.pick(u)
+        switch segments[i] {
+        case .sparks(let n): p.sparks += n; return (i, nil, n, 0)
+        case .shards(let n): p.shards += n; return (i, nil, 0, n)
+        case .item(let r):
+            var list = Crates.pool(r).filter { !Crates.owns(p, $0) }
+            if list.isEmpty { list = Crates.pool(r) }
+            guard !list.isEmpty else { p.shards += r.shards; return (i, nil, 0, r.shards) }
+            let reward = list[min(list.count - 1, Int(pick * Double(list.count)))]
+            if Crates.owns(p, reward) { p.shards += r.shards; return (i, CrateResult(rarity: r, reward: reward, duplicate: true, shards: r.shards), 0, r.shards) }
+            Crates.grant(&p, reward)
+            return (i, CrateResult(rarity: r, reward: reward, duplicate: false, shards: 0), 0, 0)
+        }
+    }
+}
+
+// MARK: - Store rotation (seeded by the UTC date; refresh 00:00 UTC)
+
+enum StoreRotation {
+    static var utc: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC") ?? .current
+        return c
+    }
+    static func dayIndex(_ d: Date) -> Int { Int(floor(d.timeIntervalSince1970 / 86_400)) }
+    /// Monday-based week number (1970-01-05 was a Monday).
+    static func weekIndex(_ d: Date) -> Int { Int(floor((d.timeIntervalSince1970 - 345_600) / 604_800)) }
+    static func nextReset(_ d: Date) -> Date { Date(timeIntervalSince1970: Double(dayIndex(d) + 1) * 86_400) }
+
+    /// Small deterministic generator (same picks for everyone on the same day).
+    struct Seeded {
+        var s: UInt64
+        mutating func next() -> Double {
+            s = s &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double((s >> 33) & 0x7FFF_FFFF) / Double(0x8000_0000)
+        }
+    }
+
+    /// Six Featured items for the day; slot 0 carries the daily discount (20-40 %).
+    static func featured(_ d: Date = Date()) -> (items: [Cosmetic], discount: Int) {
+        var g = Seeded(s: UInt64(max(0, dayIndex(d))) &* 2_654_435_761 &+ 97)
+        let pool = Cosmetics.all.filter(\.sellable)
+        var picked: [Cosmetic] = []
+        var guardN = 0
+        while picked.count < 6 && guardN < 200 {
+            guardN += 1
+            let c = pool[min(pool.count - 1, Int(g.next() * Double(pool.count)))]
+            if !picked.contains(c) && !picked.contains(where: { $0.cat == c.cat && picked.count < 5 }) { picked.append(c) }
+        }
+        let disc = 20 + Int(g.next() * 5) * 5
+        return (picked, disc)
+    }
+
+    static func price(_ c: Cosmetic, discount: Int) -> Int { max(50, c.price * (100 - discount) / 100 / 10 * 10) }
+}
+
+/// Fixed bundles (Sparks). A bundle gives everything not owned yet; its price never pretends a "was" price.
+struct Bundle37: Identifiable {
+    let id: String
+    let nameEN: String
+    let nameAR: String
+    let price: Int
+    let weapon: String?
+    let items: [String]
+    let sparksBonus: Int
+    var name: String { T(nameEN, nameAR) }
+    static let all: [Bundle37] = [
+        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 2_400, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
+        Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 4_800, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
+        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 7_500, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
+        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 12_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
+    ]
+}
+
+// MARK: - Leagues (local now; Game Center recurring boards behind Flags.leaguesGC)
+
+enum League {
+    /// Game Center recurring leaderboards (NOT created in App Store Connect yet: needs the owner's OK).
+    static let weeklyBoard = "babylon.league.weekly"
+    static let seasonBoard = "babylon.league.season"
+    static let weekendBoard = "babylon.league.weekend"
+    static let names: [(String, String)] = [("Bronze", "برونز"), ("Silver", "فضة"), ("Gold", "ذهب"), ("Platinum", "بلاتين"), ("Diamond", "ماس")]
+    static let colors: [UInt32] = [0xCD7F32, 0xC9D2D8, 0xFFC94A, 0x7FE0E8, 0x8FB8FF, 0xB77CFF, 0xFF4F7A]
+    /// 0 = Bronze III ... 14 = Diamond I, 15 = Master, 16 = Legend.
+    static func tier(_ lp: Int) -> Int {
+        if lp >= 2_000 { return 16 }
+        if lp >= 1_500 { return 15 }
+        return max(0, min(14, lp / 100))
+    }
+    static func tierName(_ t: Int) -> String {
+        if t >= 16 { return T("LEGEND", "أسطورة") }
+        if t == 15 { return T("MASTER", "أستاذ") }
+        let n = names[t / 3]
+        let div = ["III", "II", "I"][t % 3]
+        return T(n.0.uppercased(), n.1) + " " + div
+    }
+    static func color(_ t: Int) -> Color { Color(hex: colors[min(6, t >= 15 ? t - 10 : t / 3)]) }
+    /// LP needed for the next division (nil at Legend).
+    static func nextAt(_ lp: Int) -> Int? {
+        let t = tier(lp)
+        if t >= 16 { return nil }
+        if t == 15 { return 2_000 }
+        if t == 14 { return 1_500 }
+        return (t + 1) * 100
+    }
+    static func floorLP(_ t: Int) -> Int { t >= 16 ? 2_000 : (t == 15 ? 1_500 : t * 100) }
+    /// League Points for one run (0 when the run was left early). At most 10 runs a day count.
+    static func points(_ r: MatchResult) -> Int {
+        guard r.sparks > 0 else { return 0 }   // a run left early pays nothing
+        switch r.mode {
+        case .waves: return min(60, r.wave * 5 + r.kills / 3)
+        case .timeAttack: return min(60, r.score / 150)
+        case .bossRush: return r.victory ? min(60, 20 + Int(max(0, 240 - r.seconds) / 6)) : min(20, r.kills * 2)
+        default: return 0
+        }
+    }
+    static func weekKey(_ d: Date) -> String { "W\(StoreRotation.weekIndex(d))" }
+    static func seasonKey(_ d: Date) -> String { "S\(StoreRotation.weekIndex(d) / 4)" }
+    static func dayKey(_ d: Date) -> String { "D\(StoreRotation.dayIndex(d))" }
+    /// Weekend tournament runs Friday 00:00 to Sunday 24:00 UTC.
+    static func weekendOpen(_ d: Date) -> Bool {
+        let wd = StoreRotation.utc.component(.weekday, from: d)   // 1 = Sunday, 6 = Friday, 7 = Saturday
+        return wd == 6 || wd == 7 || wd == 1
+    }
+    static let weekendTries = 3
+    static func seasonEnds(_ d: Date) -> Date {
+        let w = StoreRotation.weekIndex(d)
+        let next = (w / 4 + 1) * 4
+        return Date(timeIntervalSince1970: Double(next) * 604_800 + 345_600)
+    }
+    /// Soft reset at season end: Legend -> Diamond I, Master -> Diamond II, the rest one tier (3 divisions) down.
+    static func softReset(_ lp: Int) -> Int {
+        let t = tier(lp)
+        if t >= 16 { return 1_400 }
+        if t == 15 { return 1_300 }
+        return max(0, floorLP(t) - 300)
+    }
+    /// Season reward by final tier: (Sparks, cosmetic id or nil).
+    static func seasonReward(_ t: Int) -> (Int, String?) {
+        switch t {
+        case 16: return (10_000, "frame.league.7")
+        case 15: return (6_000, "frame.league.6")
+        case 12...14: return (3_500, "frame.league.5")
+        case 9...11: return (2_000, "frame.league.4")
+        case 6...8: return (1_200, "frame.league.3")
+        case 3...5: return (600, "frame.league.2")
+        default: return (300, "frame.league.1")
+        }
+    }
+
+    /// Applies one finished run to the league state (pure, unit-tested). Returns LP gained.
+    @discardableResult
+    static func apply(_ r: MatchResult, to s: inout LeagueState, now: Date = Date(), weekend: Bool = false) -> Int {
+        roll(&s, now: now)
+        if weekend && weekendOpen(now) && s.tourneyTries < weekendTries {
+            s.tourneyTries += 1
+            s.tourneyBest = max(s.tourneyBest, r.score)
+        }
+        guard s.runsToday < 10 else { return 0 }
+        let lp = points(r)
+        guard lp > 0 else { return 0 }
+        s.runsToday += 1
+        s.lp += lp
+        s.weekLP += lp
+        return lp
+    }
+
+    /// New day / week / season / weekend bookkeeping.
+    static func roll(_ s: inout LeagueState, now: Date) {
+        let day = dayKey(now), week = weekKey(now), season = seasonKey(now)
+        if s.day != day { s.day = day; s.runsToday = 0 }
+        if s.week != week { s.week = week; s.weekLP = 0 }
+        if s.tourney != week { s.tourney = week; s.tourneyTries = 0; s.tourneyBest = 0 }
+        if s.season != season {
+            if !s.season.isEmpty { s.lastSeasonTier = tier(s.lp); s.lp = softReset(s.lp) }
+            s.season = season
+        }
+    }
+}

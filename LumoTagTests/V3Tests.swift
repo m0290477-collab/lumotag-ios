@@ -14,7 +14,7 @@ final class V3Tests: XCTestCase {
 
     func testFlowScreensExist() {
         let (store, _) = freshStore()
-        let screens: [Screen] = [.splash, .signIn, .home, .modes, .match(.waves), .results, .armory, .store, .spin, .ranks]
+        let screens: [Screen] = [.splash, .onboarding, .signIn, .home, .modes, .match(.waves), .results, .armory, .store, .spin, .ranks, .profile, .leagues]
         let app = AppModel()
         for s in screens {
             app.go(s)
@@ -55,8 +55,10 @@ final class V3Tests: XCTestCase {
         let others = res.filter { n in ["spark", "gem", "coin", "diamond", "lbuck"].contains { n.contains($0) } && !n.hasSuffix(".m4a") }
         XCTAssertEqual(others, [], "only the amber crystal may stand for Sparks")
         XCTAssertEqual(res.filter { $0.hasPrefix("crystal.") }.count, 1)
-        // the store sells only the existing consumable packs (no new IAPs)
-        XCTAssertEqual(SparkPacks.ids.count, 8)
+        // the store sells exactly the 10 consumable packs in App Store Connect
+        XCTAssertEqual(SparkPacks.ids.count, 10)
+        XCTAssertTrue(SparkPacks.ids.contains("com.irqus.lumotag.sparks.180000"))
+        XCTAssertTrue(SparkPacks.ids.contains("com.irqus.lumotag.sparks.300000"))
         XCTAssertTrue(SparkPacks.ids.allSatisfy { $0.hasPrefix("com.irqus.lumotag.sparks.") })
     }
 
@@ -159,7 +161,7 @@ final class V3Tests: XCTestCase {
         let warm = QualityGovernor.tier(thermal: .serious, lowPower: false, batterySaver: false)
         let hot = QualityGovernor.tier(thermal: .critical, lowPower: false, batterySaver: false)
         XCTAssertEqual(cool, .high)
-        XCTAssertEqual(QualityGovernor.tier(thermal: .fair, lowPower: false, batterySaver: false), .high)
+        XCTAssertEqual(QualityGovernor.tier(thermal: .fair, lowPower: false, batterySaver: false), .balanced, "build 37: step down at fair")
         XCTAssertLessThan(warm, cool)
         XCTAssertLessThan(hot, warm)
         XCTAssertEqual(QualityGovernor.tier(thermal: .nominal, lowPower: true, batterySaver: false), .balanced)
@@ -241,7 +243,7 @@ final class V3Tests: XCTestCase {
     // MARK: models
 
     func testModelsParse() throws {
-        for id in Catalog.weapons.map({ "w_" + $0.id }) + ["d_scout", "d_boss"] {
+        for id in Catalog.models.map({ "w_" + $0 }) + ["d_scout", "d_boss"] {
             let m = try LMesh.load(id)
             XCTAssertGreaterThan(m.triangleCount, 2_000, id)
             XCTAssertLessThan(m.triangleCount, 60_000, id)

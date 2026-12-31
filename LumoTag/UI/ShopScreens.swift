@@ -216,54 +216,7 @@ struct SkinCell: View {
     }
 }
 
-// MARK: - D7 Store
-
-struct StoreView: View {
-    @EnvironmentObject var store: ProfileStore
-    @EnvironmentObject var app: AppModel
-    @ObservedObject private var shop = Shop.shared
-    @State private var appear = false
-
-    var body: some View {
-        GeometryReader { g in
-            ZStack {
-                Backdrop(name: "bg_store")
-                Embers(smoke: false)
-                VStack(spacing: 10) {
-                    HStack(alignment: .top) {
-                        BackButton(title: T("STORE", "المتجر")) { app.go(.home) }
-                        Spacer()
-                        CurrencyChip(amount: store.profile.sparks)
-                    }
-                    Spacer(minLength: 0)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 26) {
-                            ForEach(Array(SparkPacks.all.enumerated()), id: \.offset) { i, pack in
-                                PackCard(id: pack.id, sparks: pack.sparks, price: shop.price(pack.id), best: pack.id == SparkPacks.bestID,
-                                         busy: shop.buying == pack.id, height: min(300, g.size.height * 0.62)) {
-                                    Task { await shop.buy(pack.id) }
-                                }
-                                .opacity(appear ? 1 : 0)
-                                .offset(y: appear ? 0 : 24)
-                                .animation(.spring(duration: 0.5).delay(Double(i) * 0.04), value: appear)
-                            }
-                        }
-                        .padding(.horizontal, max(20, g.size.width * 0.1))
-                        .padding(.vertical, 18)
-                    }
-                    .environment(\.layoutDirection, .leftToRight)
-                    Text(T("Sparks unlock weapons and skins. Everything can also be earned by playing.", "الشرارات تفتح الأسلحة والأشكال. وكل شي تكدر تحصله باللعب هم."))
-                        .font(Theme.label(12)).foregroundStyle(Theme.dim)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 22).padding(.vertical, 12)
-            }
-        }
-        .onAppear { appear = true; Task { await shop.load() } }
-        .onChange(of: shop.message) { _, m in if let m { app.say(m); shop.message = nil } }
-        .accessibilityIdentifier("screen.store")
-    }
-}
+// MARK: - D7 Store: see Store37.swift (build 37: 11 tabs). The Sparks pack card stays here.
 
 struct PackCard: View {
     let id: String

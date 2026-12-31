@@ -49,6 +49,8 @@ struct SpinView: View {
                         }
                     } else if can {
                         Text(T("One free spin every day.", "لفّة مجانية كل يوم.")).font(Theme.label(16, .medium)).foregroundStyle(Theme.text.opacity(0.85))
+                        Text(SpinWheel.oddsLine).font(Theme.label(10)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                            .accessibilityIdentifier("odds")
                         AmberButton(title: T("SPIN", "لِف"), height: 60, minWidth: 230, enabled: !spinning) { spin() }
                             .accessibilityIdentifier("spin.go")
                     } else if !spinning {
@@ -213,8 +215,10 @@ struct RewardReveal: View {
                 if let k = outcome.skinKey {
                     let parts = k.split(separator: ".").map(String.init)
                     Art.image(Art.thumb(parts.first ?? "vex", parts.last ?? "factory")).resizable().scaledToFit().frame(width: 220)
+                } else if outcome.chest {
+                    Art.image("chest").resizable().scaledToFit().frame(width: 250)
                 } else if outcome.sparks > 0 {
-                    Art.image("chest").resizable().scaledToFit().frame(width: outcome.chest ? 250 : 200)
+                    CrystalIcon(size: 110).offset(y: -30)
                 } else {
                     Image(systemName: "star.circle.fill").font(.system(size: 120)).foregroundStyle(Theme.teal)
                 }
@@ -242,9 +246,7 @@ struct RewardReveal: View {
 struct NextSpinText: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tl in
-            let cal = Calendar.current
-            let next = cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: tl.date) ?? tl.date)
-            let s = max(0, Int(next.timeIntervalSince(tl.date)))
+            let s = max(0, Int(StoreRotation.nextReset(tl.date).timeIntervalSince(tl.date)))
             VStack(spacing: 4) {
                 Text(T("Next spin in", "اللفة الجاية بعد")).font(Theme.label(15, .medium)).foregroundStyle(Theme.dim)
                 Text(String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)).font(Theme.number(30)).foregroundStyle(Theme.amberHot)

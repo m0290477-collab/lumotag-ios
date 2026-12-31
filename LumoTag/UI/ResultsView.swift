@@ -15,6 +15,11 @@ struct ResultsView: View {
         let podium = p.top3[r.mode.rawValue] ?? []
         GeometryReader { g in
             let map = ArtMap(size: g.size)
+            // build 37: on short phones (16e) the stats panel is scaled to fit under the title and never hides the podium numbers
+            let panelW = min(270, g.size.width * 0.27) + 28
+            let top: CGFloat = g.size.height < 420 ? 92 : g.size.height * 0.2
+            let k = min(1, (g.size.height - top - 8) / 335)
+            let panelLeft = g.size.width - 34 - panelW * k
             ZStack {
                 Backdrop(name: "bg_results")
                 Embers()
@@ -31,7 +36,7 @@ struct ResultsView: View {
                                 .font(Theme.number(13)).foregroundStyle(app.lastPlace == i ? Theme.teal : Theme.text.opacity(0.8))
                         }
                     }
-                    .position(pt)
+                    .position(x: min(pt.x, panelLeft - 34), y: pt.y)
                     .opacity(appear ? 1 : 0)
                 }
                 // weapon floating over the winning step
@@ -39,7 +44,7 @@ struct ResultsView: View {
                     .frame(width: g.size.width * 0.36, height: g.size.height * 0.36)
                     .scaleEffect(appear ? 1 : 0.6)
                     .opacity(appear ? 1 : 0)
-                    .position(map.point(688, 380))
+                    .position(x: min(map.point(688, 380).x, panelLeft - g.size.width * 0.19), y: map.point(688, 380).y)
                 VStack {
                     HStack {
                         Spacer()
@@ -72,7 +77,10 @@ struct ResultsView: View {
                                 CrystalIcon(size: 30)
                                 CountUp(value: Double(r.sparks) * t) { "+\(Int($0))" }.font(Theme.number(26)).foregroundStyle(Theme.text)
                                 Spacer()
-                                Text("+\(r.xp) XP").font(Theme.label(13, .bold)).foregroundStyle(Theme.teal)
+                                VStack(alignment: .trailing, spacing: 0) {
+                                    Text("+\(r.xp) XP").font(Theme.label(13, .bold)).foregroundStyle(Theme.teal)
+                                    if app.lastLP > 0 { Text("+\(app.lastLP) LP").font(Theme.label(12, .bold)).foregroundStyle(Theme.amberHot) }
+                                }
                             }
                             .padding(10)
                             .background(Plate(cut: 6).fill(Theme.amber.opacity(0.12)))
@@ -85,8 +93,10 @@ struct ResultsView: View {
                     AmberButton(title: T("CONTINUE", "استمرار"), height: 52, minWidth: min(270, g.size.width * 0.27) + 28) { app.go(.home) }
                         .accessibilityIdentifier("results.continue")
                 }
+                .scaleEffect(k, anchor: .topTrailing)
                 .offset(x: appear ? 0 : 60).opacity(appear ? 1 : 0)
-                .position(x: g.size.width - min(270, g.size.width * 0.27) / 2 - 48, y: g.size.height * 0.56)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, top).padding(.trailing, 34)
                 // reward fly-to-counter
                 if flying {
                     ForEach(0..<min(8, max(1, r.sparks / 20)), id: \.self) { i in

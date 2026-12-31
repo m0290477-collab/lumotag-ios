@@ -29,8 +29,9 @@ enum QualityGovernor {
         if batterySaver { return .saver }
         var t: QualityTier
         switch thermal {
-        case .nominal, .fair: t = .high
-        case .serious: t = .balanced
+        case .nominal: t = .high
+        // build 37 (audit): step down already at "fair", like build 7 did
+        case .fair, .serious: t = .balanced
         case .critical: t = .saver
         @unknown default: t = .balanced
         }
@@ -43,6 +44,14 @@ final class Quality: ObservableObject {
     static let shared = Quality()
     @Published private(set) var tier: QualityTier = .high
     var batterySaver = false { didSet { refresh() } }
+    /// Settings > Graphics > Quality: 0 auto, 1 low, 2 medium, 3 high (high still steps down when the phone is hot).
+    var preset = 0 { didSet { refresh() } }
+    /// Settings > Graphics > 60 FPS (off = 30 fps camera + renderer in a match).
+    var allow60 = true
+    /// Settings > Graphics > Effects density (0.3 ... 1): multiplies spark / debris budgets.
+    var density: Double = 1
+    var sparks: Int { max(2, Int(Double(tier.sparkBudget) * density)) }
+    var matchFPS: Int { allow60 ? tier.matchFPS : 30 }
     private var bag: [NSObjectProtocol] = []
 
     private init() {
@@ -54,7 +63,8 @@ final class Quality: ObservableObject {
 
     func refresh() {
         let pi = ProcessInfo.processInfo
-        let t = QualityGovernor.tier(thermal: pi.thermalState, lowPower: pi.isLowPowerModeEnabled, batterySaver: batterySaver)
+        var t = QualityGovernor.tier(thermal: pi.thermalState, lowPower: pi.isLowPowerModeEnabled, batterySaver: batterySaver)
+        if preset == 1 { t = .saver } else if preset == 2 { t = min(t, .balanced) }
         if t != tier { tier = t }
     }
 }

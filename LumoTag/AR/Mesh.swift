@@ -17,6 +17,7 @@ struct LMesh {
         var material: Material
         var positions: [SIMD3<Float>]
         var normals: [SIMD3<Float>]
+        var uvs: [SIMD2<Float>] = []
         var indices: [UInt32]
         var pivot: SIMD3<Float>
         /// Text after "|" is the material role; text before it a movable piece ("rotor0").
@@ -44,6 +45,8 @@ struct LMesh {
     let grip: SIMD3<Float>
     let parts: [Part]
     var triangleCount: Int { parts.reduce(0) { $0 + $1.indices.count / 3 } }
+
+    static func url(_ name: String) -> URL? { Bundle.main.url(forResource: name, withExtension: "lmsh") }
 
     static func load(_ name: String) throws -> LMesh {
         guard let u = Bundle.main.url(forResource: name, withExtension: "lmsh") else { throw LoadError.missing }
@@ -90,7 +93,7 @@ struct LMesh {
         for p in h.parts {
             let pf = try floats(p.vertexCount * 3)
             let nf = try floats(p.vertexCount * 3)
-            _ = try floats(p.vertexCount * 2)   // uv (unused)
+            let tf = try floats(p.vertexCount * 2)   // uv (gloves use them; the guns' are zero)
             let idx = try uints(p.indexCount)
             var pos = [SIMD3<Float>](), nrm = [SIMD3<Float>]()
             pos.reserveCapacity(p.vertexCount); nrm.reserveCapacity(p.vertexCount)
@@ -98,7 +101,10 @@ struct LMesh {
                 pos.append(SIMD3<Float>(pf[i * 3], pf[i * 3 + 1], pf[i * 3 + 2]))
                 nrm.append(SIMD3<Float>(nf[i * 3], nf[i * 3 + 1], nf[i * 3 + 2]))
             }
-            parts.append(Part(name: p.name, material: p.material, positions: pos, normals: nrm, indices: idx, pivot: v3(p.pivot, .zero)))
+            var uv = [SIMD2<Float>]()
+            uv.reserveCapacity(p.vertexCount)
+            for i in 0..<p.vertexCount { uv.append(SIMD2<Float>(tf[i * 2], tf[i * 2 + 1])) }
+            parts.append(Part(name: p.name, material: p.material, positions: pos, normals: nrm, uvs: uv, indices: idx, pivot: v3(p.pivot, .zero)))
         }
         guard off == bytes.count else { throw LoadError.truncated }
         let mn = v3(h.bboxMin, .zero), mx = v3(h.bboxMax, .zero)
@@ -119,6 +125,7 @@ enum Models {
             var d = MeshDescriptor(name: p.name)
             d.positions = MeshBuffers.Positions(p.positions)
             d.normals = MeshBuffers.Normals(p.normals)
+            if m.kind == "hands", p.uvs.count == p.positions.count { d.textureCoordinates = MeshBuffers.TextureCoordinates(p.uvs) }
             d.primitives = .triangles(p.indices)
             guard let r = try? MeshResource.generate(from: [d]) else { return nil }
             res.append(r)

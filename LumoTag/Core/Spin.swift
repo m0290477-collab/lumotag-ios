@@ -1,6 +1,6 @@
 import Foundation
 
-/// Daily Spin: one free spin per calendar day. The prize is granted (and saved) the moment the wheel is spun,
+/// Daily Spin: one free spin per UTC day. The prize is granted (and saved) the moment the wheel is spun,
 /// so closing the app during the reveal never loses it; COLLECT only plays the reveal out.
 enum SpinPrize: Equatable {
     case sparks(Int)
@@ -30,9 +30,24 @@ enum SpinWheel {
     static let segments: [SpinPrize] = [.sparks(100), .skin, .sparks(50), .xp(250), .sparks(300), .chest(1_000), .sparks(150), .xp(500)]
     static let weights: [Double] = [20, 8, 25, 15, 10, 2, 15, 5]
     static var count: Int { segments.count }
+    static var oddsLine: String {
+        let total = weights.reduce(0, +)
+        let parts = segments.indices.map { i in label(segments[i]) + " " + OddsTable.pct(weights[i], total: total) }
+        return T("Odds: ", "الاحتمالات: ") + parts.joined(separator: " · ")
+    }
+    /// Shown in the odds table (build 37: odds on screen).
+    static func label(_ p: SpinPrize) -> String {
+        switch p {
+        case .sparks(let n): return n.grouped + " " + T("Sparks", "شرارة")
+        case .xp(let n): return "\(n) XP"
+        case .skin: return T("Weapon skin", "شكل سلاح")
+        case .chest(let n): return T("Chest", "صندوق") + " (\(n.grouped))"
+        }
+    }
     static var slice: Double { 360.0 / Double(count) }
 
-    static func dayKey(_ d: Date, calendar: Calendar = .current) -> String {
+    /// Build 37: the day is the UTC day (changing the phone clock / time zone gives no extra spins).
+    static func dayKey(_ d: Date, calendar: Calendar = StoreRotation.utc) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }

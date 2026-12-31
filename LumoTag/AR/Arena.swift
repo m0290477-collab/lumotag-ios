@@ -9,6 +9,13 @@ struct DroneTag: Identifiable, Equatable {
     var meters: Int
     var boss: Bool
     var hp: Double
+    /// Behind or outside the screen (an edge arrow points to it).
+    var offscreen = false
+    /// Direction on screen from the centre (radians, 0 = right, positive = down), for the edge arrow.
+    var angle: Double = 0
+    /// Bearing relative to where the player looks (radians, 0 = ahead, positive = right) + distance, for the radar.
+    var bearing: Double = 0
+    var distance: Double = 0
 }
 
 struct HUDState: Equatable {
@@ -20,42 +27,91 @@ struct HUDState: Equatable {
     var timeText = "0:00"
     var wave = 1
     var bossHP: Double?
+    // build 37
+    var overheats = false
+    var overheated = false
+    var weaponName = ""
+    var dodgeReady: Double = 1
+    var canSwitch = false
 }
 
-/// One match in the real room: ARKit world tracking (lowest config that works: no scene mesh, no people
-/// occlusion), drones that fly around the player, the held weapon, beams, sparks and debris. Pure rules live in
-/// MatchLogic; this class only moves things and reports what happened.
-final class Arena: NSObject, ObservableObject {
+/// What the HUD shows when a shot lands.
+struct HitEvent {
+    let point: CGPoint
+    let damage: Int
+    let kill: Bool
+    let crit: Bool
+    let points: Int
+}
+
+enum Tracking: Equatable {
+    case initializing, normal, limited(String), lost
+    var ok: Bool { self == .normal }
+    var text: String {
+        switch self {
+        case .initializing: return T("Scanning the room…", "جاري مسح الغرفة…")
+        case .normal: return ""
+        case .limited(let r): return r
+        case .lost: return T("Tracking lost", "ضاع التتبع")
+        }
+    }
+}
+
+/// One match in the real room: ARKit world tracking (no scene mesh, no people occlusion), drones that fly around the
+/// player, the held weapon with first-person hands, beams, sparks and debris (pooled). Pure rules live in
+/// MatchLogic; this class moves things and reports what happened. Build 37: ARSessionDelegate (tracking indicator,
+/// recalibrate, interruptions), pooled FX, 8 laser weapons, dodge, weapon switch, scorch marks.
+final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     @Published private(set) var hud = HUDState()
     @Published private(set) var tags: [DroneTag] = []
     @Published private(set) var ready = false
+    @Published private(set) var tracking: Tracking = .initializing
+    @Published private(set) var fps = 0
 
-    /// (screen point, points) when a drone goes down; the HUD floats "+100" there.
     var onKill: ((CGPoint, Int) -> Void)?
-    /// Player took damage.
-    var onDamage: (() -> Void)?
-    /// The match ended by the rules (health 0, time up, all bosses down).
+    var onHit: ((HitEvent) -> Void)?
+    var onDamage: ((Double) -> Void)?
     var onOver: (() -> Void)?
+    var onInterrupted: (() -> Void)?
+    var onCallout: ((String) -> Void)?
 
     let logic: MatchLogic
     let skin: Skin
+    var settings = GameSettings()
+    /// Cosmetics worn for this match (beam colour override, hit/kill colours, glove tint).
+    var beamOverride: SIMD3<Float>?
+    var hitColor: SIMD3<Float> = [1, 0.62, 0.2]
+    var killColor: SIMD3<Float> = [1, 0.55, 0.15]
+    var gloveTint: UIColor?
+    /// The other weapon the switch button swaps to.
+    var secondary: (Weapon, Skin)?
+    private var current: (Weapon, Skin)
     private(set) var arView: ARView?
     private var sub: Cancellable?
-    private var tierSub: AnyCancellable?
     private lazy var world = AnchorEntity(world: .zero)
-    private var camAnchor: AnchorEntity?
-    private lazy var gunRoot = Entity()
-    private var gunModel: Entity?
-    private var gunMesh: LMesh?
-    private var flash: ModelEntity?
+    private lazy var fx = FX37(world: world)
+    private var vm: Viewmodel37
     private var playing = false
     private var now: Double = 0
-    private var recoil: Float = 0
-    private var flashLeft: Float = 0
     private var hudClock: Double = 0
     private var tagClock: Double = 0
-    private var config: ARWorldTrackingConfiguration?
-    var triggerDown = false
+    private var fpsClock: Double = 0
+    private var fpsFrames = 0
+    private var trackingBad: Double = 0
+    private var replaceDrones = false
+    private var lastCallout: Double = -10
+    private var lastScorch: Double = -10
+    private var slowmo: Double = 0
+    private var dodgeLeft: Double = 0
+    private var dodgeCooldown: Double = 0
+    private var hurtCooldown: Double = 0
+    private var lastCamPos: SIMD3<Float> = .zero
+    private var walkSpeed: Float = 0
+    private(set) var triggerDown = false
+    private var latch = false
+    private var burstLeft = 0
+    static let dodgeTime: Double = 0.45
+    static let dodgeRecharge: Double = 2.5
 
     private struct Drone {
         let id: Int
@@ -72,15 +128,15 @@ final class Arena: NSObject, ObservableObject {
         var born: Double
         var moveIn: Double
         var rotors: [Entity]
+        var flash: Float = 0
         var pos: SIMD3<Float> { entity.position(relativeTo: nil) }
         var isBoss: Bool { if case .boss = enemy { return true }; return false }
     }
-    private struct Orb { let entity: ModelEntity; var vel: SIMD3<Float>; var life: Float }
-    private struct Bit { let entity: ModelEntity; var vel: SIMD3<Float>; var life: Float; let maxLife: Float; let gravity: Bool; let grow: Float }
+    private struct Orb { let entity: ModelEntity; var vel: SIMD3<Float>; var life: Float; var dodged: Bool }
 
     private var drones: [Drone] = []
     private var orbs: [Orb] = []
-    private var bits: [Bit] = []
+    private var orbPool: [ModelEntity] = []
     private var nextID = 1
 
     static var arAvailable: Bool {
@@ -95,9 +151,13 @@ final class Arena: NSObject, ObservableObject {
     init(mode: GameMode, weapon: Weapon, skin: Skin) {
         logic = MatchLogic(mode: mode, weapon: weapon)
         self.skin = skin
+        current = (weapon, skin)
+        vm = Viewmodel37(weapon: weapon)
         super.init()
         hud = state()
     }
+
+    private var beamColor: SIMD3<Float> { beamOverride ?? logic.weapon.beam }
 
     // MARK: - Session
 
@@ -117,42 +177,21 @@ final class Arena: NSObject, ObservableObject {
         v.scene.addAnchor(world)
         let cam = AnchorEntity(.camera)
         v.scene.addAnchor(cam)
-        camAnchor = cam
         let key = DirectionalLight()
         key.light.intensity = 1_400
         key.light.color = UIColor(red: 1, green: 0.95, blue: 0.88, alpha: 1)
         key.look(at: [0, 0, -1], from: [0.4, 0.8, 0.3], relativeTo: nil)
         cam.addChild(key)
-        buildGun(in: cam)
+        vm.reduceMotion = settings.reduceMotion
+        vm.size = Float(settings.weaponSize)
+        vm.distance = Float(settings.weaponDistance)
+        vm.load(logic.weapon, skin: skin, glove: gloveTint, simple: Quality.shared.tier == .saver)
+        cam.addChild(vm.root)
+        fx.prewarm()
         sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in self?.update(e.deltaTime) }
+        v.session.delegate = self
         arView = v
         return v
-    }
-
-    private func buildGun(in cam: Entity) {
-        guard let built = Models.entity("w_" + logic.weapon.id, skin: skin) else { return }
-        let e = built.0, m = built.1
-        gunMesh = m
-        let holder = Entity()
-        holder.addChild(e)
-        e.position = -m.grip
-        gunRoot = Entity()
-        gunRoot.addChild(holder)
-        gunRoot.position = Self.restPosition(for: logic.weapon.id)
-        gunRoot.orientation = simd_quatf(angle: 0.06, axis: [0, 1, 0])
-        cam.addChild(gunRoot)
-        gunModel = e
-        var fm = UnlitMaterial(color: UIColor(red: CGFloat(skin.core.x), green: CGFloat(skin.core.y), blue: CGFloat(skin.core.z), alpha: 1))
-        fm.blending = .transparent(opacity: .init(floatLiteral: 0.9))
-        let f = ModelEntity(mesh: .generateSphere(radius: 0.035), materials: [fm])
-        f.position = m.muzzle
-        f.isEnabled = false
-        e.addChild(f)
-        flash = f
-    }
-
-    static func restPosition(for weapon: String) -> SIMD3<Float> {
-        weapon == "vex" ? [0.13, -0.13, -0.32] : [0.14, -0.16, -0.24]
     }
 
     private static func videoFormat(fps: Int, tier: QualityTier) -> ARConfiguration.VideoFormat? {
@@ -169,29 +208,21 @@ final class Arena: NSObject, ObservableObject {
         c.environmentTexturing = tier.reflections ? .automatic : .none
         c.isLightEstimationEnabled = true
         c.isAutoFocusEnabled = true
-        if let f = Self.videoFormat(fps: tier.matchFPS, tier: tier) { c.videoFormat = f }
+        if let f = Self.videoFormat(fps: Quality.shared.matchFPS, tier: tier) { c.videoFormat = f }
         return c
     }
 
     /// Starts the camera while the gate plays (assets warm up meanwhile).
     func start() {
         _ = makeView()
-        SFX.shared.preload([logic.weapon.sound, "explosion", "explosion_big", "impact", "drone_shot", "tagged_hit", "empty", "foley_mag_in"])
-        guard let v = arView else { ready = true; return }
-        let c = makeConfig(Quality.shared.tier)
-        config = c
-        v.session.run(c, options: [.resetTracking, .removeExistingAnchors])
+        SFX.shared.preload([logic.weapon.sound, "explosion", "explosion_big", "impact", "drone_shot", "tagged_hit", "empty", "foley_mag_in", "foley_charge"]
+                           + (secondary.map { [$0.0.sound] } ?? []))
+        guard let v = arView else { ready = true; tracking = .normal; return }
+        // the camera format is chosen once per match (a mid-match change made the picture hitch); hot phones only
+        // lose effects live, through the quality tier budgets
+        v.session.run(makeConfig(Quality.shared.tier), options: [.resetTracking, .removeExistingAnchors])
         _ = Models.mesh("d_scout")
         _ = Models.mesh("d_boss")
-        tierSub = Quality.shared.$tier.dropFirst().removeDuplicates().sink { [weak self] t in self?.applyTier(t) }
-    }
-
-    /// Thermal governor changed the tier mid-match: lighter camera / no reflections, same tracking.
-    private func applyTier(_ t: QualityTier) {
-        guard let v = arView else { return }
-        let c = makeConfig(t)
-        config = c
-        v.session.run(c, options: [])
     }
 
     func begin() {
@@ -201,21 +232,110 @@ final class Arena: NSObject, ObservableObject {
 
     func setPaused(_ p: Bool) {
         playing = !p && !logic.over
-        triggerDown = false
+        setTrigger(false)
     }
 
-    /// Leaves the match: the AR session is paused and everything is released.
+    /// Re-starts world tracking from here (tracking lost / drifted). Drones are placed again around the player.
+    func recalibrate() {
+        guard let v = arView else { return }
+        v.session.run(makeConfig(Quality.shared.tier), options: [.resetTracking])
+        tracking = .initializing
+        replaceDrones = true
+    }
+
+    /// Leaves the match: the AR session is paused and everything is released. Always called outside the
+    /// SceneEvents.Update callback (the match end is deferred to the next run-loop turn).
     func stop() {
         playing = false
         triggerDown = false
         sub?.cancel(); sub = nil
-        tierSub?.cancel(); tierSub = nil
         if let v = arView {
+            v.session.delegate = nil
             v.session.pause()
             for a in Array(v.scene.anchors) { v.scene.removeAnchor(a) }
         }
-        drones.removeAll(); orbs.removeAll(); bits.removeAll()
+        fx.clear()
+        drones.removeAll(); orbs.removeAll(); orbPool.removeAll()
         arView = nil
+    }
+
+    // MARK: - ARSessionDelegate (main queue)
+
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        let t: Tracking
+        switch camera.trackingState {
+        case .normal: t = .normal
+        case .notAvailable: t = .lost
+        case .limited(let r):
+            switch r {
+            case .initializing: t = .initializing
+            case .relocalizing: t = .limited(T("Finding your room again…", "جاري التعرف على الغرفة…"))
+            case .excessiveMotion: t = .limited(T("Move more slowly", "تحرك بشويش"))
+            case .insufficientFeatures: t = .limited(T("Point at a lit, textured area", "وجّه الكاميرا لمكان مضوي وبي تفاصيل"))
+            @unknown default: t = .limited(T("Tracking limited", "التتبع ضعيف"))
+            }
+        @unknown default: t = .limited(T("Tracking limited", "التتبع ضعيف"))
+        }
+        DispatchQueue.main.async { if self.tracking != t { self.tracking = t } }
+    }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        DispatchQueue.main.async { self.setTrigger(false); self.onInterrupted?() }
+    }
+
+    func sessionInterruptionEnded(_ session: ARSession) {
+        DispatchQueue.main.async { self.replaceDrones = true }
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        DispatchQueue.main.async { self.tracking = .lost; self.onInterrupted?() }
+    }
+
+    // MARK: - Input
+
+    /// FIRE pressed / released (both fire buttons). Quick taps always fire (latch); single / burst modes.
+    func setTrigger(_ down: Bool) {
+        if down && !triggerDown {
+            latch = true
+            burstLeft = settings.fireMode == 2 ? 3 : (settings.fireMode == 1 ? 1 : 0)
+        }
+        triggerDown = down && playing
+        if !down && settings.fireMode == 0 { burstLeft = 0 }
+    }
+
+    func tapReload() {
+        logic.reload()
+        if logic.reloading { SFX.shared.play(logic.weapon.overheats ? "foley_charge" : "foley_mag_in", volume: 0.8) }
+    }
+
+    func dodge() {
+        guard playing, dodgeCooldown <= 0 else { return }
+        dodgeLeft = Self.dodgeTime
+        dodgeCooldown = Self.dodgeRecharge
+        // lean away from the nearest incoming orb (else to a random side)
+        var dir: Float = Bool.random() ? 1 : -1
+        if let o = orbs.min(by: { simd_length($0.entity.position(relativeTo: nil) - cameraPos) < simd_length($1.entity.position(relativeTo: nil) - cameraPos) }) {
+            let right = simd_normalize(simd_cross(cameraFwd, [0, 1, 0]))
+            dir = simd_dot(o.entity.position(relativeTo: nil) - cameraPos, right) > 0 ? -1 : 1
+        }
+        vm.dodge(dir: dir)
+        Haptics.shared.dodge()
+        SFX.shared.play("foley_charge", volume: 0.5)
+        hud = state()
+    }
+
+    func inspect() { vm.inspect() }
+
+    func switchWeapon() {
+        guard playing || !logic.over, let next = secondary, logic.switchLeft <= 0 else { return }
+        secondary = current
+        current = next
+        logic.switchWeapon(next.0)
+        SFX.shared.play("foley_charge", volume: 0.7)
+        SFX.shared.preload([next.0.sound])
+        let glove = gloveTint, simple = Quality.shared.tier == .saver
+        vm.beginSwitch { [weak self] in self?.vm.load(next.0, skin: next.1, glove: glove, simple: simple) }
+        hud = state()
     }
 
     // MARK: - Frame
@@ -224,34 +344,65 @@ final class Arena: NSObject, ObservableObject {
     private var cameraFwd: SIMD3<Float> = [0, 0, -1]
 
     private func update(_ dtRaw: TimeInterval) {
-        let dt = min(dtRaw, 1.0 / 20)
+        var dt = min(dtRaw, 1.0 / 20)
         now += dt
         guard let v = arView else { return }
         let m = v.cameraTransform.matrix
         cameraPos = SIMD3<Float>(m.columns.3.x, m.columns.3.y, m.columns.3.z)
         cameraFwd = simd_normalize(-SIMD3<Float>(m.columns.2.x, m.columns.2.y, m.columns.2.z))
-        if !ready, let f = v.session.currentFrame, case .normal = f.camera.trackingState { ready = true }
-        animateGun(Float(dt))
-        updateBits(Float(dt))
+        let moved = simd_length(cameraPos - lastCamPos)
+        lastCamPos = cameraPos
+        walkSpeed = walkSpeed * 0.9 + (moved / Float(max(dt, 0.001))) * 0.1
+        if !ready, tracking.ok { ready = true }
+        // fps read-out
+        fpsFrames += 1
+        fpsClock += dtRaw
+        if fpsClock >= 0.5 { let f = Int((Double(fpsFrames) / fpsClock).rounded()); fpsFrames = 0; fpsClock = 0; if settings.showFPS && f != fps { fps = f } }
+        let w = logic.weapon
+        let reloadU: Float = logic.reloading ? Float(1 - logic.reloadLeft / max(0.01, w.overheats ? w.reload : w.reload)) : 0
+        vm.update(dt: Float(dt), reload: reloadU, speed: walkSpeed, overheated: logic.overheated)
+        fx.update(Float(dt))
         guard playing else { return }
+        // tracking lost: the world stops (drones freeze) until tracking is back
+        if !tracking.ok {
+            trackingBad += dt
+            if trackingBad > 0.4 { return }
+        } else {
+            trackingBad = 0
+            if replaceDrones { replaceDrones = false; placeAgain() }
+        }
+        if slowmo > 0 { slowmo -= dt; dt *= 0.3 }
+        dodgeLeft = max(0, dodgeLeft - dt)
+        dodgeCooldown = max(0, dodgeCooldown - dt)
+        hurtCooldown = max(0, hurtCooldown - dt)
+        let wasHot = logic.overheated
         logic.tick(dt)
-        if triggerDown && logic.canFire(now: now) { fire() }
+        if (triggerDown || latch || burstLeft > 0) && logic.canFire(now: now) {
+            if settings.fireMode == 0 { if triggerDown || latch { fire() } } else if burstLeft > 0 { burstLeft -= 1; fire() }
+            latch = false
+        } else if triggerDown && logic.ammo == 0 && !logic.reloading && now - lastEmpty > 0.4 {
+            lastEmpty = now
+            SFX.shared.play("empty", volume: 0.6)
+        }
+        if !wasHot && logic.overheated { Haptics.shared.overheat(); SFX.shared.play("empty", volume: 0.7) }
         spawnIfNeeded()
         moveDrones(Float(dt))
         moveOrbs(Float(dt))
         hudClock += dt
-        if hudClock > 1.0 / 12 { hudClock = 0; hud = state() }
+        if hudClock > 1.0 / 12 { hudClock = 0; let s = state(); if s != hud { hud = s } }
         tagClock += dt
         if tagClock > 1.0 / 12 { tagClock = 0; publishTags(v) }
         if logic.over { finish() }
     }
+    private var lastEmpty: Double = -10
 
     private func finish() {
         guard playing else { return }
         playing = false
         triggerDown = false
         hud = state()
-        onOver?()
+        // never tear the session down from inside the scene update callback
+        DispatchQueue.main.async { [weak self] in self?.onOver?() }
     }
 
     func state() -> HUDState {
@@ -266,68 +417,59 @@ final class Arena: NSObject, ObservableObject {
         let secs = Int(t.rounded(.up))
         s.timeText = String(format: "%d:%02d", secs / 60, secs % 60)
         if let b = drones.first(where: { $0.isBoss }) { s.bossHP = Double(b.hp) / Double(b.maxHP) }
+        s.overheats = logic.weapon.overheats
+        s.overheated = logic.overheated
+        s.weaponName = logic.weapon.name
+        s.dodgeReady = 1 - dodgeCooldown / Self.dodgeRecharge
+        s.canSwitch = secondary != nil
         return s
     }
 
     private func publishTags(_ v: ARView) {
         var out: [DroneTag] = []
+        let right = simd_normalize(simd_cross(cameraFwd, [0, 1, 0]))
+        let size = v.bounds.size
         for d in drones {
             let p = d.pos
             let to = p - cameraPos
-            guard simd_dot(simd_normalize(to), cameraFwd) > 0.2 else { continue }
+            let dist = simd_length(to)
+            let flatF = simd_normalize(SIMD3<Float>(cameraFwd.x, 0, cameraFwd.z) + SIMD3<Float>(0.0001, 0, 0))
+            let flatT = simd_normalize(SIMD3<Float>(to.x, 0, to.z) + SIMD3<Float>(0.0001, 0, 0))
+            let bearing = atan2(Double(simd_dot(flatT, right)), Double(simd_dot(flatT, flatF)))
+            var tag = DroneTag(id: d.id, point: .zero, meters: max(1, Int(dist.rounded())), boss: d.isBoss, hp: Double(d.hp) / Double(d.maxHP),
+                               bearing: bearing, distance: Double(dist))
+            let ahead = simd_dot(simd_normalize(to), cameraFwd) > 0.2
             let top = p + SIMD3<Float>(0, d.isBoss ? 0.45 : 0.28, 0)
-            guard let pt = v.project(top) else { continue }
-            out.append(DroneTag(id: d.id, point: pt, meters: max(1, Int(simd_length(to).rounded())), boss: d.isBoss,
-                                hp: Double(d.hp) / Double(d.maxHP)))
+            if ahead, let pt = v.project(top), pt.x > 0, pt.y > 0, pt.x < size.width, pt.y < size.height {
+                tag.point = pt
+            } else {
+                tag.offscreen = true
+                let sx = Double(simd_dot(to, right)), sy = Double(-to.y)
+                tag.angle = ahead ? atan2(sy, sx) : atan2(sy * 0.3, sx >= 0 ? max(0.4, abs(sx)) : -max(0.4, abs(sx)))
+            }
+            out.append(tag)
         }
         if out != tags { tags = out }
     }
 
     // MARK: - Weapon
 
-    private func animateGun(_ dt: Float) {
-        recoil = max(0, recoil - dt * 6)
-        let sway = SIMD3<Float>(sin(Float(now) * 1.3) * 0.004, sin(Float(now) * 2.1) * 0.003, 0)
-        gunRoot.position = Self.restPosition(for: logic.weapon.id) + sway + SIMD3<Float>(0, recoil * 0.01, recoil * 0.035)
-        let reloadTilt: Float = logic.reloading ? 0.5 : 0
-        gunRoot.orientation = simd_quatf(angle: 0.06, axis: [0, 1, 0]) * simd_quatf(angle: recoil * 0.12, axis: [1, 0, 0])
-            * simd_quatf(angle: reloadTilt, axis: [0, 0, 1])
-        if flashLeft > 0 {
-            flashLeft -= dt
-            flash?.isEnabled = flashLeft > 0
-            flash?.scale = SIMD3<Float>(repeating: 0.6 + flashLeft * 12)
-        }
-    }
-
-    func tapReload() {
-        logic.reload()
-        if logic.reloading { SFX.shared.play("foley_mag_in", volume: 0.8) }
-    }
-
-    private func muzzleWorld() -> SIMD3<Float> {
-        if let g = gunModel, let m = gunMesh { return g.convert(position: m.muzzle, to: nil) }
-        return cameraPos + cameraFwd * 0.4 + SIMD3<Float>(0, -0.1, 0)
-    }
-
     private func fire() {
-        let wasEmpty = logic.ammo <= 1
-        logic.fired(now: now)
-        SFX.shared.play(logic.weapon.sound, volume: 0.9)
-        Haptics.shared.shot()
-        recoil = 1
-        flashLeft = 0.06
-        if wasEmpty { SFX.shared.play("foley_mag_in", volume: 0.7) }
         let w = logic.weapon
-        // aim assist: the drone (or orb) closest to the crosshair inside the weapon's cone
-        var best: (i: Int, angle: Float)?
+        logic.fired(now: now)
+        SFX.shared.play(w.sound, volume: 0.9)
+        Haptics.shared.shot(heavy: w.style == .cannon || w.style == .rail)
+        vm.fired()
+        let assistK: Float = [0, 0.5, 1, 1.4][max(0, min(3, settings.aimHelp))]
+        var best: (i: Int, angle: Float, allow: Float)?
         for (i, d) in drones.enumerated() where now - d.born > 0.3 {
             let to = d.pos - cameraPos
             let dist = simd_length(to)
             guard dist < w.maxDistance, dist > 0.2 else { continue }
             let ang = acos(max(-1, min(1, simd_dot(to / dist, cameraFwd))))
             let r: Float = d.isBoss ? 0.4 : 0.24
-            let allow = atan(r / dist) + w.assist * .pi / 180
-            if ang < allow, ang < (best?.angle ?? .infinity) { best = (i, ang) }
+            let allow = atan(r / dist) + w.assist * assistK * .pi / 180
+            if ang < allow, ang < (best?.angle ?? .infinity) { best = (i, ang, allow) }
         }
         var orbHit: Int?
         if best == nil {
@@ -336,43 +478,77 @@ final class Arena: NSObject, ObservableObject {
                 let dist = simd_length(to)
                 guard dist > 0.2 else { continue }
                 let ang = acos(max(-1, min(1, simd_dot(to / dist, cameraFwd))))
-                if ang < atan(0.12 / dist) + 0.05 { orbHit = i; break }
+                if ang < atan(0.12 / dist) + 0.05 * max(0.3, assistK) { orbHit = i; break }
             }
         }
-        let from = muzzleWorld()
+        let from = vm.muzzleWorld ?? (cameraPos + cameraFwd * 0.4 + SIMD3<Float>(0, -0.1, 0))
         if let b = best {
             let target = drones[b.i].pos
-            beam(from: from, to: target)
-            hitDrone(b.i, at: target)
+            fx.beam(from: from, to: target, color: beamColor, style: w.style)
+            let crit = b.angle < b.allow * 0.22
+            hitDrone(b.i, at: target, damage: crit ? w.damage * 3 / 2 : w.damage, crit: crit, chainsLeft: w.chains)
         } else if let oi = orbHit {
             let p = orbs[oi].entity.position(relativeTo: nil)
-            beam(from: from, to: p)
-            orbs[oi].entity.removeFromParent()
-            orbs.remove(at: oi)
-            sparks(at: p, count: Quality.shared.tier.sparkBudget / 2, color: skin.core)
+            fx.beam(from: from, to: p, color: beamColor, style: w.style)
+            releaseOrb(oi)
+            fx.sparks(at: p, count: Quality.shared.sparks / 2, color: beamColor)
         } else {
-            beam(from: from, to: cameraPos + cameraFwd * 8)
+            var end = cameraPos + cameraFwd * 8
+            if settings.shotMarks, now - lastScorch > 0.12, let v = arView {
+                let c = CGPoint(x: v.bounds.midX, y: v.bounds.midY)
+                if let r = v.raycast(from: c, allowing: .estimatedPlane, alignment: .any).first {
+                    let t = r.worldTransform
+                    let p = SIMD3<Float>(t.columns.3.x, t.columns.3.y, t.columns.3.z)
+                    if simd_length(p - cameraPos) < w.maxDistance {
+                        end = p
+                        lastScorch = now
+                        let n = SIMD3<Float>(t.columns.1.x, t.columns.1.y, t.columns.1.z)
+                        fx.scorch(at: p, normal: simd_length(n) > 0.1 ? n : -cameraFwd, color: beamColor)
+                    }
+                }
+            }
+            fx.beam(from: from, to: end, color: beamColor, style: w.style)
         }
         hud = state()
     }
 
-    private func hitDrone(_ i: Int, at p: SIMD3<Float>) {
-        drones[i].hp -= logic.weapon.damage
+    private func hitDrone(_ i: Int, at p: SIMD3<Float>, damage: Int, crit: Bool, chainsLeft: Int) {
+        guard drones.indices.contains(i) else { return }
+        drones[i].hp -= damage
+        drones[i].flash = 0.12
         let d = drones[i]
         let toward = simd_normalize(cameraPos - p)
-        sparks(at: p + toward * (d.isBoss ? 0.3 : 0.18), count: Quality.shared.tier.sparkBudget, color: [1, 0.62, 0.2])
+        fx.sparks(at: p + toward * (d.isBoss ? 0.3 : 0.18), count: Quality.shared.sparks, color: hitColor)
+        if d.isBoss { fx.shield(at: p, radius: 0.42, color: [0.3, 0.9, 1]) }
+        let pt = arView.flatMap { $0.project(p) } ?? .zero
+        // the arc gun jumps to two more drones; the cannon splashes the ones next to it
+        var extra: [(Int, Int)] = []
+        let w = logic.weapon
+        if chainsLeft > 0 {
+            let near = drones.indices.filter { $0 != i && simd_length(drones[$0].pos - p) < 1.6 }.sorted { simd_length(drones[$0].pos - p) < simd_length(drones[$1].pos - p) }
+            for j in near.prefix(chainsLeft) { extra.append((drones[j].id, damage * 3 / 5)); fx.beam(from: p, to: drones[j].pos, color: beamColor, style: .arc) }
+        }
+        if w.splash > 0 {
+            for j in drones.indices where j != i && simd_length(drones[j].pos - p) < w.splash { extra.append((drones[j].id, damage / 2)) }
+        }
         if d.hp <= 0 {
             let pts = logic.hit(d.enemy, killed: true)
-            explode(at: p, big: d.isBoss)
+            fx.explode(at: p, big: d.isBoss, color: killColor, budget: Quality.shared.sparks)
             SFX.shared.play(d.isBoss ? "explosion_big" : "explosion", volume: d.isBoss ? 1 : 0.8)
             Haptics.shared.kill()
-            if let v = arView, let pt = v.project(p) { onKill?(pt, pts) }
+            if d.isBoss && settings.cinematic && !settings.reduceMotion { slowmo = 0.3 }
+            onKill?(pt, pts)
+            onHit?(HitEvent(point: pt, damage: damage, kill: true, crit: crit, points: pts))
             d.entity.removeFromParent()
             drones.remove(at: i)
         } else {
             logic.hit(d.enemy, killed: false)
             SFX.shared.play("impact", volume: 0.7)
             Haptics.shared.hit()
+            onHit?(HitEvent(point: pt, damage: damage, kill: false, crit: crit, points: 0))
+        }
+        for (id, dmg) in extra {
+            if let j = drones.firstIndex(where: { $0.id == id }) { hitDrone(j, at: drones[j].pos, damage: dmg, crit: false, chainsLeft: 0) }
         }
     }
 
@@ -385,14 +561,7 @@ final class Arena: NSObject, ObservableObject {
         if case .boss = e { boss = true } else { boss = false }
         guard let built = Models.entity(boss ? "d_boss" : "d_scout") else { return }
         let ent = built.0
-        var flat = SIMD3<Float>(cameraFwd.x, 0, cameraFwd.z)
-        if simd_length(flat) < 0.1 { flat = [0, 0, -1] }
-        flat = simd_normalize(flat)
-        let yaw = Float.random(in: -1.2...1.2)
-        let dir = simd_quatf(angle: yaw, axis: [0, 1, 0]).act(flat)
-        let dist = boss ? Float.random(in: 3.4...4.4) : Float.random(in: 2.6...4.2)
-        var c = cameraPos + dir * dist
-        c.y = cameraPos.y + Float.random(in: -0.15...0.5)
+        let c = spot(boss: boss)
         ent.position = c
         ent.scale = SIMD3<Float>(repeating: 0.01)
         world.addChild(ent)
@@ -402,7 +571,30 @@ final class Arena: NSObject, ObservableObject {
                             radius: boss ? 0.5 : Float.random(in: 0.25...0.6), speed: boss ? 0.5 : Float.random(in: 0.7...1.3),
                             fireIn: boss ? 2.0 : Double.random(in: 2.2...3.8), born: now, moveIn: Double.random(in: 3...6), rotors: rotors))
         nextID += 1
-        sparks(at: c, count: Quality.shared.tier.sparkBudget, color: [0.3, 0.95, 0.9])
+        fx.sparks(at: c, count: Quality.shared.sparks, color: [0.3, 0.95, 0.9])
+    }
+
+    /// A place in front of the player (closer than before so drones stay inside a normal room).
+    private func spot(boss: Bool) -> SIMD3<Float> {
+        var flat = SIMD3<Float>(cameraFwd.x, 0, cameraFwd.z)
+        if simd_length(flat) < 0.1 { flat = [0, 0, -1] }
+        flat = simd_normalize(flat)
+        let dir = simd_quatf(angle: Float.random(in: -1.2...1.2), axis: [0, 1, 0]).act(flat)
+        let dist = boss ? Float.random(in: 2.6...3.4) : Float.random(in: 1.9...3.2)
+        var c = cameraPos + dir * dist
+        c.y = cameraPos.y + Float.random(in: -0.15...0.45)
+        return c
+    }
+
+    private func placeAgain() {
+        for i in drones.indices {
+            let c = spot(boss: drones[i].isBoss)
+            drones[i].center = c
+            drones[i].target = c
+        }
+        for o in orbs { o.entity.isEnabled = false }
+        orbPool.append(contentsOf: orbs.map(\.entity))
+        orbs.removeAll()
     }
 
     private func moveDrones(_ dt: Float) {
@@ -410,7 +602,9 @@ final class Arena: NSObject, ObservableObject {
             var d = drones[i]
             let age = Float(now - d.born)
             let s = min(1, age / 0.35)
-            d.entity.scale = SIMD3<Float>(repeating: s * s * (3 - 2 * s))
+            let pop: Float = d.flash > 0 ? 1.08 : 1
+            d.flash = max(0, d.flash - dt)
+            d.entity.scale = SIMD3<Float>(repeating: s * s * (3 - 2 * s) * pop)
             d.phase += dt * d.speed
             d.moveIn -= Double(dt)
             if d.moveIn <= 0 {
@@ -418,15 +612,14 @@ final class Arena: NSObject, ObservableObject {
                 var flat = SIMD3<Float>(d.center.x - cameraPos.x, 0, d.center.z - cameraPos.z)
                 if simd_length(flat) < 0.1 { flat = [0, 0, -1] }
                 let dir = simd_quatf(angle: Float.random(in: -0.7...0.7), axis: [0, 1, 0]).act(simd_normalize(flat))
-                var t = cameraPos + dir * Float.random(in: d.isBoss ? 3.2...4.4 : 2.2...4.2)
-                t.y = cameraPos.y + Float.random(in: -0.2...0.55)
+                var t = cameraPos + dir * Float.random(in: d.isBoss ? 2.6...3.4 : 1.8...3.2)
+                t.y = cameraPos.y + Float.random(in: -0.2...0.5)
                 d.target = t
             }
             d.center += (d.target - d.center) * min(1, dt * 0.6)
             let off = SIMD3<Float>(cos(d.phase) * d.radius, sin(d.phase * 2) * 0.12, sin(d.phase) * d.radius * 0.6)
             let p = d.center + off
             d.entity.position = p
-            // eye (+Z) toward the player
             let to = simd_normalize(cameraPos - p)
             let yaw = atan2(to.x, to.z)
             let pitch = max(-0.5, min(0.5, -asin(max(-1, min(1, to.y)))))
@@ -442,20 +635,42 @@ final class Arena: NSObject, ObservableObject {
         }
     }
 
-    private lazy var orbMat: UnlitMaterial = UnlitMaterial(color: UIColor(red: 1, green: 0.35, blue: 0.1, alpha: 1))
     private lazy var orbMesh: MeshResource = .generateSphere(radius: 0.045)
+
+    private func takeOrb() -> ModelEntity {
+        if let o = orbPool.popLast() { o.isEnabled = true; return o }
+        let o = ModelEntity(mesh: orbMesh, materials: [fx.unlit(Palette.enemyOrb(settings.colorBlind), 1)])
+        world.addChild(o)
+        return o
+    }
+    private func releaseOrb(_ i: Int) {
+        let o = orbs[i].entity
+        o.isEnabled = false
+        orbPool.append(o)
+        orbs.remove(at: i)
+    }
 
     private func shoot(from p: SIMD3<Float>, boss: Bool) {
         let n = boss ? 3 : 1
         for k in 0..<n {
             var aim = cameraPos + SIMD3<Float>(0, -0.05, 0)
             if boss { aim += SIMD3<Float>(Float(k - 1) * 0.35, 0, 0) }
-            let o = ModelEntity(mesh: orbMesh, materials: [orbMat])
+            let o = takeOrb()
             o.position = p
-            world.addChild(o)
-            orbs.append(Orb(entity: o, vel: simd_normalize(aim - p) * (boss ? 2.6 : 2.2), life: 4))
+            orbs.append(Orb(entity: o, vel: simd_normalize(aim - p) * (boss ? 2.4 : 2.0), life: 4, dodged: false))
         }
         SFX.shared.play("drone_shot", volume: 0.55)
+        // callout when the shot comes from behind or the side
+        let to = p - cameraPos
+        let ahead = simd_dot(simd_normalize(to), cameraFwd)
+        if settings.callouts && ahead < 0.1 && now - lastCallout > 2.5 {
+            lastCallout = now
+            let right = simd_normalize(simd_cross(cameraFwd, [0, 1, 0]))
+            let side = simd_dot(to, right)
+            let text = ahead < -0.4 ? T("BEHIND YOU!", "وراك!") : (side > 0 ? T("RIGHT!", "يمينك!") : T("LEFT!", "يسارك!"))
+            onCallout?(text)
+            if settings.spokenCallouts { SFX.shared.say(text) }
+        }
     }
 
     private func moveOrbs(_ dt: Float) {
@@ -464,85 +679,28 @@ final class Arena: NSObject, ObservableObject {
             orbs[i].life -= dt
             let p = orbs[i].entity.position(relativeTo: nil) + orbs[i].vel * dt
             orbs[i].entity.position = p
-            if simd_length(p - cameraPos) < 0.4 {
-                logic.damage(8)
-                SFX.shared.play("tagged_hit", volume: 0.9)
-                Haptics.shared.damage()
-                onDamage?()
-                orbs[i].entity.removeFromParent(); orbs.remove(at: i)
-                hud = state()
-                continue
+            if !orbs[i].dodged && simd_length(p - cameraPos) < 0.4 {
+                if dodgeLeft > 0 {
+                    // dodged: it flies past
+                    orbs[i].dodged = true
+                } else if hurtCooldown <= 0 {
+                    hurtCooldown = 0.25
+                    logic.damage(8)
+                    SFX.shared.play("tagged_hit", volume: 0.9)
+                    Haptics.shared.damage()
+                    vm.hit()
+                    let right = simd_normalize(simd_cross(cameraFwd, [0, 1, 0]))
+                    let from = simd_normalize(-orbs[i].vel)
+                    onDamage?(atan2(Double(simd_dot(from, right)), Double(simd_dot(from, cameraFwd))))
+                    releaseOrb(i)
+                    hud = state()
+                    continue
+                } else {
+                    releaseOrb(i)
+                    continue
+                }
             }
-            if orbs[i].life <= 0 { orbs[i].entity.removeFromParent(); orbs.remove(at: i); continue }
-            i += 1
-        }
-    }
-
-    // MARK: - Effects (pooled budgets from the quality tier)
-
-    private var matCache: [String: UnlitMaterial] = [:]
-    private func unlit(_ c: SIMD3<Float>) -> UnlitMaterial {
-        let k = "\(c.x),\(c.y),\(c.z)"
-        if let m = matCache[k] { return m }
-        let m = UnlitMaterial(color: UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1))
-        matCache[k] = m
-        return m
-    }
-    private lazy var bitMesh: MeshResource = .generateBox(size: 0.014)
-    private lazy var chunkMesh: MeshResource = .generateBox(size: 0.035, cornerRadius: 0.004)
-    private lazy var beamMesh: MeshResource = .generateBox(size: [0.01, 0.01, 1])
-    private lazy var flashMesh: MeshResource = .generateSphere(radius: 0.12)
-    private lazy var darkMat: SimpleMaterial = SimpleMaterial(color: UIColor(white: 0.12, alpha: 1), roughness: 0.5, isMetallic: true)
-
-    private func room(_ n: Int) -> Int { max(0, min(n, Quality.shared.tier.effectsCap - bits.count)) }
-
-    private func addBit(_ e: ModelEntity, at p: SIMD3<Float>, vel: SIMD3<Float>, life: Float, gravity: Bool, grow: Float = 0) {
-        e.position = p
-        world.addChild(e)
-        bits.append(Bit(entity: e, vel: vel, life: life, maxLife: life, gravity: gravity, grow: grow))
-    }
-
-    private func sparks(at p: SIMD3<Float>, count: Int, color: SIMD3<Float>) {
-        let mat = unlit(color)
-        for _ in 0..<room(count) {
-            let v = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -0.3...1), Float.random(in: -1...1))) * Float.random(in: 0.8...2.2)
-            addBit(ModelEntity(mesh: bitMesh, materials: [mat]), at: p, vel: v, life: Float.random(in: 0.25...0.45), gravity: true)
-        }
-    }
-
-    private func explode(at p: SIMD3<Float>, big: Bool) {
-        let f = ModelEntity(mesh: flashMesh, materials: [unlit([1, 0.7, 0.3])])
-        addBit(f, at: p, vel: .zero, life: 0.18, gravity: false, grow: big ? 9 : 5)
-        sparks(at: p, count: Quality.shared.tier.sparkBudget * (big ? 2 : 1), color: [1, 0.55, 0.15])
-        for _ in 0..<room(big ? 10 : 6) {
-            let v = simd_normalize(SIMD3<Float>(Float.random(in: -1...1), Float.random(in: 0...1), Float.random(in: -1...1))) * Float.random(in: 0.6...1.6)
-            addBit(ModelEntity(mesh: chunkMesh, materials: [darkMat]), at: p, vel: v, life: Float.random(in: 0.6...0.9), gravity: true)
-        }
-    }
-
-    private func beam(from a: SIMD3<Float>, to b: SIMD3<Float>) {
-        let d = b - a
-        let len = simd_length(d)
-        guard len > 0.01 else { return }
-        let e = ModelEntity(mesh: beamMesh, materials: [unlit(skin.core)])
-        e.orientation = simd_quatf(from: [0, 0, 1], to: d / len)
-        e.scale = [1, 1, len]
-        addBit(e, at: (a + b) / 2, vel: .zero, life: 0.08, gravity: false)
-    }
-
-    private func updateBits(_ dt: Float) {
-        var i = 0
-        while i < bits.count {
-            bits[i].life -= dt
-            if bits[i].life <= 0 { bits[i].entity.removeFromParent(); bits.remove(at: i); continue }
-            var b = bits[i]
-            if b.gravity { b.vel.y -= 4.5 * dt }
-            if b.vel != .zero { b.entity.position += b.vel * dt }
-            let k = b.life / b.maxLife
-            if b.grow > 0 { b.entity.scale = SIMD3<Float>(repeating: 0.3 + (1 - k) * b.grow * 0.2) }
-            else if b.gravity { b.entity.scale = SIMD3<Float>(repeating: max(0.2, k)) }
-            else { b.entity.scale.x = k; b.entity.scale.y = k }
-            bits[i] = b
+            if orbs[i].life <= 0 { releaseOrb(i); continue }
             i += 1
         }
     }
