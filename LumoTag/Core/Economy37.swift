@@ -5,8 +5,9 @@ import StoreKit
 extension ProfileStore {
     @discardableResult
     func buyCosmetic(_ id: String, price: Int) -> Bool {
-        guard let c = Cosmetics.item(id), !profile.ownsCos(id), price > 0, profile.sparks >= price, c.cat != .title else { return false }
-        update { $0.sparks -= price; $0.cos.append(id) }
+        guard let c = Cosmetics.item(id), !profile.ownsCos(id), price > 0, profile.sparks >= price, c.cat != .title,
+              profile.level >= c.unlockLevel else { return false }
+        update { $0.addSparks(-price, "cosmetic"); $0.cos.append(id) }
         return true
     }
 
@@ -28,10 +29,10 @@ extension ProfileStore {
     func buyBundle(_ b: Bundle37) -> Bool {
         guard profile.sparks >= b.price, !bundleOwned(b) else { return false }
         update { p in
-            p.sparks -= b.price
+            p.addSparks(-b.price, "bundle")
             if let w = b.weapon, !p.ownedWeapons.contains(w) { p.ownedWeapons.append(w) }
             for i in b.items where !p.cos.contains(i) { p.cos.append(i) }
-            p.sparks += b.sparksBonus
+            p.addSparks(b.sparksBonus, "bundle")
         }
         return true
     }
@@ -46,7 +47,7 @@ extension ProfileStore {
         guard allowed, count > 0, profile.sparks >= cost else { return nil }
         var out: [CrateResult] = []
         update { p in
-            p.sparks -= cost
+            p.addSparks(-cost, "crate")
             for _ in 0..<count { out.append(Crates.open(c, &p, u: random(), pick: random())) }
         }
         return out
@@ -57,7 +58,7 @@ extension ProfileStore {
         guard allowed, count > 0, profile.sparks >= cost else { return nil }
         var out: [(segment: Int, result: CrateResult?, sparks: Int, shards: Int)] = []
         update { p in
-            p.sparks -= cost
+            p.addSparks(-cost, "premium")
             for _ in 0..<count { out.append(PremiumSpin.spin(&p, u: random(), pick: random())) }
         }
         return out
@@ -69,6 +70,7 @@ extension ProfileStore {
         var lp = 0
         update { p in
             lp = League.apply(r, to: &p.league, weekend: weekend)
+            Missions.apply(r, to: &p)
             Self.paySeason(&p)
             for t in Cosmetics.earnedTitles(p) where !p.cos.contains(t) && !Cosmetics.isDefault(t) { p.cos.append(t) }
         }
@@ -81,7 +83,7 @@ extension ProfileStore {
         let key = "paid-" + p.league.season
         guard !p.league.claimed.contains(key) else { return }
         let (sparks, item) = League.seasonReward(t)
-        p.sparks += sparks
+        p.addSparks(sparks, "season")
         if let i = item, !p.cos.contains(i) { p.cos.append(i) }
         p.league.claimed.append(key)
         p.league.lastSeasonTier = nil

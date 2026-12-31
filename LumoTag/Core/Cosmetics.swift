@@ -4,7 +4,7 @@ import SwiftUI
 /// Build 37 cosmetics catalogue (no images needed: every item draws itself from its colours / symbol).
 struct Cosmetic: Identifiable, Equatable {
     enum Cat: String, CaseIterable, Codable, Identifiable {
-        case beam, hit, kill, muzzle, background, frame, avatar, card, emote, glove, charm, title
+        case beam, hit, kill, muzzle, background, frame, avatar, card, emote, glove, charm, title, flag
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -20,6 +20,7 @@ struct Cosmetic: Identifiable, Equatable {
             case .glove: return T("Gloves", "القفازات")
             case .charm: return T("Charms", "التعليقات")
             case .title: return T("Titles", "الألقاب")
+            case .flag: return T("Flags", "الأعلام")
             }
         }
         var icon: String {
@@ -36,6 +37,7 @@ struct Cosmetic: Identifiable, Equatable {
             case .glove: return "hand.raised.fill"
             case .charm: return "star.circle.fill"
             case .title: return "textformat"
+            case .flag: return "flag.fill"
             }
         }
     }
@@ -50,15 +52,24 @@ struct Cosmetic: Identifiable, Equatable {
     let c2: UInt32
     let symbol: String
     let source: Source
-    var name: String { T(nameEN, nameAR) }
+    var name: String { cat == .flag ? Flags38.name(String(id.dropFirst(5))) : T(nameEN, nameAR) }
     var color: Color { Color(hex: c1) }
     var color2: Color { Color(hex: c2) }
     var rgb: SIMD3<Float> { SIMD3<Float>(Float((c1 >> 16) & 0xFF) / 255, Float((c1 >> 8) & 0xFF) / 255, Float(c1 & 0xFF) / 255) }
     var animated: Bool { rarity == .mythic || (cat == .background && rarity >= .epic) }
     /// Sparks price in the store (0 = not sold: crates, league or level only).
-    var price: Int { source == .store && rarity != .mythic ? rarity.price : 0 }
+    var price: Int { source == .store && rarity != .mythic && cat != .flag ? rarity.price : 0 }
     var sellable: Bool { price > 0 }
-    var inCrates: Bool { cat != .title && source != .league }
+    var inCrates: Bool { cat != .title && cat != .flag && source != .league }
+    /// Build 38: rarer store items need a player level first.
+    var unlockLevel: Int {
+        guard source == .store else { return 0 }
+        switch rarity {
+        case .legendary: return 15
+        case .epic: return 6
+        default: return 0
+        }
+    }
 }
 
 enum Cosmetics {
@@ -69,7 +80,13 @@ enum Cosmetics {
         }
     }
 
-    static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles].flatMap { $0 }
+    static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles, flags].flatMap { $0 }
+    /// Build 38 (owner 12:05 PST): country flags (UN member states, neutral), free to pick; shown on the player card and
+    /// as a charm on the weapon. Names come from the phone's own region names in the game language.
+    static let flags: [Cosmetic] = Flags38.codes.map { code in
+        Cosmetic(id: "flag." + code, cat: .flag, nameEN: Flags38.name(code), nameAR: Flags38.name(code), rarity: .common,
+                 c1: 0xFFFFFF, c2: 0x14181C, symbol: Flags38.emoji(code), source: .level)
+    }
 
     static let beams = make(.beam, [
         ("Weapon default", "لون السلاح", .common, 0x45E6D6, 0xFFFFFF, "line.diagonal"),
@@ -218,15 +235,17 @@ enum Cosmetics {
         ("Camo Green", "مموّه أخضر", .common, 0x4A5A2A, 0x1A2A0A, "hand.raised.fill"),
         ("Molten", "منصهر", .mythic, 0xFF6A2B, 0xFFE14A, "hand.raised.fill"),
     ])
+    /// Build 38 (owner 12:05 PST): medals / charms are space-themed (planets, stars, rockets, galaxies). Drawn by
+    /// SpaceArt from the symbol key.
     static let charms = make(.charm, [
-        ("None", "بدون", .common, 0x9AA8B2, 0x14181C, "circle.slash"), ("Star", "نجمة", .common, 0xFFE14A, 0x2A2208, "star.fill"),
-        ("Moon", "هلال", .common, 0x9FF4FF, 0x0A1E2A, "moon.fill"), ("Bolt", "صاعقة", .rare, 0x45E6D6, 0x0A2A2A, "bolt.fill"),
-        ("Heart", "قلب", .common, 0xFF5FA8, 0x2A0A1A, "heart.fill"), ("Crown", "تاج", .epic, 0xFFC94A, 0x2A1E08, "crown.fill"),
-        ("Flame", "لهب", .rare, 0xFF6A2B, 0x2A1208, "flame.fill"), ("Leaf", "ورقة", .common, 0x5BFF6A, 0x0A2A0E, "leaf.fill"),
-        ("Key", "مفتاح", .rare, 0xC9A36A, 0x2A1E10, "key.fill"), ("Bell", "جرس", .rare, 0xFFC94A, 0x2A1E08, "bell.fill"),
-        ("Anchor", "مرساة", .common, 0x3F9EFF, 0x081A2A, "anchor"), ("Note", "نوتة", .rare, 0xA86BFF, 0x14082A, "music.note"),
-        ("Paw", "مخلب", .common, 0xF2C98A, 0x2A2010, "pawprint.fill"), ("Dice", "زار", .epic, 0xFFFFFF, 0x3A3A3A, "dice.fill"),
-        ("Lion", "أسد", .legendary, 0xE8B04A, 0x10306E, "pawprint.circle.fill"), ("Eye of Ishtar", "عين عشتار", .mythic, 0xFF4F7A, 0x45E6D6, "eye.circle.fill"),
+        ("None", "بدون", .common, 0x9AA8B2, 0x14181C, "none"), ("Red Planet", "الكوكب الأحمر", .common, 0xE2553A, 0x5A1E12, "planet"),
+        ("Ringed Giant", "العملاق ذو الحلقات", .rare, 0xE8C27A, 0x7A5A2A, "ringed"), ("Crescent Moon", "هلال", .common, 0xDDE6F0, 0x3A4656, "moon"),
+        ("North Star", "النجم القطبي", .common, 0xFFE9A0, 0xFFB43C, "star"), ("Rocket", "صاروخ", .rare, 0xF2F4F8, 0xFF5A3C, "rocket"),
+        ("Spiral Galaxy", "مجرة حلزونية", .epic, 0xB98CFF, 0x3FD8FF, "galaxy"), ("Comet", "مذنب", .rare, 0x9FE8FF, 0x2F7BFF, "comet"),
+        ("Astronaut", "رائد فضاء", .rare, 0xF4F6FA, 0xFFB43C, "astronaut"), ("Satellite", "قمر صناعي", .common, 0xC9D2D8, 0x2F7BFF, "satellite"),
+        ("UFO", "صحن طائر", .rare, 0x7CFFB0, 0x3A4656, "ufo"), ("Constellation", "كوكبة", .common, 0xFFFFFF, 0x1A2450, "constellation"),
+        ("Nebula", "سديم", .epic, 0xFF6FCF, 0x5A3CFF, "nebula"), ("Black Hole", "ثقب أسود", .legendary, 0x2A1450, 0xFFB43C, "blackhole"),
+        ("Supernova", "مستعر أعظم", .legendary, 0xFFF4C8, 0xFF5A3C, "supernova"), ("Star of Babylon", "نجمة بابل", .mythic, 0xFFC94A, 0x45E6D6, "babylonstar"),
     ])
     static let titles = make(.title, [
         ("Rookie", "مبتدئ", .common, 0x9AA8B2, 0, "textformat"), ("Drone Hunter", "صياد الدرونات", .common, 0x45E6D6, 0, "scope"),
@@ -297,6 +316,8 @@ struct CrateResult: Equatable, Identifiable {
     let duplicate: Bool
     let shards: Int
     var name: String {
+        if reward.hasPrefix("sparks:") { return "+" + String(reward.dropFirst(7)) + " " + T("Sparks", "شرارة") }
+        if reward.hasPrefix("shards:") { return "+" + String(reward.dropFirst(7)) + " " + T("shards", "شظية") }
         if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             return Catalog.weapon(k.first ?? "vex").name + " · " + Catalog.skin(k.last ?? "factory").name
@@ -306,14 +327,18 @@ struct CrateResult: Equatable, Identifiable {
 }
 
 enum Crates {
+    /// Build 38 (owner 12:12 PST: "crates give you everything"): mostly Common / Rare items or a small Sparks / shards
+    /// drop, Legendary and Mythic truly rare, slower pity, every item in the game in the pools. Odds always shown.
     static let all: [CrateDef] = [
-        CrateDef(id: "standard", nameEN: "STANDARD CRATE", nameAR: "صندوق عادي", price: 500,
-                 odds: [.common: 60, .rare: 30, .epic: 8.5, .legendary: 1.4, .mythic: 0.1], pityEpic: 10, pityLegendary: nil, tint: 0x9FB3BF),
-        CrateDef(id: "premium", nameEN: "PREMIUM CRATE", nameAR: "صندوق مميز", price: 1_500,
-                 odds: [.rare: 60, .epic: 30, .legendary: 9, .mythic: 1], pityEpic: 10, pityLegendary: 40, tint: 0xB77CFF),
-        CrateDef(id: "legendary", nameEN: "LEGENDARY CRATE", nameAR: "صندوق أسطوري", price: 4_000,
-                 odds: [.epic: 70, .legendary: 26, .mythic: 4], pityEpic: nil, pityLegendary: 10, tint: 0xFFB43C),
+        CrateDef(id: "standard", nameEN: "STANDARD CRATE", nameAR: "صندوق عادي", price: 900,
+                 odds: [.common: 72, .rare: 24, .epic: 3.4, .legendary: 0.55, .mythic: 0.05], pityEpic: 30, pityLegendary: nil, tint: 0x9FB3BF),
+        CrateDef(id: "premium", nameEN: "PREMIUM CRATE", nameAR: "صندوق مميز", price: 3_000,
+                 odds: [.common: 38, .rare: 47, .epic: 12.4, .legendary: 2.3, .mythic: 0.3], pityEpic: 20, pityLegendary: 90, tint: 0xB77CFF),
+        CrateDef(id: "legendary", nameEN: "LEGENDARY CRATE", nameAR: "صندوق أسطوري", price: 8_000,
+                 odds: [.rare: 52, .epic: 38, .legendary: 9, .mythic: 1], pityEpic: nil, pityLegendary: 35, tint: 0xFFB43C),
     ]
+    /// Share of Common / Rare rolls that give a small Sparks or shards drop instead of an item (shown with the odds).
+    static let fillerShare: Double = 0.35
     static func crate(_ id: String) -> CrateDef { all.first { $0.id == id } ?? all[0] }
 
     /// Rarity of a weapon skin when it drops from a crate.
@@ -371,11 +396,19 @@ enum Crates {
         if let n = c.pityLegendary, sinceL >= n { r = max(r, .legendary) } else if let n = c.pityEpic, sinceE >= n { r = max(r, .epic) }
         p.pity[ke] = r >= .epic ? 0 : sinceE
         p.pity[kl] = r >= .legendary ? 0 : sinceL
+        p.crates += 1
+        // small drops instead of an item on part of the Common / Rare rolls
+        let f = (pick * 7.13).truncatingRemainder(dividingBy: 1)
+        if r <= .rare && f < fillerShare {
+            let sparksDrop = f < fillerShare / 2
+            let n = sparksDrop ? (r == .rare ? 250 : 80 + Int(f * 400)) : (r == .rare ? 60 : 15 + Int(f * 60))
+            if sparksDrop { p.addSparks(n, "crate") } else { p.shards += n }
+            return CrateResult(rarity: r, reward: (sparksDrop ? "sparks:" : "shards:") + String(n), duplicate: false, shards: sparksDrop ? 0 : n)
+        }
         var rr = r
         var list = pool(rr)
         while list.isEmpty, rr != .common { rr = Rarity.allCases[rr.rank - 1]; list = pool(rr) }
         let reward = list.isEmpty ? "title.default" : list[min(list.count - 1, Int(pick * Double(list.count)))]
-        p.crates += 1
         if owns(p, reward) {
             p.shards += r.shards
             return CrateResult(rarity: r, reward: reward, duplicate: true, shards: r.shards)
@@ -385,17 +418,17 @@ enum Crates {
     }
 
     /// Shard shop: any store cosmetic for shards (price = Sparks price / 4), Mythics for 3,000.
-    static func shardPrice(_ c: Cosmetic) -> Int { c.rarity == .mythic ? 3_000 : max(60, c.rarity.price / 4) }
+    static func shardPrice(_ c: Cosmetic) -> Int { c.rarity == .mythic ? 9_000 : max(90, c.rarity.price / 6) }
 }
 
 // MARK: - Premium spin (paid with Sparks; odds on the wheel)
 
 enum PremiumSpin {
     enum Prize: Equatable { case sparks(Int), shards(Int), item(Rarity) }
-    static let price = 300
-    static let priceFive = 1_350
-    static let segments: [Prize] = [.sparks(200), .item(.rare), .sparks(500), .item(.epic), .shards(300), .item(.legendary), .sparks(2_000), .item(.mythic)]
-    static let weights: [Double] = [30, 25, 20, 12, 8, 3.5, 1.2, 0.3]
+    static let price = 700
+    static let priceFive = 3_150
+    static let segments: [Prize] = [.sparks(150), .item(.rare), .sparks(400), .item(.epic), .shards(150), .item(.legendary), .sparks(2_000), .item(.mythic)]
+    static let weights: [Double] = [34, 27, 20, 11, 6, 1.6, 0.35, 0.05]
     static var count: Int { segments.count }
     static func pick(_ u: Double) -> Int {
         let total = weights.reduce(0, +)
@@ -424,7 +457,7 @@ enum PremiumSpin {
     static func spin(_ p: inout Profile, u: Double, pick: Double) -> (segment: Int, result: CrateResult?, sparks: Int, shards: Int) {
         let i = self.pick(u)
         switch segments[i] {
-        case .sparks(let n): p.sparks += n; return (i, nil, n, 0)
+        case .sparks(let n): p.addSparks(n, "premium"); return (i, nil, n, 0)
         case .shards(let n): p.shards += n; return (i, nil, 0, n)
         case .item(let r):
             var list = Crates.pool(r).filter { !Crates.owns(p, $0) }
@@ -463,7 +496,7 @@ enum StoreRotation {
     /// Six Featured items for the day; slot 0 carries the daily discount (20-40 %).
     static func featured(_ d: Date = Date()) -> (items: [Cosmetic], discount: Int) {
         var g = Seeded(s: UInt64(max(0, dayIndex(d))) &* 2_654_435_761 &+ 97)
-        let pool = Cosmetics.all.filter(\.sellable)
+        let pool = Cosmetics.all.filter { $0.sellable && $0.rarity < .legendary }
         var picked: [Cosmetic] = []
         var guardN = 0
         while picked.count < 6 && guardN < 200 {
@@ -476,6 +509,44 @@ enum StoreRotation {
     }
 
     static func price(_ c: Cosmetic, discount: Int) -> Int { max(50, c.price * (100 - discount) / 100 / 10 * 10) }
+
+    /// Build 38: each category sells only today's picks (seeded by the UTC day, the same for everyone). Legendary items
+    /// are never in the daily picks: they come as this week's limited items, from crates or the Shard shop.
+    static func daily(_ cat: Cosmetic.Cat, count: Int = 6, _ d: Date = Date()) -> [Cosmetic] {
+        let pool = Cosmetics.list(cat).filter { $0.sellable && $0.rarity < .legendary }
+        guard !pool.isEmpty else { return [] }
+        var g = Seeded(s: UInt64(max(0, dayIndex(d))) &* 40_503 &+ UInt64(Cosmetic.Cat.allCases.firstIndex(of: cat) ?? 0) &* 977 &+ 13)
+        var out: [Cosmetic] = []
+        var n = 0
+        while out.count < min(count, pool.count) && n < 300 {
+            n += 1
+            let c = pool[min(pool.count - 1, Int(g.next() * Double(pool.count)))]
+            if !out.contains(c) { out.append(c) }
+        }
+        return out
+    }
+
+    /// Three Legendary items on sale only this week (Monday 00:00 UTC to Sunday 24:00).
+    static func weeklyLimited(_ d: Date = Date()) -> [Cosmetic] {
+        let pool = Cosmetics.all.filter { $0.sellable && $0.rarity == .legendary }
+        guard !pool.isEmpty else { return [] }
+        var g = Seeded(s: UInt64(max(0, weekIndex(d))) &* 7_919 &+ 31)
+        var out: [Cosmetic] = []
+        var n = 0
+        while out.count < min(3, pool.count) && n < 200 {
+            n += 1
+            let c = pool[min(pool.count - 1, Int(g.next() * Double(pool.count)))]
+            if !out.contains(c) { out.append(c) }
+        }
+        return out
+    }
+
+    /// Whether a store item can be bought today (rotation + weekly limited).
+    static func onSale(_ c: Cosmetic, _ d: Date = Date()) -> Bool {
+        guard c.sellable else { return false }
+        if c.rarity == .legendary { return weeklyLimited(d).contains(c) }
+        return daily(c.cat, count: 6, d).contains(c) || featured(d).items.contains(c)
+    }
 }
 
 /// Fixed bundles (Sparks). A bundle gives everything not owned yet; its price never pretends a "was" price.
@@ -489,10 +560,10 @@ struct Bundle37: Identifiable {
     let sparksBonus: Int
     var name: String { T(nameEN, nameAR) }
     static let all: [Bundle37] = [
-        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 2_400, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
-        Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 4_800, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
-        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 7_500, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
-        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 12_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
+        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 22_000, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
+        Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 32_000, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
+        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 95_000, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
+        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 260_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
     ]
 }
 

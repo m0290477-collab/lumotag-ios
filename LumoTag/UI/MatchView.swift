@@ -38,6 +38,11 @@ struct MatchView: View {
     @State private var callout: String?
     @State private var configured = false
     @State private var bloom = false
+    // build 38
+    @State private var aiming = false
+    @State private var caption: String?
+    /// First-match tutorial: 0 fire, 1 dodge, 2 zoom, 3 done (-1 = not shown).
+    @State private var tut = -1
 
     init(mode: GameMode, preview: Bool = false, weapon: Weapon? = nil, skin: Skin? = nil, startPhase: Phase = .gate) {
         self.mode = mode
@@ -51,21 +56,34 @@ struct MatchView: View {
         let s = store.profile.settings
         GeometryReader { g in
             ZStack {
-                if Arena.arAvailable && !preview {
-                    if configured { ARContainer(arena: arena).ignoresSafeArea() } else { Color.black.ignoresSafeArea() }
-                } else {
-                    Backdrop(name: "room_preview")
-                    if preview { PreviewDrones(size: g.size) }
+                Group {
+                    if Arena.arAvailable && !preview {
+                        if configured { ARContainer(arena: arena).ignoresSafeArea() } else { Color.black.ignoresSafeArea() }
+                    } else {
+                        ZStack {
+                            Backdrop(name: "room_preview")
+                            if preview { PreviewDrones(size: g.size) }
+                        }
+                    }
+                }
+                // build 38 zoom: the whole camera view scales around the crosshair (the hit ray is unchanged)
+                .scaleEffect(zoomNow, anchor: .center)
+                .animation(.easeOut(duration: 0.18), value: aiming)
+                .clipped()
+                if aiming && arena.logic.weapon.scoped && phase == .playing {
+                    ScopeOverlay(range: arena.range, tint: arena.logic.weapon.beamColor).transition(.opacity)
                 }
                 if phase != .gate && phase != .noCamera {
                     MatchHUD(hud: arena.hud, mode: mode, settings: s, tags: preview ? PreviewDrones.tags(g.size) : arena.tags,
-                             countdown: phase == .countdown ? count : nil, bloom: bloom,
-                             onFire: { down in arena.setTrigger(down && phase == .playing); if down { pulseBloom() } },
-                             onReload: { arena.tapReload() },
+                             countdown: phase == .countdown ? count : nil, bloom: bloom, zoom: zoomNow, aiming: aiming,
+                             scoped: aiming && arena.logic.weapon.scoped,
+                             onFire: { down in arena.setTrigger(down && phase == .playing); if down { pulseBloom(); tutorialDid(0) } },
+                             onReload: { setAim(false); arena.tapReload() },
                              onPause: { pause() },
-                             onDodge: { arena.dodge() },
-                             onSwitch: { arena.switchWeapon() },
-                             onInspect: { arena.inspect() })
+                             onDodge: { arena.dodge(); tutorialDid(1) },
+                             onSwitch: { setAim(false); arena.switchWeapon() },
+                             onInspect: { arena.inspect() },
+                             onZoom: { setAim(!aiming); tutorialDid(2) })
                     ForEach(floaters) { f in FloatText(text: f.text, color: f.color, small: f.small).position(f.point) }
                     if let m = marker, s.hitMarker != 2 {
                         HitMarker(kill: m.kill, ring: s.hitMarker == 1).id(markerID).position(x: g.size.width / 2, y: g.size.height / 2)
@@ -82,6 +100,16 @@ struct MatchView: View {
                         TrackingBanner(text: arena.tracking.text) { arena.recalibrate() }
                             .position(x: g.size.width / 2, y: g.size.height * 0.2)
                     }
+                    if let c = caption {
+                        Text(c).font(Theme.label(13, .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(Color.black.opacity(0.6)))
+                            .position(x: g.size.width / 2, y: g.size.height * 0.84)
+                            .accessibilityIdentifier("hud.caption")
+                    }
+                    if tut >= 0 && tut < 3 && phase == .playing {
+                        TutorialBanner(step: tut) { endTutorial() }
+                            .position(x: g.size.width / 2, y: g.size.height * 0.2)
+                    }
                     if s.showFPS {
                         Text("\(arena.fps) FPS").font(Theme.number(11)).foregroundStyle(Theme.text.opacity(0.8))
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Color.black.opacity(0.45)))
@@ -89,7 +117,7 @@ struct MatchView: View {
                     }
                 }
                 if phase == .gate {
-                    GateView(mode: mode, progress: gateProgress).transition(.opacity)
+                    LoadingView38(mode: mode, weapon: arena.logic.weapon, skin: arena.skin.id, progress: gateProgress).transition(.opacity)
                 }
                 if phase == .paused {
                     PauseSheet(resume: resume, quit: quit, editHUD: { phase = .editor }, recalibrate: { arena.recalibrate(); resume() })
@@ -159,6 +187,10 @@ struct MatchView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if callout == text { withAnimation { callout = nil } } }
         }
         arena.onInterrupted = { pauseForSystem() }
+        arena.onCaption = { text in
+            withAnimation(.easeOut(duration: 0.15)) { caption = text }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { if caption == text { withAnimation { caption = nil } } }
+        }
         arena.onOver = { finish() }
         configured = true
         arena.start()
@@ -199,11 +231,34 @@ struct MatchView: View {
                 if i < 3 { count = 3 - i; Haptics.shared.tick() } else {
                     phase = .playing
                     arena.begin()
+                    if !store.profile.tutorialSeen { tut = 0 }
                     if store.profile.settings.musicInMatch { SFX.shared.playMusic(mode == .bossRush ? "music_boss" : "music_match") }
                     Haptics.shared.reward()
                 }
             }
         }
+    }
+
+    private var zoomNow: CGFloat { aiming ? CGFloat(arena.logic.weapon.zoom) : 1 }
+
+    private func setAim(_ on: Bool) {
+        let v = on && phase == .playing
+        guard v != aiming else { return }
+        aiming = v
+        arena.setAim(v)
+        Haptics.shared.tick()
+    }
+
+    /// The tutorial moves on when the player does the step (fire, dodge, zoom).
+    private func tutorialDid(_ step: Int) {
+        guard tut == step else { return }
+        withAnimation(.spring(duration: 0.35)) { tut += 1 }
+        if tut >= 3 { endTutorial() }
+    }
+
+    private func endTutorial() {
+        withAnimation { tut = 3 }
+        store.update { $0.tutorialSeen = true }
     }
 
     private func pauseForSystem() {
@@ -215,6 +270,7 @@ struct MatchView: View {
 
     private func pause() {
         guard phase == .playing else { return }
+        setAim(false)
         arena.setPaused(true)
         phase = .paused
     }
@@ -352,27 +408,37 @@ struct MatchHUD: View {
     let tags: [DroneTag]
     let countdown: Int?
     var bloom = false
+    var zoom: CGFloat = 1
+    var aiming = false
+    var scoped = false
     let onFire: (Bool) -> Void
     let onReload: () -> Void
     let onPause: () -> Void
     var onDodge: () -> Void = {}
     var onSwitch: () -> Void = {}
     var onInspect: () -> Void = {}
+    var onZoom: () -> Void = {}
 
     var body: some View {
         GeometryReader { g in
             let layout = HUD37.layout(settings, size: g.size)
             let k = g.size.height / 390 * CGFloat(settings.hudSize)
+            let cx = g.size.width / 2, cy = g.size.height / 2
             ZStack {
                 if !settings.minimalHUD && settings.enemyTags {
-                    ForEach(tags.filter { !$0.offscreen }) { t in TagView(tag: t, danger: Palette.danger(settings.colorBlind)).position(x: t.point.x + 30, y: t.point.y - 14) }
+                    ForEach(tags.filter { !$0.offscreen }) { t in
+                        TagView(tag: t, danger: Palette.danger(settings.colorBlind))
+                            .position(x: cx + (t.point.x - cx) * zoom + 30, y: cy + (t.point.y - cy) * zoom - 14)
+                    }
                 }
                 if settings.offscreenArrows {
                     ForEach(tags.filter(\.offscreen)) { t in EdgeArrow(tag: t, size: g.size, color: t.boss ? Palette.danger(settings.colorBlind) : Theme.amberHot) }
                 }
-                Crosshair(style: settings.crosshair, color: CrossColors.color(settings.crossColor), size: CGFloat(settings.crossSize), bloom: bloom)
-                    .position(x: g.size.width / 2, y: g.size.height / 2)
-                    .onTapGesture(count: 2) { onInspect() }
+                if !scoped {
+                    Crosshair(style: settings.crosshair, color: CrossColors.color(settings.crossColor), size: CGFloat(settings.crossSize), bloom: bloom)
+                        .position(x: g.size.width / 2, y: g.size.height / 2)
+                        .onTapGesture(count: 2) { onInspect() }
+                }
                 if hud.overheated || (hud.reloading && !hud.overheats) || (hud.ammo == 0 && !hud.overheats) {
                     Text(hud.overheated ? T("OVERHEATED", "سخن السلاح") : T("RECHARGING", "شحن"))
                         .font(Theme.label(13, .bold)).foregroundStyle(hud.overheated ? Palette.danger(settings.colorBlind) : Theme.amberHot)
@@ -383,8 +449,8 @@ struct MatchHUD: View {
                 }
                 ForEach(HUDControl.allCases) { c in
                     if let it = layout[c], it.shown, !(settings.minimalHUD && c == .radar) {
-                        HUDControlView(control: c, hud: hud, mode: mode, settings: settings, tags: tags, countdown: countdown,
-                                       onFire: onFire, onReload: onReload, onPause: onPause, onDodge: onDodge, onSwitch: onSwitch)
+                        HUDControlView(control: c, hud: hud, mode: mode, settings: settings, tags: tags, countdown: countdown, aiming: aiming,
+                                       onFire: onFire, onReload: onReload, onPause: onPause, onDodge: onDodge, onSwitch: onSwitch, onZoom: onZoom)
                             .scaleEffect(CGFloat(it.scale) * k * (c == .fire || c == .fire2 ? CGFloat(settings.fireSize) : 1))
                             .opacity(it.opacity * settings.hudOpacity)
                             .position(x: CGFloat(it.x) * g.size.width, y: CGFloat(it.y) * g.size.height)
@@ -404,12 +470,14 @@ struct HUDControlView: View {
     let settings: GameSettings
     var tags: [DroneTag] = []
     var countdown: Int?
+    var aiming = false
     var editing = false
     var onFire: (Bool) -> Void = { _ in }
     var onReload: () -> Void = {}
     var onPause: () -> Void = {}
     var onDodge: () -> Void = {}
     var onSwitch: () -> Void = {}
+    var onZoom: () -> Void = {}
 
     var body: some View {
         let b = control.base
@@ -440,6 +508,10 @@ struct HUDControlView: View {
                 RoundIcon(symbol: "arrow.triangle.2.circlepath", tint: hud.canSwitch || editing ? Theme.amberHot : Theme.dim)
                     .onTapGesture { if !editing { onSwitch() } }
                     .accessibilityIdentifier("hud.switch")
+            case .zoom:
+                RoundIcon(symbol: aiming ? "scope" : "plus.magnifyingglass", tint: aiming ? Theme.amberHot : Theme.teal)
+                    .onTapGesture { if !editing { onZoom() } }
+                    .accessibilityIdentifier("hud.zoom")
             }
         }
         .frame(width: b.width, height: b.height)

@@ -282,7 +282,7 @@ struct BackButton: View {
     var body: some View {
         Button(action: { Haptics.shared.ui(); action() }) {
             HStack(spacing: 16) {
-                Image(systemName: L.isAR ? "chevron.right.2" : "chevron.left.2")
+                Image(systemName: L.isRTL ? "chevron.right.2" : "chevron.left.2")
                     .font(.system(size: 22, weight: .heavy))
                     .foregroundStyle(Theme.amber)
                     .frame(width: 58, height: 44)

@@ -107,7 +107,7 @@ final class SFX {
         DispatchQueue.main.async {
             if self.speech.isSpeaking { return }
             let u = AVSpeechUtterance(string: text)
-            u.voice = AVSpeechSynthesisVoice(language: L.isAR ? "ar-SA" : "en-US")
+            u.voice = AVSpeechSynthesisVoice(language: L.current.voiceCode)
             u.rate = 0.55
             u.volume = max(0, min(1, self.voiceVolume * self.master))
             self.speech.speak(u)

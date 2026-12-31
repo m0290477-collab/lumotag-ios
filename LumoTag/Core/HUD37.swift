@@ -3,7 +3,7 @@ import SwiftUI
 /// Build 37 HUD layout editor model: every in-match control can be moved, resized and faded; layouts are saved
 /// per screen size; Reset and a left-handed preset. Pure (unit-tested); MatchHUD and HUDEditorView draw from it.
 enum HUDControl: String, CaseIterable, Identifiable, Codable {
-    case health, score, pause, radar, ammo, reload, fire, fire2, dodge, switchW
+    case health, score, pause, radar, ammo, reload, fire, fire2, dodge, switchW, zoom
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum HUDControl: String, CaseIterable, Identifiable, Codable {
         case .fire2: return T("Second fire", "إطلاق ثاني")
         case .dodge: return T("Dodge", "تفادي")
         case .switchW: return T("Switch weapon", "تبديل السلاح")
+        case .zoom: return T("Zoom", "زوم")
         }
     }
     /// Size of the control in points at scale 1 (on a 390-pt-tall landscape phone).
@@ -32,10 +33,11 @@ enum HUDControl: String, CaseIterable, Identifiable, Codable {
         case .fire2: return CGSize(width: 84, height: 84)
         case .dodge: return CGSize(width: 62, height: 62)
         case .switchW: return CGSize(width: 58, height: 58)
+        case .zoom: return CGSize(width: 58, height: 58)
         }
     }
     /// Buttons the player presses (the rest are read-outs).
-    var pressable: Bool { [.pause, .reload, .fire, .fire2, .dodge, .switchW, .ammo].contains(self) }
+    var pressable: Bool { [.pause, .reload, .fire, .fire2, .dodge, .switchW, .ammo, .zoom].contains(self) }
 }
 
 enum HUD37 {
@@ -50,6 +52,7 @@ enum HUD37 {
         .fire2: HUDItem(x: 0.1, y: 0.6),
         .dodge: HUDItem(x: 0.775, y: 0.87),
         .switchW: HUDItem(x: 0.905, y: 0.45),
+        .zoom: HUDItem(x: 0.775, y: 0.62),
     ]
 
     static func key(_ size: CGSize) -> String { "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))" }

@@ -31,7 +31,7 @@ targets:
           NSAllowsArbitraryLoads: false
         CFBundleName: LumoTag
         CFBundleDevelopmentRegion: en
-        CFBundleLocalizations: [en, ar]
+        CFBundleLocalizations: [en, ar, id, ja, ru, de, fr, it, zh-Hans, zh-Hant, ko, vi, pl, ms, ur, bn]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

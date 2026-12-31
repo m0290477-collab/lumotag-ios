@@ -12,7 +12,7 @@ import UIKit
 /// The viewmodel placement (where the gun sits on screen) is baked with the arms: Resources/viewmodel37.json.
 enum Hands37 {
     enum Hold { case cup, foreEnd }
-    static func hold(_ model: String) -> Hold { model == "vex" ? .cup : .foreEnd }
+    static func hold(_ model: String) -> Hold { model == "duals" ? .cup : .foreEnd }
     static let triggerTime: Float = 0.09
 
     @inline(__always) static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
@@ -87,9 +87,9 @@ enum Hands37 {
         return u < 0.5 ? smooth(u / 0.5) : 1 - smooth((u - 0.5) / 0.5)
     }
 
-    /// Placement matrices (gear -> camera), baked with the arms.
+    /// Placement matrices (gear -> camera), baked with the arms (build 38: hands38.py, fixed viewmodel scale, farther).
     static let placements: [String: simd_float4x4] = {
-        guard let u = Bundle.main.url(forResource: "viewmodel37", withExtension: "json"),
+        guard let u = Bundle.main.url(forResource: "viewmodel38", withExtension: "json"),
               let d = try? Data(contentsOf: u),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: [Double]] else { return [:] }
         var out: [String: simd_float4x4] = [:]
@@ -129,6 +129,143 @@ enum Hands37 {
     }
 }
 
+// MARK: - Build 38 skinned arms
+
+/// Build 38 (owner 11:12 PST: "the hands must look real, with real movements"): the first-person arms are ONE skinned
+/// mesh (Resources/Models/arms38.usdz, UsdSkel, 49 joints: both arms, every finger bone) posed every frame through
+/// ModelEntity.jointTransforms. Per weapon the poses come from hands38.py (Resources/arms38_poses.json): gripR (both
+/// hands on the weapon at grip_R / grip_L), trigR (index squeezed), reachL (support hand off for a fresh cell),
+/// seatL (support hand pressing the cell home). They are blended per joint (slerp) with trigger, reload and idle
+/// finger motion; recoil, sway, inspect, switch, dodge, flinch and sprint move the whole rig with the gun.
+/// If the skinned import is not available on a device the static build-37-style hands (hg_w_<id>.lmsh) are used.
+final class Arms38 {
+    struct Rec { let left: Bool; let poses: [String: [Transform]] }
+    struct Data38 { let paths: [String]; let weapons: [String: Rec] }
+
+    static let data: Data38? = {
+        guard let u = Bundle.main.url(forResource: "arms38_poses", withExtension: "json"), let d = try? Data(contentsOf: u),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let paths = obj["paths"] as? [String], let ws = obj["weapons"] as? [String: Any] else { return nil }
+        var out: [String: Rec] = [:]
+        for (id, any) in ws {
+            guard let w = any as? [String: Any], let ps = w["poses"] as? [String: Any] else { continue }
+            var poses: [String: [Transform]] = [:]
+            for (name, list) in ps {
+                guard let rows = list as? [[Double]] else { continue }
+                poses[name] = rows.map { r -> Transform in
+                    guard r.count >= 8 else { return Transform() }
+                    var t = Transform()
+                    t.translation = SIMD3<Float>(Float(r[0]), Float(r[1]), Float(r[2]))
+                    t.rotation = simd_quatf(ix: Float(r[3]), iy: Float(r[4]), iz: Float(r[5]), r: Float(r[6]))
+                    t.scale = SIMD3<Float>(repeating: Float(r[7]))
+                    return t
+                }
+            }
+            out[id] = Rec(left: (w["left"] as? Bool) ?? true, poses: poses)
+        }
+        return Data38(paths: paths, weapons: out)
+    }()
+
+    private static var template: Entity?
+    private static var triedLoad = false
+    /// The skinned arms asset, loaded once (nil when it cannot be read or has no skeleton).
+    static func templateEntity() -> Entity? {
+        if triedLoad { return template }
+        triedLoad = true
+        guard let u = Bundle.main.url(forResource: "arms38", withExtension: "usdz"), let e = try? Entity.load(contentsOf: u),
+              skinned(in: e) != nil else { return nil }
+        template = e
+        return e
+    }
+
+    static func skinned(in e: Entity) -> ModelEntity? {
+        if let m = e as? ModelEntity, !m.jointNames.isEmpty { return m }
+        for c in e.children { if let m = skinned(in: c) { return m } }
+        return nil
+    }
+
+    static func lerp(_ a: Transform, _ b: Transform, _ t: Float) -> Transform {
+        if t <= 0 { return a }
+        if t >= 1 { return b }
+        var o = Transform()
+        o.translation = a.translation + (b.translation - a.translation) * t
+        o.rotation = simd_slerp(a.rotation, b.rotation, t)
+        o.scale = a.scale + (b.scale - a.scale) * t
+        return o
+    }
+
+    let entity: Entity
+    private let model: ModelEntity
+    private let rec: Rec
+    /// model joint index -> pose joint index (or -1)
+    private var map: [Int] = []
+    private var fingerL: [Int] = []
+    private var fingerR: [Int] = []
+    private var hideLeft: Int = -1
+    private var base: [Transform]
+    private let collapseLeft: Bool
+
+    /// nil when the asset / poses are missing (the caller uses the static hands).
+    init?(weapon: String, material: RealityKit.Material, collapseLeft: Bool = false) {
+        guard let d = Self.data, let rec = d.weapons[weapon], let grip = rec.poses["gripR"], grip.count == d.paths.count,
+              let t = Self.templateEntity() else { return nil }
+        let e = t.clone(recursive: true)
+        guard let m = Self.skinned(in: e) else { return nil }
+        entity = e
+        model = m
+        self.rec = rec
+        self.collapseLeft = collapseLeft || !rec.left
+        base = grip
+        var byPath: [String: Int] = [:]
+        var byLeaf: [String: Int] = [:]
+        for (i, p) in d.paths.enumerated() {
+            byPath[p] = i
+            byLeaf[String(p.split(separator: "/").last ?? Substring(p))] = i
+        }
+        let names = m.jointNames
+        map = names.map { n -> Int in
+            if let i = byPath[n] { return i }
+            let leaf = String(n.split(separator: "/").last ?? Substring(n))
+            return byLeaf[leaf] ?? -1
+        }
+        guard map.filter({ $0 >= 0 }).count >= d.paths.count - 2 else { return nil }
+        for (k, n) in names.enumerated() {
+            let leaf = String(n.split(separator: "/").last ?? Substring(n))
+            if leaf.hasPrefix("f_") && leaf.hasSuffix("_01_L") { fingerL.append(k) }
+            if leaf.hasPrefix("f_") && leaf.hasSuffix("_01_R") && !leaf.contains("index") { fingerR.append(k) }
+            if leaf == "upper_arm_L" { hideLeft = k }
+        }
+        if var mc = m.model {
+            mc.materials = Array(repeating: material, count: max(1, mc.materials.count))
+            m.model = mc
+        }
+        apply(trigger: 0, reload: 0, t: 0, grip: 0)
+    }
+
+    /// trigger 0...1, reload 0...1 (0 = none), t = time (idle finger life), grip 0...1 (extra squeeze on recoil).
+    func apply(trigger: Float, reload: Float, t: Float, grip: Float) {
+        var pose = base
+        if let trig = rec.poses["trigR"], trig.count == pose.count, trigger > 0 {
+            for i in pose.indices { pose[i] = Self.lerp(pose[i], trig[i], trigger) }
+        }
+        if reload > 0 && reload < 1, rec.left {
+            let wr = Hands37.bump(reload, 0.05, 0.22, 0.42, 0.56)
+            let ws = Hands37.bump(reload, 0.46, 0.58, 0.66, 0.84)
+            if let r = rec.poses["reachL"], r.count == pose.count, wr > 0 { for i in pose.indices { pose[i] = Self.lerp(pose[i], r[i], wr) } }
+            if let s = rec.poses["seatL"], s.count == pose.count, ws > 0 { for i in pose.indices { pose[i] = Self.lerp(pose[i], s[i], ws) } }
+        }
+        var out = model.jointTransforms
+        if out.count != map.count { out = Array(repeating: Transform(), count: map.count) }
+        for (k, i) in map.enumerated() where i >= 0 && i < pose.count { out[k] = pose[i] }
+        // idle life: the support fingers breathe a little, the grip fingers tighten on recoil
+        let breath = sin(t * 1.7) * 0.035
+        for k in fingerL where k < out.count { out[k].rotation = out[k].rotation * simd_quatf(angle: breath, axis: [1, 0, 0]) }
+        if grip > 0 { for k in fingerR where k < out.count { out[k].rotation = out[k].rotation * simd_quatf(angle: 0.08 * grip, axis: [1, 0, 0]) } }
+        if collapseLeft, hideLeft >= 0, hideLeft < out.count { out[hideLeft].scale = SIMD3<Float>(repeating: 0.0001) }
+        model.jointTransforms = out
+    }
+}
+
 /// The held weapon + arms, and every first-person motion. Lives under the camera anchor.
 final class Viewmodel37 {
     let root = Entity()
@@ -137,6 +274,8 @@ final class Viewmodel37 {
     private(set) var gun: Entity?
     private(set) var gun2: Entity?
     private(set) var mesh: LMesh?
+    private var arms: Arms38?
+    private var arms2: Arms38?
     private var handR: [Entity] = []
     private var idx0: Entity?
     private var idx1: Entity?
@@ -145,6 +284,10 @@ final class Viewmodel37 {
     private var handL: Entity?
     private var flash: ModelEntity?
     private var flash2: ModelEntity?
+    private var cellPiece: Entity?
+    private var cellRest: SIMD3<Float> = .zero
+    private var corePiece: Entity?
+    private var arcPiece: Entity?
     private(set) var weapon: Weapon
     private var hold: Hands37.Hold = .foreEnd
     private var basePlace = Transform()
@@ -155,6 +298,7 @@ final class Viewmodel37 {
     private var recoil: Float = 0
     private var trigger: Float = 0
     private var triggerB: Float = 0
+    private var squeeze: Float = 0
     private var flashLeft: Float = 0
     private var flash2Left: Float = 0
     private var inspectU: Float = 0
@@ -164,10 +308,21 @@ final class Viewmodel37 {
     private var hurt: Float = 0
     private var hurtDir: Float = 1
     private var switchU: Float = 1
+    private var sprint: Float = 0
+    private var lag = SIMD2<Float>(0, 0)
     private var pendingSwap: (() -> Void)?
     var reduceMotion = false
     var size: Float = 1
     var distance: Float = 1
+    /// Settings > Controls > Steady aim (less sway) and Sensitivity (how much the weapon lags behind a fast turn).
+    var steady = true
+    var sensitivity: Float = 1
+    /// Aim-down-sights amount 0...1 (zoom button) and the zoom it goes with (the view is scaled by `zoom`, so the gun
+    /// is scaled back by 1 / zoom to keep its size).
+    var ads: Float = 0
+    var zoom: Float = 1
+    /// True when the skinned (real) arms are in use.
+    var skeletal: Bool { arms != nil }
     /// Alternating barrel for the dual pistols.
     private(set) var leftNext = false
 
@@ -184,17 +339,28 @@ final class Viewmodel37 {
         leftNext = false
         for c in Array(place.children) { c.removeFromParent() }
         place2?.removeFromParent(); place2 = nil
-        gun = nil; gun2 = nil; handR = []; idx0 = nil; idx1 = nil; idx0b = nil; idx1b = nil; handL = nil; flash = nil; flash2 = nil
+        gun = nil; gun2 = nil; arms = nil; arms2 = nil; handR = []; idx0 = nil; idx1 = nil; idx0b = nil; idx1b = nil; handL = nil; flash = nil; flash2 = nil
+        cellPiece = nil; corePiece = nil; arcPiece = nil
         guard let built = Models.entity("w_" + w.model, skin: skin) else { return }
         let e = built.0
         mesh = built.1
         place.addChild(e)
         gun = e
+        cellPiece = e.findEntity(named: "cell")
+        cellRest = cellPiece?.position ?? .zero
+        corePiece = e.findEntity(named: "core")
+        arcPiece = e.findEntity(named: "arc")
         let m = Hands37.placements[w.model] ?? Self.fallback(w.model, built.1)
         basePlace = Transform(matrix: m)
         place.transform = basePlace
         flash = makeFlash(on: e, at: built.1.muzzle, color: w.beam)
-        attachHands(to: e, model: w.model, glove: glove, simple: simple, support: w.style != .dual, second: false)
+        let mat = Hands37.glove(model: w.model, tint: glove, simple: simple)
+        if let a = Arms38(weapon: w.model, material: mat) {
+            e.addChild(a.entity)
+            arms = a
+        } else {
+            attachHands(to: e, model: w.model, mat: mat, support: w.style != .dual, second: false)
+        }
         if w.style == .dual, let b2 = Models.entity("w_" + w.model, skin: skin) {
             // the left pistol: the right-hand setup mirrored across the screen centre
             let p2 = Entity()
@@ -216,7 +382,14 @@ final class Viewmodel37 {
             place2 = p2
             gun2 = b2.0
             flash2 = makeFlash(on: b2.0, at: b2.1.muzzle, color: w.beam)
-            attachHands(to: b2.0, model: w.model, glove: glove, simple: simple, support: false, second: true)
+            var mat2 = mat
+            if var p = mat2 as? PhysicallyBasedMaterial { p.faceCulling = .none; mat2 = p }
+            if let a2 = Arms38(weapon: w.model, material: mat2, collapseLeft: true) {
+                b2.0.addChild(a2.entity)
+                arms2 = a2
+            } else {
+                attachHands(to: b2.0, model: w.model, mat: mat, support: false, second: true)
+            }
             // mirrored by a negative scale: draw both faces so nothing shows inside-out
             Self.drawBothSides(b2.0)
         }
@@ -236,8 +409,9 @@ final class Viewmodel37 {
     /// A placement when the baked table has no entry (keeps the gun low right, muzzle forward).
     static func fallback(_ model: String, _ m: LMesh) -> simd_float4x4 {
         var tr = Transform()
-        tr.translation = SIMD3<Float>(0.14, -0.16, -0.24) - m.grip
-        tr.rotation = simd_quatf(angle: 0.06, axis: [0, 1, 0])
+        tr.scale = SIMD3<Float>(repeating: 0.5)
+        tr.translation = SIMD3<Float>(0.12, -0.1, -0.5) - m.grip * 0.5
+        tr.rotation = simd_quatf(angle: 0.12, axis: [0, 1, 0])
         return tr.matrix
     }
 
@@ -251,10 +425,9 @@ final class Viewmodel37 {
         return f
     }
 
-    private func attachHands(to e: Entity, model: String, glove: UIColor?, simple: Bool, support: Bool, second: Bool) {
+    private func attachHands(to e: Entity, model: String, mat: RealityKit.Material, support: Bool, second: Bool) {
         guard let built = Models.mesh("hg_w_" + model) else { return }
         let m = built.0, res = built.1
-        let mat = Hands37.glove(model: model, tint: glove, simple: simple)
         for (i, p) in m.parts.enumerated() where i < res.count {
             let me = ModelEntity(mesh: res[i], materials: [mat])
             switch p.name {
@@ -290,7 +463,8 @@ final class Viewmodel37 {
     // MARK: events
 
     func fired() {
-        recoil = min(1.4, recoil + (weapon.style == .cannon || weapon.style == .rail ? 1.4 : 0.85))
+        recoil = min(1.6, recoil + 0.85 * weapon.kick)
+        squeeze = 1
         if weapon.style == .dual {
             if leftNext { triggerB = Hands37.triggerTime; flash2Left = 0.06 } else { trigger = Hands37.triggerTime; flashLeft = 0.06 }
             leftNext.toggle()
@@ -309,12 +483,14 @@ final class Viewmodel37 {
 
     // MARK: per frame
 
-    /// `reload` = progress 0...1 of the current cell swap / vent (0 when none); `speed` = how fast the player walks.
-    func update(dt: Float, reload: Float, speed: Float, overheated: Bool) {
+    /// `reload` = progress 0...1 of the current cell swap / vent (0 when none); `speed` = how fast the player walks;
+    /// `turn` = how fast the camera turns (yaw, pitch rad/s) for the weapon lag.
+    func update(dt: Float, reload: Float, speed: Float, overheated: Bool, turn: SIMD2<Float> = .zero) {
         t += dt
         recoil = max(0, recoil - dt * 6)
         trigger = max(0, trigger - dt)
         triggerB = max(0, triggerB - dt)
+        squeeze = max(0, squeeze - dt * 5)
         hurt = max(0, hurt - dt * 3.5)
         if inspecting {
             inspectU += dt / 1.8
@@ -329,23 +505,57 @@ final class Viewmodel37 {
             switchU = min(1, switchU + dt / Float(MatchLogic.switchTime))
             if before < 0.5 && switchU >= 0.5, let s = pendingSwap { pendingSwap = nil; s() }
         }
-        idx0?.isEnabled = trigger <= 0
-        idx1?.isEnabled = trigger > 0
-        idx0b?.isEnabled = triggerB <= 0
-        idx1b?.isEnabled = triggerB > 0
+        // sprint: walking fast lowers and tilts the gun
+        let sprintTarget: Float = speed > 1.3 && reload <= 0 && ads < 0.1 ? 1 : 0
+        sprint += (sprintTarget - sprint) * min(1, dt * 5)
+        // arms: skeletal blend or the static parts
+        if let a = arms {
+            a.apply(trigger: trigger > 0 ? 1 : 0, reload: reload, t: t, grip: squeeze)
+        } else {
+            idx0?.isEnabled = trigger <= 0
+            idx1?.isEnabled = trigger > 0
+        }
+        if let a2 = arms2 {
+            a2.apply(trigger: triggerB > 0 ? 1 : 0, reload: 0, t: t + 1.3, grip: squeeze)
+        } else {
+            idx0b?.isEnabled = triggerB <= 0
+            idx1b?.isEnabled = triggerB > 0
+        }
         if flashLeft > 0 { flashLeft -= dt; flash?.isEnabled = flashLeft > 0; flash?.scale = SIMD3<Float>(repeating: 0.6 + max(0, flashLeft) * 12) }
         if flash2Left > 0 { flash2Left -= dt; flash2?.isEnabled = flash2Left > 0; flash2?.scale = SIMD3<Float>(repeating: 0.6 + max(0, flash2Left) * 12) }
+        // energy parts: the cell leaves and seats again during a reload, the core pulses, the arc filaments flicker
+        if let c = cellPiece {
+            if reload > 0 && reload < 1 && !weapon.overheats {
+                let out = Hands37.bump(reload, 0.12, 0.28, 0.5, 0.62)
+                c.position = cellRest + SIMD3<Float>(0, -0.11, 0.03) * out
+                c.scale = SIMD3<Float>(repeating: max(0.0001, 1 - 0.9 * Hands37.bump(reload, 0.26, 0.34, 0.46, 0.54)))
+            } else if c.position != cellRest {
+                c.position = cellRest
+                c.scale = .one
+            }
+        }
+        if let k = corePiece {
+            let p = 1 + 0.22 * min(1, recoil) + 0.04 * sin(t * 5) + (overheated ? 0.12 * sin(t * 30) : 0)
+            k.scale = SIMD3<Float>(repeating: p)
+        }
+        if let a = arcPiece { a.isEnabled = flashLeft > 0 || (sin(t * 23) + sin(t * 37)) > 1.1 }
 
         let rm: Float = reduceMotion ? 0.2 : 1
+        let sway: Float = (steady ? 0.55 : 1) * rm * (1 - 0.8 * ads)
         // idle breathing sway + walk bob
-        let bob = min(1, speed / 1.2) * rm
-        var pos = SIMD3<Float>(sin(t * 1.3) * 0.004 * rm + sin(t * 6.5) * 0.006 * bob,
-                               sin(t * 2.1) * 0.003 * rm + abs(sin(t * 6.5)) * 0.007 * bob,
+        let bob = min(1, speed / 1.2) * rm * (1 - 0.7 * ads)
+        var pos = SIMD3<Float>(sin(t * 1.3) * 0.004 * sway + sin(t * 6.5) * 0.006 * bob,
+                               sin(t * 2.1) * 0.003 * sway + abs(sin(t * 6.5)) * 0.007 * bob,
                                (distance - 1) * -0.12)
         var rot = simd_quatf(angle: 0, axis: [0, 0, 1])
-        // recoil: kick back and up
-        pos += SIMD3<Float>(0, recoil * 0.008, recoil * 0.03)
-        rot = rot * simd_quatf(angle: recoil * 0.1, axis: [1, 0, 0])
+        // weapon lag behind fast turns (Sensitivity)
+        let lagTarget = SIMD2<Float>(max(-1, min(1, turn.x * 0.06)), max(-1, min(1, turn.y * 0.06))) * sensitivity * rm
+        lag += (lagTarget - lag) * min(1, dt * 8)
+        pos += SIMD3<Float>(-lag.x * 0.02, -lag.y * 0.015, 0)
+        rot = rot * simd_quatf(angle: lag.x * 0.08, axis: [0, 1, 0])
+        // recoil: kick back and up (per weapon)
+        pos += SIMD3<Float>(0, recoil * 0.008, recoil * 0.03) * (1 - 0.5 * ads)
+        rot = rot * simd_quatf(angle: recoil * 0.1 * (1 - 0.5 * ads), axis: [1, 0, 0])
         // reload / vent
         let rp = Hands37.reloadPose(hold, reload)
         pos += SIMD3<Float>(rp.dx, rp.dy, rp.dz)
@@ -361,18 +571,27 @@ final class Viewmodel37 {
         // hit flinch
         pos += SIMD3<Float>(0, -0.01 * hurt, 0.015 * hurt)
         rot = rot * simd_quatf(angle: hurtDir * 0.12 * hurt * rm, axis: [0, 0, 1])
+        // sprint
+        pos += SIMD3<Float>(0.02, -0.05, 0.03) * sprint
+        rot = rot * simd_quatf(angle: -0.35 * sprint, axis: [0, 1, 0]) * simd_quatf(angle: 0.25 * sprint, axis: [0, 0, 1])
         // overheated: the gun dips and shakes a little
         if overheated { pos.y -= 0.01; rot = rot * simd_quatf(angle: sin(t * 40) * 0.01, axis: [0, 0, 1]) }
+        // aim down sights: the gun comes toward the middle and up a little
+        pos += SIMD3<Float>(-0.075, 0.04, 0.06) * ads
         // switch: drop out of view and come back
         let s = Hands37.switchDrop(switchU)
         pos += SIMD3<Float>(0.02 * s, -0.22 * s, 0.05 * s)
         rot = rot * simd_quatf(angle: -0.7 * s, axis: [1, 0, 0])
         root.position = pos
         root.orientation = rot
+        let zc: Float = 1 / max(1, 1 + (zoom - 1) * ads)
+        root.scale = SIMD3<Float>(repeating: zc)
+        // a scoped weapon disappears behind the scope picture while aiming
+        root.isEnabled = !(weapon.scoped && ads > 0.6)
         place.scale = basePlace.scale * size
         if let p2 = place2 { p2.scale = basePlace2.scale * size }
-        // support hand choreography
-        if let hl = handL {
+        // static support hand choreography (only without the skinned arms)
+        if arms == nil, let hl = handL {
             let (off, roll) = Hands37.supportOffset(hold, reload)
             hl.transform.translation = (hl.parent == nil ? .zero : basePivot(hl)) + off
             hl.orientation = simd_quatf(angle: roll, axis: [0, 0, 1])

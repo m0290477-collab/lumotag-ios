@@ -104,7 +104,7 @@ enum SpinWheel {
         }
         let day = dayKey(now)
         store.update { p in
-            p.sparks += sparks
+            p.addSparks(sparks, "spin")
             p.xp += xp
             if let k = skinKey, !p.ownedSkins.contains(k) { p.ownedSkins.append(k) }
             p.lastSpinDay = day

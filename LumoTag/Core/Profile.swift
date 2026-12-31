@@ -36,7 +36,7 @@ struct GameSettings: Codable, Equatable {
     var cinematic = true           // kill shake + slow-mo on bosses
     var showFPS = false
     // controls
-    var aimHelp = 2                // 0 off, 1 low, 2 normal, 3 strong
+    var aimHelp = 0                // 0 off (build 38 default: hits only on the crosshair), 1 low, 2 normal, 3 strong
     var fireMode = 0               // 0 auto, 1 single, 2 burst
     var leftHanded = false
     var secondFire = false
@@ -78,6 +78,8 @@ struct GameSettings: Codable, Equatable {
     var hudOpacity = 1.0
     /// Saved HUD layouts per screen size key ("844x390") -> control -> item.
     var hudLayouts: [String: [String: HUDItem]] = [:]
+    /// Build 38 marker: saves from before build 38 get aim help switched off once (owner: aim mismatch bug).
+    var v38 = true
 
     init() {}
     init(from d: Decoder) throws {
@@ -100,6 +102,40 @@ struct GameSettings: Codable, Equatable {
         leagueNotes = c.v(.leagueNotes, leagueNotes); introOnLaunch = c.v(.introOnLaunch, introOnLaunch); dailyReminder = c.v(.dailyReminder, dailyReminder)
         colorBlind = c.v(.colorBlind, colorBlind); reduceMotion = c.v(.reduceMotion, reduceMotion); captions = c.v(.captions, captions)
         hudSize = c.v(.hudSize, hudSize); hudOpacity = c.v(.hudOpacity, hudOpacity); hudLayouts = c.v(.hudLayouts, hudLayouts)
+        if !c.contains(.v38) { aimHelp = 0 }
+        v38 = true
+    }
+}
+
+/// One line of the Sparks history (Settings > Account > Sparks history). `source` is a key (SparkEntry.text).
+struct SparkEntry: Codable, Equatable, Identifiable {
+    var id: Double { date + Double(balance) * 1e-9 + Double(amount) * 1e-12 }
+    var amount: Int
+    var source: String
+    var balance: Int
+    var date: Double
+    var test: Bool
+    var text: String {
+        switch source {
+        case "start": return T("Balance before the history started", "الرصيد قبل بدء السجل")
+        case "old": return T("Carried over from the old game", "منقول من اللعبة القديمة")
+        case "match": return T("Match reward", "جائزة جولة")
+        case "spin": return T("Daily spin", "اللفة اليومية")
+        case "premium": return T("Premium spin", "اللفة المميزة")
+        case "crate": return T("Crate", "صندوق")
+        case "season": return T("Season reward", "جائزة الموسم")
+        case "login": return T("Daily login reward", "جائزة الدخول اليومي")
+        case "mission": return T("Daily mission", "مهمة يومية")
+        case "tester": return T("Tester tool (TestFlight)", "أداة اختبار (TestFlight)")
+        case "reset": return T("Test balance reset", "تصفير رصيد الاختبار")
+        case "weapon": return T("Weapon unlocked", "فتح سلاح")
+        case "skin": return T("Weapon skin", "شكل سلاح")
+        case "cosmetic": return T("Store item", "غرض من المتجر")
+        case "bundle": return T("Bundle", "باقة")
+        default:
+            if source.hasPrefix("iap:") { return T("Sparks pack", "باقة شرارات") + " · " + String(source.dropFirst(4)) }
+            return source
+        }
     }
 }
 
@@ -175,8 +211,26 @@ struct Profile: Codable, Equatable {
     var history: [MatchRecord] = []
     var league = LeagueState()
     var bestWave = 0
+    // build 38
+    /// Where every Spark came from and went (newest first, last 200).
+    var sparkLog: [SparkEntry] = []
+    var tutorialSeen = false
+    var loginDay: String?
+    var loginStreak = 0
+    var missionsDay = ""
+    var missions: [String] = []
+    var missionProgress: [String: Int] = [:]
+    var missionsClaimed: [String] = []
 
     init() {}
+
+    /// Adds (or with a negative amount spends) Sparks and writes the reason in the history.
+    mutating func addSparks(_ n: Int, _ source: String, test: Bool = false) {
+        guard n != 0 else { return }
+        sparks = max(0, sparks + n)
+        sparkLog.insert(SparkEntry(amount: n, source: source, balance: sparks, date: Date().timeIntervalSince1970, test: test), at: 0)
+        if sparkLog.count > 200 { sparkLog = Array(sparkLog.prefix(200)) }
+    }
 
     /// Years old this calendar year (nil = not asked yet).
     func age(now: Date = Date()) -> Int? {
@@ -185,7 +239,7 @@ struct Profile: Codable, Equatable {
     }
     /// Paid crates / premium spins are for adults only (Apple 3.1.1 + age 17+ rating).
     var adult: Bool { (age() ?? 0) >= 18 }
-    func ownsCos(_ id: String) -> Bool { Cosmetics.isDefault(id) || cos.contains(id) }
+    func ownsCos(_ id: String) -> Bool { Cosmetics.isDefault(id) || id.hasPrefix("flag.") || cos.contains(id) }
     func wearing(_ c: Cosmetic.Cat) -> String? { worn[c.rawValue] }
 
     var level: Int { 1 + xp / 1_000 }
@@ -205,6 +259,7 @@ struct Profile: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
         case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
+        case sparkLog, tutorialSeen, loginDay, loginStreak, missionsDay, missions, missionProgress, missionsClaimed
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -236,6 +291,18 @@ struct Profile: Codable, Equatable {
         history = c.v(.history, [MatchRecord]())
         league = c.v(.league, LeagueState())
         bestWave = c.v(.bestWave, 0)
+        sparkLog = c.v(.sparkLog, [SparkEntry]())
+        tutorialSeen = c.v(.tutorialSeen, false)
+        loginDay = (try? c.decodeIfPresent(String.self, forKey: .loginDay)) ?? nil
+        loginStreak = c.v(.loginStreak, 0)
+        missionsDay = c.v(.missionsDay, "")
+        missions = c.v(.missions, [String]())
+        missionProgress = c.v(.missionProgress, [String: Int]())
+        missionsClaimed = c.v(.missionsClaimed, [String]())
+        // build 38: a save from before the history starts with one line for the balance it already had
+        if sparkLog.isEmpty && sparks > 0 {
+            sparkLog = [SparkEntry(amount: sparks, source: "start", balance: sparks, date: Date().timeIntervalSince1970, test: false)]
+        }
         // players from build 36 already went through sign-in: they skip the new first-launch steps once
         if signIn != nil && !c.contains(.onboarded) { onboarded = true; safetyOK = true }
     }
@@ -259,7 +326,8 @@ final class ProfileStore: ObservableObject {
             profile = p
         } else {
             var p = Profile()
-            p.sparks = Self.oldSparks(defaults)
+            let old = Self.oldSparks(defaults)
+            if old > 0 { p.addSparks(old, "old") }
             profile = p
         }
         L.current = L.resolve(profile.settings.lang)
@@ -292,7 +360,7 @@ final class ProfileStore: ObservableObject {
     func buyWeapon(_ id: String) -> Bool {
         let w = Catalog.weapon(id)
         guard !profile.owns(weapon: id), profile.sparks >= w.price else { return false }
-        update { $0.sparks -= w.price; $0.ownedWeapons.append(id) }
+        update { $0.addSparks(-w.price, "weapon"); $0.ownedWeapons.append(id) }
         return true
     }
 
@@ -300,7 +368,7 @@ final class ProfileStore: ObservableObject {
     func buySkin(_ skin: String, for weapon: String) -> Bool {
         let s = Catalog.skin(skin)
         guard profile.owns(weapon: weapon), !profile.owns(skin: skin, of: weapon), profile.sparks >= s.price else { return false }
-        update { $0.sparks -= s.price; $0.ownedSkins.append(Catalog.skinKey(weapon, skin)) }
+        update { $0.addSparks(-s.price, "skin"); $0.ownedSkins.append(Catalog.skinKey(weapon, skin)) }
         return true
     }
 
@@ -321,7 +389,7 @@ final class ProfileStore: ObservableObject {
             p.shots += r.shots
             p.hits += r.hits
             p.kills += r.kills
-            p.sparks += r.sparks
+            p.addSparks(r.sparks, "match")
             p.xp += r.xp
             p.bestWave = max(p.bestWave, r.mode == .waves ? r.wave : 0)
             p.history.insert(MatchRecord(mode: r.mode.rawValue, score: r.score, kills: r.kills, accuracy: r.accuracy, wave: r.wave,

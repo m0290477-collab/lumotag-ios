@@ -37,7 +37,7 @@ final class FX37 {
         .flash: .generateSphere(radius: 0.12),
         .ring: .generateSphere(radius: 0.5),
         .smoke: .generateSphere(radius: 0.1),
-        .decal: .generatePlane(width: 0.1, depth: 0.1, cornerRadius: 0.05),
+        .decal: .generatePlane(width: 0.055, depth: 0.055, cornerRadius: 0.0275),
         .shield: .generateSphere(radius: 0.5),
     ]
     /// How many of a kind may exist at most.
@@ -48,7 +48,7 @@ final class FX37 {
         case .core, .glow: return 24
         case .flash, .ring, .shield: return 8
         case .smoke: return 16
-        case .decal: return 20
+        case .decal: return 10
         }
     }
 
@@ -119,6 +119,7 @@ final class FX37 {
         let width: Float, life: Float
         switch style {
         case .rail: width = 0.012; life = 0.16
+        case .pulse: width = 0.02; life = 0.07
         case .cannon: width = 0.05; life = 0.14
         case .heavy: width = 0.03; life = 0.1
         case .rapid: width = 0.012; life = 0.06
@@ -170,14 +171,14 @@ final class FX37 {
 
     /// Scorch mark on a real surface (max 20, fade after 15 s).
     func scorch(at p: SIMD3<Float>, normal n: SIMD3<Float>, color: SIMD3<Float>) {
-        if decals.count >= 20, let old = decals.first { give(old.e, .decal); decals.removeFirst() }
+        if decals.count >= 10, let old = decals.first { give(old.e, .decal); decals.removeFirst() }
         guard let e = take(.decal) else { return }
-        e.model?.materials = [unlit(color * 0.15, 0.75)]
+        e.model?.materials = [unlit(color * 0.35 + SIMD3<Float>(repeating: 0.05), 0.45)]
         e.orientation = simd_quatf(from: [0, 1, 0], to: simd_normalize(n)) * simd_quatf(angle: Float.random(in: 0...6.28), axis: [0, 1, 0])
         e.position = p + simd_normalize(n) * 0.003
         let s = Float.random(in: 0.7...1.2)
         e.scale = SIMD3<Float>(repeating: s)
-        decals.append(Live(e: e, kind: .decal, vel: .zero, life: 15, maxLife: 15, gravity: false, grow: 0, base: SIMD3<Float>(repeating: s)))
+        decals.append(Live(e: e, kind: .decal, vel: .zero, life: 8, maxLife: 8, gravity: false, grow: 0, base: SIMD3<Float>(repeating: s)))
         sparks(at: p, count: 4, color: color)
     }
 

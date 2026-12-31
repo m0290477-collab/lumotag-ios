@@ -14,8 +14,7 @@ struct PlayerCard: View {
         let bg = pick(.background), fr = pick(.frame), av = pick(.avatar), card = pick(.card), title = pick(.title)
         let tier = League.tier(profile.league.lp)
         ZStack {
-            LinearGradient(colors: [bg?.color ?? Theme.gunmetal, (bg?.color2 ?? Theme.ink).opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let b = bg { Image(systemName: b.symbol).font(.system(size: 90)).foregroundStyle(b.color2.opacity(0.18)).offset(x: 80, y: -10) }
+            if let b = bg { BackgroundArt(item: b, animate: false) } else { LinearGradient(colors: [Theme.gunmetal, Theme.ink.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing) }
             HStack(spacing: 12) {
                 ZStack {
                     Circle().trim(from: 0, to: CGFloat(profile.levelProgress)).stroke(Theme.amberHot, style: StrokeStyle(lineWidth: 4, lineCap: .round))
@@ -29,7 +28,13 @@ struct PlayerCard: View {
                 }
                 .frame(width: 88, height: 96)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(profile.name).font(Theme.title(24)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                    HStack(spacing: 6) {
+                        if let code = Flags38.code(of: profile.wearing(.flag)) { Text(Flags38.emoji(code)).font(.system(size: 20)) }
+                        Text(profile.name).font(Theme.title(22)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                        if let ch = profile.wearing(.charm), !Cosmetics.isDefault(ch), let c = Cosmetics.item(ch) {
+                            SpaceArt(kind: c.symbol, c1: c.color, c2: c.color2).frame(width: 22, height: 22)
+                        }
+                    }
                     if let t = title { Text(t.name).font(Theme.label(13, .bold)).foregroundStyle(t.color) }
                     HStack(spacing: 6) {
                         LeagueCrest(tier: tier, size: 22)

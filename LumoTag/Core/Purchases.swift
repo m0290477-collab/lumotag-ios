@@ -138,16 +138,36 @@ final class Shop: ObservableObject {
         message = T("Purchases are up to date.", "المشتريات محدّثة.")
     }
 
+    /// TestFlight / Xcode builds buy with Apple's sandbox (no money is charged).
+    static var sandboxBuild: Bool { Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" }
+
+    static func isSandbox(_ t: StoreKit.Transaction) -> Bool {
+        if #available(iOS 16.0, *) { return t.environment != .production }
+        return sandboxBuild
+    }
+
     @MainActor
     private func handle(_ r: VerificationResult<StoreKit.Transaction>, announce: Bool) async {
         guard case .verified(let t) = r else { message = T("The purchase couldn't be verified.", "ما قدرنا نتأكد من الشراء."); return }
         // no save to pay into yet: leave the transaction unfinished so StoreKit delivers it again (never lost)
         guard let store else { return }
         if t.revocationDate == nil {
-            let n = Ledger.shared.record(transactionID: String(t.id), product: t.productID)
-            if n > 0 {
-                store.update { $0.sparks += n }
-                if announce { message = T("+\(n.grouped) Sparks", "+\(n.grouped) شرارة") }
+            let test = Self.isSandbox(t)
+            // build 38 (owner: Sparks appeared without buying): an old TEST purchase that StoreKit replays at launch is
+            // finished without paying out again; real App Store purchases are always paid.
+            let replayedTest = test && !announce && t.purchaseDate < Date().addingTimeInterval(-600)
+            if replayedTest {
+                _ = Ledger.shared.record(transactionID: String(t.id), product: t.productID)
+                store.update { p in
+                    p.sparkLog.insert(SparkEntry(amount: 0, source: "iap:" + T("old TEST purchase not paid again", "شراء تجريبي قديم ما انحسب مرة ثانية"),
+                                                 balance: p.sparks, date: Date().timeIntervalSince1970, test: true), at: 0)
+                }
+            } else {
+                let n = Ledger.shared.record(transactionID: String(t.id), product: t.productID)
+                if n > 0 {
+                    store.update { $0.addSparks(n, "iap:" + (test ? "TEST" : t.productID.replacingOccurrences(of: "com.irqus.lumotag.", with: "")), test: test) }
+                    if announce { message = (test ? "TEST · " : "") + T("+\(n.grouped) Sparks", "+\(n.grouped) شرارة") }
+                }
             }
         }
         await t.finish()

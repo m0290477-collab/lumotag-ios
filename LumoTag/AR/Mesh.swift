@@ -33,6 +33,9 @@ struct LMesh {
         var muzzle: [Float]?
         var sight: [Float]?
         var grip: [Float]?
+        var gripL: [Float]?
+        var cell: [Float]?
+        var core: [Float]?
         var parts: [PartHeader]
     }
     enum LoadError: Error { case missing, badMagic, truncated, badHeader }
@@ -44,6 +47,10 @@ struct LMesh {
     let muzzle: SIMD3<Float>
     let grip: SIMD3<Float>
     let parts: [Part]
+    /// Build 38 sockets (USDZ weapons): support-hand grip, energy cell, core.
+    var gripL: SIMD3<Float>? = nil
+    var cell: SIMD3<Float>? = nil
+    var core: SIMD3<Float>? = nil
     var triangleCount: Int { parts.reduce(0) { $0 + $1.indices.count / 3 } }
 
     static func url(_ name: String) -> URL? { Bundle.main.url(forResource: name, withExtension: "lmsh") }
@@ -108,8 +115,12 @@ struct LMesh {
         }
         guard off == bytes.count else { throw LoadError.truncated }
         let mn = v3(h.bboxMin, .zero), mx = v3(h.bboxMax, .zero)
-        return LMesh(id: h.id, kind: h.kind, bboxMin: mn, bboxMax: mx, muzzle: v3(h.muzzle, SIMD3<Float>(0, 0, mn.z)),
-                     grip: v3(h.grip, .zero), parts: parts)
+        var out = LMesh(id: h.id, kind: h.kind, bboxMin: mn, bboxMax: mx, muzzle: v3(h.muzzle, SIMD3<Float>(0, 0, mn.z)),
+                        grip: v3(h.grip, .zero), parts: parts)
+        if let g = h.gripL, g.count == 3 { out.gripL = SIMD3<Float>(g[0], g[1], g[2]) }
+        if let g = h.cell, g.count == 3 { out.cell = SIMD3<Float>(g[0], g[1], g[2]) }
+        if let g = h.core, g.count == 3 { out.core = SIMD3<Float>(g[0], g[1], g[2]) }
+        return out
     }
 }
 
@@ -143,34 +154,39 @@ enum Models {
         UIColor(red: CGFloat(a.count > 0 ? a[0] : 1), green: CGFloat(a.count > 1 ? a[1] : 1), blue: CGFloat(a.count > 2 ? a[2] : 1), alpha: 1)
     }
 
+    /// Build 38 weapon materials: the model's own PBR palette ("factory"), or the skin's colours on the paint, frame and
+    /// glow parts. Drones use their header colours. Emissive parts glow; glass is see-through; lenses get a clear coat.
     static func material(role: String, header: LMesh.Material, skin: Skin?) -> RealityKit.Material {
         var m = PhysicallyBasedMaterial()
-        func pbr(_ c: UIColor, _ metal: Float, _ rough: Float) {
-            m.baseColor = .init(tint: c)
-            m.metallic = .init(floatLiteral: metal)
-            m.roughness = .init(floatLiteral: rough)
-        }
-        if let s = skin {
+        var color = ui(header.color)
+        var metal = header.metallic
+        var rough = header.roughness
+        var emissive: UIColor? = header.emissive.map { ui($0) }
+        if let s = skin, s.id != "factory" {
             switch role {
-            case "body": pbr(ui(s.body), s.bodyMetal, s.bodyRough); m.clearcoat = .init(floatLiteral: 0.6)
-            case "frame": pbr(ui(s.frame), 0.85, 0.3)
-            case "metal": pbr(UIColor(white: 0.62, alpha: 1), 1, 0.18)
-            case "core":
-                pbr(ui(s.core), 0, 0.3); m.emissiveColor = .init(color: ui(s.core)); m.emissiveIntensity = 2.4
-            case "accent":
-                pbr(ui(s.accent), 0, 0.3); m.emissiveColor = .init(color: ui(s.accent)); m.emissiveIntensity = 1.8
-            case "glass":
-                pbr(ui(s.accent), 0, 0.05); m.emissiveColor = .init(color: ui(s.accent)); m.emissiveIntensity = 0.5
-                m.blending = .transparent(opacity: .init(floatLiteral: 0.55))
-            case "grip": pbr(UIColor(white: 0.04, alpha: 1), 0, 0.75)
-            default: pbr(UIColor(white: 0.03, alpha: 1), 0.6, 0.45)
+            case "paint", "body": color = ui(s.body); metal = s.bodyMetal; rough = s.bodyRough
+            case "gunmetal", "frame": color = ui(s.frame)
+            case "glow", "accent", "arc": color = ui(s.accent); emissive = ui(s.accent)
+            default: break
             }
-            return m
         }
-        pbr(ui(header.color), header.metallic, header.roughness)
-        if let e = header.emissive {
-            m.emissiveColor = .init(color: ui(e))
-            m.emissiveIntensity = 2.2
+        m.baseColor = .init(tint: color)
+        m.metallic = .init(floatLiteral: metal)
+        m.roughness = .init(floatLiteral: rough)
+        if let e = emissive {
+            m.emissiveColor = .init(color: e)
+            switch role {
+            case "core": m.emissiveIntensity = 3.0
+            case "lens": m.emissiveIntensity = 0.6
+            case "glass": m.emissiveIntensity = 0.5
+            case "eye", "eyeR": m.emissiveIntensity = 3.2
+            default: m.emissiveIntensity = 2.2
+            }
+        }
+        switch role {
+        case "glass": m.blending = .transparent(opacity: .init(floatLiteral: 0.4))
+        case "lens", "paint", "body": m.clearcoat = .init(floatLiteral: 0.7)
+        default: break
         }
         return m
     }

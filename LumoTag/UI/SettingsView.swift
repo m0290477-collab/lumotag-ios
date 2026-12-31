@@ -227,14 +227,18 @@ struct SettingsView: View {
 
     private var language: some View {
         SSection(T("Language", "اللغة")) {
-            ForEach([Lang.system, .en, .ar], id: \.self) { l in
+            ForEach([Lang.system] + Lang.picks, id: \.self) { l in
                 Button { Haptics.shared.ui(); b(\.lang).wrappedValue = l } label: {
                     HStack {
-                        Text(l == .system ? T("System", "النظام") : (l == .en ? "English" : "العربية")).font(Theme.label(17, .semibold)).foregroundStyle(Theme.text)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(l == .system ? T("System", "النظام") : l.label).font(Theme.label(16, .semibold)).foregroundStyle(Theme.text)
+                            if l != .system && l != .en { Text(l.englishName).font(Theme.label(11)).foregroundStyle(Theme.dim) }
+                        }
                         Spacer()
                         if store.profile.settings.lang == l { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.amberHot) }
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 5)
+                    .environment(\.layoutDirection, l.isRTL ? .rightToLeft : .leftToRight)
                 }
                 .accessibilityIdentifier("settings.lang." + l.rawValue)
             }
@@ -332,8 +336,8 @@ struct AccountSettings: View {
             }
             #if TESTFLIGHT_TOOLS
             SSection(T("Tester tools (TestFlight only)", "أدوات الاختبار (TestFlight فقط)")) {
-                ButtonRow(title: "+5,000 Sparks", icon: "plus") { store.update { $0.sparks += 5_000 } }
-                ButtonRow(title: "+50,000 Sparks", icon: "plus") { store.update { $0.sparks += 50_000 } }
+                ButtonRow(title: "+5,000 Sparks", icon: "plus") { store.update { $0.addSparks(5_000, "tester") } }
+                ButtonRow(title: "+50,000 Sparks", icon: "plus") { store.update { $0.addSparks(50_000, "tester") } }
                 ButtonRow(title: T("Reset daily spin", "صفّر العجلة"), icon: "dial.medium") { store.update { $0.lastSpinDay = nil } }
                 ButtonRow(title: T("Unlock all weapons", "افتح كل الأسلحة"), icon: "lock.open") { store.update { $0.ownedWeapons = Catalog.weapons.map(\.id) } }
                 ButtonRow(title: "+300 LP", icon: "trophy") { store.update { $0.league.lp += 300 } }
@@ -457,7 +461,7 @@ struct ButtonRow: View {
                 Image(systemName: icon).frame(width: 22)
                 Text(title).font(Theme.label(15, .semibold))
                 Spacer()
-                Image(systemName: L.isAR ? "chevron.left" : "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.dim)
+                Image(systemName: L.isRTL ? "chevron.left" : "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.dim)
             }
             .foregroundStyle(destructive ? Theme.danger : Theme.text)
             .padding(.vertical, 7)

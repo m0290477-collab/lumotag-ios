@@ -67,6 +67,7 @@ struct StoreView: View {
     @State private var spinRotation: Double = 0
     @State private var spinResult: (segment: Int, result: CrateResult?, sparks: Int, shards: Int)?
     @State private var spinning = false
+    @State private var spinReveal = false
 
     var body: some View {
         let p = store.profile
@@ -97,7 +98,7 @@ struct StoreView: View {
                     }
                 }
                 if let c = openCrate, !opened.isEmpty {
-                    CrateOpenOverlay(crate: c, results: opened) { openCrate = nil; opened = [] }
+                    CrateOpenOverlay(crate: c, results: opened, skipIntro: spinReveal) { openCrate = nil; opened = []; spinReveal = false }
                 }
                 if let n = confirmSpin {
                     SpinOddsConfirm(count: n, cancel: { confirmSpin = nil }) { confirmSpin = nil; premiumSpin(n) }
@@ -113,28 +114,23 @@ struct StoreView: View {
         .accessibilityIdentifier("screen.store")
     }
 
+    /// Build 38 (owner IMG_0331-0333: "fects" clipped): every tab fits on one row, icon over a one-line label.
     private var tabStrip: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(StoreTab.allCases) { t in
-                        Button { Haptics.shared.tick(); withAnimation(.easeOut(duration: 0.15)) { tab = t; sub = 0 } } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: t.icon).font(.system(size: 12, weight: .bold))
-                                Text(t.title).font(Theme.label(13, .bold))
-                            }
-                            .foregroundStyle(tab == t ? Color.black : Theme.text)
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Plate(cut: 6).fill(tab == t ? AnyShapeStyle(Theme.amberHot) : AnyShapeStyle(Color.black.opacity(0.5))))
-                            .overlay(Plate(cut: 6).stroke(Theme.steel.opacity(tab == t ? 0 : 0.3), lineWidth: 1))
-                        }
-                        .buttonStyle(PressScale())
-                        .id(t)
-                        .accessibilityIdentifier("store.tab." + t.rawValue)
+        HStack(spacing: 4) {
+            ForEach(StoreTab.allCases) { t in
+                Button { Haptics.shared.tick(); withAnimation(.easeOut(duration: 0.15)) { tab = t; sub = 0 } } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: t.icon).font(.system(size: 12, weight: .bold))
+                        Text(t.title).font(Theme.label(9.5, .bold)).lineLimit(1).minimumScaleFactor(0.55)
                     }
+                    .foregroundStyle(tab == t ? Color.black : Theme.text)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background(Plate(cut: 5).fill(tab == t ? AnyShapeStyle(Theme.amberHot) : AnyShapeStyle(Color.black.opacity(0.5))))
+                    .overlay(Plate(cut: 5).stroke(Theme.steel.opacity(tab == t ? 0 : 0.3), lineWidth: 1))
                 }
+                .buttonStyle(PressScale())
+                .accessibilityIdentifier("store.tab." + t.rawValue)
             }
-            .onAppear { proxy.scrollTo(tab, anchor: .center) }
         }
     }
 
@@ -213,8 +209,13 @@ struct StoreView: View {
             spinning = false
             SFX.shared.play("spin_win", volume: 0.9)
             Haptics.shared.reward()
-            let items = res.compactMap { $0.result }
-            if !items.isEmpty { openCrate = Crates.crate("premium"); opened = items }
+            var items = res.compactMap { $0.result }
+            if items.isEmpty {
+                let r = res.reduce((0, 0)) { ($0.0 + $1.sparks, $0.1 + $1.shards) }
+                items = [CrateResult(rarity: r.0 >= 2_000 ? .legendary : .rare, reward: r.0 > 0 ? "sparks:\(r.0)" : "shards:\(r.1)", duplicate: false, shards: r.1)]
+            }
+            spinReveal = true
+            openCrate = Crates.crate("premium"); opened = items
         }
     }
 }
@@ -300,10 +301,21 @@ struct CosmeticCard: View {
     var discount: Int?
     let owned: Bool
     let worn: Bool
+    /// Build 38: level needed (0 = none), on sale only this week, not in today's rotation.
+    var lockLevel = 0
+    var limited = false
+    var offToday = false
     var body: some View {
         VStack(spacing: 4) {
-            CosmeticSwatch(item: item).frame(height: 74)
-                .background(Color.white.opacity(0.04))
+            ZStack(alignment: .topTrailing) {
+                CosmeticVisual(item: item).frame(height: 74).frame(maxWidth: .infinity)
+                    .background(LinearGradient(colors: [item.rarity.color.opacity(0.16), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+                    .clipped()
+                if limited {
+                    Text(T("LIMITED", "محدود")).font(Theme.label(8, .heavy)).foregroundStyle(.black)
+                        .padding(.horizontal, 4).padding(.vertical, 1).background(Capsule().fill(Theme.danger)).padding(3)
+                }
+            }
             Text(item.name).font(Theme.label(12, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
             RarityTag(r: item.rarity)
             Group {
@@ -311,6 +323,10 @@ struct CosmeticCard: View {
                     Text(T("EQUIPPED", "مجهّز")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.teal)
                 } else if owned {
                     Text(T("OWNED", "مملوك")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.dim)
+                } else if offToday && price > 0 {
+                    Text(T("IN ROTATION", "بالتدوير")).font(Theme.label(9, .heavy)).foregroundStyle(Theme.dim)
+                } else if lockLevel > 0 && price > 0 {
+                    Label(T("LEVEL", "مستوى") + " \(lockLevel)", systemImage: "lock.fill").font(Theme.label(9, .heavy)).foregroundStyle(Theme.dim)
                 } else if price > 0 {
                     HStack(spacing: 3) {
                         CrystalIcon(size: 13)
@@ -328,6 +344,8 @@ struct CosmeticCard: View {
         .padding(6)
         .background(Plate(cut: 8).fill(Color(hex: 0x10161B, alpha: 0.9)))
         .overlay(Plate(cut: 8).stroke(worn ? Theme.teal : item.rarity.color.opacity(0.55), lineWidth: worn ? 2 : 1))
+        .rarityLife(item.rarity, float: false)
+        .opacity(offToday && !owned ? 0.6 : 1)
         .accessibilityIdentifier("cos." + item.id)
     }
 }
@@ -390,7 +408,15 @@ struct FeaturedTab: View {
                         .onTapGesture { preview = .cosmetic(c.id, price) }
                 }
             }
-            Text(T("WEEKLY BUNDLE", "باقة الأسبوع")).font(Theme.title(20)).foregroundStyle(Theme.text)
+            Text(T("THIS WEEK ONLY", "هذا الأسبوع فقط")).font(Theme.title(18)).foregroundStyle(Theme.danger)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
+                ForEach(StoreRotation.weeklyLimited()) { c in
+                    CosmeticCard(item: c, price: c.price, owned: p.ownsCos(c.id), worn: p.wearing(c.cat) == c.id,
+                                 lockLevel: p.level >= c.unlockLevel ? 0 : c.unlockLevel, limited: true)
+                        .onTapGesture { preview = .cosmetic(c.id, c.price) }
+                }
+            }
+            Text(T("WEEKLY BUNDLE", "باقة الأسبوع")).font(Theme.title(18)).foregroundStyle(Theme.text)
             BundleCard(bundle: bundle)
         }
     }
@@ -416,6 +442,7 @@ struct WeaponsTab: View {
                 VStack(spacing: 4) {
                     Art.image(Art.thumb(w.id, w.defaultSkin)).resizable().scaledToFit().frame(height: 70)
                         .shadow(color: w.beamColor.opacity(0.6), radius: 8)
+                        .rarityLife(w.rarity)
                     Text(w.name).font(Theme.label(12, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
                     Text(w.styleName).font(Theme.label(10)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                     HStack(spacing: 6) {
@@ -488,13 +515,30 @@ struct CosmeticGridTab: View {
                     }
                 }
             }
+            let today = StoreRotation.daily(cat)
+            let limited = StoreRotation.weeklyLimited().filter { $0.cat == cat }
+            let rest = Cosmetics.list(cat).filter { c in !today.contains(c) && !limited.contains(c) }
+            HStack {
+                Text(T("ON SALE TODAY", "معروض اليوم")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.amberHot)
+                Spacer()
+                ResetTimer()
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
-                ForEach(Cosmetics.list(cat)) { c in
-                    CosmeticCard(item: c, price: c.price, owned: p.ownsCos(c.id), worn: (p.wearing(c.cat) ?? "\(c.cat.rawValue).default") == c.id)
-                        .onTapGesture { preview = .cosmetic(c.id, c.price) }
-                }
+                ForEach(limited + today) { c in card(c, p, limited: limited.contains(c), off: false) }
+            }
+            Text(T("COLLECTION", "المجموعة")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.dim).padding(.top, 4)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
+                ForEach(rest) { c in card(c, p, limited: false, off: c.sellable) }
             }
         }
+    }
+}
+
+extension CosmeticGridTab {
+    func card(_ c: Cosmetic, _ p: Profile, limited: Bool, off: Bool) -> some View {
+        CosmeticCard(item: c, price: c.price, owned: p.ownsCos(c.id), worn: (p.wearing(c.cat) ?? "\(c.cat.rawValue).default") == c.id,
+                     lockLevel: p.level >= c.unlockLevel ? 0 : c.unlockLevel, limited: limited, offToday: off)
+            .onTapGesture { preview = .cosmetic(c.id, off ? 0 : c.price) }
     }
 }
 
@@ -558,6 +602,12 @@ struct CoinsTab: View {
                     }
                 }
             }
+            if Shop.sandboxBuild {
+                Text(T("TEST build: purchases here use Apple's sandbox. No money is charged and they are marked TEST in Settings > Account > Sparks history.",
+                       "نسخة تجريبية: الشراء هنا من بيئة Apple التجريبية. ما ينسحب أي مبلغ وينكتب TEST بالإعدادات > الحساب > سجل الشرارات."))
+                    .font(Theme.label(12, .semibold)).foregroundStyle(Theme.amberHot).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("coins.test")
+            }
             Text(T("Sparks buy everything in the store. Everything can also be earned by playing. Sparks are used up when spent and are not restored.",
                    "الشرارات تشتري كل شي بالمتجر. وكل شي تكدر تحصله باللعب هم. الشرارات تنصرف لما تستعملها وما ترجع."))
                 .font(Theme.label(12)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
@@ -578,9 +628,10 @@ struct CratesTab: View {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(Crates.all) { c in
                     VStack(spacing: 8) {
-                        CrateIcon(tint: Color(hex: c.tint)).frame(height: 70)
+                        CrateIcon(tint: Color(hex: c.tint)).frame(height: 70).padding(.top, 8)
                         Text(c.name).font(Theme.title(18)).foregroundStyle(Color(hex: c.tint))
                         OddsTable(rows: c.oddsRows.map { ($0.0.title, $0.0.color, $0.1) })
+                        Text(fillerText(c)).font(Theme.label(10)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
                         Text(pityText(c, p)).font(Theme.label(11, .semibold)).foregroundStyle(Theme.teal).multilineTextAlignment(.center)
                         if allowed {
                             HStack(spacing: 6) {
@@ -601,6 +652,11 @@ struct CratesTab: View {
             ShardShop()
         }
     }
+    private func fillerText(_ c: CrateDef) -> String {
+        let share = ((c.odds[.common] ?? 0) + (c.odds[.rare] ?? 0)) * Crates.fillerShare
+        return T("Includes small Sparks / shards drops: ", "يشمل جوائز صغيرة شرارات / شظايا: ") + OddsTable.pct(share, total: 100)
+    }
+
     private func pityText(_ c: CrateDef, _ p: Profile) -> String {
         var parts: [String] = []
         if let n = c.pityEpic { parts.append(T("Epic+ in ", "ملحمي+ بعد ") + "\(max(1, n - (p.pity[c.id + ".epic"] ?? 0)))") }
@@ -706,10 +762,14 @@ struct PreviewOverlay: View {
         switch item {
         case .cosmetic(let id, _):
             if let c = Cosmetics.item(id) {
-                if [Cosmetic.Cat.frame, .avatar, .card, .background, .title].contains(c.cat) {
+                if c.cat == .background {
+                    BackgroundArt(item: c).clipShape(RoundedRectangle(cornerRadius: 8)).overlay(alignment: .bottom) {
+                        PlayerCard(profile: store.profile, override: c).scaleEffect(0.6).frame(height: 80)
+                    }
+                } else if [Cosmetic.Cat.frame, .avatar, .card, .title].contains(c.cat) {
                     PlayerCard(profile: store.profile, override: c).padding(10)
                 } else {
-                    CosmeticSwatch(item: c)
+                    CosmeticVisual(item: c, big: true)
                 }
             }
         case .weapon(let w):
@@ -754,6 +814,12 @@ struct PreviewOverlay: View {
                         AmberButton(title: T("EQUIP", "جهّز"), height: 48, minWidth: 200) { store.wear(id); close() }
                             .accessibilityIdentifier("preview.equip")
                     }
+                } else if c.sellable && !StoreRotation.onSale(c) {
+                    Text(T("Not on sale today. The store changes every day at 00:00 UTC.", "مو معروض اليوم. المتجر يتغير كل يوم الساعة ٠٠:٠٠ UTC."))
+                        .font(Theme.label(13, .semibold)).foregroundStyle(Theme.amberHot)
+                } else if p.level < c.unlockLevel {
+                    Text(T("Reach level \(c.unlockLevel) to buy this.", "وصل المستوى \(c.unlockLevel) حتى تشتريه."))
+                        .font(Theme.label(13, .semibold)).foregroundStyle(Theme.amberHot)
                 } else if price > 0 {
                     PriceButton(title: T("BUY", "اشترِ"), price: price, afford: p.sparks >= price) {
                         if store.buyCosmetic(id, price: price) { Haptics.shared.reward(); SFX.shared.play("spin_win", volume: 0.6); store.wear(id) }
@@ -796,7 +862,7 @@ struct OddsConfirm: View {
     let confirm: () -> Void
     var body: some View {
         ZStack {
-            Color.black.opacity(0.7).ignoresSafeArea()
+            Color.black.opacity(0.93).ignoresSafeArea()
             GlassPanel(tint: Color(hex: crate.tint)) {
                 HStack(spacing: 18) {
                     CrateIcon(tint: Color(hex: crate.tint)).frame(width: 140, height: 140)
@@ -822,7 +888,7 @@ struct SpinOddsConfirm: View {
     let confirm: () -> Void
     var body: some View {
         ZStack {
-            Color.black.opacity(0.7).ignoresSafeArea()
+            Color.black.opacity(0.93).ignoresSafeArea()
             GlassPanel(tint: Theme.amber) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(T("PREMIUM SPIN", "اللفة المميزة") + (count >= 5 ? " ×5" : "")).font(Theme.title(24)).foregroundStyle(Theme.text)
@@ -843,21 +909,41 @@ struct SpinOddsConfirm: View {
 struct CrateOpenOverlay: View {
     let crate: CrateDef
     let results: [CrateResult]
+    /// Premium spin wins skip the crate drop and go straight to the reveal.
+    var skipIntro = false
     let done: () -> Void
-    @State private var stage = 0     // 0 shake, 1 burst + reveal
+    @State private var stage = 0     // 0 drop + shake + charge, 1 burst + reveal
     @State private var index = 0
     @State private var shake = false
+    @State private var dropped = false
+    @State private var charge = 0.0
+    @State private var spin = false
+    @State private var flash = 0.0
     var body: some View {
         ZStack {
             Color.black.opacity(0.85).ignoresSafeArea()
             if stage == 0 {
-                VStack(spacing: 14) {
-                    CrateIcon(tint: Color(hex: crate.tint)).frame(width: 200, height: 160)
-                        .rotationEffect(.degrees(shake ? 5 : -5))
-                        .animation(.easeInOut(duration: 0.08).repeatForever(autoreverses: true), value: shake)
-                    Ellipse().fill(RadialGradient(colors: [Color(hex: crate.tint).opacity(0.6), .clear], center: .center, startRadius: 0, endRadius: 120))
-                        .frame(width: 260, height: 40)
+                let tint = Color(hex: crate.tint)
+                ZStack {
+                    ForEach(0..<12, id: \.self) { i in
+                        Capsule().fill(LinearGradient(colors: [tint.opacity(0), tint.opacity(0.55)], startPoint: .bottom, endPoint: .top))
+                            .frame(width: 12, height: 230).offset(y: -115)
+                            .rotationEffect(.degrees(Double(i) * 30 + (spin ? 40 : 0)))
+                    }
+                    .opacity(charge)
+                    VStack(spacing: 10) {
+                        CrateIcon(tint: tint).frame(width: 200, height: 160)
+                            .scaleEffect(1 + charge * 0.18)
+                            .rotationEffect(.degrees(shake ? 3 + charge * 6 : -3 - charge * 6))
+                            .animation(.easeInOut(duration: 0.07).repeatForever(autoreverses: true), value: shake)
+                            .offset(y: dropped ? 0 : -400)
+                        Ellipse().fill(RadialGradient(colors: [tint.opacity(0.6 + charge * 0.4), .clear], center: .center, startRadius: 0, endRadius: 120))
+                            .frame(width: 260, height: 40)
+                        Text(T("Tap to open", "اضغط للفتح")).font(Theme.label(12, .semibold)).foregroundStyle(Theme.dim)
+                    }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { burst() }
             } else if results.count > 1 && index >= results.count {
                 VStack(spacing: 12) {
                     Text(T("YOUR DROPS", "اللي طلعلك")).font(Theme.title(28)).foregroundStyle(Theme.text)
@@ -893,27 +979,52 @@ struct CrateOpenOverlay: View {
                 .transition(.scale.combined(with: .opacity))
             }
         }
+        .overlay(Color.white.opacity(flash).ignoresSafeArea().allowsHitTesting(false))
         .onAppear {
             if SnapshotEnv.active { stage = 1; return }
-            shake = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
-                withAnimation(.spring(duration: 0.45)) { stage = 1 }
-                SFX.shared.play("explosion", volume: 0.6)
-                Haptics.shared.kill()
+            if skipIntro {
+                flash = 0.8
+                withAnimation(.easeOut(duration: 0.5)) { flash = 0 }
+                stage = 1
+                return
             }
+            withAnimation(.spring(duration: 0.45, bounce: 0.35)) { dropped = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                shake = true
+                Haptics.shared.tick()
+                withAnimation(.easeIn(duration: 1.3)) { charge = 1 }
+                withAnimation(.linear(duration: 1.3)) { spin = true }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.75) { burst() }
         }
         .accessibilityIdentifier("crate.open")
+    }
+}
+
+extension CrateOpenOverlay {
+    /// The lid blows: a white flash, the burst sound, then the reveal.
+    func burst() {
+        guard stage == 0 else { return }
+        flash = 0.9
+        withAnimation(.easeOut(duration: 0.5)) { flash = 0 }
+        withAnimation(.spring(duration: 0.45)) { stage = 1 }
+        SFX.shared.play("explosion", volume: 0.6)
+        Haptics.shared.kill()
     }
 }
 
 struct RewardVisual: View {
     let reward: String
     var body: some View {
-        if reward.hasPrefix("skin:") {
+        if reward.hasPrefix("sparks:") {
+            CrystalIcon(size: 64)
+        } else if reward.hasPrefix("shards:") {
+            Image(systemName: "seal.fill").font(.system(size: 56, weight: .bold)).foregroundStyle(Theme.teal)
+        } else if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             Art.image(Art.thumb(k.first ?? "vex", k.last ?? "factory")).resizable().scaledToFit()
         } else if let c = Cosmetics.item(reward) {
-            CosmeticSwatch(item: c)
+            CosmeticVisual(item: c, big: true)
         }
     }
 }
@@ -946,8 +1057,7 @@ struct PremiumWheel: View {
                         WheelView.Slice(index: i, count: PremiumSpin.count).fill(PremiumSpin.color(PremiumSpin.segments[i]).opacity(i % 2 == 0 ? 0.55 : 0.4))
                         WheelView.Slice(index: i, count: PremiumSpin.count).stroke(Color.black.opacity(0.5), lineWidth: 1)
                         if highlight == i { WheelView.Slice(index: i, count: PremiumSpin.count).fill(Color.white.opacity(0.3)) }
-                        Text(PremiumSpin.label(PremiumSpin.segments[i])).font(.system(size: s * 0.05, weight: .heavy)).foregroundStyle(.white)
-                            .shadow(color: .black, radius: 2)
+                        PremiumPrizeLabel(prize: PremiumSpin.segments[i], size: s)
                             .offset(y: -s * 0.3)
                             .rotationEffect(.degrees(Double(i) * 360 / Double(PremiumSpin.count) + 180 / Double(PremiumSpin.count)))
                     }
@@ -962,5 +1072,29 @@ struct PremiumWheel: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityIdentifier("premiumWheel")
+    }
+}
+
+/// Build 38 (owner IMG_0332: labels collided, some upside down): an icon + a short number / rarity word stacked along
+/// the slice, small enough for the narrowest slice.
+struct PremiumPrizeLabel: View {
+    let prize: PremiumSpin.Prize
+    let size: CGFloat
+    var body: some View {
+        VStack(spacing: 1) {
+            switch prize {
+            case .sparks(let n):
+                CrystalIcon(size: size * 0.07)
+                Text(n.grouped).font(.system(size: size * 0.038, weight: .heavy)).foregroundStyle(.white)
+            case .shards(let n):
+                Image(systemName: "seal.fill").font(.system(size: size * 0.055, weight: .bold)).foregroundStyle(Theme.teal)
+                Text("\(n)").font(.system(size: size * 0.038, weight: .heavy)).foregroundStyle(.white)
+            case .item(let r):
+                Image(systemName: "shippingbox.fill").font(.system(size: size * 0.055, weight: .bold)).foregroundStyle(r.color)
+                Text(r.title).font(.system(size: size * 0.03, weight: .heavy)).foregroundStyle(r.color).lineLimit(1).minimumScaleFactor(0.5)
+                    .frame(width: size * 0.16)
+            }
+        }
+        .shadow(color: .black, radius: 2)
     }
 }

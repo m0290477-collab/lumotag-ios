@@ -41,31 +41,32 @@ struct OnboardingView: View {
     }
 
     private var languageStep: some View {
-        VStack(spacing: 14) {
-            Wordmark(size: 44, flare: false)
-            Text("Choose your language · اختر لغتك").font(Theme.label(18, .semibold)).foregroundStyle(Theme.text)
-            HStack(spacing: 16) {
-                langButton("English", "Play in English", .en).accessibilityIdentifier("onb.lang.en")
-                langButton("العربية", "العب بالعربي", .ar).accessibilityIdentifier("onb.lang.ar")
+        VStack(spacing: 10) {
+            Wordmark(size: 32, flare: false)
+            Text("Choose your language · اختر لغتك").font(Theme.label(15, .semibold)).foregroundStyle(Theme.text)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(150), spacing: 8), count: 4), spacing: 8) {
+                ForEach(Lang.picks) { l in
+                    langButton(l).accessibilityIdentifier("onb.lang." + l.rawValue)
+                }
             }
             .environment(\.layoutDirection, .leftToRight)
         }
     }
 
-    private func langButton(_ title: String, _ sub: String, _ l: Lang) -> some View {
+    private func langButton(_ l: Lang) -> some View {
         Button {
             Haptics.shared.ui()
             store.update { $0.settings.lang = l }
             Boot.apply(store.profile.settings)
             withAnimation(.spring(duration: 0.4)) { step = .age }
         } label: {
-            VStack(spacing: 4) {
-                Text(title).font(Theme.title(34)).foregroundStyle(Theme.text)
-                Text(sub).font(Theme.label(13)).foregroundStyle(Theme.dim)
+            VStack(spacing: 1) {
+                Text(l.label).font(Theme.label(15, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                Text(l.englishName).font(Theme.label(9.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
             }
-            .frame(width: 220, height: 110)
-            .background(Hex(cut: 14).fill(LinearGradient(colors: [Theme.teal.opacity(0.25), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom)))
-            .overlay(Hex(cut: 14).stroke(Theme.teal.opacity(0.8), lineWidth: 1.5))
+            .frame(width: 150, height: 44)
+            .background(Hex(cut: 9).fill(LinearGradient(colors: [Theme.teal.opacity(0.22), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom)))
+            .overlay(Hex(cut: 9).stroke(Theme.teal.opacity(0.7), lineWidth: 1))
         }
         .buttonStyle(PressScale())
     }
