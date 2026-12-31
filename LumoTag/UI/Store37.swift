@@ -211,8 +211,11 @@ struct StoreView: View {
             Haptics.shared.reward()
             var items = res.compactMap { $0.result }
             if items.isEmpty {
-                let r = res.reduce((0, 0)) { ($0.0 + $1.sparks, $0.1 + $1.shards) }
-                items = [CrateResult(rarity: r.0 >= 2_000 ? .legendary : .rare, reward: r.0 > 0 ? "sparks:\(r.0)" : "shards:\(r.1)", duplicate: false, shards: r.1)]
+                var sp = 0, sh = 0
+                for x in res { sp += x.sparks; sh += x.shards }
+                let rr: Rarity = sp >= 2_000 ? .legendary : .rare
+                let rw: String = sp > 0 ? "sparks:\(sp)" : "shards:\(sh)"
+                items = [CrateResult(rarity: rr, reward: rw, duplicate: false, shards: sh)]
             }
             spinReveal = true
             openCrate = Crates.crate("premium"); opened = items

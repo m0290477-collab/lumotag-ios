@@ -42,7 +42,7 @@ final class V3SnapshotTests: XCTestCase {
     private func shoot<V: View>(_ name: String, _ lang: Lang, _ st: ProfileStore, app: AppModel = AppModel(), wait: Double = 1.0, _ view: () -> V) {
         guard let dir = outDir else { return }
         for d in Self.devices {
-            L.current = lang == .ar ? .ar : .en
+            L.current = lang
             let root = view()
                 .environmentObject(st)
                 .environmentObject(app)
@@ -87,6 +87,12 @@ final class V3SnapshotTests: XCTestCase {
         guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
         SnapshotEnv.active = true
         defer { SnapshotEnv.active = false }
+        // build 38: the 14 added languages get a Home + Armory shot each (RTL for Urdu)
+        for lang in [Lang.ur, Lang.ja, Lang.de, Lang.ru, Lang.zhHans, Lang.ko] {
+            let st = store(lang)
+            shoot("04_home", lang, st) { HomeView() }
+            shoot("06_armory", lang, st) { ArmoryView() }
+        }
         for lang in [Lang.en, Lang.ar] {
             let st = store(lang)
             shoot("04_home", lang, st) { HomeView() }
@@ -152,6 +158,28 @@ final class V3SnapshotTests: XCTestCase {
             shoot("18_hud_editor", lang, rich) { HUDEditorView(backdrop: true, onClose: {}) }
             shoot("19_no_camera", lang, rich) { CameraDeniedView {} }
             shoot("04b_home_rich", lang, rich) { HomeView() }
+            // build 38
+            rich.update { p in
+                p.ownedWeapons = ["vex", "storm", "lance", "duals"]
+                p.ownedSkins = ["storm.crimson", "lance.solar"]
+                p.cos += ["charm.6", "flag.IQ"]
+                p.worn["charm"] = "charm.6"
+                p.worn["flag"] = "flag.IQ"
+                p.addSparks(-200, "cosmetic")
+                p.addSparks(500, "iap:TEST", test: true)
+                p.missions = Missions.today()
+                p.missionsDay = SpinWheel.dayKey(Date())
+                p.missionProgress = [p.missions[0]: 999]
+            }
+            shoot("20_armory_rich", lang, rich) { ArmoryView() }
+            shoot("21_inventory", lang, rich) { ArmoryView(page: .inventory) }
+            shoot("22_loading", lang, rich) { LoadingView38(mode: .waves, weapon: Catalog.weapon("lance"), skin: "solar", progress: 0.6) }
+            shoot("23_daily", lang, rich) { DailyRewardSheet {} }
+            shoot("24_missions", lang, rich) { MissionsView {} }
+            shoot("25_settings_account", lang, rich) { SettingsView(tab: .account) }
+            shoot("26_hud_scope", lang, rich) {
+                MatchView(mode: .waves, preview: true, weapon: Catalog.weapon("lance"), skin: Catalog.skin("solar"), startPhase: .playing)
+            }
         }
     }
 }

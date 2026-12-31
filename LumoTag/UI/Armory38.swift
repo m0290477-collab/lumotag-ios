@@ -26,6 +26,8 @@ struct ArmoryView: View {
 
     private var weapon: Weapon { Catalog.weapons[max(0, min(Catalog.weapons.count - 1, index))] }
 
+    init(page: ArmoryPage = .weapons) { _page = State(initialValue: page) }
+
     var body: some View {
         let p = store.profile
         GeometryReader { g in
