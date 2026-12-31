@@ -1,330 +1,398 @@
-import RealityKit
 import SwiftUI
-
-enum AppEnv {
-    static let uiTest = ProcessInfo.processInfo.arguments.contains("-uitest")
-}
+import UIKit
 
 enum Theme {
-    // build 33 Obsidian & Gold: black stone, ONE gold accent; the old names keep every screen compiling
-    static let bg = Color(hex: 0x08080A)   // build 33 obsidian (b29 0x0C0B0A)
-    static let panel = Color(hex: 0x121215)   // build 33 stone (b29 0x15130F)
-    static let cyan = Color(hex: 0xD4AF5A)   // build 33: the gold accent (b30 signal amber 0xE8A93E)
-    static let magenta = Color(hex: 0xB0574E)   // build 33 muted carnelian (b30 0xC9566E)
-    static let lime = Color(hex: 0xC9C27E)   // build 33 pale gold-olive for "done / owned" (b30 0x9DBE5A)
-    static let amber = Color(hex: 0xE6C574)   // build 33 light gold (b30 0xF0B354)
-    static let violet = Color(hex: 0x9A8C76)   // build 33 warm grey (b30 0x9A86C8)
-    static let text = Color(hex: 0xF2EBDD)   // build 33 warm ivory
-    static let dim = Color(hex: 0xF2EBDD).opacity(0.58)
-    static let gradient = LinearGradient(colors: [Color(hex: 0xF0D592), Color(hex: 0xD4AF5A), Color(hex: 0x8A6A2E)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let amber = Color(hex: 0xFFB43C)
+    static let amberDeep = Color(hex: 0xC9731A)
+    static let amberHot = Color(hex: 0xFFD27A)
+    static let teal = Color(hex: 0x45E6D6)
+    static let tealDeep = Color(hex: 0x127C78)
+    static let steel = Color(hex: 0xC9D2D8)
+    static let gunmetal = Color(hex: 0x1A2026)
+    static let ink = Color(hex: 0x07090B)
+    static let text = Color(hex: 0xEEF3F6)
+    static let dim = Color(hex: 0x9AA8B2)
+    static let danger = Color(hex: 0xFF4D3D)
 
-    /// Build 33: titles in a serif (New York) like engraved stone capitals; body stays SF Pro.
-    static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .semibold, design: .serif) }
-    static func body(_ size: CGFloat = 16, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: Premium30.weight(w), design: .default) }
+    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy).width(.condensed) }
+    static func label(_ size: CGFloat, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: w) }
+    static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .bold).monospacedDigit() }
 }
 
-/// Animated neon backdrop: drifting light specks over a perspective grid.
-struct NeonBackdrop: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: AppEnv.uiTest)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            Canvas { g, size in
-                g.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: [Color(hex: 0x0B0D26), Color(hex: 0x07081A), Color(hex: 0x100822)]),
-                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-                // perspective grid at the bottom
-                let horizon = size.height * 0.62
-                let vp = CGPoint(x: size.width / 2, y: horizon)
-                var lines = Path()
-                for i in -12...12 {
-                    let x = size.width / 2 + CGFloat(i) * size.width * 0.16
-                    lines.move(to: vp); lines.addLine(to: CGPoint(x: x, y: size.height))
-                }
-                let phase = CGFloat(t.truncatingRemainder(dividingBy: 1.6) / 1.6)
-                for k in 0..<10 {
-                    let p = (CGFloat(k) + phase) / 10
-                    let y = horizon + (size.height - horizon) * p * p
-                    lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y))
-                }
-                g.stroke(lines, with: .color(Theme.cyan.opacity(0.13)), lineWidth: 1)
-                // glows
-                for (i, c) in [Theme.cyan, Theme.magenta, Theme.violet].enumerated() {
-                    let x = size.width * (0.2 + 0.3 * CGFloat(i)) + CGFloat(sin(t * 0.3 + Double(i) * 2)) * 40
-                    let y = size.height * (0.18 + 0.12 * CGFloat(i)) + CGFloat(cos(t * 0.25 + Double(i))) * 30
-                    let r: CGFloat = 170
-                    g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                           with: .radialGradient(Gradient(colors: [c.opacity(0.22), .clear]), center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r))
-                }
-                // specks
-                for i in 0..<40 {
-                    let seed = Double(i) * 12.9898
-                    let x = (sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1)
-                    let y0 = (cos(seed) * 24634.6345).truncatingRemainder(dividingBy: 1)
-                    let y = (abs(y0) + t * 0.01 * (1 + Double(i % 3))).truncatingRemainder(dividingBy: 1)
-                    let s = 1.0 + Double(i % 3)
-                    g.fill(Path(ellipseIn: CGRect(x: abs(x) * size.width, y: (1 - y) * size.height, width: s, height: s)),
-                           with: .color(.white.opacity(0.25 + 0.2 * sin(t + seed))))
-                }
+/// Pictures shipped in Resources (jpg / png / webp), loaded once and cached.
+enum Art {
+    private static let cache = NSCache<NSString, UIImage>()
+    static func ui(_ name: String) -> UIImage? {
+        if let i = cache.object(forKey: name as NSString) { return i }
+        for ext in ["jpg", "png", "webp"] {
+            if let p = Bundle.main.path(forResource: name, ofType: ext), let i = UIImage(contentsOfFile: p) {
+                cache.setObject(i, forKey: name as NSString)
+                return i
             }
+        }
+        return nil
+    }
+    static func image(_ name: String) -> Image {
+        if let i = ui(name) { return Image(uiImage: i) }
+        return Image(systemName: "photo")
+    }
+    static func weapon(_ id: String, _ skin: String) -> String { "w_\(id)_\(skin)" }
+    static func thumb(_ id: String, _ skin: String) -> String { "t_\(id)_\(skin)" }
+}
+
+/// Full-screen art backdrop.
+struct Backdrop: View {
+    let name: String
+    var dim: Double = 0
+    var body: some View {
+        GeometryReader { g in
+            Art.image(name).resizable().scaledToFill()
+                .frame(width: g.size.width, height: g.size.height).clipped()
+                .overlay(Color.black.opacity(dim))
         }
         .ignoresSafeArea()
     }
 }
 
-struct GlassCard<Content: View>: View {
-    var tint: Color = Theme.cyan
+/// Maps a point of a 1376 x 768 backdrop (aspect-fill) to the screen.
+struct ArtMap {
+    let size: CGSize
+    static let art = CGSize(width: 1376, height: 768)
+    var scale: CGFloat { max(size.width / Self.art.width, size.height / Self.art.height) }
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        let s = scale
+        return CGPoint(x: (x - Self.art.width / 2) * s + size.width / 2, y: (y - Self.art.height / 2) * s + size.height / 2)
+    }
+}
+
+/// Rectangle with cut corners (the sci-fi plate shape of the mockups).
+struct Plate: Shape {
+    var cut: CGFloat = 10
+    var cutTopLeading = true, cutBottomTrailing = true, cutTopTrailing = false, cutBottomLeading = false
+    func path(in r: CGRect) -> Path {
+        let c = min(cut, r.height / 2.2)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + (cutTopLeading ? c : 0), y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - (cutTopTrailing ? c : 0), y: r.minY))
+        if cutTopTrailing { p.addLine(to: CGPoint(x: r.maxX, y: r.minY + c)) }
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - (cutBottomTrailing ? c : 0)))
+        if cutBottomTrailing { p.addLine(to: CGPoint(x: r.maxX - c, y: r.maxY)) }
+        p.addLine(to: CGPoint(x: r.minX + (cutBottomLeading ? c : 0), y: r.maxY))
+        if cutBottomLeading { p.addLine(to: CGPoint(x: r.minX, y: r.maxY - c)) }
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + (cutTopLeading ? c : 0)))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Octagon-ish plate (all four corners cut), used for the big buttons.
+struct Hex: Shape {
+    var cut: CGFloat = 12
+    func path(in r: CGRect) -> Path {
+        Plate(cut: cut, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: true, cutBottomLeading: true).path(in: r)
+    }
+}
+
+/// The one Sparks icon (amber crystal) used everywhere.
+struct CrystalIcon: View {
+    var size: CGFloat = 22
+    var body: some View {
+        Art.image("crystal").resizable().scaledToFit().frame(width: size, height: size)
+            .shadow(color: Theme.amber.opacity(0.6), radius: size * 0.25)
+            .accessibilityIdentifier("crystalIcon")
+    }
+}
+
+struct CurrencyChip: View {
+    let amount: Int
+    var body: some View {
+        HStack(spacing: 8) {
+            CrystalIcon(size: 26)
+            Text(amount.grouped).font(Theme.number(20)).foregroundStyle(Theme.text)
+                .contentTransition(.numericText())
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background(Plate(cut: 9, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: false, cutBottomLeading: false).fill(Color.black.opacity(0.55)))
+        .overlay(Plate(cut: 9).stroke(Theme.steel.opacity(0.35), lineWidth: 1))
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityIdentifier("currencyChip")
+    }
+}
+
+/// Silver brushed-metal BABYLON wordmark with an amber rim and a flare (drawn in code, no baked text).
+struct Wordmark: View {
+    var size: CGFloat = 60
+    var flare = true
+    var body: some View {
+        ZStack {
+            Text("BABYLON").font(.system(size: size, weight: .black).width(.expanded))
+                .foregroundStyle(Theme.amberDeep)
+                .offset(y: size * 0.035)
+                .blur(radius: size * 0.02)
+            Text("BABYLON").font(.system(size: size, weight: .black).width(.expanded))
+                .foregroundStyle(LinearGradient(colors: [Color(white: 0.97), Color(white: 0.72), Color(white: 0.42), Color(white: 0.8), Color(white: 0.55)],
+                                                startPoint: .top, endPoint: .bottom))
+                .overlay(
+                    Text("BABYLON").font(.system(size: size, weight: .black).width(.expanded))
+                        .foregroundStyle(.clear)
+                        .shadow(color: Theme.amber.opacity(0.9), radius: 1)
+                )
+                .shadow(color: .black.opacity(0.7), radius: size * 0.06, y: size * 0.03)
+            if flare {
+                Capsule().fill(LinearGradient(colors: [.clear, Theme.amberHot, .white, Theme.amberHot, .clear], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: size * 5.2, height: max(1.5, size * 0.035))
+                    .offset(y: -size * 0.52)
+                    .blur(radius: 0.6)
+                    .blendMode(.plusLighter)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityLabel("BABYLON")
+    }
+}
+
+/// A soft light band that slides across a button every few seconds (cheap: one gradient, 24 fps cap).
+struct LightSweep: ViewModifier {
+    var period: Double = 3.2
+    @ObservedObject private var q = Quality.shared
+    func body(content: Content) -> some View {
+        content.overlay(
+            TimelineView(.animation(minimumInterval: 1.0 / q.tier.menuFPS, paused: q.tier == .saver)) { tl in
+                GeometryReader { g in
+                    let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
+                    let x = (CGFloat(t) * 2.4 - 0.7) * g.size.width
+                    LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: g.size.width * 0.35)
+                        .rotationEffect(.degrees(18))
+                        .offset(x: x)
+                        .blendMode(.plusLighter)
+                }
+            }
+            .allowsHitTesting(false)
+        )
+    }
+}
+
+extension View {
+    func lightSweep(_ period: Double = 3.2) -> some View { modifier(LightSweep(period: period)) }
+}
+
+/// Glowing amber primary button (PLAY / EQUIP / COLLECT / CONTINUE).
+struct AmberButton: View {
+    let title: String
+    var height: CGFloat = 58
+    var minWidth: CGFloat = 200
+    var enabled = true
+    let action: () -> Void
+    var body: some View {
+        Button(action: { Haptics.shared.ui(); action() }) {
+            Text(title)
+                .font(Theme.title(height * 0.5))
+                .foregroundStyle(enabled ? Color.white : Theme.dim)
+                .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                .padding(.horizontal, 30)
+                .frame(minWidth: minWidth, minHeight: height)
+                .background(Hex(cut: height * 0.22).fill(LinearGradient(colors: enabled ? [Color(hex: 0xF2A23A), Color(hex: 0xB85E12)] : [Color(hex: 0x3A3F44), Color(hex: 0x24282C)],
+                                                                         startPoint: .top, endPoint: .bottom)))
+                .overlay(Hex(cut: height * 0.22).stroke(enabled ? Theme.amberHot : Theme.dim.opacity(0.4), lineWidth: 2))
+                .overlay(Hex(cut: height * 0.22).inset(by: -5).stroke(Theme.amber.opacity(enabled ? 0.55 : 0), lineWidth: 1.5))
+                .clipShape(Hex(cut: height * 0.22).inset(by: -7))
+                .lightSweep()
+                .shadow(color: Theme.amber.opacity(enabled ? 0.55 : 0), radius: 14)
+        }
+        .buttonStyle(PressScale())
+        .disabled(!enabled)
+    }
+}
+
+extension Hex: InsettableShape {
+    func inset(by amount: CGFloat) -> InsetHex { InsetHex(cut: cut, inset: amount) }
+}
+struct InsetHex: InsettableShape {
+    var cut: CGFloat
+    var inset: CGFloat
+    func path(in r: CGRect) -> Path { Hex(cut: cut).path(in: r.insetBy(dx: inset, dy: inset)) }
+    func inset(by amount: CGFloat) -> InsetHex { InsetHex(cut: cut, inset: inset + amount) }
+}
+
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .brightness(configuration.isPressed ? 0.08 : 0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Outlined glass button (teal = Game Center style, steel = secondary).
+struct GlassButton: View {
+    let title: String
+    var tint: Color = Theme.teal
+    var height: CGFloat = 54
+    var icon: String?
+    let action: () -> Void
+    var body: some View {
+        Button(action: { Haptics.shared.ui(); action() }) {
+            HStack(spacing: 10) {
+                if let icon { Image(systemName: icon).font(.system(size: height * 0.36, weight: .semibold)) }
+                Text(title).font(Theme.label(height * 0.4, .semibold))
+            }
+            .foregroundStyle(tint == Theme.teal ? Theme.teal : Theme.text)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(Hex(cut: height * 0.2).fill(LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0.08)], startPoint: .top, endPoint: .bottom)))
+            .background(Hex(cut: height * 0.2).fill(Color.black.opacity(0.45)))
+            .overlay(Hex(cut: height * 0.2).stroke(tint.opacity(0.9), lineWidth: 1.5))
+            .shadow(color: tint.opacity(0.35), radius: 10)
+        }
+        .buttonStyle(PressScale())
+    }
+}
+
+/// Small angled icon tile with a label under it (Home: Armory / Store / Ranks / Spin).
+struct IconTile: View {
+    let icon: String
+    let title: String
+    var badge = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: { Haptics.shared.ui(); action() }) {
+            VStack(spacing: 5) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: icon).font(.system(size: 25, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 68, height: 50)
+                        .background(Plate(cut: 8, cutTopLeading: true, cutBottomTrailing: true).fill(LinearGradient(colors: [Color(hex: 0x2B333A), Color(hex: 0x14191D)], startPoint: .top, endPoint: .bottom)))
+                        .overlay(Plate(cut: 8).stroke(Theme.steel.opacity(0.35), lineWidth: 1))
+                    if badge {
+                        Circle().fill(Theme.danger).frame(width: 11, height: 11).offset(x: 3, y: -3)
+                            .shadow(color: Theme.danger, radius: 4)
+                    }
+                }
+                Text(title).font(Theme.label(13, .medium)).foregroundStyle(Theme.text.opacity(0.9))
+            }
+        }
+        .buttonStyle(PressScale())
+    }
+}
+
+struct BackButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: { Haptics.shared.ui(); action() }) {
+            HStack(spacing: 16) {
+                Image(systemName: L.isAR ? "chevron.right.2" : "chevron.left.2")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundStyle(Theme.amber)
+                    .frame(width: 58, height: 44)
+                    .background(Plate(cut: 10, cutTopLeading: false, cutBottomTrailing: true).fill(Color.black.opacity(0.55)))
+                    .overlay(Plate(cut: 10, cutTopLeading: false, cutBottomTrailing: true).stroke(Theme.steel.opacity(0.4), lineWidth: 1))
+                Text(title).font(Theme.title(28)).foregroundStyle(Theme.text)
+            }
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("back")
+    }
+}
+
+/// Dark glass panel with a thin light rim (stats, skins, results).
+struct GlassPanel<Content: View>: View {
+    var tint: Color = Theme.steel
     @ViewBuilder var content: Content
     var body: some View {
         content
-            .padding(16)
-            .background(ObsidianPanel33())   // build 33
+            .padding(14)
+            .background(Plate(cut: 12, cutTopLeading: false, cutBottomTrailing: false, cutTopTrailing: true, cutBottomLeading: true)
+                .fill(LinearGradient(colors: [Color(hex: 0x1C252C, alpha: 0.78), Color(hex: 0x0A0E11, alpha: 0.85)], startPoint: .top, endPoint: .bottom)))
+            .overlay(Plate(cut: 12, cutTopLeading: false, cutBottomTrailing: false, cutTopTrailing: true, cutBottomLeading: true).stroke(tint.opacity(0.55), lineWidth: 1))
     }
 }
 
-struct NeonButtonStyle: ButtonStyle {
-    var color: Color = Theme.cyan
-    var filled = true
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            // build 33: filled = the gold-rimmed black plate (one primary per screen); outline = a single hairline
-            .font(filled ? Obsidian33.serif(16, .semibold) : Theme.body(15, .semibold))
-            .textCase(filled ? .uppercase : nil)
-            .foregroundStyle(filled ? AnyShapeStyle(Obsidian33.goldMetal) : AnyShapeStyle(Color(hex: Obsidian33.ivory)))
-            .padding(.vertical, 13).padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
-            .background {
-                if filled { GoldPlateBackground33(pressed: configuration.isPressed) }
-                else { ChamferRect33(cut: 5).fill(Color.white.opacity(configuration.isPressed ? 0.08 : 0.03)) }
+/// Drifting embers and slow smoke over a backdrop. Pure function of time (no state), capped at the tier's menu
+/// frame rate and paused off-screen / in Battery saver.
+struct Embers: View {
+    var tint: Color = Color(hex: 0xFF9A3C)
+    var smoke = true
+    @ObservedObject private var q = Quality.shared
+    @State private var visible = false
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / q.tier.menuFPS, paused: !visible || q.tier == .saver)) { tl in
+            Canvas { ctx, size in
+                Embers.draw(ctx: ctx, size: size, t: tl.date.timeIntervalSinceReferenceDate, n: q.tier.embers, smoke: smoke, tint: tint)
             }
-            .overlay { if !filled { ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1) } }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.tap() } }
-    }
-}
-
-struct PillLabel: View {
-    let text: String
-    var color: Color = Theme.cyan
-    var body: some View {
-        Text(text)
-            .font(Theme.body(12, .bold))
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(ChamferRect33(cut: 4).fill(color.opacity(0.10)))
-            .overlay(ChamferRect33(cut: 4).strokeBorder(color.opacity(0.45), lineWidth: 1))
-            .foregroundStyle(color)
-    }
-}
-
-/// Build 21: the Lamassu medallion picture (round, gold ring, cyan glow; transparent outside). The picture is
-/// `canvas` points square and the medallion fills `circleFraction` of it; the rest is glow.
-struct LumoEmblem: View {
-    static let circleFraction: CGFloat = 0.78
-    var canvas: CGFloat
-    var body: some View {
-        Image("LamassuEmblem").resizable().interpolation(.high).scaledToFit()
-            .frame(width: canvas, height: canvas)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Logo mark drawn in code (original): a light prism with a beam.
-struct LumoMark: View {
-    var size: CGFloat = 64
-    @State private var spin = false
-    /// Build 20: the Lamassu head (same art as the app icon) is the logo everywhere: splash, top bar, gate.
-    var body: some View {
-        // build 21: the round medallion (no square crop); `size` is the medallion's diameter
-        LumoEmblem(canvas: size / LumoEmblem.circleFraction)
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-
-    /// The build 1-19 ring mark (kept for reference, no longer shown).
-    var oldMark: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [Theme.violet.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: size * 0.7))
-            Circle().strokeBorder(AngularGradient(colors: [Theme.cyan, Theme.magenta, Theme.lime, Theme.amber, Theme.cyan], center: .center), lineWidth: size * 0.06)
-                .rotationEffect(.degrees(spin ? 360 : 0))
-                .frame(width: size * 0.92, height: size * 0.92)
-            Image(systemName: "sparkle")
-                .font(.system(size: size * 0.42, weight: .bold))
-                .foregroundStyle(Theme.gradient)
-                .shadow(color: Theme.cyan.opacity(0.8), radius: 8)
-        }
-        .frame(width: size, height: size)
-        .onAppear { if !AppEnv.uiTest { withAnimation(.linear(duration: 8).repeatForever(autoreverses: false)) { spin = true } } }
-    }
-}
-
-// MARK: - HUD pieces
-
-/// Hosts the game's ARView inside a plain container. The container follows the current arena's view, so
-/// "Play again" (a new arena) always shows the live camera, and SwiftUI tearing down an old screen can never pull
-/// the shared AR view out of the screen that is using it now.
-struct ARContainer: UIViewRepresentable {
-    let view: ARView
-    func makeUIView(context: Context) -> UIView {
-        let c = ARHostView()
-        c.backgroundColor = .black
-        attach(c)
-        return c
-    }
-    func updateUIView(_ c: UIView, context: Context) { attach(c) }
-    private func attach(_ c: UIView) {
-        guard view.superview !== c else { return }
-        for sv in c.subviews where sv is ARView { sv.removeFromSuperview() }
-        view.autoresizingMask = []
-        c.addSubview(view)
-        view.frame = CameraFit.frame(in: c.bounds.size, aspect: ArenaCore.viewAspect(for: view))
-        c.setNeedsLayout()
-    }
-}
-
-/// Build 15: lays the AR view out at the camera picture's shape (Settings › Graphics › Camera view), centred and
-/// as tall as the screen, so the picture is not cropped into a zoom. Dark bars fill the sides.
-final class ARHostView: UIView {
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        for v in subviews where v is ARView {
-            let f = CameraFit.frame(in: bounds.size, aspect: ArenaCore.viewAspect(for: v))
-            if v.frame != f { v.frame = f }
-        }
-    }
-}
-
-struct Reticle: View {
-    var locked: Bool
-    var focus: Bool
-    var color: Color
-    var pulse: Int
-    @State private var pop = false
-    var body: some View {
-        let s: CGFloat = focus ? 44 : 64
-        ZStack {
-            Circle().strokeBorder(locked ? color : .white.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: locked ? [] : [6, 6]))
-                .frame(width: s, height: s)
-                .rotationEffect(.degrees(locked ? 45 : 0))
-            ForEach(0..<4) { i in
-                Capsule().fill(locked ? color : .white)
-                    .frame(width: 3, height: 12)
-                    .offset(y: -(s / 2 + 8))
-                    .rotationEffect(.degrees(Double(i) * 90))
-            }
-            Circle().fill(locked ? color : .white).frame(width: 6, height: 6)
-                .shadow(color: color, radius: locked ? 8 : 0)
-        }
-        .scaleEffect(pop ? 1.25 : 1)
-        .animation(.spring(response: 0.2, dampingFraction: 0.5), value: locked)
-        .animation(.easeOut(duration: 0.12), value: pop)
-        .animation(.easeInOut(duration: 0.15), value: focus)
-        .onChange(of: pulse) { _, _ in
-            pop = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { pop = false }
         }
         .allowsHitTesting(false)
-        .accessibilityIdentifier("reticle")
+        .ignoresSafeArea()
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
     }
 }
 
-/// Press-and-hold button that reports down/up (for the beam trigger and focus).
-struct HoldButton<Label: View>: View {
-    var onChange: (Bool) -> Void
-    @ViewBuilder var label: (Bool) -> Label
-    /// Build 18: a GestureState resets by itself when the touch is cancelled (a pause card or alert appears over
-    /// the button, a system gesture, a second finger takes over). The old @State + onEnded stayed "down" in those
-    /// cases, so the gun kept firing on its own until the button was tapped again.
-    @GestureState private var down = false
-    var body: some View {
-        label(down)
-            .contentShape(Circle())
-            .gesture(DragGesture(minimumDistance: 0).updating($down) { _, s, _ in if !s { s = true } })
-            .onChange(of: down) { _, v in onChange(v) }
-            .onDisappear { onChange(false) }
-    }
-}
-
-struct FireButtonFace: View {
-    var pressed: Bool
-    var heat: Int
-    var overheated: Bool
-    var color: Color
-    var body: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [color.opacity(pressed ? 0.95 : 0.75), color.opacity(0.25)], center: .center, startRadius: 2, endRadius: 52))
-            Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 8)
-            Circle().trim(from: 0, to: CGFloat(heat) / 100)
-                .stroke(overheated ? Color.red : Theme.amber, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .padding(4)
-            Text(overheated ? "!" : L.t("match.fire"))
-                .font(Theme.body(overheated ? 34 : 17, .black))
-                .foregroundStyle(.black.opacity(0.85))
-        }
-        .frame(width: 104, height: 104)
-        .scaleEffect(pressed ? 0.93 : 1)
-        .shadow(color: color.opacity(0.7), radius: pressed ? 22 : 12)
-        .animation(.spring(response: 0.18, dampingFraction: 0.6), value: pressed)
-    }
-}
-
-struct ShieldBar: View {
-    var value: Int
-    var max: Int
-    var color: Color
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Image(systemName: "shield.lefthalf.filled").foregroundStyle(color)
-                Text("\(L.t("match.shield")) \(value)").font(Theme.body(13, .bold)).foregroundStyle(.white)
+extension Embers {
+    static func draw(ctx: GraphicsContext, size: CGSize, t: Double, n: Int, smoke: Bool, tint: Color) {
+        let w = Double(size.width), h = Double(size.height)
+        if smoke {
+            for k in 0..<3 {
+                let ph: Double = t * 0.03 + Double(k) * 2.1
+                let x: Double = w * (0.2 + 0.6 * (0.5 + 0.5 * sin(ph)))
+                let y: Double = h * (0.75 - 0.1 * Double(k))
+                let r: Double = w * 0.35
+                let rect = CGRect(x: x - r, y: y - r * 0.35, width: r * 2, height: r * 0.7)
+                let shade = GraphicsContext.Shading.radialGradient(Gradient(colors: [Color.white.opacity(0.05), Color.clear]),
+                                                                   center: CGPoint(x: x, y: y), startRadius: 0, endRadius: CGFloat(r))
+                ctx.fill(Path(ellipseIn: rect), with: shade)
             }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.15))
-                    Capsule().fill(LinearGradient(colors: [color, color.opacity(0.6)], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: g.size.width * CGFloat(Swift.max(0, Swift.min(1, Double(value) / Double(Swift.max(1, max))))))
-                        .shadow(color: color, radius: 6)
-                }
-            }
-            .frame(height: 9)
-            .animation(.easeOut(duration: 0.2), value: value)
         }
-        .frame(width: 170)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("shieldBar")
+        for i in 0..<n {
+            let seed: Double = Double(i) * 12.9898
+            let fx: Double = abs((sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1))
+            let speed: Double = 0.04 + abs((sin(seed * 1.7) * 9631.1).truncatingRemainder(dividingBy: 1)) * 0.08
+            let life: Double = (t * speed + fx).truncatingRemainder(dividingBy: 1)
+            let x: Double = w * fx + sin(t * 0.7 + seed) * 18
+            let y: Double = h * (1.05 - life * 1.1)
+            let a: Double = sin(life * Double.pi) * (0.55 + 0.45 * sin(t * 6 + seed))
+            let s: Double = 1.6 + abs(sin(seed * 3.3)) * 2.2
+            ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: s, height: s)), with: .color(tint.opacity(max(0, a))))
+        }
     }
 }
 
-/// Soft colored edge flash for incoming hits (never red/blood: a cool energy shimmer).
-struct HurtFlash: View {
-    var pulse: Int
-    @State private var on = false
+/// The equipped weapon as a hero picture: slow float, gentle idle turn, warm glow behind.
+struct WeaponHero: View {
+    let weapon: String
+    let skin: String
+    var glow: Color = Theme.amber
+    var idle = true
+    @ObservedObject private var q = Quality.shared
+    @State private var visible = false
     var body: some View {
-        ChamferRect33(cut: 0)
-            .strokeBorder(LinearGradient(colors: [Theme.violet, Theme.cyan], startPoint: .top, endPoint: .bottom), lineWidth: on ? 26 : 0)
-            .blur(radius: 14)
-            .opacity(on ? 0.9 : 0)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .onChange(of: pulse) { _, _ in
-                withAnimation(.easeOut(duration: 0.08)) { on = true }
-                withAnimation(.easeIn(duration: 0.35).delay(0.1)) { on = false }
+        TimelineView(.animation(minimumInterval: 1.0 / q.tier.menuFPS, paused: !idle || !visible || q.tier == .saver)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            ZStack {
+                Ellipse().fill(RadialGradient(colors: [glow.opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: 260))
+                    .scaleEffect(x: 1.3, y: 0.7)
+                    .blendMode(.plusLighter)
+                Art.image(Art.weapon(weapon, skin)).resizable().scaledToFit()
+                    .rotation3DEffect(.degrees(idle ? sin(t * 0.45) * 7 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
+                    .rotationEffect(.degrees(idle ? sin(t * 0.6) * 1.2 : 0))
+                    .offset(y: idle ? sin(t * 1.1) * 6 : 0)
+                    .shadow(color: .black.opacity(0.55), radius: 18, y: 16)
             }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .accessibilityIdentifier("weaponHero")
     }
 }
 
-struct CircleIconButton: View {
-    let symbol: String
-    var color: Color = .white
-    var action: () -> Void
+/// Toast line at the top.
+struct Toast: View {
+    let text: String
     var body: some View {
-        Button(action: { Haptics.shared.tap(); action() }) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(color)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.black.opacity(0.45)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.25)))
-        }
+        Text(text).font(Theme.label(15, .semibold)).foregroundStyle(Theme.text)
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .background(Capsule().fill(Color.black.opacity(0.75)))
+            .overlay(Capsule().stroke(Theme.amber.opacity(0.6), lineWidth: 1))
     }
 }

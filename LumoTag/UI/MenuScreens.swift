@@ -1,0 +1,258 @@
+import SwiftUI
+
+// MARK: - D1 Splash
+
+struct SplashView: View {
+    @EnvironmentObject var store: ProfileStore
+    @EnvironmentObject var app: AppModel
+    @State private var pulse = false
+    @State private var shown = false
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                Backdrop(name: "bg_splash")
+                Embers()
+                VStack(spacing: 6) {
+                    Spacer()
+                    Wordmark(size: min(g.size.width * 0.105, 120))
+                        .scaleEffect(shown ? 1 : 1.08)
+                        .opacity(shown ? 1 : 0)
+                    if L.isAR {
+                        Text("بابل").font(Theme.title(26)).foregroundStyle(Theme.amberHot).opacity(shown ? 1 : 0)
+                    }
+                    Spacer().frame(height: g.size.height * 0.12)
+                    Text(T("TAP TO START", "اضغط للبدء"))
+                        .font(Theme.label(22, .semibold)).tracking(L.isAR ? 0 : 2)
+                        .foregroundStyle(Theme.text)
+                        .shadow(color: .black, radius: 4)
+                        .opacity(pulse ? 1 : 0.45)
+                        .padding(.bottom, g.size.height * 0.06)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                Haptics.shared.ui()
+                app.go(store.profile.signIn == nil ? .signIn : .home)
+            }
+        }
+        .onAppear {
+            SFX.shared.playMusic("music_menu")
+            withAnimation(.easeOut(duration: 0.9)) { shown = true }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
+        }
+        .accessibilityIdentifier("screen.splash")
+    }
+}
+
+// MARK: - D2 Sign in
+
+struct SignInView: View {
+    @EnvironmentObject var store: ProfileStore
+    @EnvironmentObject var app: AppModel
+    @ObservedObject private var gc = GameCenter.shared
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                Backdrop(name: "bg_signin")
+                Embers(tint: Theme.teal.opacity(0.8), smoke: false)
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Wordmark(size: min(g.size.width * 0.06, 64), flare: false)
+                        Text(T("Your room is the arena", "غرفتك هي الساحة"))
+                            .font(Theme.label(20, .medium)).foregroundStyle(Theme.text.opacity(0.9))
+                            .shadow(color: .black, radius: 4)
+                    }
+                    .padding(.leading, g.size.width * 0.05)
+                    Spacer()
+                    VStack(spacing: 16) {
+                        Spacer()
+                        if Flags.appleSignIn {
+                            GlassButton(title: T("Sign in with Apple", "تسجيل الدخول عبر Apple"), tint: .white, icon: "apple.logo") { guest() }
+                        }
+                        GlassButton(title: gc.state == .signingIn ? T("Connecting…", "جاري الاتصال…") : "Game Center", tint: Theme.teal, icon: "gamecontroller.fill") { gameCenter() }
+                            .accessibilityIdentifier("signin.gamecenter")
+                        GlassButton(title: T("Play as Guest", "العب كضيف"), tint: Theme.steel, icon: "person.fill") { guest() }
+                            .accessibilityIdentifier("signin.guest")
+                        Text(T("Game Center keeps your ranks and bests on every device.", "Game Center يحفظ ترتيبك وأرقامك على كل أجهزتك."))
+                            .font(Theme.label(12)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                        Spacer().frame(height: g.size.height * 0.04)
+                    }
+                    .frame(width: min(360, g.size.width * 0.36))
+                    .padding(.trailing, g.size.width * 0.04)
+                }
+            }
+        }
+        .accessibilityIdentifier("screen.signin")
+        .onChange(of: gc.state) { _, s in
+            if s == .failed { app.say(T("Game Center isn't available. You can play as a guest.", "Game Center مو متوفر. تكدر تلعب كضيف.")) }
+        }
+    }
+
+    private func gameCenter() {
+        GameCenter.shared.onSignedIn = {
+            store.update { $0.signIn = .gameCenter; $0.name = GameCenter.shared.alias }
+            Task { await GameCenter.shared.syncBests(store) }
+            app.go(.home)
+        }
+        GameCenter.shared.signIn(interactive: true)
+    }
+
+    private func guest() {
+        store.update { $0.signIn = .guest }
+        app.go(.home)
+    }
+}
+
+// MARK: - D4 Home
+
+struct HomeView: View {
+    @EnvironmentObject var store: ProfileStore
+    @EnvironmentObject var app: AppModel
+    @State private var appear = false
+
+    var body: some View {
+        let p = store.profile
+        GeometryReader { g in
+            ZStack {
+                Backdrop(name: "bg_home")
+                Embers()
+                WeaponHero(weapon: p.equippedWeapon.id, skin: p.equippedSkin)
+                    .frame(width: g.size.width * 0.66, height: g.size.height * 0.72)
+                    .scaleEffect(appear ? 1 : 0.94)
+                    .opacity(appear ? 1 : 0)
+                    .position(x: g.size.width * 0.5, y: g.size.height * 0.47)
+                VStack {
+                    HStack(alignment: .top) {
+                        Wordmark(size: 30, flare: false)
+                            .padding(.top, 6)
+                        Spacer()
+                        Button { Haptics.shared.ui(); app.showSettings = true } label: {
+                            Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
+                                .frame(width: 42, height: 40)
+                                .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))
+                        }
+                        .buttonStyle(PressScale())
+                        .accessibilityIdentifier("home.settings")
+                        CurrencyChip(amount: p.sparks)
+                    }
+                    Spacer()
+                    HStack(alignment: .bottom) {
+                        HStack(spacing: 12) {
+                            IconTile(icon: "wrench.and.screwdriver.fill", title: T("Armory", "الأسلحة")) { app.go(.armory) }
+                            IconTile(icon: "cart.fill", title: T("Store", "المتجر")) { app.go(.store) }
+                            IconTile(icon: "trophy.fill", title: T("Ranks", "الترتيب")) { app.go(.ranks) }
+                            IconTile(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
+                        }
+                        Spacer()
+                        AmberButton(title: T("PLAY", "العب"), height: 64, minWidth: 220) { app.go(.modes) }
+                            .accessibilityIdentifier("home.play")
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 14)
+            }
+        }
+        .onAppear { withAnimation(.spring(duration: 0.6)) { appear = true } }
+        .accessibilityIdentifier("screen.home")
+    }
+}
+
+// MARK: - D5 Modes
+
+struct ModesView: View {
+    @EnvironmentObject var store: ProfileStore
+    @EnvironmentObject var app: AppModel
+    @State private var picked: GameMode?
+    @State private var appear = false
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                LinearGradient(colors: [Color(hex: 0x1A222A), Color(hex: 0x0B0F13)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                Plate(cut: 26, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: true, cutBottomLeading: true)
+                    .stroke(LinearGradient(colors: [Theme.steel.opacity(0.5), Theme.steel.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+                    .padding(8)
+                    .ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 14) {
+                    BackButton(title: T("SELECT MODE", "اختر الطور")) { app.go(.home) }
+                    let w = (g.size.width - 40 - 4 * 14) / 5
+                    let h = min(g.size.height - 110, w * 2.2)
+                    HStack(spacing: 14) {
+                        ForEach(Array(GameMode.allCases.enumerated()), id: \.element) { i, m in
+                            PosterCard(mode: m, best: store.profile.bests[m.rawValue], selected: picked == m, width: w, height: h)
+                                .opacity(appear ? 1 : 0)
+                                .offset(y: appear ? 0 : 30)
+                                .animation(.spring(duration: 0.5).delay(Double(i) * 0.05), value: appear)
+                                .onTapGesture { tap(m) }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .environment(\.layoutDirection, .leftToRight)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 14)
+            }
+        }
+        .onAppear { appear = true }
+        .accessibilityIdentifier("screen.modes")
+    }
+
+    private func tap(_ m: GameMode) {
+        guard m.available else {
+            Haptics.shared.tick()
+            app.say(T("Party modes are coming soon.", "أطوار الأصدقاء جاية قريباً."))
+            return
+        }
+        Haptics.shared.ui()
+        withAnimation(.easeOut(duration: 0.15)) { picked = m }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { app.go(.match(m)) }
+    }
+}
+
+struct PosterCard: View {
+    let mode: GameMode
+    let best: Int?
+    let selected: Bool
+    let width: CGFloat
+    let height: CGFloat
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Art.image(mode.poster).resizable().scaledToFill().frame(width: width, height: height).clipped()
+                .saturation(mode.available ? 1 : 0.35)
+                .brightness(mode.available ? 0 : -0.15)
+            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+            VStack(spacing: 3) {
+                Text(mode.title).font(Theme.title(min(26, width * 0.15))).foregroundStyle(mode.tint)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .shadow(color: mode.tint.opacity(0.6), radius: 6)
+                if !mode.available {
+                    Text(T("SOON", "قريباً")).font(Theme.label(12, .bold)).foregroundStyle(.black)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(Theme.steel))
+                } else if let b = best {
+                    Text(mode.lowerIsBetter ? T("BEST ", "الأفضل ") + Clock.text(Double(b) / 100) : T("BEST ", "الأفضل ") + b.grouped)
+                        .font(Theme.label(11, .semibold)).foregroundStyle(Theme.text.opacity(0.8))
+                } else {
+                    Text(mode.rule).font(Theme.label(10, .medium)).foregroundStyle(Theme.text.opacity(0.75))
+                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                        .padding(.horizontal, 6)
+                }
+            }
+            .padding(.bottom, 14)
+        }
+        .frame(width: width, height: height)
+        .overlay(Rectangle().stroke(selected ? Theme.amberHot : Theme.steel.opacity(0.35), lineWidth: selected ? 3 : 1))
+        .shadow(color: selected ? Theme.amber.opacity(0.7) : .clear, radius: 14)
+        .scaleEffect(selected ? 1.03 : 1)
+        .contentShape(Rectangle())
+        .accessibilityIdentifier("mode." + mode.rawValue)
+    }
+}
+
+enum Clock {
+    static func text(_ s: Double) -> String {
+        let t = max(0, s)
+        return String(format: "%d:%05.2f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60))
+    }
+}

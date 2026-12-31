@@ -43,11 +43,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UIRequiresFullScreen: true
-        NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality, to see the players you aim at and to find the light-tag beacons and badges. Everything is processed on this device; nothing is recorded, saved or uploaded."
-        NSLocalNetworkUsageDescription: "Babylon AR connects directly to nearby friends' devices in the same room for party matches. No internet server is used."
-        NSMicrophoneUsageDescription: "Only if you turn on voice commands: Babylon AR listens for short game words (reload, swap, shield, stop) during a match. Speech is recognised on this device; nothing is recorded, saved or uploaded."
-        NSSpeechRecognitionUsageDescription: "Voice commands (optional, off by default) are recognised on this device only to control the game. Nothing is recorded, saved or sent."
-        NSBonjourServices: [_lumotag._tcp, _lumotag._udp]
+        NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality so drones can fly around you. Everything is processed on this device; nothing is recorded, saved or uploaded."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.irqus.lumotag

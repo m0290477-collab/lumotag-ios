@@ -16,12 +16,6 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
                             <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LaunchBackdrop" translatesAutoresizingMaskIntoConstraints="NO" id="LSc-01-BG0"/>
-                            <imageView clipsSubviews="NO" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LamassuEmblem" translatesAutoresizingMaskIntoConstraints="NO" id="LSc-01-EM0">
-                                <constraints>
-                                    <constraint firstAttribute="width" constant="180" id="LSc-01-C01"/>
-                                    <constraint firstAttribute="height" constant="180" id="LSc-01-C02"/>
-                                </constraints>
-                            </imageView>
                         </subviews>
                         <color key="backgroundColor" name="LaunchBG"/>
                         <constraints>
@@ -29,8 +23,6 @@
                             <constraint firstItem="LSc-01-BG0" firstAttribute="bottom" secondItem="LSc-01-V00" secondAttribute="bottom" id="LSc-01-C04"/>
                             <constraint firstItem="LSc-01-BG0" firstAttribute="leading" secondItem="LSc-01-V00" secondAttribute="leading" id="LSc-01-C05"/>
                             <constraint firstItem="LSc-01-BG0" firstAttribute="trailing" secondItem="LSc-01-V00" secondAttribute="trailing" id="LSc-01-C06"/>
-                            <constraint firstItem="LSc-01-EM0" firstAttribute="centerX" secondItem="LSc-01-V00" secondAttribute="centerX" id="LSc-01-C07"/>
-                            <constraint firstItem="LSc-01-EM0" firstAttribute="centerY" secondItem="LSc-01-V00" secondAttribute="centerY" id="LSc-01-C08"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -40,7 +32,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LamassuEmblem" width="180" height="180"/>
         <image name="LaunchBackdrop" width="932" height="430"/>
         <namedColor name="LaunchBG">
             <color red="0.031" green="0.031" blue="0.039" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
