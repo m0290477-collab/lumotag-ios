@@ -361,7 +361,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 4) {
                     ZStack {
-                        ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Color(hex: 0x2A3A5C), Color(hex: 0x101828)], startPoint: .top, endPoint: .bottom))
+                        ChamferRect33(cut: 3.6).fill(LinearGradient(colors: [Color(hex: 0x1C1C20), Color(hex: 0x0A0A0C)], startPoint: .top, endPoint: .bottom))
                         Crosshair(locked: false, spread: 0, hitPulse: 0, hidden: false, style: s.crosshair, color: s.crosshairColor)
                             .scaleEffect(1.7)
                     }

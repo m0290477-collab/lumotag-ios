@@ -150,7 +150,7 @@ struct ProgressSheet: View {
     var body: some View {
         ZStack {
             Theme.navy.ignoresSafeArea()
-            LinearGradient(colors: [Color(hex: 0x14224F).opacity(0.6), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea()
+            LinearGradient(colors: [Color(hex: 0x1C1912).opacity(0.6), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 8) {
                 header
                 HStack(alignment: .top, spacing: 10) {

@@ -269,12 +269,15 @@ private struct MeshBuild33 {
         quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], normal: [0, -1, 0], uv: plain)
     }
     /// Half-ring band (the arch) from angle pi to 0 around (0, cy), radii r0...r1, depth z0...z1.
-    mutating func arch(cy: Float, r0: Float, r1: Float, z0: Float, z1: Float, segs: Int, front: SIMD4<Float>, plain: SIMD4<Float>) {
+    /// `repeats`: how many times the front texture region runs along the band (keeps the rosettes round, not stretched).
+    mutating func arch(cy: Float, r0: Float, r1: Float, z0: Float, z1: Float, segs: Int, front: SIMD4<Float>, plain: SIMD4<Float>, repeats: Int = 1) {
+        let per = max(1, segs / max(1, repeats))
         for i in 0..<segs {
             let a0 = Float.pi * (1 - Float(i) / Float(segs)), a1 = Float.pi * (1 - Float(i + 1) / Float(segs))
             let c0 = SIMD2<Float>(cos(a0), sin(a0)), c1 = SIMD2<Float>(cos(a1), sin(a1))
             func P(_ c: SIMD2<Float>, _ r: Float, _ z: Float) -> SIMD3<Float> { SIMD3<Float>(c.x * r, cy + c.y * r, z) }
-            let u0 = front.x + (front.z - front.x) * Float(i) / Float(segs), u1 = front.x + (front.z - front.x) * Float(i + 1) / Float(segs)
+            let j = i % per
+            let u0 = front.x + (front.z - front.x) * Float(j) / Float(per), u1 = front.x + (front.z - front.x) * Float(j + 1) / Float(per)
             // front face: v runs from the inner to the outer radius
             quad(P(c0, r0, z1), P(c1, r0, z1), P(c1, r1, z1), P(c0, r1, z1), normal: [0, 0, 1], uv: SIMD4(u0, front.y, u1, front.w))
             quad(P(c0, r1, z0), P(c1, r1, z0), P(c1, r0, z0), P(c0, r0, z0), normal: [0, 0, -1], uv: plain)
@@ -310,7 +313,7 @@ enum PortalMesh33 {
             let x0 = side < 0 ? -g.outerR : g.innerR, x1 = side < 0 ? -g.innerR : g.outerR
             s.box(min: [x0, 0.06, zb], max: [x1, g.spring, zf], front: uvPillar, plain: uvPlain)
         }
-        s.arch(cy: g.spring, r0: g.innerR, r1: g.outerR, z0: zb, z1: zf, segs: 18, front: uvArch, plain: uvPlain)
+        s.arch(cy: g.spring, r0: g.innerR, r1: g.outerR, z0: zb, z1: zf, segs: 18, front: uvArch, plain: uvPlain, repeats: 6)
         // corner fill above the arch so the gate reads as a block with an arched doorway (two spandrels)
         for side: Float in [-1, 1] {
             let xa = side * g.outerR, ya = g.spring

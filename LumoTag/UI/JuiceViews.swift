@@ -440,9 +440,11 @@ struct ResultCinematic: View {
             xpBar.opacity(phase >= 4 ? 1 : 0)
             HStack(spacing: 10) {
                 Button { Haptics.shared.tap(); primary.1() } label: {
-                    Text(primary.0).font(Theme.body(compact ? 14 : 16, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                    // build 33: gold-rimmed black plate (b20: lime capsule)
+                    Text(primary.0).font(Obsidian33.serif(compact ? 15 : 17, .semibold)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
+                        .goldText33()
                         .frame(maxWidth: .infinity).frame(height: compact ? 40 : 46)
-                        .background(Capsule().fill(Theme.lime)).foregroundStyle(.black)
+                        .background(GoldPlateBackground33())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("resultPrimary")
@@ -450,8 +452,9 @@ struct ResultCinematic: View {
                     Button { Haptics.shared.tap(); s.1() } label: {
                         Text(s.0).font(Theme.body(compact ? 14 : 16, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity).frame(height: compact ? 40 : 46)
-                            .overlay(Capsule().strokeBorder(Theme.cyan, lineWidth: 2)).foregroundStyle(Theme.cyan)
-                            .contentShape(Capsule())
+                            .background(ChamferRect33(cut: 5).fill(Color.white.opacity(0.03)))
+                            .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1)).foregroundStyle(Theme.text)   // build 33
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("resultSecondary")
@@ -570,13 +573,15 @@ struct UnlockReveal: View {
     @State private var t = (ResultCinematic.instant || AppEnv.uiTest) ? 3 : 0
     var body: some View {
         let c = blaster.rarity.color
+        let glowC = Color(hex: Obsidian33.gold)
         let ar = L.lang == .ar
         GeometryReader { g in
             let compact = g.size.height < 400
             ZStack {
                 SunsetBackdrop29(scene: "armory", animated: false)
                 Color.black.opacity(0.35).ignoresSafeArea()
-                RadialGradient(colors: [c.opacity(0.55), c.opacity(0.12), .clear], center: UnitPoint(x: 0.5, y: 0.44),
+                // build 33: warm gold light (b20: the rarity colour, e.g. bright blue for Rare); rarity stays in the label
+                RadialGradient(colors: [glowC.opacity(0.40), glowC.opacity(0.08), .clear], center: UnitPoint(x: 0.5, y: 0.44),
                                startRadius: 0, endRadius: max(g.size.width, g.size.height) * 0.42)
                     .ignoresSafeArea()
                     .opacity(t >= 1 ? 1 : 0)
@@ -586,11 +591,11 @@ struct UnlockReveal: View {
                         .tracking(1.5)
                         .opacity(t >= 1 ? 1 : 0)
                     ZStack {
-                        Ellipse().fill(RadialGradient(colors: [c.opacity(0.7), .clear], center: .center, startRadius: 2, endRadius: 160))
+                        Ellipse().fill(RadialGradient(colors: [glowC.opacity(0.6), .clear], center: .center, startRadius: 2, endRadius: 160))
                             .frame(width: min(420, g.size.width * 0.5), height: 46)
                             .offset(y: g.size.height * 0.17)
                         WeaponShowcase(blaster: blaster, skin: nil, live: true)
-                            .shadow(color: c.opacity(0.8), radius: 18)
+                            .shadow(color: glowC.opacity(0.5), radius: 18)
                     }
                     .frame(maxWidth: min(680, g.size.width * 0.78), maxHeight: .infinity)
                     .scaleEffect(t >= 1 ? 1 : 0.6)

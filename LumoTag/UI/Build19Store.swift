@@ -359,12 +359,10 @@ struct StoreView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "plus").font(.system(size: 10, weight: .bold))
             }
-            .foregroundStyle(.black)
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(ChamferRect33(cut: 3)
-                .fill(LinearGradient(colors: [Color(hex: 0xFFD66B), Theme.amber], startPoint: .top, endPoint: .bottom)))
-            .overlay(ChamferRect33(cut: 3).strokeBorder(Color.white.opacity(on ? 0.9 : 0.25), lineWidth: on ? 1.5 : 1))
-            .shadow(color: Theme.amber.opacity(on ? 0.6 : 0.3), radius: on ? 8 : 4)
+            // build 33: gold text on a black plate with a double gold rim (b19: solid amber bar)
+            .goldText33()
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(GoldPlateBackground33(pressed: on))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -439,11 +437,12 @@ struct StoreView: View {
     // MARK: card
 
     private func cardFill(_ r: Rarity, pro: Bool) -> LinearGradient {
-        LinearGradient(colors: [r.color.opacity(pro ? 0.32 : 0.16), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)
+        // build 33: black stone; only Pro sets get a faint gold wash (b19: rarity-tinted fill)
+        LinearGradient(colors: [pro ? Color(hex: Obsidian33.gold).opacity(0.16) : Color(hex: 0x1A1A1E), Color(hex: 0x0B0B0D)], startPoint: .top, endPoint: .bottom)
     }
     private func cardEdge(_ r: Rarity, pro: Bool, on: Bool) -> Color {
-        if on { return Theme.amber }
-        return pro ? Color(hex: 0xE2B04A).opacity(0.8) : Color.white.opacity(0.1)
+        if on { return Color(hex: Obsidian33.goldHi) }
+        return pro ? Color(hex: Obsidian33.gold).opacity(0.8) : Obsidian33.lineFaint
     }
 
     static func offPercent(_ it: StoreItem, deal: Int?) -> Int? {
@@ -664,10 +663,12 @@ struct StoreView: View {
             default: break
             }
         } label: {
-            Text(title).font(Theme.body(MenuMetrics.body, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity).frame(height: 34)
-                .background(Capsule().fill(enabled ? AnyShapeStyle(LinearGradient(colors: [tint, tint.opacity(0.75)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white.opacity(0.06))))
-                .foregroundStyle(enabled ? .black : Theme.dim)
+            // build 33: the primary action is the black plate with a double gold rim and gold capitals (b19: solid capsule)
+            Text(title).font(Obsidian33.serif(MenuMetrics.body + 1, .semibold)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
+                .goldText33(enabled)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity).frame(height: 36)
+                .background(GoldPlateBackground33(enabled: enabled))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

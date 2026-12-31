@@ -30,7 +30,7 @@ struct TierName: View {
             base.foregroundStyle(Color(hex: tier.hex))
                 .overlay {
                     GeometryReader { g in
-                        LinearGradient(colors: [.clear, Color(hex: 0x4F7BFF).opacity(0.9), .white.opacity(0.9), .clear],
+                        LinearGradient(colors: [.clear, Color(hex: 0xD4AF5A).opacity(0.9), Color(hex: 0xF0D592).opacity(0.9), .clear],
                                        startPoint: .leading, endPoint: .trailing)
                             .frame(width: g.size.width * 0.6)
                             .offset(x: phase * g.size.width)
@@ -303,9 +303,10 @@ struct ArenaIntroCard: View {
                     }
                     HStack {
                         Button(L.t("common.back")) { close() }
-                            .font(Theme.body(13, .heavy)).foregroundStyle(.white)
+                            .font(Theme.body(13, .semibold)).foregroundStyle(Theme.text)
                             .padding(.horizontal, 16).frame(height: 40)
-                            .background(Capsule().fill(Color.white.opacity(0.12)))
+                            .background(ChamferRect33(cut: 5).fill(Color.white.opacity(0.03)))
+                            .overlay(ChamferRect33(cut: 5).strokeBorder(Obsidian33.line, lineWidth: 1))   // build 33
                         Spacer()
                         Button(ar ? "ابدأ" : L.tr("Start")) { start(diff, drill) }
                             .buttonStyle(PlayButtonStyle())

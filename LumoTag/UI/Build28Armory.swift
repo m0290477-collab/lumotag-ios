@@ -119,7 +119,8 @@ struct Armory28Emotes: View {
                 Button { preview = e; play += 1; Haptics.shared.tap() } label: {
                     Label(ar ? "شوف" : L.tr("Preview"), systemImage: "play.fill").font(Theme.body(10, .heavy))
                         .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 8).frame(height: 24).background(Capsule().fill(Color.white.opacity(0.1)))
+                        .padding(.horizontal, 8).frame(height: 24).background(ChamferRect33(cut: 4).fill(Color.white.opacity(0.06)))
+                        .overlay(ChamferRect33(cut: 4).strokeBorder(Obsidian33.lineFaint, lineWidth: 1))
                 }
                 .buttonStyle(.plain).foregroundStyle(.white)
                 .accessibilityIdentifier("emotePreview_\(e.rawValue)")
@@ -128,8 +129,7 @@ struct Armory28Emotes: View {
                     Button { store.toggleEmoteSlot(e); Haptics.shared.tap() } label: {
                         Text(onWheel ? (ar ? "شيل" : L.tr("Remove")) : (ar ? "حط بالعجلة" : L.tr("Equip")))
                             .font(Theme.body(10, .heavy)).lineLimit(1).fixedSize().padding(.horizontal, 9).frame(height: 24)
-                            .background(Capsule().fill(onWheel ? Color.white.opacity(0.12) : Theme.lime))
-                            .foregroundStyle(onWheel ? .white : .black)
+                            .obsidianSelect33(!onWheel)   // build 33 (b28: lime capsule with black text)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("emoteEquip_\(e.rawValue)")
@@ -143,7 +143,7 @@ struct Armory28Emotes: View {
                         }
                     } label: {
                         Text("✦\(e.price)").font(Theme.num(11)).lineLimit(1).fixedSize().padding(.horizontal, 9).frame(height: 24)
-                            .background(Capsule().strokeBorder(Theme.amber.opacity(0.8)))
+                            .background(ChamferRect33(cut: 4).strokeBorder(Theme.amber.opacity(0.8)))
                             .foregroundStyle(store.profile.sparks >= e.price ? Theme.amber : Theme.dim)
                     }
                     .buttonStyle(.plain)
@@ -153,8 +153,10 @@ struct Armory28Emotes: View {
             }
         }
         .padding(9)
-        .background(ChamferRect33(cut: 3.6).fill(owned ? Color(hex: 0x1A2A55) : Color.white.opacity(0.05)))
-        .overlay(ChamferRect33(cut: 3.6).strokeBorder(onWheel ? Theme.lime.opacity(0.7) : Color.white.opacity(0.1)))
+        // build 33: owned = stone with a faint gold wash, on the wheel = gold rim (b28: navy fill, lime rim)
+        .background(ChamferRect33(cut: 3.6).fill(Obsidian33.tileFill))
+        .background(ChamferRect33(cut: 3.6).fill(Color(hex: Obsidian33.gold).opacity(owned ? 0.08 : 0)))
+        .overlay(ChamferRect33(cut: 3.6).strokeBorder(onWheel ? Obsidian33.line : Obsidian33.lineFaint, lineWidth: onWheel ? 1.2 : 1))
     }
 }
 

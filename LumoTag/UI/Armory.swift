@@ -516,8 +516,9 @@ struct ArmoryView: View {
             }
             .padding(5)
             .frame(width: width, height: 62)
-            .background(ChamferRect33(cut: 3).fill(LinearGradient(colors: [b.rarity.color.opacity(0.32), Color(hex: 0x141A33)], startPoint: .top, endPoint: .bottom)))
-            .overlay(ChamferRect33(cut: 3).strokeBorder(isSel ? Color.white : b.rarity.color.opacity(0.6), lineWidth: isSel ? 2 : 1))
+            // build 33: black stone card, gold rim when selected, a thin rarity line otherwise (b30: rarity-to-navy gradient, white rim)
+            .background(ChamferRect33(cut: 3).fill(LinearGradient(colors: [Color(hex: 0x1C1C20), Color(hex: 0x0B0B0D)], startPoint: .top, endPoint: .bottom)))
+            .overlay(ChamferRect33(cut: 3).strokeBorder(isSel ? Color(hex: Obsidian33.goldHi) : b.rarity.color.opacity(0.45), lineWidth: isSel ? 1.8 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("weapon_\(b.id)")

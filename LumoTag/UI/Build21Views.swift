@@ -355,10 +355,10 @@ final class RangeDirector {
     }
 
     private func buildRoom(_ c: ArenaCore) {
-        c.view.environment.background = .color(UIColor(hex: 0x101C48))
+        c.view.environment.background = .color(UIColor(hex: 0x0B0B0D))   // build 33 obsidian (b21 blue 0x101C48)
         let fy = ArenaCore.previewFloorY
-        let floorMat = SimpleMaterial(color: UIColor(hex: 0x1C2858), roughness: 0.8, isMetallic: false)
-        let wallMat = SimpleMaterial(color: UIColor(hex: 0x18234E), roughness: 0.9, isMetallic: false)
+        let floorMat = SimpleMaterial(color: UIColor(hex: 0x161618), roughness: 0.8, isMetallic: false)
+        let wallMat = SimpleMaterial(color: UIColor(hex: 0x121214), roughness: 0.9, isMetallic: false)
         let floor = ModelEntity(mesh: .generatePlane(width: 8, depth: 10), materials: [floorMat])
         floor.position = [0, fy - 0.003, -2]
         let back = ModelEntity(mesh: .generatePlane(width: 8, height: 4.4), materials: [wallMat])
@@ -373,7 +373,7 @@ final class RangeDirector {
         ceil.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0])
         ceil.position = [0, fy + 4.4, -2]
         for e in [floor, back, left, right, ceil] { c.root.addChild(e) }
-        let strip = FX.glow(UIColor(hex: 0xBFEFFF), alpha: 0.9)
+        let strip = FX.glow(UIColor(hex: 0xFFE2A8), alpha: 0.9)
         for x: Float in [-1.6, 0, 1.6] {
             let s = ModelEntity(mesh: .generateBox(width: 0.12, height: 0.01, depth: 5), materials: [strip])
             s.position = [x, fy + 4.38, -2.5]
