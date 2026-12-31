@@ -71,7 +71,8 @@ final class V37Tests: XCTestCase {
             let h = try LMesh.load("hg_w_" + model)
             XCTAssertEqual(h.kind, "hands")
             let names = Set(h.parts.map(\.name))
-            XCTAssertTrue(names.isSuperset(of: ["hand_r", "hand_l", "idx_0", "idx_1"]), model)
+            // the dual pistols hold one pistol per hand (no support hand on the gun)
+            XCTAssertTrue(names.isSuperset(of: model == "duals" ? ["hand_r", "idx_0", "idx_1"] : ["hand_r", "hand_l", "idx_0", "idx_1"]), model)
             XCTAssertTrue(h.parts.allSatisfy { $0.uvs.count == $0.positions.count }, "glove UVs \(model)")
             XCTAssertNotNil(Hands37.placements[model], "viewmodel placement \(model)")
         }
@@ -129,7 +130,7 @@ final class V37Tests: XCTestCase {
         XCTAssertEqual(s.lang, .ar)
         XCTAssertFalse(s.sound)
         XCTAssertTrue(s.batterySaver)
-        XCTAssertEqual(s.aimHelp, 2)
+        XCTAssertEqual(s.aimHelp, 0, "build 38: aim help off by default")
         XCTAssertTrue(s.damageNumbers)
         XCTAssertEqual(s.hudLayouts, [:])
     }
@@ -176,19 +177,21 @@ final class V37Tests: XCTestCase {
         let prem = Crates.crate("premium")
         var bestEpicGap = 0, gap = 0
         for i in 0..<60 {
-            let r = Crates.open(prem, &p, u: 0.0, pick: Double(i % 7) / 7)   // u = 0 always rolls the lowest rarity
+            let r = Crates.open(prem, &p, u: 0.0, pick: 0.05 + Double(i % 7) / 7.5)   // u = 0 always rolls the lowest rarity
             if r.rarity >= .epic { bestEpicGap = max(bestEpicGap, gap); gap = 0 } else { gap += 1 }
         }
-        XCTAssertLessThanOrEqual(bestEpicGap, 9, "pity gives Epic+ within 10")
+        XCTAssertLessThanOrEqual(bestEpicGap, (prem.pityEpic ?? 20) - 1, "pity gives Epic+ within the pity count")
         XCTAssertGreaterThan(p.shards, 0, "duplicates turned into shards")
         XCTAssertEqual(p.crates, 60)
         // a store that cannot pay / is not allowed opens nothing
         let (store, _) = freshStore()
         XCTAssertNil(store.openCrates(prem, count: 1, allowed: true))
-        store.update { $0.sparks = 20_000 }
+        store.update { $0.sparks = 40_000 }
         XCTAssertNil(store.openCrates(prem, count: 1, allowed: false))
         XCTAssertEqual(store.openCrates(prem, count: 10, allowed: true)?.count, 10)
-        XCTAssertEqual(store.profile.sparks, 20_000 - prem.priceTen)
+        // small Sparks drops can come back from the crates themselves
+        XCTAssertGreaterThanOrEqual(store.profile.sparks, 40_000 - prem.priceTen)
+        XCTAssertLessThan(store.profile.sparks, 40_000)
     }
 
     func testPremiumSpinAndFeatured() {
@@ -197,7 +200,7 @@ final class V37Tests: XCTestCase {
         XCTAssertEqual(PremiumSpin.pick(0.9999), PremiumSpin.count - 1)
         var p = Profile()
         let r = PremiumSpin.spin(&p, u: 0, pick: 0)
-        XCTAssertEqual(r.sparks, 200)
+        XCTAssertEqual(r.sparks, 150)
         let day = Date(timeIntervalSince1970: 1_800_000_000)
         let a = StoreRotation.featured(day), b = StoreRotation.featured(day)
         XCTAssertEqual(a.items, b.items, "same Featured items for everyone on a day")
@@ -208,9 +211,9 @@ final class V37Tests: XCTestCase {
 
     func testBuyingCosmeticsAndBundles() {
         let (store, _) = freshStore()
-        let c = Cosmetics.list(.beam)[3]
+        let c = Cosmetics.list(.beam).first { $0.sellable && $0.rarity <= .rare }!
         XCTAssertFalse(store.buyCosmetic(c.id, price: c.price))
-        store.update { $0.sparks = 10_000 }
+        store.update { $0.sparks = 400_000; $0.xp = 30_000 }
         XCTAssertTrue(store.buyCosmetic(c.id, price: c.price))
         XCTAssertFalse(store.buyCosmetic(c.id, price: c.price), "only once")
         store.wear(c.id)

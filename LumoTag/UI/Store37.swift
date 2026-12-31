@@ -271,7 +271,11 @@ struct CosmeticSwatch: View {
                         .stroke(Theme.steel.opacity(0.6), lineWidth: 1.5)
                     SpaceArt(kind: item.symbol, c1: item.color, c2: item.color2).frame(width: s * 0.62, height: s * 0.62).offset(y: s * 0.08)
                 case .flag:
-                    Text(item.symbol).font(.system(size: s * 0.5))
+                    if Cosmetics.isDefault(item.id) {
+                        Image(systemName: "flag.slash").font(.system(size: s * 0.36)).foregroundStyle(Theme.dim)
+                    } else {
+                        Text(item.symbol).font(.system(size: s * 0.5))
+                    }
                 default:
                     Circle().fill(RadialGradient(colors: [item.color.opacity(0.5), .clear], center: .center, startRadius: 0, endRadius: s * 0.45))
                     Image(systemName: item.symbol).font(.system(size: s * 0.4, weight: .bold)).foregroundStyle(item.color)

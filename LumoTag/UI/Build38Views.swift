@@ -294,7 +294,11 @@ struct CosmeticVisual: View {
         case .charm:
             SpaceArt(kind: item.symbol, c1: item.color, c2: item.color2).padding(big ? 20 : 8)
         case .flag:
-            Text(item.symbol).font(.system(size: big ? 90 : 40))
+            if Cosmetics.isDefault(item.id) {
+                Image(systemName: "flag.slash").font(.system(size: big ? 60 : 26)).foregroundStyle(Theme.dim)
+            } else {
+                Text(item.symbol).font(.system(size: big ? 90 : 40))
+            }
         default:
             CosmeticSwatch(item: item)
         }
@@ -352,7 +356,7 @@ struct LoadingView38: View {
                     T("Tap ZOOM to aim closer. The sniper has a 4x scope.", "اضغط زوم حتى تقرّب. القناص بيه منظار ٤x."),
                     T("Tap DODGE when an orange orb comes at you.", "اضغط تفادي لما تجيك كرة برتقالية."),
                     T("Shots hit exactly what is under the crosshair.", "الطلقة تصيب بالضبط اللي تحت علامة التصويب.")]
-        return tips[abs(mode.rawValue.hashValue) % tips.count]
+        return tips[mode.rawValue.count % tips.count]
     }
 }
 

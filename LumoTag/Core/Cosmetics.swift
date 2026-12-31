@@ -52,7 +52,7 @@ struct Cosmetic: Identifiable, Equatable {
     let c2: UInt32
     let symbol: String
     let source: Source
-    var name: String { cat == .flag ? Flags38.name(String(id.dropFirst(5))) : T(nameEN, nameAR) }
+    var name: String { cat == .flag && !Cosmetics.isDefault(id) ? Flags38.name(String(id.dropFirst(5))) : T(nameEN, nameAR) }
     var color: Color { Color(hex: c1) }
     var color2: Color { Color(hex: c2) }
     var rgb: SIMD3<Float> { SIMD3<Float>(Float((c1 >> 16) & 0xFF) / 255, Float((c1 >> 8) & 0xFF) / 255, Float(c1 & 0xFF) / 255) }
@@ -83,10 +83,12 @@ enum Cosmetics {
     static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles, flags].flatMap { $0 }
     /// Build 38 (owner 12:05 PST): country flags (UN member states, neutral), free to pick; shown on the player card and
     /// as a charm on the weapon. Names come from the phone's own region names in the game language.
-    static let flags: [Cosmetic] = Flags38.codes.map { code in
-        Cosmetic(id: "flag." + code, cat: .flag, nameEN: Flags38.name(code), nameAR: Flags38.name(code), rarity: .common,
-                 c1: 0xFFFFFF, c2: 0x14181C, symbol: Flags38.emoji(code), source: .level)
-    }
+    static let flags: [Cosmetic] = [Cosmetic(id: "flag.default", cat: .flag, nameEN: "No flag", nameAR: "بدون علم", rarity: .common,
+                                             c1: 0x9AA8B2, c2: 0x14181C, symbol: "flag.slash", source: .level)]
+        + Flags38.codes.map { code in
+            Cosmetic(id: "flag." + code, cat: .flag, nameEN: code, nameAR: code, rarity: .common,
+                     c1: 0xFFFFFF, c2: 0x14181C, symbol: Flags38.emoji(code), source: .level)
+        }
 
     static let beams = make(.beam, [
         ("Weapon default", "لون السلاح", .common, 0x45E6D6, 0xFFFFFF, "line.diagonal"),

@@ -261,9 +261,9 @@ final class V3Tests: XCTestCase {
     func testArmoryPurchases() {
         let (store, _) = freshStore()
         XCTAssertFalse(store.buyWeapon("storm"))
-        store.update { $0.sparks = 2_200 }
+        store.update { $0.sparks = 20_000 }
         XCTAssertTrue(store.buyWeapon("storm"))
-        XCTAssertEqual(store.profile.sparks, 700)
+        XCTAssertEqual(store.profile.sparks, 20_000 - Catalog.weapon("storm").price)
         XCTAssertTrue(store.buySkin("crimson", for: "storm"))
         store.equip("storm", skin: "crimson")
         XCTAssertEqual(store.profile.equippedWeapon.id, "storm")
@@ -273,7 +273,8 @@ final class V3Tests: XCTestCase {
 
     func testLanguages() {
         XCTAssertEqual(L.resolve(.system, preferred: ["ar-IQ"]), .ar)
-        XCTAssertEqual(L.resolve(.system, preferred: ["fr-FR"]), .en)
+        XCTAssertEqual(L.resolve(.system, preferred: ["fr-FR"]), .fr, "build 38: 16 languages")
+        XCTAssertEqual(L.resolve(.system, preferred: ["sw-KE"]), .en)
         XCTAssertEqual(L.resolve(.ar, preferred: ["en"]), .ar)
         let old = L.current
         L.current = .ar

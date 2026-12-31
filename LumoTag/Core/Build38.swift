@@ -26,7 +26,7 @@ enum Flags38 {
     }
 
     static func code(of flagID: String?) -> String? {
-        guard let f = flagID, f.hasPrefix("flag.") else { return nil }
+        guard let f = flagID, f.hasPrefix("flag."), f != "flag.default" else { return nil }
         return String(f.dropFirst(5))
     }
 }
