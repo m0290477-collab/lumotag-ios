@@ -946,12 +946,12 @@ extension SnapshotTests {
             // in the match
             let room = snapAsset("snap26_room")
             shoot28("b33_12_pause", lang: lang, store: st, devices: e16 + se) {
-                ZStack { if let room { Image(uiImage: room).resizable().scaledToFill().frame(maxWidth: .infinity, maxHeight: .infinity).clipped().ignoresSafeArea() } else { DemoRoom() }
+                ZStack { if let room { Color.clear.overlay(Image(uiImage: room).resizable().scaledToFill()).clipped().ignoresSafeArea() } else { DemoRoom() }
                     Color.black.opacity(0.35).ignoresSafeArea()
                     PauseCard33(resume: {}, restart: {}, settings: {}, editHUD: {}, leave: {}) }
             }
             shoot28("b33_12_leave_stay", lang: lang, store: st, devices: e16) {
-                ZStack { if let room { Image(uiImage: room).resizable().scaledToFill().frame(maxWidth: .infinity, maxHeight: .infinity).clipped().ignoresSafeArea() } else { DemoRoom() }
+                ZStack { if let room { Color.clear.overlay(Image(uiImage: room).resizable().scaledToFill()).clipped().ignoresSafeArea() } else { DemoRoom() }
                     LeaveConfirm28(leave: {}, stay: {}) }
             }
             shoot28("b33_13_results_win", lang: lang, store: st, devices: e16 + se) {
@@ -974,7 +974,7 @@ extension SnapshotTests {
                 let hud = h
                 shoot28("b33_14_hud_\(i)", lang: lang, store: st, devices: e16 + pm + se) {
                     ZStack {
-                        if let pic { Image(uiImage: pic).resizable().scaledToFill().frame(maxWidth: .infinity, maxHeight: .infinity).clipped().ignoresSafeArea() } else { DemoRoom() }
+                        if let pic { Color.clear.overlay(Image(uiImage: pic).resizable().scaledToFill()).clipped().ignoresSafeArea() } else { DemoRoom() }
                         Crosshair(locked: i == 0, spread: 4, hitPulse: 0, hidden: false, killPulse: 0)
                         MinimalHUD25(game: HUDStandIn26(), hud: hud, lefty: false, bars: 0)
                         if hud.portalIntro { VStack { PortalSkipChip33(); Spacer() }.padding(.top, 52) }
