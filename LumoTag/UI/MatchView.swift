@@ -422,7 +422,8 @@ struct MatchHUD: View {
     var body: some View {
         GeometryReader { g in
             let layout = HUD37.layout(settings, size: g.size)
-            let k = g.size.height / 390 * CGFloat(settings.hudSize)
+            // build 38 (owner 11:50 PST "everything too close to the eye"): the whole HUD 12 % smaller
+            let k = g.size.height / 390 * CGFloat(settings.hudSize) * 0.88
             let cx = g.size.width / 2, cy = g.size.height / 2
             ZStack {
                 if !settings.minimalHUD && settings.enemyTags {

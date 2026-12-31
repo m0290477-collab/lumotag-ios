@@ -443,7 +443,7 @@ enum InvCat: Hashable, Identifiable {
         case .cos(let c): return c.icon
         }
     }
-    static var all: [InvCat] { [.weapons, .skins] + Cosmetic.Cat.allCases.map { .cos($0) } }
+    static var all: [InvCat] { [InvCat.weapons, InvCat.skins] + Cosmetic.Cat.allCases.map { InvCat.cos($0) } }
 }
 
 struct InventoryView: View {

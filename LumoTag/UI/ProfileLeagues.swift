@@ -120,7 +120,7 @@ struct ProfileView: View {
     private var lookers: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach([Cosmetic.Cat.avatar, .frame, .card, .background, .title, .beam, .hit, .kill, .glove, .emote, .charm, .muzzle]) { c in
+                ForEach([Cosmetic.Cat.flag, .avatar, .frame, .card, .background, .title, .beam, .hit, .kill, .glove, .emote, .charm, .muzzle]) { c in
                     Button { Haptics.shared.tick(); cat = c } label: {
                         Label(c.title, systemImage: c.icon).font(Theme.label(12, .bold))
                             .foregroundStyle(cat == c ? Color.black : Theme.text)
