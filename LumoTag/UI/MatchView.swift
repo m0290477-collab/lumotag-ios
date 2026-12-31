@@ -176,7 +176,7 @@ struct GateView: View {
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.12))
                             Capsule().fill(LinearGradient(colors: [Theme.amberDeep, Theme.amberHot], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: max(8, (min(460, g.size.width * 0.42) - 4) * progress))
+                                .frame(width: max(8, (min(460, g.size.width * 0.42) - 4) * CGFloat(progress)))
                         }
                         .frame(width: min(460, g.size.width * 0.42), height: 8)
                         .environment(\.layoutDirection, .leftToRight)
@@ -323,7 +323,7 @@ struct AmmoArc: View {
     var body: some View {
         ZStack {
             ArcShape().stroke(Theme.teal.opacity(0.25), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-            ArcShape().trim(from: 0, to: max(0, min(1, fraction))).stroke(Theme.teal, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+            ArcShape().trim(from: 0, to: CGFloat(max(0, min(1, fraction)))).stroke(Theme.teal, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 .animation(.easeOut(duration: 0.15), value: fraction)
         }
     }

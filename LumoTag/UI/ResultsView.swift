@@ -161,7 +161,7 @@ struct LevelBar: View {
             Text(T("LV ", "مستوى ") + "\(level)").font(Theme.label(12, .bold)).foregroundStyle(Theme.text)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.1))
-                GeometryReader { g in Capsule().fill(Theme.teal).frame(width: max(4, g.size.width * progress)) }
+                GeometryReader { g in Capsule().fill(Theme.teal).frame(width: max(4, g.size.width * CGFloat(progress))) }
             }
             .frame(height: 6)
             .environment(\.layoutDirection, .leftToRight)
