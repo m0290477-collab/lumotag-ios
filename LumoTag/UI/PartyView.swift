@@ -431,7 +431,7 @@ private struct MatchStage: View {
             }
             DamageIndicatorLayer(marks: hud.damage)
             PopupLayer(popups: hud.popups)
-            Letterbox(on: hud.letterbox || countdownValue != nil)
+            if CameraClear34.letterbox { Letterbox(on: hud.letterbox || countdownValue != nil) }   // build 34: camera stays clear
             if let st = hud.streak { StreakBannerView(call: st).id(st.id).offset(y: -96) }
             VStack(spacing: 6) {
                 topBar(me: me, hud: hud)
