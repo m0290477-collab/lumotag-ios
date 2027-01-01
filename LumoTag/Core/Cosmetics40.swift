@@ -52,7 +52,8 @@ enum Cosmetics40 {
         ("Phantom", "الشبح", .epic, 0x9AA8B2, 0, "eye.slash.fill"), ("Sunrise", "الشروق", .common, 0xFF8F4A, 0, "sunrise.fill"),
         ("Orbit Ace", "بطل المدار", .legendary, 0x8FB8FF, 0, "circle.dotted"), ("Apex", "القمة", .legendary, 0xFFE14A, 0, "triangle.fill"),
     ]
-    /// Rows added to existing categories (ids continue: avatar.24+, frame.10+, card.22+, title.30+).
+    /// Rows added to existing categories (ids continue: avatar.24+, frame.10+, card.22+, title.30+). Titles are earned
+    /// (Cosmetics.earnedTitles), never sold.
     /// Hit / kill effects (owner: lightning, ice, burst).
     static let moreHitRows: [Row] = [
         ("Ice Burst", "انفجار جليد", .rare, 0x9FF4FF, 0xFFFFFF, "snowflake"), ("Thunder Crack", "صاعقة", .epic, 0x8FA8FF, 0xFFF4DD, "cloud.bolt.fill"),
@@ -63,7 +64,7 @@ enum Cosmetics40 {
         ("Petal Burst", "انفجار بتلات", .rare, 0xFF5FA8, 0xFFE0F0, "camera.macro"),
     ]
     static let more: [Cosmetic] = extra(.avatar, from: 24, moreAvatarRows) + extra(.frame, from: 10, moreFrameRows)
-        + extra(.card, from: 22, moreCardRows) + extra(.title, from: 30, moreTitleRows)
+        + extra(.card, from: 22, moreCardRows) + extra(.title, from: 30, moreTitleRows, source: .level)
         + extra(.hit, from: 12, moreHitRows) + extra(.kill, from: 10, moreKillRows)
 
     static let banners = Cosmetics.make(.banner, [

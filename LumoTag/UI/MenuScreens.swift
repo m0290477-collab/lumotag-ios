@@ -399,8 +399,8 @@ struct ModeCard40: View {
                     .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
                     .shadow(color: .black.opacity(0.7), radius: 3, y: 2)
                 Text(line).font(Theme.label(11, .semibold)).foregroundStyle(tint)
-                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
-                    .padding(.horizontal, width * 0.1)
+                    .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
+                    .padding(.horizontal, width * 0.08)
                 Rectangle().fill(tint).frame(height: 5).padding(.top, 6)
             }
             if let b = badge {

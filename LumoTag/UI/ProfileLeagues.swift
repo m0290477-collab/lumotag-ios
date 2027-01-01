@@ -41,8 +41,9 @@ struct PlayerCard: View {
                     }
                     HStack(spacing: 5) {
                         Image(systemName: band.symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(band.color)
-                        Text(band.name + (profile.x.prestige > 0 ? " · P\(profile.x.prestige)" : "")).font(Theme.label(11, .heavy)).foregroundStyle(band.color).lineLimit(1)
-                        if let t = title, !Cosmetics.isDefault(t.id) { Text("· " + t.name).font(Theme.label(11, .bold)).foregroundStyle(t.color).lineLimit(1) }
+                        Text(band.name + (profile.x.prestige > 0 ? " · P\(profile.x.prestige)" : "")).font(Theme.label(11, .heavy)).foregroundStyle(band.color).lineLimit(1).minimumScaleFactor(0.7)
+                        // build 40 (owner IMG_0352 "REC...", "BR..."): the title shrinks to fit instead of being cut
+                        if let t = title, !Cosmetics.isDefault(t.id) { Text("· " + t.name).font(Theme.label(11, .bold)).foregroundStyle(t.color).lineLimit(1).minimumScaleFactor(0.5) }
                     }
                     HStack(spacing: 6) {
                         LeagueCrest(tier: tier, size: 22)

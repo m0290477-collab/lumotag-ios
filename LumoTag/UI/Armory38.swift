@@ -541,7 +541,8 @@ struct InventoryView: View {
             }
             .frame(width: 134)
             ScrollView(.vertical, showsIndicators: false) {
-                let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
+                // build 40 (owner: long names cut on inventory tiles): 4 wider tiles per row
+                let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
                 LazyVGrid(columns: cols, spacing: 8) {
                     switch cat {
                     case .weapons:
@@ -589,7 +590,7 @@ struct InventoryView: View {
             VStack(spacing: 3) {
                 art().frame(height: 52).frame(maxWidth: .infinity).clipped()
                 Text(name).font(Theme.label(10, .semibold)).foregroundStyle(Theme.text)
-                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.55)
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
                 Text(worn ? T("EQUIPPED", "مجهّز") : T("EQUIP", "جهّز")).font(Theme.label(9, .heavy)).foregroundStyle(worn ? Theme.teal : Theme.amberHot)
                     .lineLimit(1).minimumScaleFactor(0.6)

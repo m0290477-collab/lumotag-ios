@@ -384,15 +384,16 @@ struct TopTabBar: View {
             ForEach(HomeTab.allCases) { t in
                 Button { Haptics.shared.tick(); go(t) } label: {
                     VStack(spacing: 3) {
-                        Text(t.title).font(Theme.label(12, .heavy)).tracking(L.isAR ? 0 : 0.8)
-                            .foregroundStyle(t == current ? Theme.text : Theme.dim)
-                            .lineLimit(1).minimumScaleFactor(0.7)
+                        // build 40 (16e snapshot: the dot sat on the letters): the dot sits after the label
+                        HStack(spacing: 3) {
+                            Text(t.title).font(Theme.label(12, .heavy)).tracking(L.isAR ? 0 : 0.8)
+                                .foregroundStyle(t == current ? Theme.text : Theme.dim)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                            if badges.contains(t) { Circle().fill(Theme.danger).frame(width: 6, height: 6).offset(y: -4) }
+                        }
                         Capsule().fill(t == current ? Theme.amberHot : Color.clear).frame(height: 2.5)
                     }
                     .padding(.horizontal, 8).frame(minWidth: 56)
-                    .overlay(alignment: .topTrailing) {
-                        if badges.contains(t) { Circle().fill(Theme.danger).frame(width: 7, height: 7).offset(x: 2, y: -3) }
-                    }
                 }
                 .buttonStyle(PressScale())
                 .accessibilityIdentifier("tab." + t.rawValue)

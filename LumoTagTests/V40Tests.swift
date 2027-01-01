@@ -145,6 +145,11 @@ final class V40Tests: XCTestCase {
             XCTAssertGreaterThan(Cosmetics.list(c).filter(\.sellable).count, 0, "\(c) can be bought with Sparks")
         }
         for b in Bundle37.all { for i in b.items { XCTAssertNotNil(Cosmetics.item(i), i) } }
+        XCTAssertTrue(Cosmetics.list(.title).allSatisfy { !$0.sellable }, "titles are earned, never sold")
+        var q = Profile()
+        q.kills = 12
+        XCTAssertTrue(Cosmetics.earnedTitles(q).contains("title.44"))
+        for t in Cosmetics.earnedTitles(q) { XCTAssertNotNil(Cosmetics.item(t), t) }
         XCTAssertEqual(Music40.track("music.2"), "music_calm2")
         XCTAssertEqual(Music40.track(nil), "music_menu")
         XCTAssertTrue(WeeklyMode40.pool.contains(WeeklyMode40.current()))

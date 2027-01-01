@@ -315,6 +315,13 @@ enum Cosmetics {
         add(28, p.crates >= 50)
         let tier = League.tier(p.league.lp)
         add(20, tier >= 3); add(21, tier >= 6); add(22, tier >= 9); add(23, tier >= 12); add(24, tier >= 15); add(25, tier >= 15)
+        // build 40: 20 more titles, each earned by playing (never sold)
+        add(30, p.matches >= 5); add(31, p.matches >= 20); add(32, p.shots >= 200 && p.hits * 100 >= p.shots * 60)
+        add(33, p.shots >= 2_000); add(34, p.kills >= 1_000); add(35, p.level >= 3); add(36, p.bestWave >= 7)
+        add(37, p.level >= 20); add(38, p.kills >= 2_000); add(39, p.level >= 15); add(40, p.x.winsTotal >= 25)
+        add(41, p.loginStreak >= 3); add(42, p.level >= 40); add(43, p.level >= 75); add(44, p.kills >= 10)
+        add(45, p.x.winsTotal >= 5); add(46, p.crates >= 10); add(47, p.loginStreak >= 7); add(48, p.level >= 100)
+        add(49, p.x.prestige >= 1)
         return t
     }
 }

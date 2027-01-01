@@ -192,7 +192,7 @@ struct StoreView: View {
         case .skins: SkinsTab(weapon: $skinWeapon, preview: $preview)
         case .effects: CosmeticGridTab(cats: [.beam, .trail, .hit, .kill, .muzzle], sub: $sub, preview: $preview)
         case .backgrounds: CosmeticGridTab(cats: [.background], sub: $sub, preview: $preview)
-        case .frames: CosmeticGridTab(cats: [.avatar, .frame, .banner, .namecolor, .title], sub: $sub, preview: $preview)
+        case .frames: CosmeticGridTab(cats: [.avatar, .frame, .banner, .namecolor], sub: $sub, preview: $preview)
         case .emotes: CosmeticGridTab(cats: [.emote, .victory, .glove, .charm], sub: $sub, preview: $preview)
         case .hud: CosmeticGridTab(cats: [.crosshair, .hud, .music], sub: $sub, preview: $preview)
         case .crates: CratesTab(allowed: loot.allowed(store.profile), blockedCountry: loot.blockedCountry) { c, n in confirmCrate = (c, n) }
