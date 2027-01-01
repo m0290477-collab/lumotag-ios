@@ -1,0 +1,184 @@
+{
+  "identifier": "B41A0001",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "65360cd1a5",
+      "localizations": [
+        {
+          "description": "500 Sparks for the in-game store",
+          "displayName": "500 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.500",
+      "referenceName": "500 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "f617065c16",
+      "localizations": [
+        {
+          "description": "1,200 Sparks for the in-game store",
+          "displayName": "1,200 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.1200",
+      "referenceName": "1,200 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "a77c7e23bd",
+      "localizations": [
+        {
+          "description": "3,000 Sparks for the in-game store",
+          "displayName": "3,000 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.3000",
+      "referenceName": "3,000 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "466c1e456b",
+      "localizations": [
+        {
+          "description": "6,500 Sparks for the in-game store",
+          "displayName": "6,500 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.6500",
+      "referenceName": "6,500 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "14.99",
+      "familyShareable": false,
+      "internalID": "dc934e7575",
+      "localizations": [
+        {
+          "description": "10,000 Sparks for the in-game store",
+          "displayName": "10,000 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.10000",
+      "referenceName": "10,000 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "19.99",
+      "familyShareable": false,
+      "internalID": "6bcec45875",
+      "localizations": [
+        {
+          "description": "14,000 Sparks for the in-game store",
+          "displayName": "14,000 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.14000",
+      "referenceName": "14,000 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "49.99",
+      "familyShareable": false,
+      "internalID": "dc948d8c53",
+      "localizations": [
+        {
+          "description": "37,500 Sparks for the in-game store",
+          "displayName": "37,500 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.37500",
+      "referenceName": "37,500 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "99.99",
+      "familyShareable": false,
+      "internalID": "2df92fe78d",
+      "localizations": [
+        {
+          "description": "80,000 Sparks for the in-game store",
+          "displayName": "80,000 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.80000",
+      "referenceName": "80,000 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "199.99",
+      "familyShareable": false,
+      "internalID": "45eb24eaaf",
+      "localizations": [
+        {
+          "description": "180,000 Sparks for the in-game store",
+          "displayName": "180,000 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.180000",
+      "referenceName": "180,000 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "299.99",
+      "familyShareable": false,
+      "internalID": "67e397841e",
+      "localizations": [
+        {
+          "description": "300,000 Sparks for the in-game store",
+          "displayName": "300,000 Sparks",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.sparks.300000",
+      "referenceName": "300,000 Sparks",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "eab4d49d88",
+      "localizations": [
+        {
+          "description": "Unlocks the premium reward track of Season 1",
+          "displayName": "Season 1 Premium Pass",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.irqus.lumotag.season1.premium",
+      "referenceName": "Season 1 Premium Pass",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_applicationInternalID": "",
+    "_developerTeamID": "3ATUP5SK5M",
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

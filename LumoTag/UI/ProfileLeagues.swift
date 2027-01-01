@@ -6,6 +6,8 @@ struct PlayerCard: View {
     let profile: Profile
     /// Shows one cosmetic in place of the worn one (store preview).
     var override: Cosmetic?
+    /// Build 41: false inside the merged profile header (the header draws the one frame).
+    var framed = true
     private func pick(_ c: Cosmetic.Cat) -> Cosmetic? {
         if let o = override, o.cat == c { return o }
         return Cosmetics.item(profile.wearing(c) ?? "\(c.rawValue).default")
@@ -61,8 +63,8 @@ struct PlayerCard: View {
             // build 40 (owner IMG_0359/0360: text unreadable on light cards): a dark scrim behind the text
             .background(LinearGradient(colors: [Color.black.opacity(0.55), Color.black.opacity(0.15)], startPoint: .leading, endPoint: .trailing))
         }
-        .clipShape(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true))
-        .overlay(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true).stroke(band.color.opacity(0.8), lineWidth: 1.5))
+        .clipShape(Plate(cut: framed ? 14 : 0, cutTopLeading: true, cutBottomTrailing: true))
+        .overlay(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true).stroke(band.color.opacity(framed ? 0.8 : 0), lineWidth: 1.5))
         .environment(\.layoutDirection, L.layout)
         .accessibilityIdentifier("playerCard")
     }

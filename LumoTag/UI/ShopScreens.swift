@@ -6,16 +6,20 @@ struct PriceButton: View {
     let title: String
     let price: Int
     let afford: Bool
+    /// Build 41: narrow screens (iPhone SE, 16e store columns) pass a smaller width / the compact size.
+    var minWidth: CGFloat = 228
+    var compact = false
     let action: () -> Void
     var body: some View {
         Button(action: { Haptics.shared.ui(); action() }) {
-            HStack(spacing: 8) {
-                Text(title).font(Theme.title(24)).lineLimit(1).minimumScaleFactor(0.6)
-                CrystalIcon(size: 22)
-                Text(price >= 100_000 ? price.compact : price.grouped).font(Theme.number(20)).lineLimit(1).fixedSize()
+            HStack(spacing: compact ? 5 : 8) {
+                Text(title).font(Theme.title(compact ? 19 : 24)).lineLimit(1).minimumScaleFactor(0.6)
+                CrystalIcon(size: compact ? 17 : 22)
+                Text(price >= 100_000 ? price.compact : price.grouped).font(Theme.number(compact ? 16 : 20)).lineLimit(1).fixedSize()
             }
             .foregroundStyle(afford ? .white : Theme.dim)
-            .frame(minWidth: 228, minHeight: 56)
+            .padding(.horizontal, compact ? 12 : 0)
+            .frame(minWidth: minWidth, minHeight: compact ? 48 : 56)
             .background(Hex(cut: 12).fill(LinearGradient(colors: afford ? [Color(hex: 0xF2A23A), Color(hex: 0xB85E12)] : [Color(hex: 0x3A3F44), Color(hex: 0x24282C)], startPoint: .top, endPoint: .bottom)))
             .overlay(Hex(cut: 12).stroke(afford ? Theme.amberHot : Theme.dim.opacity(0.4), lineWidth: 2))
             .environment(\.layoutDirection, .leftToRight)

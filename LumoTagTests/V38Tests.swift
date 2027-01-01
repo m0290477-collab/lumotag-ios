@@ -74,7 +74,11 @@ final class V38Tests: XCTestCase {
         let cosmetics = Cosmetics.all.reduce(0) { $0 + $1.price }
         let weapons = Catalog.weapons.reduce(0) { $0 + $1.price }
         let skins = Catalog.skins.reduce(0) { $0 + $1.price } * Catalog.weapons.count
-        XCTAssertGreaterThan(cosmetics + weapons + skins, 300_000 * 5, "the whole store costs many times the biggest pack")
+        // build 41 (owner 20:39 PST: fair like other games): the whole store still takes a long time (many hundreds of
+        // matches at ~64 Sparks each), but a common item is a few matches and no bundle is out of reach by play
+        XCTAssertGreaterThan(cosmetics + weapons + skins, 64 * 2_000, "the whole store takes a long time to earn")
+        XCTAssertLessThanOrEqual(Rarity.common.price, 64 * 6)
+        XCTAssertTrue(Bundle37.all.allSatisfy { $0.price <= 64 * 500 }, "every bundle is reachable by play")
         XCTAssertTrue(Cosmetics.all.filter { $0.rarity == .mythic }.allSatisfy { !$0.sellable })
         // only part of the store is on sale on a day
         let day = Date(timeIntervalSince1970: 1_800_000_000)

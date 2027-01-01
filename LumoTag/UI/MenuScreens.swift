@@ -133,28 +133,21 @@ struct HomeView: View {
         let p = store.profile
         let w = p.equippedWeapon
         GeometryReader { g in
+            let compact = g.size.width < 740
             ZStack {
                 // build 38 (owner 12:06 PST): the equipped Background is the Home backdrop
                 MenuBackdrop(fallback: "bg_home")
                 Embers()
-                // build 40 (owner IMG_0363): the weapon turns 360 with a finger, pinch to zoom, tap opens the Armory
+                // build 41 (owner items 8/9): the player's chosen body stands holding the equipped weapon; drag turns both,
+                // pinch zooms, tap the weapon = Armory, tap the body = Profile > Look
                 VStack(spacing: 4) {
-                    HomeWeapon(weapon: w, skin: p.equippedSkin) { app.go(.armory) }
-                        .frame(width: g.size.width * 0.5, height: g.size.height * 0.5)
+                    HomeOperator(profile: p, openArmory: { app.go(.armory) }, openLook: { app.profileTab = .look; app.go(.profile) })
+                        .frame(width: min(g.size.width * 0.36, g.size.height * 0.9), height: g.size.height * 0.66)
                         .scaleEffect(appear ? 1 : 0.94)
-                    Button { Haptics.shared.ui(); app.go(.armory) } label: {
-                        HStack(spacing: 6) {
-                            Text(w.name).font(Theme.title(17)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
-                            RarityTag(r: w.tierRarity)
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dim)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 4)
-                        .background(Capsule().fill(Color.black.opacity(0.5)))
-                    }
-                    .buttonStyle(PressScale())
-                    .accessibilityIdentifier("home.weaponName")
+                    // build 41 fix (iPhone SE: the name ran into the Ranks pill): narrow screens put it in the bottom row
+                    if !compact { weaponLabel(w, compact: false) }
                 }
-                .position(x: g.size.width * 0.5, y: g.size.height * 0.53)
+                .position(x: g.size.width * 0.5, y: g.size.height * 0.55)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .center, spacing: 8) {
                         TopTabBar(current: .home, badges: badges(p)) { t in app.go(t.screen) }
@@ -198,13 +191,21 @@ struct HomeView: View {
                                 QuickPill(icon: "medal.fill", title: T("Achievements", "الإنجازات")) { app.go(.achievements) }
                             }
                         }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text(T("WEEKLY: ", "الأسبوعي: ") + WeeklyMode40.current().title)
-                                .font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Color.black.opacity(0.55)))
-                            AmberButton(title: T("PLAY", "العب"), height: 58, minWidth: 190) { app.go(.modes) }
-                                .accessibilityIdentifier("home.play")
+                        Spacer(minLength: 6)
+                        if compact {
+                            weaponLabel(w, compact: true).layoutPriority(-1)
+                            Spacer(minLength: 6)
+                        }
+                        VStack(alignment: .trailing, spacing: 6) {
+                            // build 41 (owner IMG_0370): the Season card sits right above PLAY; the weekly mode moves into PLAY's caption
+                            SeasonCard41(profile: p) { app.go(.season) }
+                            VStack(spacing: 2) {
+                                AmberButton(title: T("PLAY", "العب"), height: 54, minWidth: 190) { app.go(.modes) }
+                                    .accessibilityIdentifier("home.play")
+                                Text(T("WEEKLY: ", "الأسبوعي: ") + WeeklyMode40.current().title)
+                                    .font(Theme.label(9.5, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
+                                    .frame(maxWidth: 190)
+                            }
                         }
                     }
                 }
@@ -223,6 +224,21 @@ struct HomeView: View {
             }
         }
         .accessibilityIdentifier("screen.home")
+    }
+
+    /// The equipped weapon's name under the player (tap = Armory).
+    private func weaponLabel(_ w: Weapon, compact: Bool) -> some View {
+        Button { Haptics.shared.ui(); app.go(.armory) } label: {
+            HStack(spacing: 6) {
+                Text(w.name).font(Theme.title(compact ? 15 : 17)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.5)
+                RarityTag(r: w.tierRarity)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dim)
+            }
+            .padding(.horizontal, compact ? 9 : 12).padding(.vertical, 4)
+            .background(Capsule().fill(Color.black.opacity(0.5)))
+        }
+        .buttonStyle(PressScale())
+        .accessibilityIdentifier("home.weaponName")
     }
 
     private func badges(_ p: Profile) -> Set<HomeTab> {
@@ -257,7 +273,12 @@ struct ModesView: View {
     @EnvironmentObject var app: AppModel
     @State private var picked: GameMode?
     @State private var group: GameMode.Group?
-    init(group: GameMode.Group? = nil) { _group = State(initialValue: group) }
+    /// Build 41 (owner 20:22 PST): the first choice is Camera Play (every AR mode) or Galaxy Play (no camera).
+    @State private var camera = false
+    init(group: GameMode.Group? = nil, camera: Bool = false) {
+        _group = State(initialValue: group)
+        _camera = State(initialValue: camera || (group?.camera ?? false))
+    }
 
     var body: some View {
         GeometryReader { g in
@@ -269,8 +290,10 @@ struct ModesView: View {
                 ModesBackdrop().ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
-                        BackButton(title: group?.title ?? T("SELECT MODE", "اختر الطور")) {
-                            if group != nil { withAnimation(.easeOut(duration: 0.2)) { group = nil } } else { app.go(.home) }
+                        BackButton(title: group?.title ?? (camera ? T("CAMERA PLAY", "لعب الكاميرا") : T("SELECT MODE", "اختر الطور"))) {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                if let gr = group { group = nil; camera = gr.camera } else if camera { camera = false } else { app.go(.home) }
+                            }
                         }
                         Spacer()
                         CurrencyChip(amount: store.profile.sparks)
@@ -292,10 +315,33 @@ struct ModesView: View {
                             .padding(.horizontal, 6)
                         }
                         .environment(\.layoutDirection, .leftToRight)
+                    } else if !camera {
+                        // build 41: Camera Play | Galaxy Play
+                        let w = min(h * 0.74, (g.size.width - 60) / 2.6)
+                        HStack(spacing: 18) {
+                            ModeCard40(art: "mode41_g_camera", title: T("CAMERA PLAY", "لعب الكاميرا"),
+                                       line: Device41.worldTracking ? T("Your room is the arena · 13 AR modes", "غرفتك هي الساحة · ١٣ طور AR")
+                                                                    : T("Needs an iPhone / iPad with ARKit world tracking", "يحتاج آيفون / آيباد يدعم ARKit"),
+                                       tint: Color(hex: 0xFFB43C), badge: nil, selected: false, width: w, height: h)
+                                .opacity(Device41.worldTracking ? 1 : 0.5)
+                                .onTapGesture {
+                                    Haptics.shared.ui()
+                                    guard Device41.worldTracking else { app.say(T("Camera Play needs ARKit. Galaxy Play works on this device.", "لعب الكاميرا يحتاج ARKit. لعب المجرة يشتغل على هالجهاز.")); return }
+                                    withAnimation(.easeOut(duration: 0.2)) { camera = true }
+                                }
+                                .accessibilityIdentifier("modes.camera")
+                            ModeCard40(art: "mode41_g_galaxy", title: T("GALAXY PLAY", "لعب المجرة"),
+                                       line: T("Sit back or lie down · ride and shoot through space · no camera", "اقعد أو اتمدد · اركب واضرب بالفضاء · بدون كاميرا"),
+                                       tint: Color(hex: 0x8F7CFF), badge: T("NEW", "جديد"), selected: false, width: w, height: h)
+                                .onTapGesture { Haptics.shared.ui(); withAnimation(.easeOut(duration: 0.2)) { group = .galaxy } }
+                                .accessibilityIdentifier("modes.galaxy")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .environment(\.layoutDirection, .leftToRight)
                     } else {
                         let w = min(h * 0.74, (g.size.width - 60) / 3)
                         HStack(spacing: 14) {
-                            ForEach(GameMode.Group.allCases) { gr in
+                            ForEach(GameMode.Group.cameraGroups) { gr in
                                 ModeCard40(art: "mode40_g_" + gr.rawValue, title: gr.title, line: groupLine(gr), tint: groupTint(gr),
                                            badge: nil, selected: false, width: w, height: h)
                                     .onTapGesture { Haptics.shared.ui(); withAnimation(.easeOut(duration: 0.2)) { group = gr } }
@@ -323,6 +369,7 @@ struct ModesView: View {
         case .solo: return store.profile.bestWave > 0 ? T("BEST WAVE ", "أفضل موجة ") + "\(store.profile.bestWave)" : T("Drones, bosses and the clock", "درونات وزعماء ووقت")
         case .challenge: return T("7 special rules · weekly mode", "٧ قواعد خاصة · طور الأسبوع")
         case .party: return T("Same room or Game Center friends", "نفس الغرفة أو أصدقاء Game Center")
+        case .galaxy: return T("6 space modes · no camera", "٦ أطوار فضاء · بدون كاميرا")
         }
     }
     private func groupTint(_ g: GameMode.Group) -> Color {
@@ -330,6 +377,7 @@ struct ModesView: View {
         case .solo: return Color(hex: 0xFFB43C)
         case .challenge: return Color(hex: 0xFF4FD8)
         case .party: return Color(hex: 0xB77CFF)
+        case .galaxy: return Color(hex: 0x8F7CFF)
         }
     }
 
@@ -389,7 +437,7 @@ struct ModeCard40: View {
     let selected: Bool
     let width: CGFloat
     let height: CGFloat
-    static func art(_ m: GameMode) -> String { m == .teams ? "mode40_g_party" : "mode40_" + m.rawValue }
+    static func art(_ m: GameMode) -> String { m.galaxy ? "mode41_" + m.rawValue : (m == .teams ? "mode40_g_party" : "mode40_" + m.rawValue) }
     var body: some View {
         ZStack(alignment: .bottom) {
             Art.image(art).resizable().scaledToFill().frame(width: width, height: height).clipped()

@@ -70,7 +70,12 @@ extension ProfileStore {
         var lp = 0
         update { p in
             lp = League.apply(r, to: &p.league, weekend: weekend)
+            // build 41: daily missions finished by this match and this week's missions fill the season pass
+            let doneBefore = p.missions.filter { Missions.done(p, $0) }.count
             Missions.apply(r, to: &p)
+            let doneAfter = p.missions.filter { Missions.done(p, $0) }.count
+            if doneAfter > doneBefore { Season41.addMissionXP(&p, (doneAfter - doneBefore) * Season41.dailyMissionXP) }
+            Season41.applyWeekly(r, to: &p)
             Self.paySeason(&p)
             for t in Cosmetics.earnedTitles(p) where !p.cos.contains(t) && !Cosmetics.isDefault(t) { p.cos.append(t) }
         }

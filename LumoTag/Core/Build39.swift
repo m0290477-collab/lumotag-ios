@@ -120,7 +120,7 @@ enum Tiers {
         let b = Catalog.weapons.first { $0.id == base(id) } ?? Catalog.weapons[0]
         let t = tier(id)
         guard t > 0 else { return b }
-        let price = t == 4 ? 0 : Int((Double(max(b.price, 12_000)) * priceFactor[t] / 100).rounded()) * 100
+        let price = t == 4 ? 0 : Int((Double(max(b.price, 2_000)) * priceFactor[t] / 100).rounded()) * 100
         let mix = beam[t]
         let bc = SIMD3<Float>((b.beam.x + mix.x * 2) / 3, (b.beam.y + mix.y * 2) / 3, (b.beam.z + mix.z * 2) / 3)
         return Weapon(id: variantID(b.id, t), nameEN: b.nameEN + suffixEN[t], nameAR: b.nameAR + suffixAR[t], rarity: rarity(t),
@@ -173,14 +173,15 @@ enum KillEmblem {
 /// no new IAP), a theme, season missions, exclusive rewards, a countdown and a local season ranking. Seasons follow
 /// the league's 4-week blocks (UTC).
 enum Season39 {
-    static let levels = 50
-    static let xpPerLevel = 600
-    static let premiumPrice = 9_000
+    static let levels = Season41.levels
+    /// Build 41 (owner 20:37 PST: harder, fair): 1,000 XP a level, 8-week seasons.
+    static let xpPerLevel = Season41.xpPerLevel
 
     struct Reward: Equatable { let sparks: Int; let shards: Int; let item: String? }
 
-    static func key(_ d: Date = Date()) -> String { League.seasonKey(d) }
-    static func ends(_ d: Date = Date()) -> Date { League.seasonEnds(d) }
+    /// Build 41: seasons are 8 weeks (Season41), no longer the league's 4-week blocks.
+    static func key(_ d: Date = Date()) -> String { Season41.key(d) }
+    static func ends(_ d: Date = Date()) -> Date { Season41.ends(d) }
     static let themes: [(String, String, UInt32, UInt32, String)] = [
         ("Ishtar Rising", "صعود عشتار", 0x1B3A9A, 0xFFD45A, "building.columns.fill"),
         ("Tigris Storm", "عاصفة دجلة", 0x0A3A4A, 0x45E6D6, "cloud.bolt.fill"),
@@ -188,45 +189,52 @@ enum Season39 {
         ("Hanging Gardens", "الجنائن المعلقة", 0x0E3A22, 0x5BFF6A, "leaf.fill"),
     ]
     static func theme(_ d: Date = Date()) -> (name: String, c1: Color, c2: Color, symbol: String) {
-        let t = themes[abs(StoreRotation.weekIndex(d) / 4) % themes.count]
+        let t = themes[abs(Season41.number(d) - 1) % themes.count]
         return (T(t.0, t.1), Color(hex: t.2), Color(hex: t.3), t.4)
     }
 
     static func level(_ xp: Int) -> Int { min(levels, xp / xpPerLevel) }
 
+    /// Build 41 (owner 20:37 PST: real items): the free track gives a body, banners, trails, effects, a charm, a
+    /// card and a weapon; the premium track adds season-exclusive bodies, weapons, skins, beams and more. Every item
+    /// draws its own art. Levels without an item pay Sparks / shards.
+    static let freeItems: [Int: String] = [
+        3: "banner.3", 6: "trail.2", 9: "hit.4", 10: "weapon:" + Tiers.variantID("vex", 1), 12: "suit.13", 15: "charm.5",
+        18: "namecolor.4", 20: "kill.3", 25: "card.13", 28: "beam.7", 32: "banner.14", 35: "crosshair.3", 38: "emote.4",
+        42: "trail.7", 45: "suit.12",
+    ]
+    static let premiumItems: [Int: String] = [
+        1: "card.14", 3: "suit.14", 5: "skin:storm.solar", 7: "beam.14", 10: "banner.22", 12: "trail.9", 15: "weapon:" + Tiers.variantID("arc", 3),
+        17: "kill.8", 20: "skin:lance.violet", 22: "hit.9", 25: "charm.12", 28: "namecolor.11", 30: "card.15", 33: "banner.27",
+        35: "crosshair.7", 38: "victory.5", 40: "weapon:" + Tiers.variantID("lance", 3), 42: "muzzle.6", 45: "suit.15", 48: "trail.10",
+    ]
     static func free(_ lv: Int) -> Reward {
-        switch lv {
-        case 10: return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("vex", 1))
-        case 25: return Reward(sparks: 0, shards: 0, item: "card.13")
-        case 50: return Reward(sparks: 1_500, shards: 0, item: "weapon:" + Tiers.variantID("storm", 2))
-        default: return lv % 5 == 0 ? Reward(sparks: 300, shards: 0, item: nil) : (lv % 2 == 0 ? Reward(sparks: 0, shards: 20, item: nil) : Reward(sparks: 100, shards: 0, item: nil))
-        }
+        if lv == 50 { return Reward(sparks: 1_500, shards: 0, item: "weapon:" + Tiers.variantID("storm", 2)) }
+        if let i = freeItems[lv] { return Reward(sparks: 0, shards: 0, item: i) }
+        return lv % 5 == 0 ? Reward(sparks: 300, shards: 0, item: nil) : (lv % 2 == 0 ? Reward(sparks: 0, shards: 20, item: nil) : Reward(sparks: 100, shards: 0, item: nil))
     }
     static func premium(_ lv: Int) -> Reward {
-        switch lv {
-        case 1: return Reward(sparks: 1_000, shards: 0, item: "card.14")
-        case 15: return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("arc", 3))
-        case 30: return Reward(sparks: 0, shards: 0, item: "card.15")
-        case 40: return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("lance", 3))
-        case 50: return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("warden", 4))
-        default: return lv % 5 == 0 ? Reward(sparks: 800, shards: 60, item: nil) : Reward(sparks: 250, shards: 15, item: nil)
-        }
+        if lv == 50 { return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("warden", 4)) }
+        if let i = premiumItems[lv] { return Reward(sparks: lv == 1 ? 1_000 : 0, shards: 0, item: i) }
+        return lv % 5 == 0 ? Reward(sparks: 800, shards: 60, item: nil) : Reward(sparks: 250, shards: 15, item: nil)
     }
 
     struct SMission: Identifiable { let id: String; let en: String; let ar: String; let goal: Int; let xp: Int
         var title: String { T(en, ar) } }
     static let missions: [SMission] = [
-        SMission(id: "s.kills", en: "Destroy 500 drones", ar: "دمّر ٥٠٠ درون", goal: 500, xp: 2_400),
-        SMission(id: "s.wins", en: "Win 25 matches", ar: "افز بـ٢٥ جولة", goal: 25, xp: 2_400),
-        SMission(id: "s.boss", en: "Take down 30 bosses", ar: "طيّح ٣٠ زعيم", goal: 30, xp: 1_800),
-        SMission(id: "s.modes", en: "Play 40 challenge matches", ar: "العب ٤٠ جولة تحدي", goal: 40, xp: 1_800),
-        SMission(id: "s.friends", en: "Play 10 matches with friends", ar: "العب ١٠ جولات ويا الأصدقاء", goal: 10, xp: 3_000),
+        SMission(id: "s.kills", en: "Destroy 500 drones", ar: "دمّر ٥٠٠ درون", goal: 500, xp: 1_000),
+        SMission(id: "s.wins", en: "Win 25 matches", ar: "افز بـ٢٥ جولة", goal: 25, xp: 1_000),
+        SMission(id: "s.boss", en: "Take down 30 bosses", ar: "طيّح ٣٠ زعيم", goal: 30, xp: 1_000),
+        SMission(id: "s.modes", en: "Play 40 challenge matches", ar: "العب ٤٠ جولة تحدي", goal: 40, xp: 1_000),
+        SMission(id: "s.friends", en: "Play 10 matches with friends", ar: "العب ١٠ جولات ويا الأصدقاء", goal: 10, xp: 1_000),
     ]
 
     /// New season bookkeeping (pure).
     static func roll(_ p: inout Profile, now: Date = Date()) {
         let k = key(now)
         guard p.x.season != k else { return }
+        // build 41: a save from the old 4-week seasons ("S743") keeps its progress and pass in the new 8-week season
+        if p.x.season.hasPrefix("S") && k == "P1" { p.x.season = k; return }
         p.x.season = k; p.x.seasonXP = 0; p.x.seasonPremium = false; p.x.seasonFree = []; p.x.seasonPaid = []; p.x.seasonMissions = [:]
     }
 
@@ -291,17 +299,6 @@ enum Season39 {
 }
 
 extension ProfileStore {
-    @discardableResult
-    func buySeasonPass() -> Bool {
-        guard !profile.x.seasonPremium, profile.sparks >= Season39.premiumPrice else { return false }
-        update { p in
-            Season39.roll(&p)
-            p.addSparks(-Season39.premiumPrice, "season")
-            p.x.seasonPremium = true
-            p.logPurchase("pass:" + p.x.season, Season39.premiumPrice)
-        }
-        return true
-    }
     @discardableResult
     func claimSeason(_ lv: Int, premium: Bool) -> Bool {
         var ok = false
@@ -390,7 +387,7 @@ enum Deals39 {
 
     static func price(_ d: Deal) -> Int {
         guard let c = d.item else { return 0 }
-        if d.special { return Int(Double(max(c.rarity.price, 3_500)) * 1.2 / 10) * 10 }
+        if d.special { return Int(Double(max(c.rarity.price, 900)) * 1.2 / 10) * 10 }
         return StoreRotation.price(c, discount: d.off)
     }
 

@@ -26,7 +26,7 @@ enum Rarity: String, Codable, CaseIterable, Comparable {
     static func < (a: Rarity, b: Rarity) -> Bool { a.rank < b.rank }
     /// Sparks price in the store for a cosmetic of this rarity. Build 38 economy (owner 12:12 PST: 300k Sparks bought the
     /// whole store): the full store now costs many times the biggest pack; Mythic is crate / event only (never sold).
-    var price: Int { [900, 3_500, 14_000, 45_000, 120_000][rank] }
+    var price: Int { [300, 900, 2_500, 6_000, 15_000][rank] }
     /// Shards paid for a duplicate from a crate.
     var shards: Int { [10, 30, 90, 260, 700][rank] }
 }
@@ -60,7 +60,7 @@ struct Weapon: Identifiable, Equatable {
     let descEN: String
     let descAR: String
     /// The 3D model / picture set (every weapon has its own since build 38; build-39 tier variants "storm@2" use their base).
-    var model: String { Tiers.base(id) }
+    var model: String { Arsenal41.modelBase(Tiers.base(id)) }
     /// Build 39 tier 0 (Normal) ... 4 (Mythic).
     var tier: Int { Tiers.tier(id) }
     var name: String { T(nameEN, nameAR) }
@@ -74,11 +74,13 @@ struct Weapon: Identifiable, Equatable {
     var assist: Float { style == .rail ? 0.8 : 1.6 }
     var maxDistance: Float { 12 + Float(range) * 0.1 }   // build 39: drones fly at 6-12 m
     /// Splash radius (m) for the cannon, chain jumps for the arc gun.
-    var splash: Float { style == .cannon ? 0.9 : 0 }
+    var splash: Float { FireClass41.of(self) == .launcher ? Arsenal41.orbSplash : (style == .cannon ? 0.9 : 0) }
     var chains: Int { style == .arc ? 2 : 0 }
     var scoped: Bool { zoom >= 3 }
     var beamColor: Color { Color(.sRGB, red: Double(beam.x), green: Double(beam.y), blue: Double(beam.z), opacity: 1) }
     var styleName: String {
+        // build 41: the new fire classes name themselves
+        if Arsenal41.newIDs.contains(Tiers.base(id)) { return FireClass41.of(self).title }
         switch style {
         case .bolt: return T("Plasma bolts", "طلقات بلازما")
         case .rapid: return T("Rapid fire · overheats", "سريع · يسخن")
@@ -113,34 +115,34 @@ enum Catalog {
                range: 50, price: 0, defaultSkin: "factory", sound: "shot_pistol", style: .bolt, beam: [0.25, 0.62, 1.0], kick: 0.8, zoom: 1.6,
                descEN: "Reliable blue plasma bolts. Light, quick to swap cells, good at every range.", descAR: "طلقات بلازما زرقاء موثوقة. خفيف وسريع بتبديل الخلية وزين بكل المسافات."),
         Weapon(id: "smg", nameEN: "RAPID LASER SMG", nameAR: "رشاش الليزر السريع", rarity: .rare, damage: 18, interval: 0.075, magazine: 40, reload: 1.1, overheats: true,
-               range: 45, price: 18_000, defaultSkin: "factory", sound: "shot_pulse", style: .rapid, beam: [1.0, 0.85, 0.2], kick: 0.45, zoom: 1.5,
+               range: 45, price: 3_000, defaultSkin: "factory", sound: "shot_pulse", style: .rapid, beam: [1.0, 0.85, 0.2], kick: 0.45, zoom: 1.5,
                descEN: "A stream of golden needles. Highest fire rate; it heats up fast, so fire in bursts.", descAR: "سيل إبر ذهبية. أسرع رمي؛ يسخن بسرعة فارمي على دفعات."),
         Weapon(id: "duals", nameEN: "DUAL LASER PISTOLS", nameAR: "مسدسات الليزر المزدوجة", rarity: .rare, damage: 26, interval: 0.12, magazine: 32, reload: 1.0, overheats: false,
-               range: 48, price: 24_000, defaultSkin: "violet", sound: "shot_duals", style: .dual, beam: [1.0, 0.3, 0.8], kick: 0.6, zoom: 1.5,
+               range: 48, price: 4_000, defaultSkin: "violet", sound: "shot_duals", style: .dual, beam: [1.0, 0.3, 0.8], kick: 0.6, zoom: 1.5,
                descEN: "One pistol in each hand, firing in turn. Fast and agile, best up close.", descAR: "مسدس بكل إيد يرمون بالتناوب. سريع وخفيف، أحسن شي من قريب."),
         Weapon(id: "storm", nameEN: "RED ENERGY RIFLE", nameAR: "بندقية الطاقة الحمراء", rarity: .rare, damage: 40, interval: 0.15, magazine: 30, reload: 1.1, overheats: false,
-               range: 70, price: 15_000, defaultSkin: "factory", sound: "shot_rifle", style: .pulse, beam: [1.0, 0.2, 0.15], kick: 1.0, zoom: 1.8,
+               range: 70, price: 2_500, defaultSkin: "factory", sound: "shot_rifle", style: .pulse, beam: [1.0, 0.2, 0.15], kick: 1.0, zoom: 1.8,
                descEN: "Crimson assault rifle with a holo sight. Steady pulses that reach far.", descAR: "بندقية قرمزية بمنظار هولوغرامي. نبضات ثابتة توصل بعيد."),
         Weapon(id: "arc", nameEN: "ELECTRIC ENERGY GUN", nameAR: "سلاح الطاقة الكهربائي", rarity: .epic, damage: 30, interval: 0.3, magazine: 20, reload: 1.1, overheats: true,
-               range: 60, price: 60_000, defaultSkin: "violet", sound: "shot_arc", style: .arc, beam: [0.55, 0.5, 1.0], kick: 0.9, zoom: 1.6,
+               range: 60, price: 9_000, defaultSkin: "violet", sound: "shot_arc", style: .arc, beam: [0.55, 0.5, 1.0], kick: 0.9, zoom: 1.6,
                descEN: "Tesla emitter: every hit arcs on to two more drones nearby.", descAR: "باعث تسلا: كل إصابة ينط برقها لدرونين قريبين."),
         Weapon(id: "lance", nameEN: "ADVANCED SNIPER LASER", nameAR: "قناص الليزر المتطور", rarity: .epic, damage: 110, interval: 0.9, magazine: 6, reload: 1.1, overheats: false,
-               range: 98, price: 45_000, defaultSkin: "ivory", sound: "shot_lance", style: .rail, beam: [0.7, 1.0, 1.0], kick: 1.6, zoom: 4.0,
+               range: 98, price: 7_000, defaultSkin: "ivory", sound: "shot_lance", style: .rail, beam: [0.7, 1.0, 1.0], kick: 1.6, zoom: 4.0,
                descEN: "Charged rail with a 4x scope. One shot takes down a scout drone.", descAR: "سكة مشحونة بمنظار ٤x. طلقة وحدة تطيّح درون الاستطلاع."),
         Weapon(id: "cannon", nameEN: "GREEN LASER CANNON", nameAR: "مدفع الليزر الأخضر", rarity: .legendary, damage: 150, interval: 1.1, magazine: 4, reload: 1.1, overheats: false,
-               range: 75, price: 110_000, defaultSkin: "factory", sound: "shot_cannon", style: .cannon, beam: [0.3, 1.0, 0.35], kick: 1.8, zoom: 1.6,
+               range: 75, price: 15_000, defaultSkin: "factory", sound: "shot_cannon", style: .cannon, beam: [0.3, 1.0, 0.35], kick: 1.8, zoom: 1.6,
                descEN: "Shoulder cannon. A heavy green blast that also hurts every drone near the target.", descAR: "مدفع كتف. انفجار أخضر ثقيل يضر كل درون قريب من الهدف."),
         Weapon(id: "warden", nameEN: "HEAVY PLASMA RIFLE", nameAR: "بندقية البلازما الثقيلة", rarity: .legendary, damage: 60, interval: 0.2, magazine: 24, reload: 1.1, overheats: true,
-               range: 82, price: 160_000, defaultSkin: "obsidian", sound: "shot_beamc", style: .heavy, beam: [1.0, 0.5, 0.1], kick: 1.3, zoom: 2.0,
+               range: 82, price: 22_000, defaultSkin: "obsidian", sound: "shot_beamc", style: .heavy, beam: [1.0, 0.5, 0.1], kick: 1.3, zoom: 2.0,
                descEN: "Drum-fed heavy plasma. Big damage at speed until it overheats.", descAR: "بلازما ثقيلة بمخزن أسطواني. ضرر كبير وسريع لحد ما يسخن."),
-    ]
+    ] + Arsenal41.weapons
     static let skins: [Skin] = [
-        Skin(id: "factory", nameEN: "Factory", nameAR: "المصنع", price: 900, body: [0.78, 0.78, 0.77], bodyMetal: 0.8, bodyRough: 0.2, frame: [0.07, 0.075, 0.08], core: [1.0, 0.42, 0.04], accent: [0.05, 0.9, 0.8]),
-        Skin(id: "obsidian", nameEN: "Obsidian", nameAR: "سبج", price: 14_000, body: [0.035, 0.035, 0.04], bodyMetal: 0.3, bodyRough: 0.18, frame: [0.75, 0.55, 0.22], core: [1.0, 0.62, 0.18], accent: [1.0, 0.75, 0.3]),
-        Skin(id: "crimson", nameEN: "Crimson", nameAR: "قرمزي", price: 3_500, body: [0.42, 0.04, 0.05], bodyMetal: 0.5, bodyRough: 0.3, frame: [0.06, 0.06, 0.065], core: [1.0, 0.18, 0.1], accent: [1.0, 0.35, 0.25]),
-        Skin(id: "ivory", nameEN: "Ivory", nameAR: "عاجي", price: 3_500, body: [0.86, 0.83, 0.76], bodyMetal: 0.25, bodyRough: 0.3, frame: [0.78, 0.56, 0.22], core: [1.0, 0.5, 0.08], accent: [1.0, 0.62, 0.15]),
-        Skin(id: "violet", nameEN: "Violet", nameAR: "بنفسجي", price: 14_000, body: [0.20, 0.08, 0.34], bodyMetal: 0.6, bodyRough: 0.25, frame: [0.05, 0.05, 0.06], core: [0.85, 0.35, 1.0], accent: [0.6, 0.4, 1.0]),
-        Skin(id: "solar", nameEN: "Solar", nameAR: "شمسي", price: 45_000, body: [0.85, 0.62, 0.22], bodyMetal: 1.0, bodyRough: 0.22, frame: [0.03, 0.03, 0.035], core: [1.0, 0.7, 0.2], accent: [1.0, 0.8, 0.35]),
+        Skin(id: "factory", nameEN: "Factory", nameAR: "المصنع", price: 300, body: [0.78, 0.78, 0.77], bodyMetal: 0.8, bodyRough: 0.2, frame: [0.07, 0.075, 0.08], core: [1.0, 0.42, 0.04], accent: [0.05, 0.9, 0.8]),
+        Skin(id: "obsidian", nameEN: "Obsidian", nameAR: "سبج", price: 2_500, body: [0.035, 0.035, 0.04], bodyMetal: 0.3, bodyRough: 0.18, frame: [0.75, 0.55, 0.22], core: [1.0, 0.62, 0.18], accent: [1.0, 0.75, 0.3]),
+        Skin(id: "crimson", nameEN: "Crimson", nameAR: "قرمزي", price: 900, body: [0.42, 0.04, 0.05], bodyMetal: 0.5, bodyRough: 0.3, frame: [0.06, 0.06, 0.065], core: [1.0, 0.18, 0.1], accent: [1.0, 0.35, 0.25]),
+        Skin(id: "ivory", nameEN: "Ivory", nameAR: "عاجي", price: 900, body: [0.86, 0.83, 0.76], bodyMetal: 0.25, bodyRough: 0.3, frame: [0.78, 0.56, 0.22], core: [1.0, 0.5, 0.08], accent: [1.0, 0.62, 0.15]),
+        Skin(id: "violet", nameEN: "Violet", nameAR: "بنفسجي", price: 2_500, body: [0.20, 0.08, 0.34], bodyMetal: 0.6, bodyRough: 0.25, frame: [0.05, 0.05, 0.06], core: [0.85, 0.35, 1.0], accent: [0.6, 0.4, 1.0]),
+        Skin(id: "solar", nameEN: "Solar", nameAR: "شمسي", price: 6_000, body: [0.85, 0.62, 0.22], bodyMetal: 1.0, bodyRough: 0.22, frame: [0.03, 0.03, 0.035], core: [1.0, 0.7, 0.2], accent: [1.0, 0.8, 0.35]),
     ]
     static func weapon(_ id: String) -> Weapon {
         if id.contains("@") { return Tiers.variant(id) }
@@ -159,27 +161,38 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
     case waves, timeAttack, bossRush, ffa, teams
     // build 39: the old game's solo modes are back (owner 15:28 PST), all solo against drones / bots
     case training, vsBots, survival, ladder, zone, core, sniperDuel, oneShot
+    // build 41 (owner 20:22 PST): Galaxy Play, a seated / lying-down rail shooter through space (no camera)
+    case astro, nebula, station, tunnel, trial, route
     var id: String { rawValue }
 
     /// Mode picker tabs (build 39).
     enum Group: String, CaseIterable, Identifiable {
         case solo, challenge, party
+        // build 41: the non-AR space modes
+        case galaxy
         var id: String { rawValue }
         var title: String {
             switch self {
             case .solo: return T("SOLO", "فردي")
             case .challenge: return T("CHALLENGES", "تحديات")
             case .party: return T("WITH FRIENDS", "ويا الأصدقاء")
+            case .galaxy: return T("GALAXY PLAY", "لعب المجرة")
             }
         }
+        /// Camera Play = every AR mode (the room through the camera); Galaxy Play = no camera.
+        var camera: Bool { self != .galaxy }
+        static var cameraGroups: [Group] { [.solo, .challenge, .party] }
     }
     var group: Group {
         switch self {
         case .waves, .timeAttack, .bossRush, .survival: return .solo
         case .ffa, .teams: return .party
+        case .astro, .nebula, .station, .tunnel, .trial, .route: return .galaxy
         default: return .challenge
         }
     }
+    /// Build 41: Galaxy Play modes (rail shooter, no camera / AR, works seated or lying down).
+    var galaxy: Bool { group == .galaxy }
     var title: String {
         switch self {
         case .waves: return T("SOLO WAVES", "موجات فردية")
@@ -195,6 +208,12 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .core: return T("CAPTURE THE CORE", "اسحب النواة")
         case .sniperDuel: return T("SNIPER DUEL", "مبارزة القنص")
         case .oneShot: return T("ONE SHOT", "طلقة وحدة")
+        case .astro: return T("ASTEROID RUN", "سباق الكويكبات")
+        case .nebula: return T("NEBULA CHASE", "مطاردة السديم")
+        case .station: return T("BOSS STATION", "محطة الزعيم")
+        case .tunnel: return T("ENDLESS TUNNEL", "النفق اللانهائي")
+        case .trial: return T("TIME TRIAL", "تجربة الوقت")
+        case .route: return T("DAILY ROUTE", "مسار اليوم")
         }
     }
     var rule: String {
@@ -212,6 +231,12 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .core: return T("Every kill drops a core. Capture 25 cores in 150 seconds.", "كل تدمير يطيّح نواة. اجمع ٢٥ نواة بـ١٥٠ ثانية.")
         case .sniperDuel: return T("Sniper laser only. 15 kills before they take you down.", "قناص الليزر بس. ١٥ تدمير قبل لا يطيحوك.")
         case .oneShot: return T("Every hit destroys, but three hits and you are out.", "كل إصابة تدمّر، بس ثلاث إصابات وتطلع.")
+        case .astro: return T("Ride the rail through an asteroid field for 2 minutes. Shoot rocks and drones.", "اركب السكة وسط حقل كويكبات دقيقتين. اضرب الصخور والدرونات.")
+        case .nebula: return T("Chase the raider ship through the nebula and take it down in 100 seconds.", "طارد سفينة المغير بالسديم وطيّحها بـ١٠٠ ثانية.")
+        case .station: return T("A giant station in 3 phases. Break its shields, then its core.", "محطة عملاقة بثلاث مراحل. اكسر دروعها وبعدين نواتها.")
+        case .tunnel: return T("An endless wormhole that keeps getting faster. How far can you go?", "ثقب دودي ما يخلص ويصير أسرع. شكد توصل؟")
+        case .trial: return T("Fly through 20 gold gates as fast as you can. A missed gate costs 3 seconds.", "اعبر ٢٠ بوابة ذهبية بأسرع وقت. البوابة الفايتة تكلف ٣ ثواني.")
+        case .route: return T("Today's route is the same for every player. One run, best score counts.", "مسار اليوم نفسه لكل اللاعبين. أفضل نتيجة تنحسب.")
         }
     }
     var poster: String {
@@ -221,6 +246,7 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .bossRush: return "poster_bossrush"
         case .ffa: return "poster_ffa"
         case .teams: return "poster_teams"
+        case .astro, .nebula, .station, .tunnel, .trial, .route: return "mode41_" + rawValue
         default: return "poster_" + rawValue
         }
     }
@@ -239,6 +265,12 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .core: return Color(hex: 0xFF5AA8)
         case .sniperDuel: return Color(hex: 0x7FFFA0)
         case .oneShot: return Color(hex: 0xFFE07A)
+        case .astro: return Color(hex: 0x6FD3FF)
+        case .nebula: return Color(hex: 0xFF6FCF)
+        case .station: return Color(hex: 0xFF5A4E)
+        case .tunnel: return Color(hex: 0x8F7CFF)
+        case .trial: return Color(hex: 0xFFC94A)
+        case .route: return Color(hex: 0x5BFF9A)
         }
     }
     /// Every mode is playable in build 39 (party modes open the multiplayer lobby).
@@ -256,7 +288,9 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
     /// Boss Rush ranks by clear time (centiseconds, lower is better).
     var lowerIsBetter: Bool { self == .bossRush }
     /// Solo modes shown in the picker (party modes are listed under their own tab).
-    static var playable: [GameMode] { allCases.filter { $0.available && !$0.party } }
+    static var playable: [GameMode] { allCases.filter { $0.available && !$0.party && !$0.galaxy } }
+    /// Build 41: the Galaxy Play modes in menu order.
+    static var galaxyModes: [GameMode] { [.astro, .nebula, .station, .tunnel, .trial, .route] }
     static func modes(_ g: Group) -> [GameMode] { allCases.filter { $0.group == g } }
     /// Modes whose best goes on a podium / Ranks.
     static var ranked: [GameMode] { [.waves, .timeAttack, .bossRush, .survival, .vsBots, .ladder, .zone, .core, .sniperDuel, .oneShot] }

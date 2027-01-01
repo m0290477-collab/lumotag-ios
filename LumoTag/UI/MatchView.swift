@@ -267,7 +267,7 @@ struct MatchView: View {
                     phase = .playing
                     arena.begin()
                     if !store.profile.tutorialSeen { tut = 0 }
-                    if store.profile.settings.musicInMatch { SFX.shared.inMatch = true; SFX.shared.playMusic("music_menu") }
+                    if store.profile.settings.musicInMatch { SFX.shared.inMatch = true; SFX.shared.playMusic(Foes41.music(mode)) }   // build 41: per-mode music
                     Haptics.shared.reward()
                 }
             }
@@ -622,6 +622,14 @@ struct AmmoView: View {
     let hud: HUDState
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // build 41: the charge beam's charge and the minigun's spin-up
+            if hud.charge > 0 {
+                Text(hud.charge >= 1 ? T("FULL CHARGE", "شحنة كاملة") : T("CHARGING", "يشحن")).font(Theme.label(11, .bold))
+                    .foregroundStyle(hud.charge >= 1 ? Theme.amberHot : Color(hex: 0xC9A0FF))
+                AmmoArc(fraction: hud.charge, tint: hud.charge >= 1 ? Theme.amberHot : Color(hex: 0xC9A0FF)).frame(width: 74, height: 16)
+            } else if hud.spin > 0 && hud.spin < 1 {
+                Text(T("SPIN-UP", "يدور")).font(Theme.label(11, .bold)).foregroundStyle(Theme.teal)
+            }
             if hud.overheats {
                 Text(T("HEAT", "حرارة")).font(Theme.label(11, .bold)).foregroundStyle(hud.overheated ? Theme.danger : Theme.amberHot)
                 AmmoArc(fraction: hud.magazine == 0 ? 0 : 1 - Double(hud.ammo) / Double(hud.magazine), tint: hud.overheated ? Theme.danger : Theme.amberHot)

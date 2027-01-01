@@ -45,7 +45,7 @@ struct ArmoryView: View {
                                 Button { Haptics.shared.tick(); withAnimation(.easeOut(duration: 0.15)) { page = pg } } label: {
                                     Text(pg.title).font(Theme.label(12, .heavy))
                                         .foregroundStyle(page == pg ? Color.black : Theme.text)
-                                        .frame(width: 118, height: 30)
+                                        .frame(width: g.size.width < 700 ? 96 : 118, height: 30)
                                         .background(Plate(cut: 6).fill(page == pg ? AnyShapeStyle(Theme.amberHot) : AnyShapeStyle(Color.black.opacity(0.5))))
                                         .overlay(Plate(cut: 6).stroke(Theme.steel.opacity(page == pg ? 0 : 0.3), lineWidth: 1))
                                 }
@@ -54,7 +54,8 @@ struct ArmoryView: View {
                             }
                         }
                         Spacer()
-                        CurrencyChip(amount: p.sparks)
+                        // build 41 fix (iPhone SE: the amount wrapped onto two lines)
+                        CurrencyChip(amount: p.sparks).fixedSize()
                     }
                     if page == .weapons {
                         weaponsPage(p, g.size)
@@ -77,6 +78,10 @@ struct ArmoryView: View {
     private func weaponsPage(_ p: Profile, _ size: CGSize) -> some View {
         let w = weapon
         let h = max(220, size.height - 70)
+        // build 41 fix (iPhone SE: stats panel cut off): the stage gets what the list, the panel and the gaps leave,
+        // and the skins row shrinks to fit it instead of pushing the panel off the right edge.
+        let detailsW = min(240, max(168, size.width * 0.27))
+        let stageW = max(240, size.width - 44 - 98 - detailsW - 20)
         return HStack(alignment: .top, spacing: 10) {
             // weapon list
             ScrollView(.vertical, showsIndicators: false) {
@@ -138,13 +143,13 @@ struct ArmoryView: View {
                     .padding(6)
                 }
                 .frame(height: h * 0.52)
-                partsRow(w)
-                skinsRow(w, p)
+                partsRow(w).frame(maxWidth: stageW)
+                skinsRow(w, p, tile: min(62, (stageW - 30) / 6))
                 action(w, p)
             }
             .frame(maxWidth: .infinity)
             // details
-            details(w, p).frame(width: min(240, size.width * 0.27), height: h)
+            details(w, p).frame(width: detailsW, height: h)
         }
     }
 
@@ -152,6 +157,7 @@ struct ArmoryView: View {
         HStack(spacing: 5) {
             ForEach(WeaponParts.list(w), id: \.self) { part in
                 Text(part).font(Theme.label(9, .bold)).foregroundStyle(Theme.text.opacity(0.9))
+                    .lineLimit(1).minimumScaleFactor(0.7)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(Color.black.opacity(0.5)))
                     .overlay(Capsule().stroke(w.beamColor.opacity(0.5), lineWidth: 1))
@@ -162,7 +168,7 @@ struct ArmoryView: View {
     }
 
     /// Build 38 (owner IMG_0328: half-visible empty row + stray arrow): one clean row of the 6 skins.
-    private func skinsRow(_ w: Weapon, _ p: Profile) -> some View {
+    private func skinsRow(_ w: Weapon, _ p: Profile, tile: CGFloat = 62) -> some View {
         HStack(spacing: 6) {
             ForEach(Catalog.skins) { s in
                 let owned = p.owns(skin: s.id, of: w.id)
@@ -173,7 +179,7 @@ struct ArmoryView: View {
                             Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(Theme.dim).padding(2)
                         }
                     }
-                    .frame(width: 62, height: 34)
+                    .frame(width: tile, height: tile * 34 / 62)
                     .background(Color.white.opacity(0.05))
                     .overlay(Rectangle().stroke(s.id == skin ? Theme.amberHot : Theme.steel.opacity(0.25), lineWidth: s.id == skin ? 2 : 1))
                 }
@@ -253,14 +259,14 @@ struct ArmoryView: View {
         if !p.owns(weapon: w.id) {
             PriceButton(title: T("UNLOCK", "افتح"), price: w.price, afford: p.sparks >= w.price) {
                 if store.buyWeapon(w.id) { Haptics.shared.reward(); SFX.shared.play("spin_win", volume: 0.6); skin = w.defaultSkin; store.equip(w.id, skin: w.defaultSkin) }
-                else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                else { app.needSparks(w.price, have: store.profile.sparks) }
             }
             .scaleEffect(0.8)
         } else if !p.owns(skin: skin, of: w.id) {
             let s = Catalog.skin(skin)
             PriceButton(title: T("BUY", "اشترِ"), price: s.price, afford: p.sparks >= s.price) {
                 if store.buySkin(skin, for: w.id) { Haptics.shared.reward(); store.equip(w.id, skin: skin) }
-                else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                else { app.needSparks(s.price, have: store.profile.sparks) }
             }
             .scaleEffect(0.8)
         } else if p.equippedWeapon.id == w.id && p.equippedSkin == skin {
@@ -279,12 +285,19 @@ struct ArmoryView: View {
 enum WeaponParts {
     static func list(_ w: Weapon) -> [String] {
         var out = [T("Emitter", "الباعث"), T("Energy core", "نواة الطاقة")]
-        switch w.id {
+        switch Tiers.base(w.id) {
         case "duals": out = [T("2 emitters", "باعثين"), T("Twin cores", "نواتين")]
         case "arc": out.append(T("Tesla coil", "ملف تسلا"))
         case "lance": out.append(T("4× scope", "منظار ٤×")); out.append(T("Bipod", "حامل"))
         case "warden": out.append(T("Drum cell", "خلية أسطوانية"))
         case "cannon": out.append(T("Shoulder rest", "مسند كتف"))
+        // build 41 arsenal
+        case "minigun": out.append(T("6 spinning barrels", "٦ سبطانات دوّارة"))
+        case "scatter": out.append(T("Flared pellet emitter", "باعث كريات عريض"))
+        case "charge": out.append(T("Charge coils", "ملفات الشحن"))
+        case "stream": out.append(T("Photon prongs", "شوكات الفوتون"))
+        case "orb": out.append(T("Orb chamber", "حجرة الكرات"))
+        case "homing": out.append(T("Missile pod", "حاوية الصواريخ"))
         default: break
         }
         out.append(w.overheats ? T("Heat sink", "مبرّد") : T("Energy cell", "خلية الطاقة"))
@@ -345,7 +358,7 @@ final class StageCoordinator: NSObject {
         key = k
         for c in Array(pivot.children) { c.removeFromParent() }
         holder = nil
-        guard let built = Models.entity("w_" + w.model, skin: Catalog.skin(s)) else { return }
+        guard let built = Models.weaponEntity(w, skin: Catalog.skin(s)) else { return }
         let m = built.1
         let ext = m.bboxMax - m.bboxMin
         let center = (m.bboxMax + m.bboxMin) / 2
@@ -361,7 +374,7 @@ final class StageCoordinator: NSObject {
         e1.orientation = q
         e1.position = -q.act(center)
         h.addChild(e1)
-        if w.style == .dual, let b2 = Models.entity("w_" + w.model, skin: Catalog.skin(s)) {
+        if w.style == .dual, let b2 = Models.weaponEntity(w, skin: Catalog.skin(s)) {
             let e2 = b2.0
             e2.orientation = q
             e2.position = -q.act(center) + SIMD3<Float>(0.16, -0.03, 0.08)

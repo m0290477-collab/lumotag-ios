@@ -36,6 +36,9 @@ struct HUDState: Equatable {
     // build 39
     var objective = ""
     var timed = false
+    // build 41: charge beam charge (0...1, 0 = not charging) and the minigun's spin
+    var charge: Double = 0
+    var spin: Double = 0
 }
 
 /// What the HUD shows when a shot lands.
@@ -119,6 +122,13 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     private(set) var triggerDown = false
     private var latch = false
     private var burstLeft = 0
+    /// Build 41 fire classes: minigun spin (0...1), when the charge beam started charging, the rifle's burst count and
+    /// rest, the time of the last class shot.
+    private var spin: Double = 0
+    private var chargeFrom: Double?
+    private var autoBurst = 0
+    private var burstRestUntil: Double = 0
+    private var lastClassShot: Double = -10
     static let dodgeTime: Double = 0.45
     static let dodgeRecharge: Double = 2.5
 
@@ -140,10 +150,20 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         var flash: Float = 0
         /// Hit sphere (m) from the model size at its drawn scale.
         var radius: Float = 0.34
+        /// Build 41 enemy kind (owner 20:31 PST: every mode its own enemies), shield hits left, boss phase 2,
+        /// dodge cooldown (VS Bots darts), the flashing core of a kamikaze.
+        var kind: Foe41 = .drone
+        var shieldLeft = 0
+        var phase2 = false
+        var dodgeIn: Double = 0
         var pos: SIMD3<Float> { entity.position(relativeTo: nil) }
         var isBoss: Bool { if case .boss = enemy { return true }; return false }
     }
     private struct Orb { let entity: ModelEntity; var vel: SIMD3<Float>; var life: Float; var dodged: Bool }
+    /// Build 41: slow homing missiles (walkers, phase-2 bosses, Survival); shoot them down or dodge.
+    private struct Missile { let entity: Entity; var vel: SIMD3<Float>; var life: Float; var dodged: Bool }
+    private var missiles: [Missile] = []
+    private var missileClock: Double = 0
 
     private var drones: [Drone] = []
     private var orbs: [Orb] = []
@@ -284,7 +304,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
             for a in Array(v.scene.anchors) { v.scene.removeAnchor(a) }
         }
         fx.clear()
-        drones.removeAll(); orbs.removeAll(); orbPool.removeAll()
+        drones.removeAll(); orbs.removeAll(); orbPool.removeAll(); missiles.removeAll()
         arView = nil
     }
 
@@ -431,8 +451,15 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
             SFX.shared.preload([w.sound])
             onCallout?(w.name)
         }
-        if (triggerDown || latch || burstLeft > 0) && logic.canFire(now: now) {
-            if settings.fireMode == 0 { if triggerDown || latch { fire() } } else if burstLeft > 0 { burstLeft -= 1; fire() }
+        // build 41 (owner items 15 / 15b): every fire class has its own trigger rule (semi, burst, auto, spin-up spray,
+        // scatter, hold-to-charge, stream, sniper, orb, homing)
+        let fc = FireClass41.of(logic.weapon)
+        if fc == .spray { spin = triggerDown ? min(1, spin + dt / Arsenal41.spinUp) : max(0, spin - dt * 1.5) } else { spin = 0 }
+        if !triggerDown { autoBurst = 0 }
+        if fc == .charge {
+            chargeTick()
+        } else if (triggerDown || latch || burstLeft > 0) && logic.canFire(now: now) && classReady(fc) {
+            if settings.fireMode == 0 { if latch || (triggerDown && fc.holdRepeats) { shootClass(fc) } } else if burstLeft > 0 { burstLeft -= 1; shootClass(fc) }
             latch = false
         } else if triggerDown && logic.ammo == 0 && !logic.reloading && now - lastEmpty > 0.4 {
             lastEmpty = now
@@ -445,6 +472,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         spawnIfNeeded()
         moveDrones(Float(dt))
         moveOrbs(Float(dt))
+        moveMissiles(Float(dt))
         hudClock += dt
         if hudClock > 1.0 / 12 { hudClock = 0; let s = state(); if s != hud { hud = s } }
         tagClock += dt
@@ -497,6 +525,8 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         s.canSwitch = secondary != nil && logic.mode != .ladder && logic.mode != .sniperDuel
         s.objective = logic.objective
         s.timed = logic.timeLeft != nil
+        if let from = chargeFrom { s.charge = max(0.05, min(1, ((now - from) / Arsenal41.chargeTime * 20).rounded() / 20)) }
+        s.spin = (spin * 10).rounded() / 10
         return s
     }
 
@@ -561,7 +591,94 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         return (t - sqrt(max(0, r * r - perp * perp)), perp)
     }
 
-    private func fire() {
+    // MARK: - Build 41 fire classes
+
+    private func classReady(_ fc: FireClass41) -> Bool {
+        switch fc {
+        case .spray: return now - lastClassShot >= Arsenal41.sprayInterval(logic.weapon, spin: spin)
+        case .burst: return settings.fireMode != 0 || now >= burstRestUntil
+        default: return true
+        }
+    }
+
+    private func shootClass(_ fc: FireClass41) {
+        lastClassShot = now
+        switch fc {
+        case .scatter: fireScatter()
+        case .spray: fire(spread: aiming ? Arsenal41.spray * 0.4 : Arsenal41.spray)
+        case .homing: fire(lock: Arsenal41.homingCone)
+        case .burst:
+            fire()
+            if settings.fireMode == 0 {
+                autoBurst += 1
+                if autoBurst >= 3 { autoBurst = 0; burstRestUntil = now + Arsenal41.burstRest }
+            }
+        default: fire()
+        }
+    }
+
+    /// Charge beam: press starts charging, release fires (a quick tap fires a weak shot).
+    private func chargeTick() {
+        if triggerDown {
+            if chargeFrom == nil && logic.canFire(now: now) {
+                chargeFrom = now
+                SFX.shared.play("foley_charge", volume: 0.7)
+                Haptics.shared.tick()
+            }
+        } else if let from = chargeFrom {
+            chargeFrom = nil
+            if logic.canFire(now: now) { fire(damageK: Float(Arsenal41.chargeK(now - from))) }
+        } else if latch && logic.canFire(now: now) {
+            fire(damageK: Float(Arsenal41.chargeMin))
+        }
+        latch = false
+    }
+
+    /// A direction inside a cone of `degrees` around `d` (spray and pellets).
+    static func jitter(_ d: SIMD3<Float>, degrees: Float) -> SIMD3<Float> {
+        var r = simd_cross(d, SIMD3<Float>(0, 1, 0))
+        if simd_length(r) < 0.01 { r = SIMD3<Float>(1, 0, 0) }
+        r = simd_normalize(r)
+        let u = simd_normalize(simd_cross(r, d))
+        let a = Float.random(in: 0..<(2 * Float.pi))
+        let m = tan(degrees * Float.pi / 180) * sqrt(Float.random(in: 0...1))
+        return simd_normalize(d + (r * cos(a) + u * sin(a)) * m)
+    }
+
+    /// Scatter laser: seven pellets; each drone takes the pellets that hit it (less from far away).
+    private func fireScatter() {
+        let w = logic.weapon
+        logic.fired(now: now)
+        SFX.shared.play(w.sound, volume: min(1, 0.85 + Float(w.tier) * 0.05))
+        if w.tier >= 2 { SFX.shared.play("impact", volume: 0.2 + Float(w.tier) * 0.05) }
+        Haptics.shared.shot(heavy: true)
+        vm.fired()
+        let (o, d0) = centerRay()
+        let from = vm.muzzleWorld ?? (cameraPos + cameraFwd * 0.4 + SIMD3<Float>(0, -0.1, 0))
+        var got: [Int: (dmg: Int, at: SIMD3<Float>)] = [:]
+        for k in 0..<Arsenal41.pellets {
+            let d = k == 0 ? d0 : Self.jitter(d0, degrees: Arsenal41.scatterCone)
+            var best: (id: Int, t: Float)?
+            for dr in drones where now - dr.born > 0.3 {
+                if let h = Self.rayHit(origin: o, dir: d, center: dr.pos, radius: dr.radius, maxDist: w.maxDistance), h.t < (best?.t ?? .infinity) { best = (dr.id, h.t) }
+            }
+            if let b = best {
+                let p = o + d * b.t
+                let fall: Float = max(0.33, min(1, 1 - (b.t - 4) / max(1, w.maxDistance - 4) * 0.67))
+                let add = max(1, Int((Float(w.damage) * fall).rounded()))
+                got[b.id] = (dmg: (got[b.id]?.dmg ?? 0) + add, at: p)
+                fx.beam(from: from, to: p, color: beamColor, style: w.style)
+            } else if k % 2 == 0 {
+                fx.beam(from: from, to: o + d * 6, color: beamColor, style: w.style)
+            }
+        }
+        for (id, v) in got {
+            if let j = drones.firstIndex(where: { $0.id == id }) { hitDrone(j, at: v.at, damage: v.dmg, crit: false, chainsLeft: 0) }
+        }
+        hud = state()
+    }
+
+    private func fire(damageK: Float = 1, spread: Float = 0, lock: Float = 0) {
         let w = logic.weapon
         logic.fired(now: now)
         // build 40: every tier sounds and feels stronger (Special adds a low layer, Pro+ the charge layer, heavy haptics)
@@ -570,8 +687,9 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         if w.tier >= 2 { SFX.shared.play("foley_charge", volume: 0.12 + Float(w.tier) * 0.06) }
         Haptics.shared.shot(heavy: w.kick >= 1.3 || w.tier >= 2)
         vm.fired()
-        let (o, dir) = centerRay()
-        let helpDeg: Float = [0, 1, 1.6, 2.2][max(0, min(3, settings.aimHelp))] * w.assist
+        let (o, dir0) = centerRay()
+        let dir = spread > 0 ? Self.jitter(dir0, degrees: spread) : dir0
+        let helpDeg: Float = max(lock, [0, 1, 1.6, 2.2][max(0, min(3, settings.aimHelp))] * w.assist)
         var best: (i: Int, t: Float, perp: Float, r: Float)?
         for (i, d) in drones.enumerated() where now - d.born > 0.3 {
             let dist = simd_length(d.pos - o)
@@ -585,18 +703,35 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
             if let h = Self.rayHit(origin: o, dir: dir, center: ob.entity.position(relativeTo: nil), radius: 0.11, maxDist: 12),
                h.t < (best?.t ?? .infinity), h.t < (orbHit?.1 ?? .infinity) { orbHit = (i, h.t) }
         }
+        var missileHit: (Int, Float)?
+        for (i, m) in missiles.enumerated() {
+            if let h = Self.rayHit(origin: o, dir: dir, center: m.entity.position(relativeTo: nil), radius: 0.2, maxDist: w.maxDistance),
+               h.t < (best?.t ?? .infinity), h.t < (orbHit?.1 ?? .infinity), h.t < (missileHit?.1 ?? .infinity) { missileHit = (i, h.t) }
+        }
         let from = vm.muzzleWorld ?? (cameraPos + cameraFwd * 0.4 + SIMD3<Float>(0, -0.1, 0))
-        if let oh = orbHit {
+        if let mh = missileHit {
+            let p = o + dir * mh.1
+            fx.beam(from: from, to: p, color: beamColor, style: w.style)
+            missiles[mh.0].entity.removeFromParent()
+            missiles.remove(at: mh.0)
+            fx.explode(at: p, big: false, color: killColor, budget: Quality.shared.sparks / 2)
+            SFX.shared.play("explosion", volume: 0.6)
+            logic.bonus(50)
+            let pt = arView.flatMap { $0.project(p) } ?? .zero
+            onHit?(HitEvent(point: pt, damage: w.damage, kill: true, crit: false, points: 50))
+        } else if let oh = orbHit {
             let oi = oh.0
             let p = o + dir * oh.1
             fx.beam(from: from, to: p, color: beamColor, style: w.style)
             releaseOrb(oi)
             fx.sparks(at: p, count: Quality.shared.sparks / 2, color: beamColor)
         } else if let b = best {
-            let target = o + dir * b.t
+            // homing: the mini-missile flies to the locked drone itself
+            let target = lock > 0 ? drones[b.i].pos : o + dir * b.t
             fx.beam(from: from, to: target, color: beamColor, style: w.style)
             let crit = b.perp < b.r * 0.3
-            hitDrone(b.i, at: target, damage: crit ? w.damage * 3 / 2 : w.damage, crit: crit, chainsLeft: w.chains)
+            let dmg = max(1, Int((Float(w.damage) * damageK).rounded()))
+            hitDrone(b.i, at: target, damage: crit ? dmg * 3 / 2 : dmg, crit: crit, chainsLeft: w.chains)
         } else {
             var end = o + dir * 8
             if settings.shotMarks, now - lastScorch > 0.25, let v = arView {
@@ -619,6 +754,22 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
 
     private func hitDrone(_ i: Int, at p: SIMD3<Float>, damage: Int, crit: Bool, chainsLeft: Int) {
         guard drones.indices.contains(i) else { return }
+        // build 41: a shield drone (or a phase-2 boss) soaks hits on its shield; a hit on the core goes through
+        if drones[i].shieldLeft > 0 && !crit {
+            drones[i].shieldLeft -= 1
+            drones[i].flash = 0.08
+            fx.shield(at: p, radius: 0.5, color: [0.45, 0.75, 1])
+            SFX.shared.play("impact", volume: 0.5)
+            Haptics.shared.hit()
+            if drones[i].shieldLeft == 0 {
+                drones[i].entity.findEntity(named: "shield")?.isEnabled = false
+                logic.bonus(50)
+                if settings.captions { onCaption?(T("[Shield down]", "[انكسر الدرع]")) }
+            }
+            let pt = arView.flatMap { $0.project(p) } ?? .zero
+            onHit?(HitEvent(point: pt, damage: 0, kill: false, crit: false, points: 0))
+            return
+        }
         drones[i].hp -= damage
         drones[i].flash = 0.12
         let d = drones[i]
@@ -666,6 +817,12 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         guard let e = logic.nextSpawn() else { return }
         let boss: Bool
         if case .boss = e { boss = true } else { boss = false }
+        // build 41: the mode's enemy mix picks the kind (the Weapon Ladder: one kind per rung)
+        let kind: Foe41 = boss ? .drone : Foes41.pick(logic.mode, wave: logic.wave, rung: logic.rung, u: Double.random(in: 0..<1))
+        if kind != .drone, let made = Models41.foe(kind) {
+            spawnFoe(e, kind: kind, entity: made.0, radius: made.1)
+            return
+        }
         guard let built = Models.entity(boss ? "d_boss" : "d_scout") else { return }
         let ent = built.0
         let c = spot(boss: boss)
@@ -679,6 +836,30 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                        fireIn: boss ? 2.0 : Double.random(in: 2.2...3.8), born: now, moveIn: Double.random(in: 3...6), rotors: rotors)
         let ext = built.1.bboxMax - built.1.bboxMin
         dr.radius = max(0.2, (ext.x + ext.z) * 0.25 * Self.droneScale * 0.95)
+        drones.append(dr)
+        nextID += 1
+        fx.sparks(at: c, count: Quality.shared.sparks, color: [0.3, 0.95, 0.9])
+    }
+
+    /// Build 41: a new enemy kind enters (its own model, health, speed and behaviour).
+    private func spawnFoe(_ e: MatchLogic.Enemy, kind: Foe41, entity ent: Entity, radius: Float) {
+        var c = spot(boss: false)
+        // walkers stay low (about the floor of a room); turrets float a little higher
+        if kind == .walker { c.y = cameraPos.y - 1.1 }
+        if kind == .turret { c.y = cameraPos.y + Float.random(in: 0.2...0.6) }
+        ent.position = c
+        ent.scale = SIMD3<Float>(repeating: 0.01)
+        world.addChild(ent)
+        let base = logic.health(of: e)
+        let hp = logic.mode == .oneShot ? base : max(1, Int((Double(base) * kind.hpFactor).rounded()))
+        var dr = Drone(id: nextID, entity: ent, enemy: e, hp: hp, maxHP: hp, center: c, target: c, phase: Float.random(in: 0...6.28),
+                       orbit: kind == .turret || kind == .walker ? 0 : (kind == .dart ? Float.random(in: 0.5...0.9) : Float.random(in: 0.25...0.6)),
+                       speed: max(0.2, kind.speed) * Float.random(in: 0.8...1.2),
+                       fireIn: kind == .turret ? Double.random(in: 1.2...2.0) : Double.random(in: 2.4...4.0), born: now,
+                       moveIn: kind == .dart ? Double.random(in: 1.2...2.4) : Double.random(in: 3...6), rotors: [])
+        dr.kind = kind
+        dr.radius = radius * Self.droneScale * kind.scale
+        if kind == .shield { dr.shieldLeft = logic.mode == .oneShot ? 0 : Foe41.shieldHits }
         drones.append(dr)
         nextID += 1
         fx.sparks(at: c, count: Quality.shared.sparks, color: [0.3, 0.95, 0.9])
@@ -709,15 +890,63 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private func moveDrones(_ dt: Float) {
+        var gone: [Int] = []
         for i in drones.indices {
             var d = drones[i]
             let age = Float(now - d.born)
             let s = min(1, age / 0.35)
             let pop: Float = d.flash > 0 ? 1.08 : 1
             d.flash = max(0, d.flash - dt)
-            d.entity.scale = SIMD3<Float>(repeating: s * s * (3 - 2 * s) * pop * Self.droneScale)
+            d.entity.scale = SIMD3<Float>(repeating: s * s * (3 - 2 * s) * pop * Self.droneScale * d.kind.scale)
             d.phase += dt * d.speed
             d.moveIn -= Double(dt)
+            // build 41: a kamikaze dives straight at the player and blows up next to them
+            if d.kind == .kamikaze && age > 1.0 {
+                let toCam = cameraPos - d.center
+                let dist = simd_length(toCam)
+                let speed: Float = (logic.mode == .oneShot ? 1.5 : 1.2) * logic.difficulty.speed
+                d.center += toCam / max(0.01, dist) * min(dist, speed * dt)
+                d.entity.position = d.center
+                d.entity.look(at: d.center * 2 - cameraPos, from: d.center, relativeTo: nil)   // +Z (its face) toward the player
+                let blink = Int(now * (dist < 2.5 ? 12 : 4)) % 2 == 0
+                d.entity.findEntity(named: "core")?.isEnabled = blink
+                if dist < 0.9 {
+                    fx.explode(at: d.center, big: false, color: [1, 0.3, 0.2], budget: Quality.shared.sparks)
+                    SFX.shared.play("explosion", volume: 0.9)
+                    if dodgeLeft <= 0 {
+                        logic.damage(logic.mode == .oneShot ? logic.hitDamage : 18)
+                        Haptics.shared.damage()
+                        vm.hit()
+                        onDamage?(0)
+                    }
+                    d.entity.removeFromParent()
+                    logic.lost(d.enemy)
+                    drones[i] = d
+                    gone.append(d.id)
+                    continue
+                }
+                drones[i] = d
+                continue
+            }
+            // build 41: VS Bots darts side-step when the crosshair is on them
+            if d.kind == .dart && logic.mode == .vsBots {
+                d.dodgeIn -= Double(dt)
+                let to = d.center - cameraPos
+                let ahead = simd_dot(simd_normalize(to), cameraFwd)
+                if d.dodgeIn <= 0 && ahead > 0.985 {
+                    d.dodgeIn = 1.6
+                    let right = simd_normalize(simd_cross(cameraFwd, [0, 1, 0]))
+                    d.target = d.center + right * (Bool.random() ? 1.2 : -1.2)
+                }
+            }
+            // build 41: a boss at half health raises a shield (3 hits) and starts firing homing missiles
+            if d.isBoss && !d.phase2 && d.hp * 2 <= d.maxHP && logic.mode != .oneShot {
+                d.phase2 = true
+                d.shieldLeft = Foe41.shieldHits
+                fx.shield(at: d.center, radius: 0.7, color: [1, 0.4, 0.3])
+                onCallout?(T("BOSS PHASE 2!", "المرحلة الثانية!"))
+            }
+            if d.moveIn <= 0 && (d.kind == .turret) { d.moveIn = 99 }
             if d.moveIn <= 0 {
                 d.moveIn = Double.random(in: 3...6)
                 var flat = SIMD3<Float>(d.center.x - cameraPos.x, 0, d.center.z - cameraPos.z)
@@ -728,28 +957,99 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                 t.y = cameraPos.y + Float.random(in: -0.2...0.5)
                 d.target = t
             }
-            d.center += (d.target - d.center) * min(1, dt * 0.6 * logic.difficulty.speed)
+            d.center += (d.target - d.center) * min(1, dt * 0.6 * logic.difficulty.speed * (d.kind == .dart ? 2.2 : (d.kind == .walker ? 0.5 : 1)))
+            if d.kind == .walker { d.center.y = cameraPos.y - 1.1; d.target.y = d.center.y }
             // never inside 4 m of the player, even when the player walks toward it
             var away = SIMD3<Float>(d.center.x - cameraPos.x, 0, d.center.z - cameraPos.z)
             let ad = simd_length(away)
             let floorD: Float = d.isBoss ? 5.0 : Self.minNear
             if ad < floorD { away = ad < 0.05 ? -cameraFwd * floorD : away / ad * floorD; d.center.x = cameraPos.x + away.x; d.center.z = cameraPos.z + away.z }
-            let off = SIMD3<Float>(cos(d.phase) * d.orbit, sin(d.phase * 2) * 0.12, sin(d.phase) * d.orbit * 0.6)
+            let bob: Float = d.kind == .walker ? 0.02 : 0.12
+            let off = SIMD3<Float>(cos(d.phase) * d.orbit, sin(d.phase * 2) * bob, sin(d.phase) * d.orbit * 0.6)
             let p = d.center + off
             d.entity.position = p
             let to = simd_normalize(cameraPos - p)
             let yaw = atan2(to.x, to.z)
-            let pitch = max(-0.5, min(0.5, -asin(max(-1, min(1, to.y)))))
+            let pitch: Float = d.kind == .walker ? 0 : max(-0.5, min(0.5, -asin(max(-1, min(1, to.y)))))
             d.entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0])
                 * simd_quatf(angle: sin(d.phase) * 0.12, axis: [0, 0, 1])
             for (k, r) in d.rotors.enumerated() { r.orientation = simd_quatf(angle: Float(now) * (k % 2 == 0 ? 38 : -38), axis: [0, 1, 0]) }
             d.fireIn -= Double(dt)
             if d.fireIn <= 0 && age > 1.2 {
                 let k = logic.fireFactor
-                d.fireIn = (d.isBoss ? Double.random(in: 1.6...2.4) : max(1.6, Double.random(in: 2.6...4.2) - Double(logic.wave) * 0.08)) * k
-                if logic.dronesShoot { shoot(from: p + to * 0.25, boss: d.isBoss) }
+                switch d.kind {
+                case .turret: d.fireIn = Double.random(in: 1.1...1.6) * k
+                case .walker: d.fireIn = Double.random(in: 3.2...4.4) * k
+                default: d.fireIn = (d.isBoss ? Double.random(in: 1.6...2.4) : max(1.6, Double.random(in: 2.6...4.2) - Double(logic.wave) * 0.08)) * k
+                }
+                if logic.dronesShoot {
+                    // walkers and phase-2 bosses fire a homing missile every other time
+                    if (d.kind == .walker || d.phase2) && Bool.random() { launchMissile(from: p + to * 0.3) }
+                    else { shoot(from: p + to * 0.25, boss: d.isBoss) }
+                }
             }
             drones[i] = d
+        }
+        if !gone.isEmpty { drones.removeAll { gone.contains($0.id) } }
+        // build 41: modes with a missile rhythm (Survival, Boss Rush) launch one from a random enemy now and then
+        if let every = Foes41.missileEvery(logic.mode), logic.dronesShoot, logic.mode != .survival || logic.wave >= 2 {
+            missileClock += Double(dt)
+            if missileClock >= every, let src = drones.randomElement() {
+                missileClock = 0
+                launchMissile(from: src.pos)
+            }
+        }
+    }
+
+    // MARK: - Build 41 homing missiles
+
+    private func launchMissile(from p: SIMD3<Float>) {
+        guard missiles.count < 4, let made = Models41.foe(.missile) else { return }
+        let e = made.0
+        e.position = p
+        e.scale = SIMD3<Float>(repeating: Self.droneScale * Foe41.missile.scale)
+        world.addChild(e)
+        let dir = simd_normalize(cameraPos - p)
+        missiles.append(Missile(entity: e, vel: dir * 1.1, life: 9, dodged: false))
+        SFX.shared.play("foley_charge", volume: 0.5)
+        if settings.captions { onCaption?(T("[Missile incoming]", "[صاروخ جاي]")) }
+        if settings.callouts && now - lastCallout > 2.5 { lastCallout = now; onCallout?(T("MISSILE!", "صاروخ!")) }
+    }
+
+    private func moveMissiles(_ dt: Float) {
+        var i = 0
+        while i < missiles.count {
+            missiles[i].life -= dt
+            let p0 = missiles[i].entity.position(relativeTo: nil)
+            // turns toward the player a little each frame (dodge makes it fly past)
+            if !missiles[i].dodged {
+                let want = simd_normalize(cameraPos - p0) * 1.3
+                missiles[i].vel += (want - missiles[i].vel) * min(1, dt * 1.2)
+            }
+            let p = p0 + missiles[i].vel * dt
+            missiles[i].entity.position = p
+            missiles[i].entity.look(at: p - missiles[i].vel, from: p, relativeTo: nil)   // the model's nose is +Z
+            if !missiles[i].dodged && simd_length(p - cameraPos) < 0.45 {
+                if dodgeLeft > 0 {
+                    missiles[i].dodged = true
+                } else {
+                    logic.damage(logic.mode == .oneShot ? logic.hitDamage : 14)
+                    SFX.shared.play("explosion", volume: 0.8)
+                    Haptics.shared.damage()
+                    vm.hit()
+                    onDamage?(0)
+                    missiles[i].entity.removeFromParent()
+                    missiles.remove(at: i)
+                    hud = state()
+                    continue
+                }
+            }
+            if missiles[i].life <= 0 {
+                missiles[i].entity.removeFromParent()
+                missiles.remove(at: i)
+                continue
+            }
+            i += 1
         }
     }
 

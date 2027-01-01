@@ -34,6 +34,24 @@ final class AppModel: ObservableObject {
     var storeTab: String?
     /// Build 39: party mode picked in Modes (the lobby opens on it).
     var partyMode: GameMode = .ffa
+    /// Build 41: Profile tab to open (Home body tap -> Look).
+    var profileTab: ProfileTab?
+    /// Build 41 (owner item 14): a buy without enough Sparks / shards shows a short sheet that jumps to the Sparks
+    /// packs (or the shard sources) and comes back to the item after the purchase.
+    @Published var shortfall: Shortfall41?
+    var returnAfterBuy: (screen: Screen, tab: String?)?
+    /// The Store tab on screen (so a Sparks purchase can come back to it).
+    var currentStoreTab: String?
+    var returnNeed = 0
+
+    func needSparks(_ price: Int, have: Int) {
+        if let s = Shortfall41.sparks(price: price, have: have) { withAnimation(.spring(duration: 0.3)) { shortfall = s } }
+        else { say(T("You can't buy this right now.", "ما تكدر تشتري هذا هسه.")) }
+    }
+    func needShards(_ price: Int, have: Int) {
+        if let s = Shortfall41.shards(price: price, have: have) { withAnimation(.spring(duration: 0.3)) { shortfall = s } }
+        else { say(T("You can't buy this right now.", "ما تكدر تشتري هذا هسه.")) }
+    }
 
     init(start: Screen = .splash) { screen = start }
 
@@ -130,19 +148,52 @@ struct RootView: View {
                 case .onboarding: OnboardingView()
                 case .profile: ProfileView()
                 case .leagues: LeaguesView()
-                case .match(let m): MatchView(mode: m, store: store)
+                case .match(let m):
+                    // build 41: Galaxy Play modes run the non-AR rail shooter
+                    if m.galaxy { GalaxyView(mode: m, weapon: store.profile.equippedWeapon, level: store.profile.level) }
+                    else { MatchView(mode: m, store: store) }
                 case .items: MyItemsView()
                 case .season: SeasonView()
                 case .lobby: LobbyView()
                 case .achievements: AchievementsView()
                 }
             }
+            // build 41 fix: menus were tiny on iPad; they are laid out at an iPhone-like size and scaled up (not matches)
+            .padMenuScale(Device41.pad && !isMatch)
             .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.03)), removal: .opacity))
             .id(screenKey)
             if let t = app.toast {
                 VStack { Toast(text: t).padding(.top, 14); Spacer() }
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .allowsHitTesting(false)
+            }
+            // build 41 (owner item 14): not enough Sparks / shards -> straight to the packs, then back to the item
+            if let sf = app.shortfall {
+                ShortfallSheet41(shortfall: sf, getSparks: {
+                    let back = app.screen
+                    app.returnNeed = store.profile.sparks + sf.need
+                    app.returnAfterBuy = (screen: back, tab: back == .store ? app.currentStoreTab : nil)
+                    app.shortfall = nil
+                    if back == .store { NotificationCenter.default.post(name: .openSparks, object: nil) }
+                    else { app.storeTab = StoreTab.coins.rawValue; app.go(.store) }
+                }, openCrates: {
+                    app.shortfall = nil
+                    app.storeTab = StoreTab.crates.rawValue
+                    if app.screen == .store { NotificationCenter.default.post(name: .returnStoreTab, object: nil) } else { app.go(.store) }
+                }, close: { withAnimation { app.shortfall = nil } })
+                .padMenuScale(Device41.pad)
+                .transition(.opacity)
+            }
+        }
+        .onChange(of: store.profile.sparks) { _, now in
+            guard let r = app.returnAfterBuy, now >= app.returnNeed else { return }
+            app.returnAfterBuy = nil
+            app.say(T("Sparks added. Back to your item.", "انضافت الشرارات. رجعناك للغرض."))
+            if r.screen == .store {
+                app.storeTab = r.tab
+                NotificationCenter.default.post(name: .returnStoreTab, object: nil)
+            } else {
+                app.go(r.screen)
             }
         }
         .environment(\.layoutDirection, L.layout)
@@ -160,13 +211,18 @@ struct RootView: View {
         .onReceive(Net39.shared.$startMode) { m in
             if let m, Net39.shared.active { app.go(.match(m)) }
         }
-        .fullScreenCover(isPresented: $app.showSettings) { SettingsView().environmentObject(store).environmentObject(app) }
+        .fullScreenCover(isPresented: $app.showSettings) { SettingsView().padMenuScale(Device41.pad).environmentObject(store).environmentObject(app) }
         .onChange(of: app.screen) { _, s in
             switch s {
             case .match: SFX.shared.playMusic(nil)
             default: SFX.shared.playMusic(Music40.track(store.profile.wearing(.music)))
             }
         }
+    }
+
+    private var isMatch: Bool {
+        if case .match = app.screen { return true }
+        return false
     }
 
     private var screenKey: String {

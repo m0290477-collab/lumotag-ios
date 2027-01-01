@@ -404,9 +404,11 @@ struct LoadingView38: View {
                     .ignoresSafeArea()
                 VStack(spacing: 10) {
                     Text(mode.title).font(Theme.title(min(30, g.size.width * 0.032))).foregroundStyle(Theme.text)
+                    // build 41 (owner item 10): the mode's twist and its enemies before every match
+                    ModeIntro41(mode: mode)
                     // build 40 (owner: the loading weapon was tiny)
                     Art.image(Art.weapon(weapon.id, skin)).resizable().scaledToFit()
-                        .frame(width: g.size.width * 0.52, height: g.size.height * 0.46)
+                        .frame(width: g.size.width * 0.52, height: g.size.height * 0.36)
                         .shadow(color: weapon.beamColor.opacity(0.4), radius: 16)
                     Text(weapon.name).font(Theme.label(12, .bold)).foregroundStyle(weapon.beamColor)
                     VStack(spacing: 6) {
@@ -420,9 +422,11 @@ struct LoadingView38: View {
                         Text(stage).font(Theme.label(11, .semibold)).foregroundStyle(Theme.dim)
                     }
                     .padding(.top, 6)
-                    Text(tip).font(Theme.label(11)).foregroundStyle(Theme.text.opacity(0.75)).multilineTextAlignment(.center)
-                        .frame(maxWidth: g.size.width * 0.5)
-                        .padding(.top, 4)
+                    if g.size.height > 400 {
+                        Text(tip).font(Theme.label(11)).foregroundStyle(Theme.text.opacity(0.75)).multilineTextAlignment(.center)
+                            .frame(maxWidth: g.size.width * 0.5)
+                            .padding(.top, 4)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

@@ -7,6 +7,8 @@ struct Cosmetic: Identifiable, Equatable {
         case beam, hit, kill, muzzle, background, frame, avatar, card, emote, glove, charm, title, flag
         // build 40 (owner: profile and store feel incomplete)
         case banner, namecolor, trail, crosshair, hud, victory, music
+        // build 41 (owner 20:25 PST): the player's 3D body
+        case suit
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -30,6 +32,7 @@ struct Cosmetic: Identifiable, Equatable {
             case .hud: return T("HUD themes", "ثيمات الواجهة")
             case .victory: return T("Victory poses", "حركات الفوز")
             case .music: return T("Music packs", "حزم الموسيقى")
+            case .suit: return T("Bodies", "الأجسام")
             }
         }
         var icon: String {
@@ -54,6 +57,7 @@ struct Cosmetic: Identifiable, Equatable {
             case .hud: return "rectangle.3.group.fill"
             case .victory: return "figure.wave"
             case .music: return "music.note"
+            case .suit: return "figure.stand"
             }
         }
     }
@@ -98,7 +102,7 @@ enum Cosmetics {
 
     static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles, flags,
                                   Cosmetics40.more, Cosmetics40.banners, Cosmetics40.nameColors, Cosmetics40.trails, Cosmetics40.crosshairs,
-                                  Cosmetics40.huds, Cosmetics40.victories, Cosmetics40.music].flatMap { $0 }
+                                  Cosmetics40.huds, Cosmetics40.victories, Cosmetics40.music, Suits41.items].flatMap { $0 }
     /// Build 38 (owner 12:05 PST): country flags (UN member states, neutral), free to pick; shown on the player card and
     /// as a charm on the weapon. Names come from the phone's own region names in the game language.
     static let flags: [Cosmetic] = [Cosmetic(id: "flag.default", cat: .flag, nameEN: "No flag", nameAR: "بدون علم", rarity: .common,
@@ -365,11 +369,11 @@ enum Crates {
     /// Build 38 (owner 12:12 PST: "crates give you everything"): mostly Common / Rare items or a small Sparks / shards
     /// drop, Legendary and Mythic truly rare, slower pity, every item in the game in the pools. Odds always shown.
     static let all: [CrateDef] = [
-        CrateDef(id: "standard", nameEN: "STANDARD CRATE", nameAR: "صندوق عادي", price: 900,
+        CrateDef(id: "standard", nameEN: "STANDARD CRATE", nameAR: "صندوق عادي", price: 300,
                  odds: [.common: 72, .rare: 24, .epic: 3.4, .legendary: 0.55, .mythic: 0.05], pityEpic: 30, pityLegendary: nil, tint: 0x9FB3BF),
-        CrateDef(id: "premium", nameEN: "PREMIUM CRATE", nameAR: "صندوق مميز", price: 3_000,
+        CrateDef(id: "premium", nameEN: "PREMIUM CRATE", nameAR: "صندوق مميز", price: 900,
                  odds: [.common: 38, .rare: 47, .epic: 12.4, .legendary: 2.3, .mythic: 0.3], pityEpic: 20, pityLegendary: 90, tint: 0xB77CFF),
-        CrateDef(id: "legendary", nameEN: "LEGENDARY CRATE", nameAR: "صندوق أسطوري", price: 8_000,
+        CrateDef(id: "legendary", nameEN: "LEGENDARY CRATE", nameAR: "صندوق أسطوري", price: 2_400,
                  odds: [.rare: 52, .epic: 38, .legendary: 9, .mythic: 1], pityEpic: nil, pityLegendary: 35, tint: 0xFFB43C),
     ]
     /// Share of Common / Rare rolls that give a small Sparks or shards drop instead of an item (shown with the odds).
@@ -459,15 +463,15 @@ enum Crates {
     }
 
     /// Shard shop: any store cosmetic for shards (price = Sparks price / 4), Mythics for 3,000.
-    static func shardPrice(_ c: Cosmetic) -> Int { c.rarity == .mythic ? 9_000 : max(90, c.rarity.price / 6) }
+    static func shardPrice(_ c: Cosmetic) -> Int { c.rarity == .mythic ? 3_000 : max(60, c.rarity.price / 3) }
 }
 
 // MARK: - Premium spin (paid with Sparks; odds on the wheel)
 
 enum PremiumSpin {
     enum Prize: Equatable { case sparks(Int), shards(Int), item(Rarity) }
-    static let price = 700
-    static let priceFive = 3_150
+    static let price = 250
+    static let priceFive = 1_125
     static let segments: [Prize] = [.sparks(150), .item(.rare), .sparks(400), .item(.epic), .shards(150), .item(.legendary), .sparks(2_000), .item(.mythic)]
     static let weights: [Double] = [34, 27, 20, 11, 6, 1.6, 0.35, 0.05]
     static var count: Int { segments.count }
@@ -601,14 +605,14 @@ struct Bundle37: Identifiable {
     let sparksBonus: Int
     var name: String { T(nameEN, nameAR) }
     static let all: [Bundle37] = [
-        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 22_000, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
-        Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 32_000, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
-        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 95_000, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
-        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 260_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
+        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 3_200, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
+        Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 4_500, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
+        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 13_000, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
+        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 30_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
         // build 40 themed full sets (cheaper than buying the pieces one by one)
-        Bundle37(id: "set.gardens", nameEN: "Hanging Gardens Set", nameAR: "طقم الجنائن المعلقة", price: 36_000, weapon: nil, items: ["background.4", "banner.5", "card.10", "namecolor.6"], sparksBonus: 0),
-        Bundle37(id: "set.plasma", nameEN: "Plasma Storm Set", nameAR: "طقم عاصفة البلازما", price: 44_000, weapon: nil, items: ["banner.23", "trail.6", "hud.4", "namecolor.8"], sparksBonus: 0),
-        Bundle37(id: "set.lion", nameEN: "Lion Frieze Set", nameAR: "طقم جدارية الأسد", price: 140_000, weapon: nil, items: ["background.8", "banner.10", "card.11", "crosshair.8"], sparksBonus: 0),
+        Bundle37(id: "set.gardens", nameEN: "Hanging Gardens Set", nameAR: "طقم الجنائن المعلقة", price: 5_500, weapon: nil, items: ["background.4", "banner.5", "card.10", "namecolor.6"], sparksBonus: 0),
+        Bundle37(id: "set.plasma", nameEN: "Plasma Storm Set", nameAR: "طقم عاصفة البلازما", price: 6_500, weapon: nil, items: ["banner.23", "trail.6", "hud.4", "namecolor.8"], sparksBonus: 0),
+        Bundle37(id: "set.lion", nameEN: "Lion Frieze Set", nameAR: "طقم جدارية الأسد", price: 16_000, weapon: nil, items: ["background.8", "banner.10", "card.11", "crosshair.8"], sparksBonus: 0),
     ]
 }
 

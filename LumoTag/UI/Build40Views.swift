@@ -381,7 +381,8 @@ struct TopTabBar: View {
     let go: (HomeTab) -> Void
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(HomeTab.allCases) { t in
+            // build 41 (owner IMG_0370): Season moved out of the tab bar into a card above PLAY
+            ForEach(HomeTab.allCases.filter { $0 != .season }) { t in
                 Button { Haptics.shared.tick(); go(t) } label: {
                     VStack(spacing: 3) {
                         // build 40 (16e snapshot: the dot sat on the letters): the dot sits after the label

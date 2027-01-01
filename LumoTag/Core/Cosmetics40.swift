@@ -68,7 +68,8 @@ enum Cosmetics40 {
         + extra(.hit, from: 12, moreHitRows) + extra(.kill, from: 10, moreKillRows)
 
     static let banners = Cosmetics.make(.banner, [
-        ("Plain", "سادة", .common, 0x1A2026, 0x2A3238, "rectangle.fill"),
+        // build 41 (owner IMG_0366: the default banner looked empty): everyone starts with the Babylon Dawn skyline
+        ("Babylon Dawn", "فجر بابل", .common, 0x143A52, 0xFFB43C, "building.columns.fill"),
         ("Ishtar Chevron", "شيفرون عشتار", .rare, 0x123A8C, 0xFFC94A, "building.columns.fill"),
         ("Desert Dunes", "كثبان", .common, 0x6A4A28, 0xF2C98A, "sun.haze.fill"),
         ("Laser Rain", "مطر ليزر", .rare, 0x0A0E2A, 0x45E6D6, "cloud.rain.fill"),

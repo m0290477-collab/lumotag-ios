@@ -161,14 +161,15 @@ final class V39Tests: XCTestCase {
         p.x.seasonPremium = true
         XCTAssertTrue(Season39.claim(&p, level: 1, premium: true))
         XCTAssertEqual(Season39.ranking(p, now: now).count, 5)
-        Season39.roll(&p, now: now.addingTimeInterval(86_400 * 30))
+        Season39.roll(&p, now: now.addingTimeInterval(86_400 * 60))
         XCTAssertEqual(p.x.seasonXP, 0)
         XCTAssertFalse(p.x.seasonPremium)
     }
 
     // (d) modes
     func testModes() {
-        XCTAssertEqual(GameMode.allCases.count, 13)
+        // build 41: 13 Camera Play modes + 6 Galaxy Play modes
+        XCTAssertEqual(GameMode.allCases.count, 19)
         for m in GameMode.allCases { XCTAssertNotNil(Art.ui(m.poster), "poster \(m)") }
         let t = MatchLogic(mode: .training, weapon: Catalog.weapon("vex"))
         t.damage(500); XCTAssertFalse(t.over, "training: no damage")

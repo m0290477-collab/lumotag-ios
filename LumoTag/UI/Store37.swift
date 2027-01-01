@@ -128,12 +128,17 @@ struct StoreView: View {
         }
         .onAppear {
             if let t = app.storeTab, let st = StoreTab(rawValue: t) { tab = st; app.storeTab = nil }
+            app.currentStoreTab = tab.rawValue
             skinWeapon = store.profile.equippedWeapon.id
             Task { await shop.load(); await loot.check() }
         }
         .onChange(of: shop.message) { _, m in if let m { app.say(m); shop.message = nil } }
         .onReceive(NotificationCenter.default.publisher(for: .openSparks)) { _ in tab = .coins; app.storeTab = nil }
-        .onChange(of: tab) { _, _ in store.update { Deals39.markSeen(&$0) } }
+        // build 41: after buying Sparks for an item, back to the tab it was on
+        .onReceive(NotificationCenter.default.publisher(for: .returnStoreTab)) { _ in
+            if let t = app.storeTab, let st = StoreTab(rawValue: t) { tab = st; app.storeTab = nil }
+        }
+        .onChange(of: tab) { _, t in app.currentStoreTab = t.rawValue; store.update { Deals39.markSeen(&$0) } }
         .accessibilityIdentifier("screen.store")
     }
 
@@ -188,11 +193,11 @@ struct StoreView: View {
         case .featured: FeaturedTab(preview: $preview)
         case .weapons: TierWeaponsTab(preview: $preview)
         case .deals: DealsTab(preview: $preview)
-        case .cards: ProfileCardsTab(preview: $preview)
+        case .cards: ProfileCardsTab41()
         case .skins: SkinsTab(weapon: $skinWeapon, preview: $preview)
         case .effects: CosmeticGridTab(cats: [.beam, .trail, .hit, .kill, .muzzle], sub: $sub, preview: $preview)
         case .backgrounds: CosmeticGridTab(cats: [.background], sub: $sub, preview: $preview)
-        case .frames: CosmeticGridTab(cats: [.avatar, .frame, .banner, .namecolor], sub: $sub, preview: $preview)
+        case .frames: CosmeticGridTab(cats: [.suit, .avatar, .frame, .banner, .namecolor], sub: $sub, preview: $preview)
         case .emotes: CosmeticGridTab(cats: [.emote, .victory, .glove, .charm], sub: $sub, preview: $preview)
         case .hud: CosmeticGridTab(cats: [.crosshair, .hud, .music], sub: $sub, preview: $preview)
         case .crates: CratesTab(allowed: loot.allowed(store.profile), blockedCountry: loot.blockedCountry) { c, n in confirmCrate = (c, n) }
@@ -204,7 +209,7 @@ struct StoreView: View {
 
     private func open(_ c: CrateDef, count: Int) {
         guard let r = store.openCrates(c, count: count, allowed: loot.allowed(store.profile)) else {
-            app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")); return
+            app.needSparks(count >= 10 ? c.priceTen : c.price * count, have: store.profile.sparks); return
         }
         SFX.shared.play("foley_charge", volume: 0.8)
         openCrate = c
@@ -215,31 +220,52 @@ struct StoreView: View {
 
     @ViewBuilder private func spinsTab(_ size: CGSize) -> some View {
         let allowed = loot.allowed(store.profile)
-        let wheel = min(size.height * 0.4, 190)
+        // build 41 (owner IMG_0368: "wheel small, table big"): the wheel is the hero (~55% of the width), the odds a
+        // compact list that opens for the full table (always visible before buying, Apple 3.1.1)
+        // build 41 fix: `size` is the whole screen; the tab gets what the sidebar (128 + 10) and padding (44) leave.
+        // The buttons go side by side, then compact side by side, then stacked, so nothing runs off the right edge
+        // (iPhone SE / 16e cut the ×5 button).
+        let cw = max(300, size.width - 182)
+        let wheel = max(140, min(size.height * 0.62, cw * 0.5 / 1.12, 420))
+        let right = max(200, cw - wheel * 1.12 - 18)
         HStack(alignment: .top, spacing: 18) {
-            PremiumWheel(rotation: spinRotation, highlight: spinning ? nil : spinResult?.segment)
-                .frame(width: wheel, height: wheel)
-                .padding(.top, 6)
+            ZStack {
+                WheelGlow41().frame(width: wheel * 1.12, height: wheel * 1.12)
+                PremiumWheel(rotation: spinRotation, highlight: spinning ? nil : spinResult?.segment)
+                    .frame(width: wheel, height: wheel)
+            }
+            .frame(width: wheel * 1.12, height: wheel * 1.12)
             VStack(alignment: .leading, spacing: 10) {
-                Text(T("PREMIUM SPIN", "اللفة المميزة")).font(Theme.title(20)).foregroundStyle(Theme.amberHot)
-                OddsTable(rows: PremiumSpin.segments.indices.map { i in (PremiumSpin.label(PremiumSpin.segments[i]), PremiumSpin.color(PremiumSpin.segments[i]), PremiumSpin.weights[i]) })
+                Text(T("PREMIUM SPIN", "اللفة المميزة")).font(Theme.title(22)).foregroundStyle(Theme.amberHot)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                OddsCompact41(rows: PremiumSpin.segments.indices.map { i in (PremiumSpin.label(PremiumSpin.segments[i]), PremiumSpin.color(PremiumSpin.segments[i]), PremiumSpin.weights[i]) })
                 if let r = spinResult, !spinning {
                     Text(resultText(r)).font(Theme.label(15, .bold)).foregroundStyle(Theme.teal)
+                        .lineLimit(2).minimumScaleFactor(0.7)
                 }
                 if allowed {
-                    HStack(spacing: 10) {
-                        PriceButton(title: T("SPIN", "لِف"), price: PremiumSpin.price, afford: store.profile.sparks >= PremiumSpin.price) { confirmSpin = 1 }
-                            .accessibilityIdentifier("store.spin1")
-                        PriceButton(title: "×5", price: PremiumSpin.priceFive, afford: store.profile.sparks >= PremiumSpin.priceFive) { confirmSpin = 5 }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { spinButtons(minWidth: 228, compact: false) }
+                        HStack(spacing: 8) { spinButtons(minWidth: 0, compact: true) }
+                        VStack(alignment: .leading, spacing: 8) { spinButtons(minWidth: min(228, right), compact: true) }
                     }
                     .disabled(spinning)
                 } else {
                     LootBlockedNote(blockedCountry: loot.blockedCountry)
                 }
                 GlassButton(title: T("Free daily spin", "اللفة اليومية المجانية"), tint: Theme.teal, height: 40, icon: "gift.fill") { app.go(.spin) }
-                    .frame(width: 280)
+                    .frame(maxWidth: min(280, right))
             }
+            .frame(width: right, alignment: .leading)
         }
+    }
+
+    @ViewBuilder private func spinButtons(minWidth: CGFloat, compact: Bool) -> some View {
+        PriceButton(title: T("SPIN", "لِف"), price: PremiumSpin.price, afford: store.profile.sparks >= PremiumSpin.price,
+                    minWidth: minWidth, compact: compact) { confirmSpin = 1 }
+            .accessibilityIdentifier("store.spin1")
+        PriceButton(title: "×5", price: PremiumSpin.priceFive, afford: store.profile.sparks >= PremiumSpin.priceFive,
+                    minWidth: minWidth, compact: compact) { confirmSpin = 5 }
     }
 
     private func resultText(_ r: (segment: Int, result: CrateResult?, sparks: Int, shards: Int)) -> String {
@@ -250,7 +276,7 @@ struct StoreView: View {
 
     private func premiumSpin(_ n: Int) {
         guard let res = store.premiumSpin(count: n, allowed: loot.allowed(store.profile)), let last = res.last else {
-            app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")); return
+            app.needSparks(n >= 5 ? PremiumSpin.priceFive : PremiumSpin.price * n, have: store.profile.sparks); return
         }
         spinning = true
         spinResult = last
@@ -675,7 +701,7 @@ struct BundleCard: View {
                 Button {
                     Haptics.shared.ui()
                     if store.buyBundle(bundle) { Haptics.shared.reward(); SFX.shared.play("spin_win", volume: 0.7); app.say(T("Bundle unlocked", "انفتحت الباقة")) }
-                    else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                    else { app.needSparks(bundle.price, have: store.profile.sparks) }
                 } label: {
                     HStack(spacing: 5) {
                         Text(T("BUY", "اشترِ")).font(Theme.title(16)).lineLimit(1).fixedSize()
@@ -886,7 +912,7 @@ struct ShardShop: View {
                     .padding(5)
                     .background(Plate(cut: 6).fill(Color.black.opacity(0.45)))
                     .onTapGesture {
-                        if store.buyWithShards(c.id) { Haptics.shared.reward(); app.say(c.name) } else { app.say(T("You need more shards.", "تحتاج شظايا أكثر.")) }
+                        if store.buyWithShards(c.id) { Haptics.shared.reward(); app.say(c.name) } else { app.needShards(Crates.shardPrice(c), have: store.profile.shards) }
                     }
                 }
             }
@@ -1012,7 +1038,7 @@ struct PreviewOverlay: View {
                 } else if price > 0 {
                     PriceButton(title: T("BUY", "اشترِ"), price: price, afford: p.sparks >= price) {
                         if store.buyCosmetic(id, price: price) { Haptics.shared.reward(); SFX.shared.play("spin_win", volume: 0.6); store.wear(id) }
-                        else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                        else { app.needSparks(price, have: store.profile.sparks) }
                     }
                     .accessibilityIdentifier("preview.buy")
                 } else {
@@ -1028,7 +1054,7 @@ struct PreviewOverlay: View {
                 }
             } else {
                 PriceButton(title: T("UNLOCK", "افتح"), price: x.price, afford: p.sparks >= x.price) {
-                    if store.buyWeapon(w) { Haptics.shared.reward(); store.equip(w, skin: x.defaultSkin) } else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                    if store.buyWeapon(w) { Haptics.shared.reward(); store.equip(w, skin: x.defaultSkin) } else { app.needSparks(x.price, have: store.profile.sparks) }
                 }
             }
         case .skin(let w, let s):

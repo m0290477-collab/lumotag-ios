@@ -20,10 +20,14 @@ struct NetPlayer: Codable, Equatable, Identifiable {
     var team: Int = 0
     var host = false
     var done = false
+    /// Build 41: the 3D body the player wears (optional so older builds' messages still decode).
+    var suit: String?
 
     static func me(_ p: Profile) -> NetPlayer {
-        NetPlayer(id: p.x.playerID, name: p.name, level: p.level, league: p.leagueTier, flag: p.wearing(.flag), card: p.wearing(.card),
-                  avatar: p.wearing(.avatar), weapon: p.equippedWeapon.id, lifetimeKills: p.kills, hours: p.x.hours)
+        var n = NetPlayer(id: p.x.playerID, name: p.name, level: p.level, league: p.leagueTier, flag: p.wearing(.flag), card: p.wearing(.card),
+                          avatar: p.wearing(.avatar), weapon: p.equippedWeapon.id, lifetimeKills: p.kills, hours: p.x.hours)
+        n.suit = p.wearing(.suit)
+        return n
     }
 }
 

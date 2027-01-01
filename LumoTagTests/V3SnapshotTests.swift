@@ -12,6 +12,12 @@ final class V3SnapshotTests: XCTestCase {
         Device(name: "16e", size: CGSize(width: 844, height: 390), insets: EdgeInsets(top: 0, leading: 47, bottom: 21, trailing: 47)),
         Device(name: "17PM", size: CGSize(width: 956, height: 440), insets: EdgeInsets(top: 0, leading: 62, bottom: 20, trailing: 62)),
     ]
+    /// Build 41 (owner item 16, universal app): the smallest iPhone, the 16e and the biggest iPad, landscape.
+    static let devices41 = [
+        Device(name: "16e", size: CGSize(width: 844, height: 390), insets: EdgeInsets(top: 0, leading: 47, bottom: 21, trailing: 47)),
+        Device(name: "SE3", size: CGSize(width: 667, height: 375), insets: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)),
+        Device(name: "iPad13", size: CGSize(width: 1376, height: 1032), insets: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0)),
+    ]
 
     private var outDir: URL? {
         guard let d = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], !d.isEmpty else { return nil }
@@ -39,15 +45,18 @@ final class V3SnapshotTests: XCTestCase {
         return s
     }
 
-    private func shoot<V: View>(_ name: String, _ lang: Lang, _ st: ProfileStore, app: AppModel = AppModel(), wait: Double = 1.0, _ view: () -> V) {
+    private func shoot<V: View>(_ name: String, _ lang: Lang, _ st: ProfileStore, app: AppModel = AppModel(), wait: Double = 1.0,
+                                devices: [Device]? = nil, _ view: () -> V) {
         guard let dir = outDir else { return }
-        for d in Self.devices {
+        for d in devices ?? Self.devices {
             L.current = lang
             let root = view()
                 .environmentObject(st)
                 .environmentObject(app)
                 .environment(\.layoutDirection, L.layout)
                 .preferredColorScheme(.dark)
+                // build 41: the iPad sheet shows the menus as RootView does on iPad (scaled up)
+                .padMenuScale(d.size.height >= 600 && !name.contains("galaxy_"))
                 .safeAreaPadding(d.insets)
                 .frame(width: d.size.width, height: d.size.height)
                 .background(Color.black)
@@ -283,6 +292,63 @@ final class V3SnapshotTests: XCTestCase {
             shoot("55_delete_account", lang, r40) { DeleteAccountView(confirm: {}, cancel: {}) }
             shoot("56_results_win", lang, r40, app: resultsApp(), wait: 1.2) { ResultsView() }
             shoot("57_loading", lang, r40) { LoadingView38(mode: .waves, weapon: Catalog.weapon("storm"), skin: "factory", progress: 0.6) }
+        }
+    }
+
+    // MARK: build 41
+
+    private func rich41(_ lang: Lang) -> ProfileStore {
+        let s = rich40(lang)
+        s.update { p in
+            p.worn["suit"] = "suit.1"
+            // build 41 fix: the current season, so the Season screen shows this progress instead of rolling to 0
+            p.x.season = Season41.key()
+            p.x.seasonXP = 12_400
+            p.x.seasonFree = [1, 2, 3, 4, 5]
+            p.ownedWeapons += ["minigun", "scatter", "charge"]
+            p.x.lastXP = 900
+        }
+        return s
+    }
+
+    func testSnapshotV41() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let ds = Self.devices41
+        for lang in [Lang.en, Lang.ar] {
+            let r = rich41(lang)
+            shoot("60_home", lang, r, devices: ds) { HomeView() }
+            shoot("61_modes_top", lang, r, devices: ds) { ModesView() }
+            shoot("62_modes_camera", lang, r, devices: ds) { ModesView(camera: true) }
+            shoot("63_modes_galaxy", lang, r, wait: 1.2, devices: ds) { ModesView(group: .galaxy) }
+            shoot("64_galaxy_intro", lang, r, devices: ds) { GalaxyView(mode: .astro, preview: true, weapon: Catalog.weapon("minigun")) }
+            shoot("65_galaxy_play", lang, r, devices: ds) { GalaxyView(mode: .station, preview: true, weapon: Catalog.weapon("storm"), startPhase: .playing) }
+            shoot("66_results", lang, r, app: resultsApp(), wait: 1.2, devices: ds) { ResultsView() }
+            shoot("67_store_spins", lang, r, devices: ds) { StoreView(tab: .spins) }
+            shoot("68_profile", lang, r, devices: ds) { ProfileView() }
+            shoot("69_profile_look", lang, r, devices: ds) { ProfileView(tab: .look) }
+            shoot("70_shortfall", lang, r, devices: ds) {
+                ZStack {
+                    StoreView(tab: .weapons)
+                    ShortfallSheet41(shortfall: Shortfall41(currency: .sparks, need: 2_350), getSparks: {}, openCrates: {}, close: {})
+                }
+            }
+            shoot("71_season", lang, r, devices: ds) { SeasonView() }
+            shoot("72_store_cards", lang, r, devices: ds) { StoreView(tab: .cards) }
+            shoot("73_store_weapons", lang, r, devices: ds) { StoreView(tab: .weapons) }
+            shoot("74_armory_minigun", lang, r, devices: ds) { ArmoryView() }
+            shoot("75_loading", lang, r, devices: ds) { LoadingView38(mode: .survival, weapon: Catalog.weapon("scatter"), skin: "crimson", progress: 0.6) }
+            shoot("76_share_card", lang, r, devices: ds) {
+                ShareCard41(profile: r.profile).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(hex: 0x0B0F13))
+            }
+            shoot("77_settings_account", lang, r, devices: ds) { SettingsView(tab: .account) }
+            shoot("78_mini_profile", lang, r, devices: ds) {
+                ZStack {
+                    Color(hex: 0x0B0F13)
+                    MiniProfileView(player: NetPlayer.me(r.profile), onClose: {})
+                }
+            }
         }
     }
 }

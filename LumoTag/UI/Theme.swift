@@ -1,3 +1,4 @@
+import CoreImage
 import SwiftUI
 import UIKit
 
@@ -24,6 +25,14 @@ enum Art {
     private static let cache = NSCache<NSString, UIImage>()
     static func ui(_ name: String) -> UIImage? {
         if let i = cache.object(forKey: name as NSString) { return i }
+        // build 41: "<name>#h<degrees>" = that picture with its hue turned (the new weapons' own finish)
+        if let r = name.range(of: "#h") {
+            guard let base = ui(String(name[..<r.lowerBound])) else { return nil }
+            let deg = Double(name[r.upperBound...]) ?? 0
+            let out = hueTurned(base, deg) ?? base
+            cache.setObject(out, forKey: name as NSString)
+            return out
+        }
         for ext in ["jpg", "png", "webp"] {
             if let p = Bundle.main.path(forResource: name, ofType: ext), let i = UIImage(contentsOfFile: p) {
                 cache.setObject(i, forKey: name as NSString)
@@ -37,8 +46,21 @@ enum Art {
         return Image(systemName: "photo")
     }
     /// Pictures exist for the four v3 models; the other lasers use their model's set (Catalog.Weapon.model).
-    static func weapon(_ id: String, _ skin: String) -> String { "w_\(Catalog.weapon(id).model)_\(skin)" }
-    static func thumb(_ id: String, _ skin: String) -> String { "t_\(Catalog.weapon(id).model)_\(skin)" }
+    static func weapon(_ id: String, _ skin: String) -> String { "w_\(Catalog.weapon(id).model)_\(skin)" + tint(id) }
+    static func thumb(_ id: String, _ skin: String) -> String { "t_\(Catalog.weapon(id).model)_\(skin)" + tint(id) }
+    /// Build 41: the new weapons show their base set's pictures with their own hue.
+    static func tint(_ id: String) -> String {
+        let h = Arsenal41.hue(Tiers.base(id))
+        return h == 0 ? "" : "#h\(h)"
+    }
+    private static let ciContext = CIContext(options: nil)
+    static func hueTurned(_ i: UIImage, _ degrees: Double) -> UIImage? {
+        guard let ci = CIImage(image: i), let f = CIFilter(name: "CIHueAdjust") else { return nil }
+        f.setValue(ci, forKey: kCIInputImageKey)
+        f.setValue(degrees * Double.pi / 180, forKey: kCIInputAngleKey)
+        guard let out = f.outputImage, let cg = ciContext.createCGImage(out, from: out.extent) else { return nil }
+        return UIImage(cgImage: cg, scale: i.scale, orientation: i.imageOrientation)
+    }
 }
 
 /// Full-screen art backdrop.

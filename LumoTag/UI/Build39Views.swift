@@ -73,6 +73,8 @@ struct CrateArt: View {
 /// The worn profile card behind the player card / mini profile. Legendary+ cards move (a slow light sweep).
 struct ProfileCardArt: View {
     let item: Cosmetic
+    /// Build 41 (owner IMG_0369: the store grid was heavy): thumbnails are still; only the selected card animates.
+    var animate = true
     var body: some View {
         ZStack {
             LinearGradient(colors: [item.color, item.color2], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -82,7 +84,7 @@ struct ProfileCardArt: View {
                 Image(systemName: item.symbol).font(.system(size: g.size.height * 0.9, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.08)).position(x: g.size.width * 0.82, y: g.size.height * 0.5)
             }
-            if item.animated {
+            if item.animated && animate && !SnapshotEnv.active {
                 TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
                     let t = tl.date.timeIntervalSinceReferenceDate
                     GeometryReader { g in
@@ -129,7 +131,7 @@ struct ProfileCardsTab: View {
                         guard c.price > 0 else { app.say(T("From crates or the Shard shop.", "من الصناديق أو متجر الشظايا.")); return }
                         if p.level < c.unlockLevel { app.say(T("Reach level \(c.unlockLevel) to buy this.", "وصل المستوى \(c.unlockLevel) حتى تشتريه.")); return }
                         if store.buyCosmetic(c.id, price: c.price) { Haptics.shared.reward(); store.wear(c.id); app.say(c.name) }
-                        else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                        else { app.needSparks(c.price, have: store.profile.sparks) }
                     }
                     .accessibilityIdentifier("store.card." + c.id)
                 }
@@ -231,7 +233,7 @@ struct DealsTab: View {
                     }
                     Spacer()
                     PriceButton(title: T("BUY", "اشترِ"), price: Deals39.price(sp), afford: p.sparks >= Deals39.price(sp)) {
-                        if store.buyDeal(sp) { Haptics.shared.reward(); store.wear(c.id); app.say(c.name) } else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                        if store.buyDeal(sp) { Haptics.shared.reward(); store.wear(c.id); app.say(c.name) } else { app.needSparks(Deals39.price(sp), have: store.profile.sparks) }
                     }
                     .accessibilityIdentifier("deal.special")
                 }
@@ -251,7 +253,7 @@ struct DealsTab: View {
                         let price = Deals39.price(d)
                         CosmeticCard(item: c, price: price, discount: d.off, owned: p.ownsCos(c.id), worn: p.wearing(c.cat) == c.id)
                             .onTapGesture {
-                                if store.buyDeal(d) { Haptics.shared.reward(); store.wear(c.id); app.say(c.name) } else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                                if store.buyDeal(d) { Haptics.shared.reward(); store.wear(c.id); app.say(c.name) } else { app.needSparks(price, have: store.profile.sparks) }
                             }
                     }
                 }
@@ -427,6 +429,7 @@ struct SeasonView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 8) {
                         passHeader(p, lv)
+                        seasonFacts(p)
                         track(p, lv)
                         HStack(alignment: .top, spacing: 10) {
                             missions(p)
@@ -452,13 +455,17 @@ struct SeasonView: View {
                 Label(T("PREMIUM ACTIVE", "المميزة مفعّلة"), systemImage: "crown.fill").font(Theme.label(12, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).fixedSize()
             } else {
                 // build 40 (owner IMG_0356: "PREMIUM P..."): a compact button that always shows its whole label
+                // build 41 (owner 20:37 PST): the premium pass is a real-money non-consumable for this season
                 Button {
-                    if store.buySeasonPass() { Haptics.shared.reward() } else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                    guard let pid = Season41.product(Season41.number()) else {
+                        app.say(T("This season's pass is coming soon.", "تذكرة هالموسم جاية قريباً.")); return
+                    }
+                    Task { @MainActor in await Shop.shared.buy(pid) }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "crown.fill").font(.system(size: 13, weight: .bold))
                         Text(T("PREMIUM PASS", "التذكرة المميزة")).font(Theme.title(15)).lineLimit(1).fixedSize()
-                        PriceTag(price: Season39.premiumPrice, size: 13, color: .white)
+                        Text(Shop.shared.passPrice).font(Theme.number(13)).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12).frame(height: 38)
@@ -470,6 +477,33 @@ struct SeasonView: View {
                 .accessibilityIdentifier("season.buy")
             }
         }
+    }
+
+    /// Build 41: season length, end date, XP per level and today's match XP (soft cap) in one line.
+    private func seasonFacts(_ p: Profile) -> some View {
+        let df = DateFormatter()
+        df.dateStyle = .medium
+        df.timeStyle = .none
+        df.locale = Locale(identifier: L.isAR ? "ar" : "en_US")
+        let today = p.x41.seasonDay == SpinWheel.dayKey(Date()) ? p.x41.seasonDayXP : 0
+        return HStack(spacing: 10) {
+            Text(T("SEASON \(Season41.number())", "الموسم \(Season41.number())")).font(Theme.label(10, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A)).lineLimit(1).fixedSize()
+            Text(T("8 weeks · \(df.string(from: Season41.starts())) – \(df.string(from: Season41.ends()))", "٨ أسابيع · \(df.string(from: Season41.starts())) – \(df.string(from: Season41.ends()))"))
+                .font(Theme.label(10)).foregroundStyle(Theme.text.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(T("\(Season41.xpPerLevel.grouped) XP a level", "\(Season41.xpPerLevel.grouped) XP للمستوى")).font(Theme.label(10)).foregroundStyle(Theme.dim).lineLimit(1).fixedSize()
+            Spacer(minLength: 4)
+            Text(T("Match XP today \(today.grouped)/\(Season41.dayHard.grouped)", "XP الجولات اليوم \(today.grouped)/\(Season41.dayHard.grouped)"))
+                .font(Theme.number(10)).foregroundStyle(today >= Season41.dayHard ? Theme.amberHot : Theme.dim).lineLimit(1).fixedSize()
+            if !p.x.seasonPremium {
+                Button { Task { @MainActor in await Shop.shared.restore() } } label: {
+                    Text(T("Restore", "استرجاع")).font(Theme.label(10, .bold)).foregroundStyle(Theme.teal)
+                }
+                .accessibilityIdentifier("season.restore")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(Capsule().fill(Color.black.opacity(0.4)))
+        .accessibilityIdentifier("season.facts")
     }
 
     private func track(_ p: Profile, _ lv: Int) -> some View {
@@ -506,7 +540,20 @@ struct SeasonView: View {
 
     private func missions(_ p: Profile) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(T("SEASON MISSIONS", "مهمات الموسم")).font(Theme.label(11, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A))
+            // build 41: weekly missions are the main season XP source (+ daily missions +\(Season41.dailyMissionXP) each)
+            Text(T("THIS WEEK · +\(Season41.weeklyXP) XP each", "هالأسبوع · +\(Season41.weeklyXP) XP لكل وحدة")).font(Theme.label(11, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A))
+            ForEach(Season41.weeklies) { w in
+                let cur = p.x41.weekKey == Season41.weekKey(Date())
+                let n = cur ? (p.x41.weekly[w.id] ?? 0) : 0
+                HStack {
+                    Image(systemName: n >= w.goal ? "checkmark.circle.fill" : "circle").foregroundStyle(n >= w.goal ? Theme.teal : Theme.dim)
+                    Text(w.title).font(Theme.label(11, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer()
+                    Text("\(n)/\(w.goal)").font(Theme.number(10)).foregroundStyle(Theme.dim).lineLimit(1).fixedSize()
+                }
+            }
+            Text(T("Daily missions: +\(Season41.dailyMissionXP) XP each", "المهمات اليومية: +\(Season41.dailyMissionXP) XP لكل وحدة")).font(Theme.label(9.5)).foregroundStyle(Theme.dim)
+            Text(T("SEASON MISSIONS", "مهمات الموسم")).font(Theme.label(11, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A)).padding(.top, 4)
             ForEach(Season39.missions) { m in
                 let n = p.x.seasonMissions[m.id] ?? 0
                 HStack {
@@ -703,6 +750,8 @@ struct PlayerRow: View {
             Spacer()
             if teams { Text(player.team == 0 ? T("BLUE", "أزرق") : T("RED", "أحمر")).font(Theme.label(10, .heavy)).foregroundStyle(player.team == 0 ? Color(hex: 0x4FA8FF) : Theme.danger) }
             Text("LV \(player.level)").font(Theme.number(11)).foregroundStyle(b.color)
+            // build 41: the friend's body in the lobby
+            SuitFigure(spec: Suits41.spec(player.suit)).frame(width: 18, height: 32)
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(Plate(cut: 6).fill(Color.black.opacity(0.4)))
@@ -756,6 +805,9 @@ struct MiniProfileView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    // build 41 (owner item 8): friends see the body the player picked, holding their weapon
+                    SuitFigure(spec: Suits41.spec(player.suit), weapon: player.weapon)
+                        .frame(width: 46, height: 80)
                     KillEmblemView(look: KillEmblem.look(player.level), size: 40)
                 }
                 HStack(spacing: 14) {

@@ -14,8 +14,9 @@ final class V37Tests: XCTestCase {
     // MARK: 8 laser weapons
 
     func testEightLaserWeaponsDiffer() {
-        XCTAssertEqual(Catalog.weapons.count, 8)
-        XCTAssertEqual(Set(Catalog.weapons.map(\.id)).count, 8)
+        // build 41: the 8 original lasers + 6 new fire classes (Arsenal41)
+        XCTAssertEqual(Catalog.weapons.count, 8 + Arsenal41.weapons.count)
+        XCTAssertEqual(Set(Catalog.weapons.map(\.id)).count, Catalog.weapons.count)
         let names = Catalog.weapons.map(\.nameEN)
         for n in ["BLUE PLASMA BLASTER", "RED ENERGY RIFLE", "GREEN LASER CANNON", "DUAL LASER PISTOLS", "HEAVY PLASMA RIFLE",
                   "RAPID LASER SMG", "ELECTRIC ENERGY GUN", "ADVANCED SNIPER LASER"] {
@@ -26,7 +27,7 @@ final class V37Tests: XCTestCase {
         XCTAssertGreaterThanOrEqual(shots.count, 4, "damage tiers must matter")
         XCTAssertEqual(Int((100.0 / Double(Catalog.weapon("lance").damage)).rounded(.up)), 1, "sniper one-shots scouts")
         // beams are distinct colours, every weapon has a model that ships
-        XCTAssertEqual(Set(Catalog.weapons.map { "\($0.beam)" }).count, 8)
+        XCTAssertEqual(Set(Catalog.weapons.map { "\($0.beam)" }).count, Catalog.weapons.count)
         for w in Catalog.weapons {
             XCTAssertTrue(Catalog.models.contains(w.model), w.id)
             XCTAssertLessThanOrEqual(w.reload, MatchLogic.reloadTime)

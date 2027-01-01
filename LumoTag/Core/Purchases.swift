@@ -98,12 +98,25 @@ final class Shop: ObservableObject {
         updates = Task { @MainActor [weak self] in
             for await r in StoreKit.Transaction.updates { await self?.handle(r, announce: false) }
         }
-        Task { @MainActor in await self.load() }
+        Task { @MainActor in await self.load(); await self.checkPass() }
+    }
+
+    /// Build 41: the Season Pass (non-consumable) the Apple ID already owns unlocks the premium track again
+    /// (reinstall / new phone / restore).
+    @MainActor
+    func checkPass() async {
+        for await r in StoreKit.Transaction.currentEntitlements {
+            guard case .verified(let t) = r, t.revocationDate == nil, let n = Season41.season(ofProduct: t.productID) else { continue }
+            store?.unlockPass(season: n)
+        }
     }
 
     @MainActor
+    var passPrice: String { products[Season41.productSeason1]?.displayPrice ?? "$4.99" }
+
+    @MainActor
     func load() async {
-        guard let list = try? await Product.products(for: SparkPacks.ids) else { return }
+        guard let list = try? await Product.products(for: SparkPacks.ids + [Season41.productSeason1]) else { return }
         var m: [String: Product] = [:]
         for p in list { m[p.id] = p }
         products = m
@@ -135,6 +148,7 @@ final class Shop: ObservableObject {
     @MainActor
     func restore() async {
         try? await AppStore.sync()
+        await checkPass()
         message = T("Purchases are up to date.", "المشتريات محدّثة.")
     }
 
@@ -151,6 +165,17 @@ final class Shop: ObservableObject {
         guard case .verified(let t) = r else { message = T("The purchase couldn't be verified.", "ما قدرنا نتأكد من الشراء."); return }
         // no save to pay into yet: leave the transaction unfinished so StoreKit delivers it again (never lost)
         guard let store else { return }
+        // build 41: the Season Pass is a non-consumable: it unlocks the premium track (no Sparks)
+        if let n = Season41.season(ofProduct: t.productID) {
+            if t.revocationDate == nil {
+                store.unlockPass(season: n)
+                if announce { message = T("Premium pass unlocked", "انفتحت التذكرة المميزة") }
+            } else {
+                store.update { $0.x.seasonPremium = false }
+            }
+            await t.finish()
+            return
+        }
         if t.revocationDate == nil {
             let test = Self.isSandbox(t)
             // build 38 (owner: Sparks appeared without buying): an old TEST purchase that StoreKit replays at launch is

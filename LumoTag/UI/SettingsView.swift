@@ -289,6 +289,8 @@ struct AccountSettings: View {
     @State private var confirmReset = false
     @State private var confirmTestReset = false
     @State private var showDelete = false
+    /// Build 41: an earlier save picked to bring back (confirmation first).
+    @State private var restoreID: String?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -341,6 +343,32 @@ struct AccountSettings: View {
                 ButtonRow(title: T("Delete account permanently", "احذف الحساب نهائياً"), icon: "person.crop.circle.badge.xmark", destructive: true) { showDelete = true }
                     .accessibilityIdentifier("account.delete")
             }
+            // build 41 (owner report: Sparks 70,728 -> 264 after a new player ID replaced the save): the richest save of every
+            // player ID this phone has seen is kept and can be brought back here
+            let older = store.vault.filter { $0.playerID != store.profile.x.playerID }
+            if !older.isEmpty {
+                SSection(T("Earlier saves on this phone", "حفظات سابقة على هالجهاز")) {
+                    ForEach(older, id: \.playerID) { e in
+                        HStack(spacing: 10) {
+                            Image(systemName: "externaldrive.fill.badge.timemachine").foregroundStyle(Theme.teal).frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(T("LV \(e.level) · \(e.sparks.grouped) Sparks · \(e.matches) matches", "مستوى \(e.level) · \(e.sparks.grouped) شرارة · \(e.matches) جولة"))
+                                    .font(Theme.label(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                                Text("ID \(e.playerID) · " + Date(timeIntervalSince1970: e.saved).formatted(date: .abbreviated, time: .shortened))
+                                    .font(Theme.label(11)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            Spacer()
+                            Button { Haptics.shared.ui(); restoreID = e.playerID } label: {
+                                Text(T("Restore", "استرجع")).font(Theme.label(13, .bold)).foregroundStyle(.black)
+                                    .padding(.horizontal, 12).frame(height: 30).background(Capsule().fill(Theme.amberHot))
+                            }
+                            .accessibilityIdentifier("vault.restore." + e.playerID)
+                        }
+                    }
+                    InfoText(T("The save in use now is kept here too, so you can switch back.", "الحفظ الحالي ينحفظ هنا هم، فتكدر ترجعله."))
+                }
+                .accessibilityIdentifier("account.vault")
+            }
             // build 38: where every Spark came from and went (TEST = Apple sandbox purchase, no money charged)
             SSection(T("Sparks history", "سجل الشرارات")) {
                 SparkHistoryView()
@@ -360,6 +388,18 @@ struct AccountSettings: View {
         } message: {
             Text(T("Sparks go to 0 and every bought or won item is removed (weapons back to the starter). Records, level and settings stay.",
                    "الشرارات تصير ٠ وينشال كل غرض مشترى أو مربوح (الأسلحة ترجع للأول). الأرقام والمستوى والإعدادات تبقى."))
+        }
+        .confirmationDialog(T("Bring back this earlier save?", "ترجّع هذا الحفظ السابق؟"),
+                            isPresented: Binding(get: { restoreID != nil }, set: { if !$0 { restoreID = nil } }), titleVisibility: .visible) {
+            Button(T("Restore this save", "استرجع هذا الحفظ")) {
+                if let id = restoreID, store.restoreVault(id) {
+                    Boot.apply(store.profile.settings)
+                    app.say(T("Earlier save restored", "رجع الحفظ السابق"))
+                }
+                restoreID = nil
+            }
+        } message: {
+            Text(T("Your current progress stays on this phone and can be restored the same way.", "تقدمك الحالي يبقى على هالجهاز وتكدر ترجعه بنفس الطريقة."))
         }
         .sheet(isPresented: $showDelete) {
             DeleteAccountView {

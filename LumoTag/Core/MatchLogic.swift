@@ -269,6 +269,20 @@ final class MatchLogic {
         if queue.isEmpty { finish(victory: true) }
     }
 
+    /// Build 41: an enemy left without being destroyed (a kamikaze drone that reached the player): it no longer
+    /// counts as alive, so the wave can still end.
+    func lost(_ e: Enemy) {
+        guard !over else { return }
+        alive = max(0, alive - 1)
+        checkWave()
+    }
+
+    /// Build 41: extra points (a homing missile shot down, a shield broken).
+    func bonus(_ p: Int) {
+        guard !over, p > 0 else { return }
+        score += p
+    }
+
     func damage(_ n: Int) {
         guard !over, mode != .training else { return }
         health = max(0, health - n)

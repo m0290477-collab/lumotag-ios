@@ -348,7 +348,7 @@ final class Viewmodel37 {
         place2?.removeFromParent(); place2 = nil
         gun = nil; gun2 = nil; arms = nil; arms2 = nil; handR = []; idx0 = nil; idx1 = nil; idx0b = nil; idx1b = nil; handL = nil; flash = nil; flash2 = nil
         cellPiece = nil; corePiece = nil; arcPiece = nil
-        guard let built = Models.entity("w_" + w.model, skin: skin) else { return }
+        guard let built = Models.weaponEntity(w, skin: skin) else { return }
         let e = built.0
         mesh = built.1
         place.addChild(e)
@@ -370,7 +370,7 @@ final class Viewmodel37 {
         } else {
             attachHands(to: e, model: w.model, mat: mat, support: w.style != .dual, second: false)
         }
-        if w.style == .dual, let b2 = Models.entity("w_" + w.model, skin: skin) {
+        if w.style == .dual, let b2 = Models.weaponEntity(w, skin: skin) {
             // the left pistol: the right-hand setup mirrored across the screen centre
             let p2 = Entity()
             let S = simd_float3x3(diagonal: SIMD3<Float>(-1, 1, 1))

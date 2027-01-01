@@ -23,9 +23,8 @@ struct ProfileView: View {
     @EnvironmentObject var store: ProfileStore
     @EnvironmentObject var app: AppModel
     @State private var tab: ProfileTab = .overview
-    @State private var cat: Cosmetic.Cat = .avatar
+    @State private var cat: Cosmetic.Cat = .suit
     @State private var pick: PhotosPickerItem?
-    @State private var shareImage: Image?
     init(tab: ProfileTab = .overview) { _tab = State(initialValue: tab) }
 
     var body: some View {
@@ -38,13 +37,12 @@ struct ProfileView: View {
                     HStack(alignment: .top, spacing: 10) {
                         BackButton(title: T("PROFILE", "الملف الشخصي")) { app.go(.home) }
                         Spacer()
-                        if let img = shareImage {
-                            ShareLink(item: img, preview: SharePreview("Babylon AR", image: img)) {
-                                Label(T("Share", "شارك"), systemImage: "square.and.arrow.up").font(Theme.label(12, .bold)).foregroundStyle(Theme.text)
-                                    .padding(.horizontal, 10).frame(height: 34).background(Plate(cut: 7).fill(Color.black.opacity(0.55)))
-                            }
-                            .accessibilityIdentifier("profile.share")
+                        // build 41 (owner IMG_0367): a full 1200 x 630 card with a proper title and icon in the share sheet
+                        Button { Haptics.shared.ui(); ShareItem41.present(store.profile) } label: {
+                            Label(T("Share", "شارك"), systemImage: "square.and.arrow.up").font(Theme.label(12, .bold)).foregroundStyle(Theme.text)
+                                .padding(.horizontal, 10).frame(height: 34).background(Plate(cut: 7).fill(Color.black.opacity(0.55)))
                         }
+                        .accessibilityIdentifier("profile.share")
                         CurrencyChip(amount: p.sparks)
                     }
                     HStack(alignment: .top, spacing: 12) {
@@ -58,8 +56,7 @@ struct ProfileView: View {
                 .padding(.horizontal, 22).padding(.vertical, 10)
             }
         }
-        .onAppear { renderShare() }
-        .onChange(of: store.profile.x40) { _, _ in renderShare() }
+        .onAppear { if let t = app.profileTab { tab = t; if t == .look { cat = .suit }; app.profileTab = nil } }
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task {
@@ -79,25 +76,8 @@ struct ProfileView: View {
 
     private func leftColumn(_ p: Profile) -> some View {
         VStack(spacing: 8) {
-            ZStack(alignment: .bottomLeading) {
-                if let b = Cosmetics.item(p.wearing(.banner) ?? "banner.default") { BannerArt(item: b) } else { Color.black.opacity(0.4) }
-                HStack(spacing: 6) {
-                    if let t = p.wearing(.title).flatMap({ Cosmetics.item($0) }), !Cosmetics.isDefault(t.id) {
-                        Text(t.name).font(Theme.label(11, .heavy)).foregroundStyle(t.color).lineLimit(1)
-                            .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(Color.black.opacity(0.55)))
-                    }
-                    Spacer()
-                    if let v = p.wearing(.victory).flatMap({ Cosmetics.item($0) }) {
-                        Image(systemName: v.symbol).font(.system(size: 18, weight: .bold)).foregroundStyle(v.color)
-                            .padding(5).background(Circle().fill(Color.black.opacity(0.5)))
-                    }
-                }
-                .padding(6)
-            }
-            .frame(height: 46)
-            .clipShape(Plate(cut: 10))
-            .overlay(Plate(cut: 10).stroke(p.band.color.opacity(0.6), lineWidth: 1))
-            PlayerCard(profile: p).frame(height: 112)
+            // build 41 (owner IMG_0366): banner and name card are one header; the default banner has real art
+            ProfileHeader41(profile: p).frame(height: 156)
             HStack(spacing: 8) {
                 PhotosPicker(selection: $pick, matching: .images) {
                     Label(p.x40.hasPhoto ? T("Change photo", "غيّر الصورة") : T("Add photo", "أضف صورة"), systemImage: "camera.fill")
@@ -198,7 +178,7 @@ struct ProfileView: View {
                         .font(Theme.label(9.5)).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            ModeStatsChart(profile: p)
+            ModeChart41(profile: p)
         }
     }
 
@@ -214,7 +194,7 @@ struct ProfileView: View {
 
     // MARK: look
 
-    private static let lookCats: [Cosmetic.Cat] = [.avatar, .frame, .banner, .card, .namecolor, .title, .victory, .background, .flag,
+    private static let lookCats: [Cosmetic.Cat] = [.suit, .avatar, .frame, .banner, .card, .namecolor, .title, .victory, .background, .flag,
                                                    .beam, .trail, .hit, .kill, .crosshair, .hud, .glove, .emote, .charm, .muzzle, .music]
 
     private func look(_ p: Profile) -> some View {
@@ -231,14 +211,48 @@ struct ProfileView: View {
                     }
                 }
             }
+            if cat == .suit { suitGrid(p) } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
                 ForEach(Cosmetics.list(cat).filter { p.ownsCos($0.id) }) { c in
                     CosmeticCard(item: c, price: 0, owned: true, worn: (p.wearing(cat) ?? "\(cat.rawValue).default") == c.id)
                         .onTapGesture { Haptics.shared.tick(); store.wear(c.id); if c.cat == .music { SFX.shared.playMusic(Music40.track(c.id)) } }
                 }
             }
+            }
             Text(T("Get more in the Store, crates, the season pass and by playing.", "تحصل أكثر من المتجر والصناديق وتذكرة الموسم واللعب."))
                 .font(Theme.label(10)).foregroundStyle(Theme.dim)
+        }
+    }
+
+    /// Build 41 (owner items 8/9): every body, owned ones to wear, the rest with how to get them.
+    private func suitGrid(_ p: Profile) -> some View {
+        let worn = p.wearing(.suit) ?? "suit.default"
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
+            ForEach(Cosmetics.list(.suit)) { c in
+                let own = p.ownsCos(c.id)
+                VStack(spacing: 3) {
+                    SuitFigure(spec: Suits41.spec(c.id), weapon: worn == c.id ? p.equippedWeapon.id : nil, skin: p.equippedSkin)
+                        .frame(height: 96)
+                        .opacity(own ? 1 : 0.55)
+                    Text(c.name).font(Theme.label(10, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                    if worn == c.id {
+                        Text(T("WEARING", "لابسه")).font(Theme.label(9, .heavy)).foregroundStyle(Theme.teal)
+                    } else if own {
+                        Text(T("Tap to wear", "اضغط حتى تلبسه")).font(Theme.label(9)).foregroundStyle(Theme.dim)
+                    } else {
+                        Text(Suits41.how(c)).font(Theme.label(9, .semibold)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                }
+                .padding(5)
+                .tierFrame(c.rarity, selected: worn == c.id)
+                .onTapGesture {
+                    Haptics.shared.tick()
+                    if own { store.wear(c.id) }
+                    else if c.price > 0 { app.storeTab = StoreTab.frames.rawValue; app.go(.store) }
+                    else { app.say(Suits41.how(c)) }
+                }
+                .accessibilityIdentifier("look.suit." + c.id)
+            }
         }
     }
 
@@ -286,14 +300,6 @@ struct ProfileView: View {
         return T("\(s / 86_400)d ago", "قبل \(s / 86_400)ي")
     }
 
-    // MARK: share card
-
-    @MainActor private func renderShare() {
-        let card = ShareCard40(profile: store.profile).environment(\.layoutDirection, L.layout)
-        let r = ImageRenderer(content: card)
-        r.scale = 2
-        if let ui = r.uiImage { shareImage = Image(uiImage: ui) }
-    }
 }
 
 /// The picture that Share sends: banner, player card, level, key stats, the game name.

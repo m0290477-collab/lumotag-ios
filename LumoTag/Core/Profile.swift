@@ -233,6 +233,8 @@ struct Profile: Codable, Equatable {
     var x = Extras39()
     // build 40
     var x40 = Extras40()
+    // build 41
+    var x41 = Extras41()
 
     init() {}
 
@@ -251,7 +253,9 @@ struct Profile: Codable, Equatable {
     }
     /// Paid crates / premium spins are for adults only (Apple 3.1.1 + age 17+ rating).
     var adult: Bool { (age() ?? 0) >= 18 }
-    func ownsCos(_ id: String) -> Bool { Cosmetics.isDefault(id) || id.hasPrefix("flag.") || cos.contains(id) }
+    func ownsCos(_ id: String) -> Bool {
+        Cosmetics.isDefault(id) || id.hasPrefix("flag.") || cos.contains(id) || (id.hasPrefix("suit.") && Suits41.owned(id, level: level))
+    }
     func wearing(_ c: Cosmetic.Cat) -> String? { worn[c.rawValue] }
 
 
@@ -270,7 +274,7 @@ struct Profile: Codable, Equatable {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
         case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
         case sparkLog, tutorialSeen, loginDay, loginStreak, missionsDay, missions, missionProgress, missionsClaimed
-        case x, x40
+        case x, x40, x41
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -312,6 +316,7 @@ struct Profile: Codable, Equatable {
         missionsClaimed = c.v(.missionsClaimed, [String]())
         x = c.v(.x, Extras39())
         x40 = c.v(.x40, Extras40())
+        x41 = c.v(.x41, Extras41())
         if !x.seconds.isFinite { x.seconds = 0 }
         if !x40.timeFixed {
             // build 40 (owner: hours played always 0.0): the time of the matches already in the history counts
@@ -342,6 +347,8 @@ final class ProfileStore: ObservableObject {
     let defaults: UserDefaults
     /// Set by an intended reset / account deletion: the next save may have less progress than the backup.
     var allowDowngradeOnce = false
+    /// Build 41: the weight last written to the vault this session.
+    private var vaultWeight = 0
 
     @Published var profile: Profile {
         didSet {
@@ -370,6 +377,8 @@ final class ProfileStore: ObservableObject {
         }
         L.current = L.resolve(profile.settings.lang)
         save()
+        // build 41: every richer copy on this phone (any player ID) is kept so it can be brought back
+        collectOldCopies()
     }
 
     /// Sparks balance of the pre-v3 save (read once, best effort; the old save is left as it was).
@@ -387,6 +396,11 @@ final class ProfileStore: ObservableObject {
         guard let d = try? JSONEncoder().encode(profile) else { return }
         defaults.set(d, forKey: Self.key)
         CloudSave.shared.push(d, profile: profile)
+        // build 41: the richest save of this player ID also goes to the vault (cheap: only when it grew)
+        if profile.progressWeight > vaultWeight {
+            vaultWeight = profile.progressWeight
+            SaveVault41.keep(profile, data: d, in: defaults)
+        }
         // build 40: keep the richest save as a backup (an intended reset / delete replaces it)
         let bw = defaults.integer(forKey: Self.backupKey + ".w")
         if allowDowngradeOnce || profile.progressWeight >= bw {
@@ -446,7 +460,7 @@ final class ProfileStore: ObservableObject {
             p.history.insert(MatchRecord(mode: r.mode.rawValue, score: r.score, kills: r.kills, accuracy: r.accuracy, wave: r.wave,
                                          victory: r.victory, date: Date().timeIntervalSince1970, seconds: r.seconds, won: r.isWin), at: 0)
             if p.history.count > 30 { p.history = Array(p.history.prefix(30)) }
-            Season39.addProgress(&p, xp: got)
+            Season41.addMatch(&p, got: got)
             Season39.apply(r, to: &p)
             guard r.ranked, let v = r.rankValue else { return }
             let lower = r.mode.lowerIsBetter
