@@ -57,7 +57,8 @@ final class V40Tests: XCTestCase {
         s.update { p in p.matches = 12; p.sparks = 70_728; p.xp = 9_000; p.cos = ["avatar.4", "frame.3"]; p.name = "Molier" }
         XCTAssertFalse(s.profile.looksFresh)
         // something writes an empty save over it (the build-39 "LV 1 / 0 Sparks" home)
-        d.set(try JSONEncoder().encode(Profile()), forKey: ProfileStore.key)
+        let empty = try JSONEncoder().encode(Profile())
+        d.set(empty, forKey: ProfileStore.key)
         let again = ProfileStore(defaults: d)
         XCTAssertEqual(again.profile.sparks, 70_728)
         XCTAssertEqual(again.profile.matches, 12)

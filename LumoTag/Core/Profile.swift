@@ -315,7 +315,7 @@ struct Profile: Codable, Equatable {
         if !x.seconds.isFinite { x.seconds = 0 }
         if !x40.timeFixed {
             // build 40 (owner: hours played always 0.0): the time of the matches already in the history counts
-            x.seconds = max(x.seconds, history.reduce(0.0) { $0 + max(0, $1.seconds.isFinite ? $1.seconds : 0) })
+            x.seconds = max(x.seconds, history.reduce(0.0) { sum, h in let t = h.seconds ?? 0; return sum + (t.isFinite ? max(0, t) : 0) })
             x40.timeFixed = true
         }
         if !c.contains(.x) {
