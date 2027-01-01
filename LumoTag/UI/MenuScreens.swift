@@ -142,7 +142,7 @@ struct HomeView: View {
                 // pinch zooms, tap the weapon = Armory, tap the body = Profile > Look
                 VStack(spacing: 4) {
                     HomeOperator(profile: p, openArmory: { app.go(.armory) }, openLook: { app.profileTab = .look; app.go(.profile) })
-                        .frame(width: min(g.size.width * 0.36, g.size.height * 0.9), height: g.size.height * 0.66)
+                        .frame(width: min(g.size.width * 0.38, g.size.height * 0.95), height: g.size.height * 0.74)   // b43: bigger stage
                         .scaleEffect(appear ? 1 : 0.94)
                     // build 41 fix (iPhone SE: the name ran into the Ranks pill): narrow screens put it in the bottom row
                     if !compact { weaponLabel(w, compact: false) }
@@ -205,6 +205,7 @@ struct HomeView: View {
                                 Text(T("WEEKLY: ", "الأسبوعي: ") + WeeklyMode40.current().title)
                                     .font(Theme.label(9.5, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
                                     .frame(maxWidth: 190)
+                                    .padding(.bottom, Device41.pad ? 8 : 0)   // b43: iPad weekly line off the bottom edge
                             }
                         }
                     }
@@ -276,7 +277,8 @@ struct ModesView: View {
     /// Build 41 (owner 20:22 PST): the first choice is Camera Play (every AR mode) or Galaxy Play (no camera).
     @State private var camera = false
     init(group: GameMode.Group? = nil, camera: Bool = false) {
-        _group = State(initialValue: group)
+        // b43: Galaxy Play has its own menus (Galaxy43Hub); the old Galaxy mode list is never shown
+        _group = State(initialValue: group == .galaxy ? nil : group)
         _camera = State(initialValue: camera || (group?.camera ?? false))
     }
 
@@ -331,9 +333,9 @@ struct ModesView: View {
                                 }
                                 .accessibilityIdentifier("modes.camera")
                             ModeCard40(art: "mode41_g_galaxy", title: T("GALAXY PLAY", "لعب المجرة"),
-                                       line: T("Sit back or lie down · ride and shoot through space · no camera", "اقعد أو اتمدد · اركب واضرب بالفضاء · بدون كاميرا"),
+                                       line: T("Cockpit flight · 4 modes · 30 missions · 5 bosses · no camera", "طيران من القمرة · ٤ أطوار · ٣٠ مهمة · ٥ زعماء · بدون كاميرا"),
                                        tint: Color(hex: 0x8F7CFF), badge: T("NEW", "جديد"), selected: false, width: w, height: h)
-                                .onTapGesture { Haptics.shared.ui(); withAnimation(.easeOut(duration: 0.2)) { group = .galaxy } }
+                                .onTapGesture { Haptics.shared.ui(); app.go(.galaxy) }   // b43: the Galaxy Play menus
                                 .accessibilityIdentifier("modes.galaxy")
                         }
                         .frame(maxWidth: .infinity)
@@ -369,7 +371,7 @@ struct ModesView: View {
         case .solo: return store.profile.bestWave > 0 ? T("BEST WAVE ", "أفضل موجة ") + "\(store.profile.bestWave)" : T("Drones, bosses and the clock", "درونات وزعماء ووقت")
         case .challenge: return T("7 special rules · weekly mode", "٧ قواعد خاصة · طور الأسبوع")
         case .party: return T("Same room or Game Center friends", "نفس الغرفة أو أصدقاء Game Center")
-        case .galaxy: return T("6 space modes · no camera", "٦ أطوار فضاء · بدون كاميرا")
+        case .galaxy: return T("4 modes · 5 galaxies · no camera", "٤ أطوار · ٥ مجرات · بدون كاميرا")
         }
     }
     private func groupTint(_ g: GameMode.Group) -> Color {

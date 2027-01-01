@@ -24,7 +24,7 @@ final class V41Tests: XCTestCase {
         for i in 0..<300 { Season41.addMatch(&p, got: 220, now: day.addingTimeInterval(Double(i) * 60)) }
         XCTAssertLessThanOrEqual(p.x41.seasonDayXP, Season41.dayHard)
         XCTAssertEqual(p.x.seasonXP, p.x41.seasonDayXP)
-        XCTAssertLessThan(Season39.level(p.x.seasonXP), 2, "one day of grinding is about one pass level")
+        XCTAssertLessThan(Season39.level(p.x.seasonXP), 3, "one day of grinding is about two pass levels (b43 cap 2,500)")
         // next day the cap starts again
         Season41.addMatch(&p, got: 220, now: day.addingTimeInterval(86_400))
         XCTAssertEqual(p.x41.seasonDayXP, Season41.matchXP(220))
@@ -44,7 +44,7 @@ final class V41Tests: XCTestCase {
             if days % 7 == 6 { xp += Season41.weeklyTotal }
             days += 1
         }
-        XCTAssertGreaterThanOrEqual(days, 42, "not faster than 6 weeks")
+        XCTAssertGreaterThanOrEqual(days, 35, "not faster than 5 weeks")
         XCTAssertLessThanOrEqual(days, 56, "a regular player can finish within the 8-week season")
     }
 
@@ -115,44 +115,6 @@ final class V41Tests: XCTestCase {
         XCTAssertNotNil(Art.ui("mode41_g_galaxy"))
         XCTAssertNotNil(Art.ui("bg_results41"))
         XCTAssertEqual(GameMode.Group.cameraGroups.count, 3)
-    }
-
-    func testStationPhases() {
-        let g = GalaxyLogic41(mode: .station)
-        XCTAssertTrue(g.hasBoss)
-        XCTAssertEqual(g.phase, 1)
-        XCTAssertTrue(g.hitBoss(GalaxyLogic41.stationPhases[0]))
-        XCTAssertEqual(g.phase, 2)
-        XCTAssertFalse(g.over)
-        g.hitBoss(GalaxyLogic41.stationPhases[1])
-        g.hitBoss(GalaxyLogic41.stationPhases[2])
-        XCTAssertTrue(g.over)
-        XCTAssertTrue(g.victory)
-        let r = g.result()
-        XCTAssertTrue(r.victory)
-        XCTAssertEqual(r.wave, 3)
-        XCTAssertGreaterThan(r.sparks, 0)
-    }
-
-    func testTrialTunnelAndRoute() {
-        let t = GalaxyLogic41(mode: .trial)
-        for i in 0..<GalaxyLogic41.gateCount { t.tick(1); t.gate(passed: i % 5 != 0) }
-        XCTAssertTrue(t.over)
-        XCTAssertTrue(t.victory, "4 missed gates is a clear")
-        XCTAssertGreaterThan(t.result().score, 0)
-        let tun = GalaxyLogic41(mode: .tunnel)
-        let s0 = tun.speed
-        tun.tick(45)
-        XCTAssertGreaterThan(tun.speed, s0, "the tunnel speeds up")
-        tun.damage(100)
-        XCTAssertTrue(tun.over)
-        XCTAssertFalse(tun.victory)
-        let q = GalaxyLogic41(mode: .astro)
-        q.leave()
-        XCTAssertEqual(q.result().sparks, 0, "leaving pays nothing")
-        let d = Date(timeIntervalSince1970: 1_798_761_600)
-        XCTAssertEqual(GalaxyLogic41.routeSeed(d), GalaxyLogic41.routeSeed(d.addingTimeInterval(3_600)))
-        XCTAssertNotEqual(GalaxyLogic41.routeSeed(d), GalaxyLogic41.routeSeed(d.addingTimeInterval(86_400)))
     }
 
     // MARK: enemies (item 10)

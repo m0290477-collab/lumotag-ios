@@ -412,6 +412,7 @@ enum Crates {
 
     static func owns(_ p: Profile, _ reward: String) -> Bool {
         if reward.hasPrefix("weapon:") { return p.owns(weapon: String(reward.dropFirst(7))) }
+        if reward.hasPrefix("gship:") { return p.x43.ships.contains(String(reward.dropFirst(6))) }
         if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             guard k.count == 2 else { return true }
@@ -424,6 +425,9 @@ enum Crates {
         if reward.hasPrefix("weapon:") {
             let id = String(reward.dropFirst(7))
             if !p.ownedWeapons.contains(id) { p.ownedWeapons.append(id) }
+        } else if reward.hasPrefix("gship:") {
+            let id = String(reward.dropFirst(6))
+            if !p.x43.ships.contains(id) { p.x43.ships.append(id) }
         } else if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             if k.count == 2 { p.ownedSkins.append(Catalog.skinKey(k[0], k[1])) }
@@ -684,13 +688,13 @@ enum League {
     /// Season reward by final tier: (Sparks, cosmetic id or nil).
     static func seasonReward(_ t: Int) -> (Int, String?) {
         switch t {
-        case 16: return (10_000, "frame.league.7")
-        case 15: return (6_000, "frame.league.6")
-        case 12...14: return (3_500, "frame.league.5")
-        case 9...11: return (2_000, "frame.league.4")
-        case 6...8: return (1_200, "frame.league.3")
-        case 3...5: return (600, "frame.league.2")
-        default: return (300, "frame.league.1")
+        case 16: return (1_000, "frame.league.7")
+        case 15: return (600, "frame.league.6")
+        case 12...14: return (350, "frame.league.5")
+        case 9...11: return (200, "frame.league.4")
+        case 6...8: return (120, "frame.league.3")
+        case 3...5: return (60, "frame.league.2")
+        default: return (30, "frame.league.1")
         }
     }
 

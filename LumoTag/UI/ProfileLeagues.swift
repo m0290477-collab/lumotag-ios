@@ -156,9 +156,9 @@ struct LeaguesView: View {
                 Text(T("Weekly table resets Monday 00:00 UTC. Top 10% of your tier move up a division, bottom 20% move down.",
                        "جدول الأسبوع يتصفّر الاثنين ٠٠:٠٠ UTC. أعلى ١٠٪ بفئتك يصعدون درجة، وأقل ٢٠٪ ينزلون."))
                     .font(Theme.label(12)).foregroundStyle(Theme.dim)
-                Text(Flags.leaguesGC ? T("Live table on Game Center.", "الجدول مباشر على Game Center.")
-                                     : T("Game Center league tables are coming; your points are kept on this phone until then.", "جداول الدوري على Game Center جاية؛ نقاطك محفوظة على جهازك لحد ذاك الوقت."))
-                    .font(Theme.label(11, .semibold)).foregroundStyle(Theme.teal)
+                if Flags.leaguesGC {
+                    Text(T("Live table on Game Center.", "الجدول مباشر على Game Center.")).font(Theme.label(11, .semibold)).foregroundStyle(Theme.teal)
+                }
             }
         }
     }

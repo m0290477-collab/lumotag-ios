@@ -231,11 +231,11 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .core: return T("Every kill drops a core. Capture 25 cores in 150 seconds.", "كل تدمير يطيّح نواة. اجمع ٢٥ نواة بـ١٥٠ ثانية.")
         case .sniperDuel: return T("Sniper laser only. 15 kills before they take you down.", "قناص الليزر بس. ١٥ تدمير قبل لا يطيحوك.")
         case .oneShot: return T("Every hit destroys, but three hits and you are out.", "كل إصابة تدمّر، بس ثلاث إصابات وتطلع.")
-        case .astro: return T("Waves of drones and rocks for 2 minutes in an asteroid field or a nebula. Stay alive.", "موجات درونات وصخور دقيقتين بحقل كويكبات أو سديم. اصمد.")
+        case .astro: return GalaxyMode43.survival.line
         case .nebula: return T("Chase the raider ship through the nebula and take it down in 100 seconds.", "طارد سفينة المغير بالسديم وطيّحها بـ١٠٠ ثانية.")
-        case .station: return T("The Etemen ziggurat fortress in 3 phases: turrets, shields, then its glowing core.", "قلعة إيتيمين الزقورة بثلاث مراحل: أبراج، دروع، وبعدين نواتها.")
-        case .tunnel: return T("An endless plasma tunnel through the galaxy that keeps getting faster. Beat your high score.", "نفق بلازما ما يخلص بالمجرة ويصير أسرع. كسّر أعلى نتيجة.")
-        case .trial: return T("Mission: fly through 20 gold gates fast. A missed gate costs 3 seconds.", "المهمة: اعبر ٢٠ بوابة ذهبية بسرعة. البوابة الفايتة تكلف ٣ ثواني.")
+        case .station: return GalaxyMode43.boss.line
+        case .tunnel: return GalaxyMode43.endless.line
+        case .trial: return GalaxyMode43.mission.line
         case .route: return T("Today's route is the same for every player. One run, best score counts.", "مسار اليوم نفسه لكل اللاعبين. أفضل نتيجة تنحسب.")
         }
     }
@@ -282,6 +282,11 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .waves: return "babylon.lb.waves"
         case .timeAttack: return "babylon.lb.timeattack"
         case .bossRush: return "babylon.lb.bossrush"
+        // build 43: Galaxy Play boards (created in App Store Connect with the owner's OK, 2027-01-01 00:25 PST)
+        case .astro: return "babylon.lb.galaxy.survival"
+        case .trial: return "babylon.lb.galaxy.mission"
+        case .station: return "babylon.lb.galaxy.boss"
+        case .tunnel: return "babylon.lb.galaxy.endless"
         default: return nil
         }
     }

@@ -85,15 +85,15 @@ final class V3Tests: XCTestCase {
         let now = Date()
         XCTAssertTrue(SpinWheel.available(store.profile, now: now))
         let before = store.profile.sparks
-        let o = try XCTUnwrap(SpinWheel.spin(store, now: now, random: 0.0))   // segment 0 = 100 Sparks
+        let o = try XCTUnwrap(SpinWheel.spin(store, now: now, random: 0.0))   // segment 0 = 10 Sparks (b43 economy)
         XCTAssertEqual(o.segment, 0)
-        XCTAssertEqual(o.sparks, 100)
-        XCTAssertEqual(store.profile.sparks, before + 100)
+        XCTAssertEqual(o.sparks, 10)
+        XCTAssertEqual(store.profile.sparks, before + 10)
         XCTAssertFalse(SpinWheel.available(store.profile, now: now))
         XCTAssertNil(SpinWheel.spin(store, now: now, random: 0.5), "one spin per day")
         // granted before COLLECT and saved: a new launch still has it
         let again = ProfileStore(defaults: d)
-        XCTAssertEqual(again.profile.sparks, before + 100)
+        XCTAssertEqual(again.profile.sparks, before + 10)
         XCTAssertEqual(again.profile.lastSpinDay, SpinWheel.dayKey(now))
         // next day works again
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!

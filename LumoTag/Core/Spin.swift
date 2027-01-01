@@ -27,7 +27,7 @@ struct SpinOutcome: Equatable {
 }
 
 enum SpinWheel {
-    static let segments: [SpinPrize] = [.sparks(100), .skin, .sparks(50), .xp(40), .sparks(300), .chest(1_000), .sparks(150), .xp(80)]
+    static let segments: [SpinPrize] = [.sparks(10), .skin, .sparks(5), .xp(80), .sparks(25), .chest(60), .sparks(15), .xp(160)]   // b43 economy: was 100/50/300/1,000/150 Sparks
     static let weights: [Double] = [20, 8, 25, 15, 10, 2, 15, 5]
     static var count: Int { segments.count }
     static var oddsLine: String {
@@ -100,7 +100,7 @@ enum SpinWheel {
         case .skin:
             let p = store.profile
             let options = p.ownedWeapons.flatMap { w in Catalog.skins.filter { !p.owns(skin: $0.id, of: w) }.map { Catalog.skinKey(w, $0.id) } }
-            if options.isEmpty { sparks = 300 } else { skinKey = options[min(options.count - 1, Int(skinRandom * Double(options.count)))] }
+            if options.isEmpty { sparks = 25 } else { skinKey = options[min(options.count - 1, Int(skinRandom * Double(options.count)))] }
         }
         let day = dayKey(now)
         store.update { p in

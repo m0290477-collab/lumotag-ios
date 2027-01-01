@@ -69,11 +69,12 @@ enum Season41 {
     static func ends(_ d: Date = Date()) -> Date { starts(d).addingTimeInterval(Double(weeks) * 604_800) }
 
     // match XP: modest, with a daily soft cap (full, then half, then a tenth) and a hard cap
-    static let perMatchMax = 80
-    static let dayFull = 600
-    static let dayHalf = 1_200
-    static let dayHard = 1_500
-    static func matchXP(_ got: Int) -> Int { got <= 0 ? 0 : min(perMatchMax, max(15, got / 3)) }
+    // b43 economy (audit H1): up to 150 a match, daily cap 2,500 (30-60 min a day finishes the pass in ~6-7 weeks)
+    static let perMatchMax = 150
+    static let dayFull = 1_000
+    static let dayHalf = 1_800
+    static let dayHard = 2_500
+    static func matchXP(_ got: Int) -> Int { got <= 0 ? 0 : min(perMatchMax, max(15, got / 2)) }
     /// XP actually added for `raw` when `today` was already earned from matches today.
     static func capped(_ raw: Int, today: Int) -> Int {
         var left = max(0, raw), have = max(0, today), out = 0
@@ -447,158 +448,6 @@ enum Suits41 {
         default: return c.price > 0 ? c.price.compact : T("Crates", "صناديق")
         }
     }
-}
-
-// MARK: - Galaxy Play rules (item 7)
-
-/// Pure rules of one Galaxy Play run (no rendering; unit-tested). The scene tells it what happened.
-final class GalaxyLogic41 {
-    let mode: GameMode
-    private(set) var score = 0
-    private(set) var shots = 0
-    private(set) var hits = 0
-    private(set) var kills = 0
-    private(set) var health = 100
-    private(set) var elapsed: Double = 0
-    private(set) var distance: Double = 0
-    private(set) var over = false
-    private(set) var victory = false
-    private(set) var quit = false
-    /// Time Trial gates.
-    private(set) var gates = 0
-    private(set) var missed = 0
-    static let gateCount = 20
-    /// Boss Station phases / Nebula Chase target.
-    private(set) var bossHP = 0
-    private(set) var bossMax = 0
-    private(set) var phase = 1
-    static let stationPhases = [1_800, 2_400, 3_000]
-    static let raiderHP = 2_600
-    let level: Int
-
-    init(mode: GameMode, level: Int = 1) {
-        self.mode = mode
-        self.level = level
-        switch mode {
-        case .station: bossMax = Self.stationPhases[0]; bossHP = bossMax
-        case .nebula: bossMax = Self.raiderHP; bossHP = bossMax
-        default: break
-        }
-    }
-
-    /// Run length (nil = until the goal / death).
-    static func length(_ m: GameMode) -> Double? {
-        switch m {
-        case .astro: return 120
-        case .nebula: return 100
-        case .route: return 90
-        case .station: return 240
-        default: return nil
-        }
-    }
-    var timeLeft: Double? { Self.length(mode).map { max(0, $0 - elapsed) } }
-    /// Forward speed (m/s): the Endless Tunnel gets faster every 20 seconds.
-    var speed: Double {
-        switch mode {
-        case .tunnel: return min(40, 14 + Double(Int(elapsed / 20)) * 3)
-        case .trial: return 18
-        default: return 14
-        }
-    }
-    var hasBoss: Bool { mode == .station || mode == .nebula }
-
-    func tick(_ dt: Double) {
-        guard !over, dt > 0, dt.isFinite else { return }
-        elapsed += dt
-        distance += speed * dt
-        if mode == .tunnel { score += Int((speed * dt * 2).rounded()) }
-        if let len = Self.length(mode), elapsed >= len {
-            finish(victory: mode == .station || mode == .nebula ? bossHP <= 0 : true)
-        }
-    }
-
-    func fired() { guard !over else { return }; shots += 1 }
-
-    /// A shot hit something; returns the points (0 when it survived).
-    @discardableResult
-    func hit(_ f: Foe41?, killed: Bool) -> Int {
-        guard !over else { return 0 }
-        hits += 1
-        guard killed else { return 0 }
-        kills += 1
-        let p: Int
-        switch f {
-        case .none: p = 40                              // an asteroid
-        case .some(.missile): p = 50
-        case .some(.walker), .some(.turret): p = 180
-        case .some(.shield): p = 150
-        default: p = 100
-        }
-        score += p
-        return p
-    }
-
-    /// Damage to the station / raider. Returns true when a phase ended (or the boss fell).
-    @discardableResult
-    func hitBoss(_ dmg: Int) -> Bool {
-        guard !over, hasBoss, bossHP > 0, dmg > 0 else { return false }
-        hits += 1
-        bossHP = max(0, bossHP - dmg)
-        score += dmg / 4
-        guard bossHP == 0 else { return false }
-        if mode == .station && phase < Self.stationPhases.count {
-            score += 1_000
-            phase += 1
-            bossMax = Self.stationPhases[phase - 1]
-            bossHP = bossMax
-            return true
-        }
-        score += mode == .station ? 2_500 : 1_500
-        finish(victory: true)
-        return true
-    }
-
-    func damage(_ n: Int) {
-        guard !over, n > 0 else { return }
-        health = max(0, health - n)
-        if health == 0 { finish(victory: false) }
-    }
-
-    /// Time Trial: a gate went by (through it or missed).
-    func gate(passed: Bool) {
-        guard !over, mode == .trial else { return }
-        gates += 1
-        if passed { score += 200 } else { missed += 1 }
-        if gates >= Self.gateCount { finish(victory: missed <= 5) }
-    }
-
-    func leave() {
-        guard !over else { return }
-        quit = true
-        finish(victory: false)
-    }
-
-    private func finish(victory v: Bool) {
-        over = true
-        victory = v
-    }
-
-    /// Time Trial score: faster and cleaner is higher (so every mode ranks higher-is-better).
-    var trialScore: Int { max(0, 14_000 - Int(((elapsed + Double(missed) * 3) * 60).rounded())) + score }
-
-    func result() -> MatchResult {
-        let final = mode == .trial ? (gates >= Self.gateCount ? trialScore : score) : score
-        var sparks = quit ? 0 : min(final / 25, 400) + (victory ? 50 : 0)
-        if mode == .route && !quit { sparks += 30 }
-        let acc = shots == 0 ? 0 : hits * 100 / shots
-        let wave = mode == .station ? phase : (mode == .trial ? gates / 4 : 1 + Int(elapsed / 30))
-        let xp = Progression.matchXP(kills: kills, wave: wave, seconds: elapsed, win: victory, quit: quit, accuracy: acc)
-        return MatchResult(mode: mode, score: final, shots: shots, hits: hits, kills: kills, wave: wave, seconds: elapsed,
-                           victory: victory, sparks: sparks, xp: xp, ranked: !quit)
-    }
-
-    /// Daily Route: the same spawn seed for every player on a UTC day.
-    static func routeSeed(_ d: Date = Date()) -> UInt64 { UInt64(max(0, StoreRotation.dayIndex(d))) &* 7_919 &+ 41 }
 }
 
 // MARK: - Save vault (Sparks-loss finding)

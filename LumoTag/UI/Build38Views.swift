@@ -31,7 +31,8 @@ struct BackgroundMotif: View {
     let tint: Color
     let size: CGSize
     var body: some View {
-        let s = max(18, min(size.width, size.height) * 0.16)
+        // b43 (QA b42: busy behind the operator): smaller, fainter tiles and a smaller hero motif off to the side
+        let s = max(14, min(size.width, size.height) * 0.09)
         let cols = max(2, Int(size.width / (s * 2.2)))
         let rows = max(2, Int(size.height / (s * 2.2)))
         ZStack {
@@ -39,12 +40,12 @@ struct BackgroundMotif: View {
                 let cx = CGFloat(i % cols) + (i / cols % 2 == 0 ? 0.25 : 0.75)
                 let cy = CGFloat(i / cols) + 0.5
                 Image(systemName: symbol).font(.system(size: s * 0.8, weight: .semibold))
-                    .foregroundStyle(tint.opacity(0.09))
+                    .foregroundStyle(tint.opacity(0.045))
                     .position(x: cx * size.width / CGFloat(cols), y: cy * size.height / CGFloat(rows))
             }
-            Image(systemName: symbol).font(.system(size: min(size.width, size.height) * 0.55, weight: .bold))
-                .foregroundStyle(LinearGradient(colors: [tint.opacity(0.32), tint.opacity(0.05)], startPoint: .top, endPoint: .bottom))
-                .position(x: size.width * 0.74, y: size.height * 0.42)
+            Image(systemName: symbol).font(.system(size: min(size.width, size.height) * 0.3, weight: .bold))
+                .foregroundStyle(LinearGradient(colors: [tint.opacity(0.14), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                .position(x: size.width * 0.86, y: size.height * 0.3)
         }
         .allowsHitTesting(false)
     }

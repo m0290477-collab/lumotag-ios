@@ -8,6 +8,8 @@ enum Screen: Equatable {
     case items, season, lobby
     // build 40
     case achievements
+    // build 43: Galaxy Play menus (a run is .match(<galaxy mode>) with AppModel.galaxyConfig)
+    case galaxy
 }
 
 /// Build 39: Sign in with Apple is on (capability APPLE_ID_AUTH + iCloud on the App ID, entitlements in the app).
@@ -43,6 +45,10 @@ final class AppModel: ObservableObject {
     /// The Store tab on screen (so a Sparks purchase can come back to it).
     var currentStoreTab: String?
     var returnNeed = 0
+    /// Build 43: the Galaxy Play run to start, a counter that makes Retry build a fresh run, the menu page to open.
+    var galaxyConfig: GalaxyConfig43?
+    var galaxyRun = 0
+    var galaxyPage: GalaxyPage43?
 
     func needSparks(_ price: Int, have: Int) {
         if let s = Shortfall41.sparks(price: price, have: have) { withAnimation(.spring(duration: 0.3)) { shortfall = s } }
@@ -150,12 +156,14 @@ struct RootView: View {
                 case .leagues: LeaguesView()
                 case .match(let m):
                     // build 41: Galaxy Play modes run the non-AR rail shooter
-                    if m.galaxy { GalaxyView(mode: m, weapon: store.profile.equippedWeapon, level: store.profile.level) }
+                    // build 43: the full Galaxy Play (cockpit, 4 modes, bosses, missions)
+                    if m.galaxy { Galaxy43PlayView(config: app.galaxyConfig ?? .quick(m, x: store.profile.x43, level: store.profile.level)) }
                     else { MatchView(mode: m, store: store) }
                 case .items: MyItemsView()
                 case .season: SeasonView()
                 case .lobby: LobbyView()
                 case .achievements: AchievementsView()
+                case .galaxy: Galaxy43Hub()
                 }
             }
             // build 41 fix: menus were tiny on iPad; they are laid out at an iPhone-like size and scaled up (not matches)
@@ -227,7 +235,7 @@ struct RootView: View {
 
     private var screenKey: String {
         switch app.screen {
-        case .match(let m): return "match-" + m.rawValue
+        case .match(let m): return "match-" + m.rawValue + (m.galaxy ? "-\(app.galaxyRun)" : "")
         default: return String(describing: app.screen)
         }
     }

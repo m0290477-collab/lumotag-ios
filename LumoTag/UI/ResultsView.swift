@@ -14,11 +14,12 @@ struct ResultsView: View {
     @State private var barLevel = 1
     @State private var barProgress: Double = 0
     @State private var levelUp = false
+    /// b43: Game Center top players of this mode (when signed in), else the player's own best runs.
+    @State private var gcRows: [GameCenter.Row] = []
 
     var body: some View {
         let r = app.lastResult ?? MatchResult(mode: .waves, score: 0, shots: 0, hits: 0, kills: 0, wave: 1, seconds: 0, victory: false, sparks: 0, xp: 0, ranked: false)
         let p = store.profile
-        let podium = p.top3[r.mode.rawValue] ?? []
         GeometryReader { g in
             // build 41: iPad menus are scaled up as a whole (PadMenuScale), so no extra iPad factor here
             let s: CGFloat = max(0.8, min(1.0, g.size.height / 430))
@@ -44,17 +45,10 @@ struct ResultsView: View {
                             .frame(width: g.size.width * 0.22, height: bodyH)
                             .scaleEffect(appear ? 1 : 0.85, anchor: .bottom)
                             .opacity(appear ? 1 : 0)
-                        VStack(spacing: 4 * s) {
-                            Text(T("YOUR TOP 3 · ", "أفضل ٣ جولات لك · ") + r.mode.title)
-                                .font(Theme.label(11 * s, .heavy)).foregroundStyle(Theme.amberHot)
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                                .padding(.horizontal, 10).padding(.vertical, 3)
-                                .background(Capsule().fill(Color.black.opacity(0.5)))
-                            podiumView(r, podium, s: s)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: bodyH * 0.7)
-                        .opacity(appear ? 1 : 0)
+                        bestRuns(r, p, s: s)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: bodyH * 0.82)
+                            .opacity(appear ? 1 : 0)
                         VStack(spacing: 10 * s) {
                             statsPanel(r, p, s: s, width: panelW - 28)
                             AmberButton(title: T("CONTINUE", "استمرار"), height: 48 * s, minWidth: panelW) { app.go(.home) }
@@ -76,6 +70,10 @@ struct ResultsView: View {
             }
         }
         .onAppear { run(r) }
+        .task {
+            guard !SnapshotEnv.active, GameCenter.shared.isSignedIn, r.ranked else { return }
+            if let got = await GameCenter.shared.load(r.mode) { gcRows = Array(got.rows.prefix(5)) }
+        }
         .accessibilityIdentifier("screen.results")
     }
 
@@ -95,58 +93,73 @@ struct ResultsView: View {
         .accessibilityIdentifier("results.hero")
     }
 
-    /// Podium of the player's own best 3 runs of this mode (2, 1, 3 from the left); the run just played is marked.
-    private func podiumView(_ r: MatchResult, _ list: [Int], s: CGFloat) -> some View {
-        GeometryReader { g in
-            let colW: CGFloat = min(g.size.width / 3.4, 150 * s)
-            HStack(alignment: .bottom, spacing: 8 * s) {
-                ForEach([1, 0, 2], id: \.self) { i in
-                    podiumStep(i, r: r, list: list, s: s)
-                        .frame(width: colW, height: g.size.height * Self.stepHeights[i])
-                }
-            }
-            .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
+    /// Build 43 (owner IMG_0393: "1-2-3, who is who?"): a clear list instead of the empty podium. Signed in to Game
+    /// Center: the real top players of this mode (rank, name, score; your row highlighted). Otherwise: your own best runs
+    /// of this mode with the date and kills; the run just played is marked. Only places that exist are shown.
+    private struct BestRow: Identifiable { let id: String; let rank: Int; let title: String; let detail: String; let value: String; let me: Bool }
+
+    private func rows(_ r: MatchResult, _ p: Profile) -> (gc: Bool, list: [BestRow]) {
+        if !gcRows.isEmpty {
+            return (true, gcRows.map { BestRow(id: $0.id, rank: $0.rank, title: $0.name, detail: "", value: value(r.mode, $0.value), me: $0.me) })
         }
-        .accessibilityIdentifier("results.podium")
+        let df = DateFormatter(); df.locale = Locale(identifier: L.isAR ? "ar" : "en_US"); df.setLocalizedDateFormatFromTemplate("MMMd")
+        let mine = p.history.filter { $0.mode == r.mode.rawValue && ($0.score > 0 || $0.victory) }
+        let sorted = r.mode.lowerIsBetter
+            ? mine.filter { $0.victory }.sorted { ($0.seconds ?? 9e9) < ($1.seconds ?? 9e9) }
+            : mine.sorted { $0.score > $1.score }
+        let newest = p.history.first?.date
+        return (false, sorted.prefix(5).enumerated().map { i, m in
+            let v = r.mode.lowerIsBetter ? Clock.text(m.seconds ?? 0) : m.score.grouped
+            return BestRow(id: "\(m.date)", rank: i + 1, title: df.string(from: Date(timeIntervalSince1970: m.date)),
+                           detail: T("\(m.kills) kills", "\(m.kills) تدمير"), value: v, me: m.date == newest)
+        })
+    }
+    private func value(_ m: GameMode, _ v: Int) -> String { m.lowerIsBetter ? Clock.text(Double(v) / 100) : v.grouped }
+
+    private func bestRuns(_ r: MatchResult, _ p: Profile, s: CGFloat) -> some View {
+        let got = rows(r, p)
+        return VStack(alignment: .leading, spacing: 6 * s) {
+            HStack(spacing: 6) {
+                Image(systemName: got.gc ? "gamecontroller.fill" : "list.number").font(.system(size: 12 * s, weight: .bold)).foregroundStyle(Theme.amberHot)
+                Text((got.gc ? T("TOP PLAYERS · ", "أفضل اللاعبين · ") : T("YOUR BEST RUNS · ", "أفضل جولاتك · ")) + r.mode.title)
+                    .font(Theme.label(12 * s, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            ForEach(got.list) { row in
+                HStack(spacing: 8 * s) {
+                    Text("\(row.rank)").font(Theme.number(15 * s)).foregroundStyle(row.rank <= 3 ? Color(hex: Self.stepColors[row.rank - 1]) : Theme.dim)
+                        .frame(width: 26 * s)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.title).font(Theme.label(12 * s, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                        if !row.detail.isEmpty { Text(row.detail).font(Theme.label(9.5 * s)).foregroundStyle(Theme.dim).lineLimit(1) }
+                    }
+                    Spacer(minLength: 4)
+                    if row.me {
+                        Text(got.gc ? T("YOU", "إنت") : T("THIS RUN", "هالجولة")).font(Theme.label(9 * s, .heavy)).foregroundStyle(.black)
+                            .lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Theme.teal))
+                    }
+                    Text(row.value).font(Theme.number(15 * s)).foregroundStyle(row.me ? Theme.teal : Theme.text).lineLimit(1).fixedSize()
+                }
+                .padding(.horizontal, 10 * s).frame(height: 40 * s)
+                .background(Plate(cut: 6).fill(row.me ? Theme.teal.opacity(0.16) : Color.black.opacity(0.45)))
+                .overlay(Plate(cut: 6).stroke(row.me ? Theme.teal.opacity(0.8) : Color.white.opacity(0.1), lineWidth: row.me ? 1.5 : 1))
+                .accessibilityIdentifier("results.row\(row.rank)")
+            }
+            if got.list.isEmpty {
+                Text(r.ranked ? T("Finish a run to set your first best.", "كمّل جولة حتى تسجل أفضل نتيجة.") : T("This run does not count for bests.", "هالجولة ما تنحسب بالأفضل."))
+                    .font(Theme.label(11 * s)).foregroundStyle(Theme.dim)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10 * s)
+        .frame(maxWidth: 380 * s)
+        .background(Plate(cut: 10).fill(Color.black.opacity(0.35)))
+        .environment(\.layoutDirection, L.layout)
+        .accessibilityIdentifier("results.best")
     }
 
     /// Podium faces of the old results backdrop (1376 x 768 px; still used by the Ranks screen).
     static let faces: [CGPoint] = [CGPoint(x: 688, y: 612), CGPoint(x: 408, y: 636), CGPoint(x: 960, y: 644)]
-    static let stepHeights: [CGFloat] = [1.0, 0.8, 0.64]
     static let stepColors: [UInt32] = [0xFFB43C, 0xC9D2D8, 0xC97A3A]
-
-    private func podiumStep(_ i: Int, r: MatchResult, list: [Int], s: CGFloat) -> some View {
-        let has = i < list.count
-        let mine = has && app.lastPlace == i
-        let tint = Color(hex: Self.stepColors[i])
-        return VStack(spacing: 3 * s) {
-            if mine {
-                Text(T("THIS RUN", "هالجولة")).font(Theme.label(9 * s, .heavy)).foregroundStyle(.black)
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.teal))
-            }
-            Text(has ? (r.mode.lowerIsBetter ? Clock.text(Double(list[i]) / 100) : list[i].grouped) : "—")
-                .font(Theme.number(15 * s)).foregroundStyle(mine ? Theme.teal : (has ? Theme.text : Theme.dim))
-                .lineLimit(1).minimumScaleFactor(0.5)
-            ZStack {
-                Plate(cut: 8 * s).fill(LinearGradient(colors: [tint.opacity(has ? 0.55 : 0.2), Color(hex: 0x0D1114, alpha: 0.9)], startPoint: .top, endPoint: .bottom))
-                Plate(cut: 8 * s).stroke(tint.opacity(has ? 0.9 : 0.35), lineWidth: mine ? 2 : 1)
-                VStack(spacing: 0) {
-                    Text("\(i + 1)").font(.system(size: 38 * s, weight: .heavy).width(.condensed))
-                        .foregroundStyle(LinearGradient(colors: [tint, tint.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: tint.opacity(0.7), radius: 6)
-                    if !has {
-                        Text(T("No run yet", "ماكو جولة")).font(Theme.label(9 * s)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                }
-                .padding(.top, 6 * s)
-                .frame(maxHeight: .infinity, alignment: .top)
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .accessibilityIdentifier("results.step\(i + 1)")
-    }
 
     private func statsPanel(_ r: MatchResult, _ p: Profile, s: CGFloat, width: CGFloat) -> some View {
         GlassPanel(tint: Theme.amber) {

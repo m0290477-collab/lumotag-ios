@@ -181,7 +181,7 @@ final class OperatorCoordinator: NSObject {
         for c in Array(pivot.children) { c.removeFromParent() }
         glowParts.removeAll()
         // build 42: the realistic operator (its hands are posed on the rifle grips); the old figure only as a fallback
-        if let real = Realism42.suit(suitID) {
+        if let real = Realism43.suit(suitID) ?? Realism42.suit(suitID) {   // b43: baked sculpted-armour atlas
             let body = real.0
             let m = real.1
             body.generateCollisionShapes(recursive: true)
@@ -323,10 +323,17 @@ struct OperatorStage3D: UIViewRepresentable {
         v.isOpaque = false
         let anchor = AnchorEntity(world: .zero)
         let cam = PerspectiveCamera()
-        cam.camera.fieldOfViewInDegrees = 32
-        cam.look(at: [0, 0.95, 0], from: [0, 1.15, 4.4], relativeTo: nil)
+        // b43 (owner IMG_0385: "so far away you can't tell what it is"): the camera frames the whole operator tightly,
+        // head to boots filling the stage, and a front fill light makes dark suits read
+        cam.camera.fieldOfViewInDegrees = 30
+        cam.look(at: [0, 0.9, 0], from: [0, 1.05, 3.45], relativeTo: nil)
         anchor.addChild(cam)
-        Realism42.applyEnvironment("env42_studio", to: v, exponent: 0.6)
+        Realism42.applyEnvironment("env42_studio", to: v, exponent: 0.9)
+        let fill = DirectionalLight()
+        fill.light.intensity = 1_300
+        fill.light.color = UIColor(red: 1, green: 0.96, blue: 0.9, alpha: 1)
+        fill.look(at: [0, 1, 0], from: [-1.4, 1.3, 3.0], relativeTo: nil)
+        anchor.addChild(fill)
         let key = DirectionalLight()
         key.light.intensity = 2_200
         key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 6, depthBias: 2)

@@ -33,7 +33,7 @@ enum Flags38 {
 
 /// Build 38: a reward for opening the game each UTC day; a 7-day streak (missing a day starts again at day 1).
 enum DailyLogin {
-    static let rewards: [Int] = [150, 200, 300, 400, 500, 700, 1_200]
+    static let rewards: [Int] = [10, 10, 15, 15, 20, 25, 60]   // b43 economy: was 150...1,200 (3,450 a week), now 155 a week
 
     static func due(_ p: Profile, now: Date = Date()) -> Bool { p.loginDay != SpinWheel.dayKey(now) }
 
@@ -79,14 +79,14 @@ struct Mission: Identifiable, Equatable {
 
 enum Missions {
     static let pool: [Mission] = [
-        Mission(id: "kills", goal: 30, sparks: 250, xp: 50),
-        Mission(id: "matches", goal: 3, sparks: 200, xp: 41),
-        Mission(id: "hits", goal: 60, sparks: 220, xp: 41),
-        Mission(id: "wave", goal: 6, sparks: 300, xp: 58),
-        Mission(id: "score", goal: 2_500, sparks: 300, xp: 58),
-        Mission(id: "boss", goal: 1, sparks: 350, xp: 66),
-        Mission(id: "accuracy", goal: 70, sparks: 250, xp: 50),
-        Mission(id: "timeattack", goal: 2, sparks: 200, xp: 41),
+        Mission(id: "kills", goal: 30, sparks: 15, xp: 120),
+        Mission(id: "matches", goal: 3, sparks: 10, xp: 100),
+        Mission(id: "hits", goal: 60, sparks: 10, xp: 100),
+        Mission(id: "wave", goal: 6, sparks: 20, xp: 140),
+        Mission(id: "score", goal: 2_500, sparks: 20, xp: 140),
+        Mission(id: "boss", goal: 1, sparks: 25, xp: 160),
+        Mission(id: "accuracy", goal: 70, sparks: 15, xp: 120),
+        Mission(id: "timeattack", goal: 2, sparks: 10, xp: 100),
     ]
     static func mission(_ id: String) -> Mission? { pool.first { $0.id == id } }
 

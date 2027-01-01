@@ -235,6 +235,8 @@ struct Profile: Codable, Equatable {
     var x40 = Extras40()
     // build 41
     var x41 = Extras41()
+    // build 43: Galaxy Play progress (credits, ships, weapons, missions, bosses, achievements, settings)
+    var x43 = Extras43()
 
     init() {}
 
@@ -274,7 +276,7 @@ struct Profile: Codable, Equatable {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
         case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
         case sparkLog, tutorialSeen, loginDay, loginStreak, missionsDay, missions, missionProgress, missionsClaimed
-        case x, x40, x41
+        case x, x40, x41, x43
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -317,6 +319,7 @@ struct Profile: Codable, Equatable {
         x = c.v(.x, Extras39())
         x40 = c.v(.x40, Extras40())
         x41 = c.v(.x41, Extras41())
+        x43 = c.v(.x43, Extras43())
         if !x.seconds.isFinite { x.seconds = 0 }
         if !x40.timeFixed {
             // build 40 (owner: hours played always 0.0): the time of the matches already in the history counts
@@ -452,6 +455,11 @@ final class ProfileStore: ObservableObject {
             p.hits += r.hits
             p.kills += r.kills
             p.addSparks(r.sparks, "match")
+            // b43: the only bigger per-run Sparks: the first win of each UTC day
+            if r.isWin && !r.mode.party, p.x43.firstWinDay != Progression.dayKey(Date()) {
+                p.x43.firstWinDay = Progression.dayKey(Date())
+                p.addSparks(Progression.firstWinSparks, "firstwin")
+            }
             let got = p.gainXP(r.xp)
             p.x.lastXP = got
             p.x.seconds += max(0, r.seconds)

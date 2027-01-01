@@ -1249,6 +1249,8 @@ struct RewardVisual: View {
         } else if reward.hasPrefix("weapon:") {
             let w = Catalog.weapon(String(reward.dropFirst(7)))
             Art.image(Art.thumb(w.id, w.defaultSkin)).resizable().scaledToFit().shadow(color: w.tierColor, radius: 10)
+        } else if reward.hasPrefix("gship:"), let sh = Ship43(rawValue: String(reward.dropFirst(6))), let img = Art.ui(sh.portrait) {
+            Image(uiImage: img).resizable().scaledToFit().shadow(color: Color(hex: 0x6FD3FF).opacity(0.6), radius: 8)
         } else if let c = Cosmetics.item(reward) {
             CosmeticVisual(item: c, big: true)
         }

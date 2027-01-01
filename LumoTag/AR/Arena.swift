@@ -819,11 +819,11 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         if case .boss = e { boss = true } else { boss = false }
         // build 41: the mode's enemy mix picks the kind (the Weapon Ladder: one kind per rung)
         let kind: Foe41 = boss ? .drone : Foes41.pick(logic.mode, wave: logic.wave, rung: logic.rung, u: Double.random(in: 0..<1))
-        if kind != .drone, let made = Models41.foe(kind) {
+        if kind != .drone, let made = Realism43.arFoe(kind) ?? Models41.foe(kind) {   // b43: realistic craft
             spawnFoe(e, kind: kind, entity: made.0, radius: made.1)
             return
         }
-        guard let built = Models.entity(boss ? "d_boss" : "d_scout") else { return }
+        guard let built = Realism43.arScout(boss: boss) ?? Models.entity(boss ? "d_boss" : "d_scout") else { return }
         let ent = built.0
         let c = spot(boss: boss)
         ent.position = c
@@ -1004,7 +1004,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     // MARK: - Build 41 homing missiles
 
     private func launchMissile(from p: SIMD3<Float>) {
-        guard missiles.count < 4, let made = Models41.foe(.missile) else { return }
+        guard missiles.count < 4, let made = Realism43.arFoe(.missile) ?? Models41.foe(.missile) else { return }
         let e = made.0
         e.position = p
         e.scale = SIMD3<Float>(repeating: Self.droneScale * Foe41.missile.scale)

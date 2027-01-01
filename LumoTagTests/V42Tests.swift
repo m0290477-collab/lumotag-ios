@@ -15,12 +15,13 @@ final class V42Tests: XCTestCase {
         XCTAssertEqual(Suits41.items.count, 17)
         for id in Realism42.suitIDs {
             XCTAssertNotNil(Realism42.palettes[id], "palette \(id)")
-            let m = try LMesh.load(Realism42.modelName(id))
-            XCTAssertEqual(m.kind, "suit", id)
+            // build 43: one baked PBR atlas per suit ("skin") + light seams + visor
+            let m = try LMesh.load(Realism43.suitModel(id))
+            XCTAssertEqual(m.kind, "suit43", id)
             let roles = Set(m.parts.map { $0.role })
-            XCTAssertTrue(roles.contains("armor"), "\(id) armour")
-            XCTAssertTrue(roles.contains("under"), "\(id) under-suit")
+            XCTAssertTrue(roles.contains("skin"), "\(id) baked armour")
             XCTAssertTrue(roles.contains("glow"), "\(id) light seams")
+            for map in ["a", "n", "r", "m"] { XCTAssertNotNil(Bundle.main.url(forResource: Realism43.atlas(id, map), withExtension: "jpg"), "\(id) atlas \(map)") }
             XCTAssertGreaterThan(m.triangleCount, 15_000, "\(id) is a detailed mesh, not primitives")
             XCTAssertLessThan(m.triangleCount, 100_000, "\(id) stays phone friendly (one operator on screen)")
             for p in m.parts where p.role != "glow" && p.role != "visor" {
@@ -50,9 +51,9 @@ final class V42Tests: XCTestCase {
         #if arch(x86_64)
         throw XCTSkip("RealityKit needs an Apple-silicon Simulator or a real iPhone")
         #else
-        guard let built = Realism42.suit("suit.12") else { return XCTFail("suit entity") }
+        guard let built = Realism43.suit("suit.12") else { return XCTFail("suit entity") }
         XCTAssertEqual(built.0.name, "body")
-        XCTAssertGreaterThanOrEqual(built.0.children.count, 4)
+        XCTAssertGreaterThanOrEqual(built.0.children.count, 2)
         XCTAssertNotNil(Realism42.tex("tex42_metal_n", .normal), "normal map")
         XCTAssertNotNil(Realism42.tex("tex42_metal_r", .raw), "roughness map")
         XCTAssertNotNil(Bundle.main.url(forResource: "env42_studio", withExtension: "jpg"), "image based light panorama")
@@ -78,8 +79,6 @@ final class V42Tests: XCTestCase {
         XCTAssertEqual(Set(mixes).count, modes.count, "own enemy mix per mode")
         let rules = modes.map { Foes41.twist($0) }
         XCTAssertEqual(Set(rules).count, modes.count)
-        XCTAssertTrue(GalaxyLogic41(mode: .station).hasBoss)
-        XCTAssertFalse(GalaxyLogic41(mode: .astro).hasBoss)
     }
 
     func testGalaxyModelsPresent() throws {
@@ -131,24 +130,6 @@ final class V42ZFramesTests: XCTestCase {
         wait(for: [done], timeout: 10)
         v.removeFromSuperview()
         window.isHidden = true
-    }
-
-    func testA_GalaxyFrames() {
-        guard outDir != nil else { return }
-        #if arch(x86_64)
-        return
-        #endif
-        let size = CGSize(width: 844, height: 390)
-        for m in [GameMode.astro, .station, .tunnel, .trial] {
-            let scene = GalaxyScene41(mode: m, weapon: Catalog.weapon("storm"), level: 5)
-            scene.tiltOn = false
-            scene.setAspect(size)
-            let v = scene.makeView()
-            scene.start()
-            scene.setFire(true)
-            capture(v, size: size, settle: 3.0, name: "galaxy_" + m.rawValue)
-            scene.stop()
-        }
     }
 
     func testB_SuitFrames() {

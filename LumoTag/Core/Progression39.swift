@@ -51,13 +51,21 @@ enum Progression {
     // MARK: XP per match
 
     /// Base XP of one finished run (before the daily curve). Small on purpose: ~60-160 for a normal 3-5 minute run.
+    /// Build 43 (owner 08:47 PST: +7 XP for a real run is too low): XP is the main run reward now (Sparks are 0-5 a run),
+    /// about 60-200 for a normal run, so the first levels come in a few runs; spam runs under 30 s still pay a fifth.
     static func matchXP(kills: Int, wave: Int, seconds: Double, win: Bool, quit: Bool, accuracy: Int) -> Int {
         guard !quit else { return 0 }
-        var xp = 10 + min(kills, 60) * 2 + min(wave, 30) * 3 + (win ? 25 : 0) + (accuracy >= 60 ? 10 : 0)
-        // short spam runs: under 45 s pays a fifth, under 90 s two thirds
-        if seconds < 45 { xp /= 5 } else if seconds < 90 { xp = xp * 2 / 3 }
-        return max(0, min(220, xp))
+        var xp = 20 + min(kills, 80) * 4 + min(wave, 30) * 5 + (win ? 40 : 0) + (accuracy >= 60 ? 15 : 0)
+        if seconds < 30 { xp /= 5 } else if seconds < 60 { xp = xp * 7 / 10 }
+        return max(0, min(runXPCap, xp))
     }
+    static let runXPCap = 360
+    /// Build 43 (owner: "a run floods Sparks"): a run pays 0-5 Sparks; a first win each UTC day adds `firstWinSparks`.
+    static func runSparks(score: Int, victory: Bool, quit: Bool) -> Int {
+        guard !quit else { return 0 }
+        return min(5, score / 400 + (victory ? 1 : 0))
+    }
+    static let firstWinSparks = 25
 
     /// Diminishing returns by how many runs already paid XP today (UTC): 1-8 full, 9-16 half, 17-30 quarter, then 5 %.
     static func dailyFactor(_ runsToday: Int) -> Double {

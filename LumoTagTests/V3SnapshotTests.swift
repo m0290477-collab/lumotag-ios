@@ -321,9 +321,6 @@ final class V3SnapshotTests: XCTestCase {
             shoot("60_home", lang, r, devices: ds) { HomeView() }
             shoot("61_modes_top", lang, r, devices: ds) { ModesView() }
             shoot("62_modes_camera", lang, r, devices: ds) { ModesView(camera: true) }
-            shoot("63_modes_galaxy", lang, r, wait: 1.2, devices: ds) { ModesView(group: .galaxy) }
-            shoot("64_galaxy_intro", lang, r, devices: ds) { GalaxyView(mode: .astro, preview: true, weapon: Catalog.weapon("minigun")) }
-            shoot("65_galaxy_play", lang, r, devices: ds) { GalaxyView(mode: .station, preview: true, weapon: Catalog.weapon("storm"), startPhase: .playing) }
             shoot("66_results", lang, r, app: resultsApp(), wait: 1.2, devices: ds) { ResultsView() }
             shoot("67_store_spins", lang, r, devices: ds) { StoreView(tab: .spins) }
             shoot("68_profile", lang, r, devices: ds) { ProfileView() }
@@ -349,6 +346,51 @@ final class V3SnapshotTests: XCTestCase {
                     MiniProfileView(player: NetPlayer.me(r.profile), onClose: {})
                 }
             }
+        }
+    }
+
+    /// Build 43: every Galaxy Play screen (13) on 16e / SE3 / iPad 13, EN + AR, plus Home (paw-background fix).
+    func testSnapshotV43() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let ds = Self.devices41
+        for lang in [Lang.en, Lang.ar] {
+            let r = rich41(lang)
+            r.update { p in
+                p.x43.credits = 18_450
+                p.x43.ships = ["shedu", "lamassu", "enki"]
+                p.x43.ship = "lamassu"
+                p.x43.weapons = ["plasma": 3, "beam": 1]
+                p.x43.upgrades = ["hull": 2, "shield": 3]
+                p.x43.stars = [0: 3, 1: 3, 2: 2, 3: 1, 4: 2, 5: 3, 6: 2]
+                p.x43.bosses = [0]
+                p.x43.achievements = ["g.first", "g.k100", "g.m6", "g.boss1"]
+                p.x43.bestWave = 9
+                p.x43.endlessBest = 12_400
+                p.x43.dailyDay = "D\(StoreRotation.dayIndex(Date()))"
+                p.x43.daily = ["kills": 64, "pulse": 2]
+            }
+            let x = r.profile.x43
+            shoot("80_home", lang, r, devices: ds) { HomeView() }
+            shoot("81_galaxy_menu", lang, r, devices: ds) { Galaxy43Hub() }
+            shoot("82_galaxy_select", lang, r, devices: ds) { Galaxy43Hub(page: .galaxies(.survival)) }
+            shoot("83_galaxy_boss_select", lang, r, devices: ds) { Galaxy43Hub(page: .galaxies(.boss)) }
+            shoot("84_galaxy_missions", lang, r, devices: ds) { Galaxy43Hub(page: .missions(.ishtar)) }
+            shoot("85_galaxy_hangar", lang, r, devices: ds) { Galaxy43Hub(page: .ships) }
+            shoot("86_galaxy_weapons", lang, r, devices: ds) { Galaxy43Hub(page: .weapons) }
+            shoot("87_galaxy_upgrades", lang, r, devices: ds) { Galaxy43Hub(page: .upgrades) }
+            shoot("88_galaxy_achievements", lang, r, devices: ds) { Galaxy43Hub(page: .achievements) }
+            shoot("89_galaxy_settings", lang, r, devices: ds) { Galaxy43Hub(page: .settings) }
+            let boss = GalaxyConfig43.make(.boss, world: .ishtar, boss: .anzu, x: x, level: 30)
+            let mission = GalaxyConfig43.make(.mission, world: .ishtar, mission: Mission43.all[9], x: x, level: 30)
+            shoot("90_galaxy_briefing", lang, r, devices: ds) { Galaxy43PlayView(config: mission, preview: true) }
+            shoot("91_galaxy_play_cockpit", lang, r, devices: ds) { Galaxy43PlayView(config: boss, preview: true, startPhase: .playing) }
+            shoot("92_galaxy_pause", lang, r, devices: ds) { Galaxy43PlayView(config: mission, preview: true, startPhase: .paused) }
+            shoot("93_galaxy_victory", lang, r, devices: ds) { Galaxy43PlayView(config: mission, preview: true, startPhase: .victory) }
+            shoot("94_galaxy_defeat", lang, r, devices: ds) { Galaxy43PlayView(config: boss, preview: true, startPhase: .defeat) }
+            shoot("95_galaxy_rewards", lang, r, devices: ds) { Galaxy43PlayView(config: mission, preview: true, startPhase: .rewards) }
+            shoot("96_modes_top", lang, r, devices: ds) { ModesView() }
         }
     }
 }

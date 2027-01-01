@@ -336,9 +336,8 @@ final class MatchLogic {
     }
 
     func result() -> MatchResult {
-        let base = min(score / 25, 400)
-        var sparks = quit ? 0 : base + (victory ? 50 : 0)
-        if mode == .training { sparks = sparks / 4 }
+        var sparks = Progression.runSparks(score: score, victory: victory, quit: quit)   // b43: tiny per run
+        if mode == .training { sparks = 0 }
         let ranked = !quit && (mode != .bossRush || victory) && mode != .training
         let acc = shots == 0 ? 0 : hits * 100 / shots
         var xp = Progression.matchXP(kills: kills, wave: wave, seconds: elapsed, win: victory, quit: quit, accuracy: acc)

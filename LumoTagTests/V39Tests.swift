@@ -40,7 +40,7 @@ final class V39Tests: XCTestCase {
         let normal = Progression.matchXP(kills: 5, wave: 2, seconds: 200, win: false, quit: false, accuracy: 90)
         XCTAssertLessThan(short * 4, normal)
         XCTAssertEqual(Progression.matchXP(kills: 50, wave: 9, seconds: 400, win: true, quit: true, accuracy: 90), 0)
-        XCTAssertLessThanOrEqual(Progression.matchXP(kills: 999, wave: 999, seconds: 9_999, win: true, quit: false, accuracy: 100), 220)
+        XCTAssertLessThanOrEqual(Progression.matchXP(kills: 999, wave: 999, seconds: 9_999, win: true, quit: false, accuracy: 100), Progression.runXPCap)
         var p = Profile()
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var got: [Int] = []

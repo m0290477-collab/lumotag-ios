@@ -70,6 +70,7 @@ struct Purchase39: Codable, Equatable, Identifiable {
     var date: Double
     var name: String {
         if item.hasPrefix("weapon:") { return Catalog.weapon(String(item.dropFirst(7))).name }
+        if item.hasPrefix("gship:") { return Ship43(rawValue: String(item.dropFirst(6)))?.title ?? item }
         if item.hasPrefix("pass:") { return T("Season premium pass", "تذكرة الموسم المميزة") }
         if item.hasPrefix("skin:") {
             let k = item.dropFirst(5).split(separator: ".").map(String.init)
@@ -208,15 +209,59 @@ enum Season39 {
         17: "kill.8", 20: "skin:lance.violet", 22: "hit.9", 25: "charm.12", 28: "namecolor.11", 30: "card.15", 33: "banner.27",
         35: "crosshair.7", 38: "victory.5", 40: "weapon:" + Tiers.variantID("lance", 3), 42: "muzzle.6", 45: "suit.15", 48: "trail.10",
     ]
+    /// Build 43 (owner 2027-01-01 08:44 PST: "تفتح سيزن وتشبع كونزات"): items are the reward, not Sparks. The free track pays
+    /// 300 Sparks in total (about one cheap store item) and the premium track 700; no shard filler. Every other level is a
+    /// real item: the hand-picked ones above, two Galaxy Play ships, and the rest filled once from the store cosmetics
+    /// (free: common / rare, premium: epic / legendary), never the same item twice on the season.
+    static let freeSparks: [Int: Int] = [10: 150, 30: 150]
+    static let premiumSparks: [Int: Int] = [8: 200, 24: 200, 44: 300]
+    static let freeShip = 40, premiumShip = 27
+    static let fillCats: [Cosmetic.Cat] = [.banner, .trail, .namecolor, .crosshair, .emote, .hit, .kill, .muzzle, .card, .charm, .beam,
+                                           .frame, .avatar, .background, .title, .victory, .hud, .glove]
+    static let tracks: (free: [Int: String], premium: [Int: String]) = {
+        var used = Set(freeItems.values).union(premiumItems.values)
+        func pool(_ rar: Set<Rarity>) -> [String] {
+            var lists: [[String]] = fillCats.map { c in
+                Cosmetics.all.filter { $0.cat == c && !Cosmetics.isDefault($0.id) && rar.contains($0.rarity) && ($0.source == .store || $0.source == .league) }.map { $0.id }
+            }
+            var out: [String] = []
+            var more = true
+            while more {
+                more = false
+                for i in lists.indices where !lists[i].isEmpty { out.append(lists[i].removeFirst()); more = true }
+            }
+            return out
+        }
+        var f = freeItems, pr = premiumItems
+        f[freeShip] = "gship:" + Ship43.ninurta.rawValue
+        pr[premiumShip] = "gship:" + Ship43.anzu.rawValue
+        func fill(_ t: inout [Int: String], skip: [Int: Int], _ rar: Set<Rarity>) {
+            var q = pool(rar).filter { !used.contains($0) }
+            if q.count < 50 { q += pool(Set(Rarity.allCases).subtracting([.mythic])).filter { !used.contains($0) && !q.contains($0) } }
+            for lv in 1..<levels where t[lv] == nil && skip[lv] == nil {
+                guard !q.isEmpty else { break }
+                let id = q.removeFirst(); t[lv] = id; used.insert(id)
+            }
+        }
+        fill(&f, skip: freeSparks, [.common, .rare])
+        fill(&pr, skip: premiumSparks, [.epic, .legendary])
+        return (f, pr)
+    }()
     static func free(_ lv: Int) -> Reward {
-        if lv == 50 { return Reward(sparks: 1_500, shards: 0, item: "weapon:" + Tiers.variantID("storm", 2)) }
-        if let i = freeItems[lv] { return Reward(sparks: 0, shards: 0, item: i) }
-        return lv % 5 == 0 ? Reward(sparks: 300, shards: 0, item: nil) : (lv % 2 == 0 ? Reward(sparks: 0, shards: 20, item: nil) : Reward(sparks: 100, shards: 0, item: nil))
+        if lv == 50 { return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("storm", 2)) }
+        if let n = freeSparks[lv] { return Reward(sparks: n, shards: 0, item: nil) }
+        if let i = tracks.free[lv] { return Reward(sparks: 0, shards: 0, item: i) }
+        return Reward(sparks: 0, shards: 40, item: nil)
     }
     static func premium(_ lv: Int) -> Reward {
         if lv == 50 { return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("warden", 4)) }
-        if let i = premiumItems[lv] { return Reward(sparks: lv == 1 ? 1_000 : 0, shards: 0, item: i) }
-        return lv % 5 == 0 ? Reward(sparks: 800, shards: 60, item: nil) : Reward(sparks: 250, shards: 15, item: nil)
+        if let n = premiumSparks[lv] { return Reward(sparks: n, shards: 0, item: nil) }
+        if let i = tracks.premium[lv] { return Reward(sparks: 0, shards: 0, item: i) }
+        return Reward(sparks: 0, shards: 80, item: nil)
+    }
+    /// Sparks the whole track pays (free, premium): b42 was 4,200 free + 8,250 premium (plus 695 shards); b43 is 300 + 700.
+    static var trackSparks: (free: Int, premium: Int) {
+        ((1...levels).reduce(0) { $0 + free($1).sparks }, (1...levels).reduce(0) { $0 + premium($1).sparks })
     }
 
     struct SMission: Identifiable { let id: String; let en: String; let ar: String; let goal: Int; let xp: Int
@@ -235,6 +280,17 @@ enum Season39 {
         guard p.x.season != k else { return }
         // build 41: a save from the old 4-week seasons ("S743") keeps its progress and pass in the new 8-week season
         if p.x.season.hasPrefix("S") && k == "P1" { p.x.season = k; return }
+        // b43 (audit C1): rewards a player reached are theirs forever: anything reached but not claimed is granted
+        // before the track resets for the new season
+        if !p.x.season.isEmpty {
+            let reached = level(p.x.seasonXP)
+            if reached >= 1 {
+                for lv in 1...reached {
+                    if !p.x.seasonFree.contains(lv) { p.x.seasonFree.append(lv); grant(&p, free(lv)) }
+                    if p.x.seasonPremium && !p.x.seasonPaid.contains(lv) { p.x.seasonPaid.append(lv); grant(&p, premium(lv)) }
+                }
+            }
+        }
         p.x.season = k; p.x.seasonXP = 0; p.x.seasonPremium = false; p.x.seasonFree = []; p.x.seasonPaid = []; p.x.seasonMissions = [:]
     }
 
