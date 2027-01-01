@@ -27,10 +27,9 @@ final class V3Tests: XCTestCase {
         }
         // the flow order: splash -> sign-in (first launch) -> home -> modes -> match -> results
         XCTAssertNil(store.profile.signIn, "first launch goes through sign-in")
-        XCTAssertEqual(GameMode.playable, [.waves, .timeAttack, .bossRush])
-        XCTAssertFalse(GameMode.ffa.available)
-        XCTAssertFalse(GameMode.teams.available)
-        XCTAssertFalse(Flags.appleSignIn, "Apple sign-in stays hidden until the capability exists")
+        XCTAssertTrue(GameMode.playable.contains(.waves) && GameMode.playable.contains(.training))
+        XCTAssertFalse(GameMode.playable.contains(.ffa), "party modes open the friends lobby")
+        XCTAssertTrue(Flags.appleSignIn, "build 39: Sign in with Apple is on")
     }
 
     func testAllArtShips() {

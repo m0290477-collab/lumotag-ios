@@ -12,19 +12,21 @@ struct PlayerCard: View {
     }
     var body: some View {
         let bg = pick(.background), fr = pick(.frame), av = pick(.avatar), card = pick(.card), title = pick(.title)
-        let tier = League.tier(profile.league.lp)
+        let tier = profile.leagueTier
+        let band = profile.band
         ZStack {
-            if let b = bg { BackgroundArt(item: b, animate: false) } else { LinearGradient(colors: [Theme.gunmetal, Theme.ink.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+            if let c = card, !Cosmetics.isDefault(c.id) { ProfileCardArt(item: c) }
+            else if let b = bg { BackgroundArt(item: b, animate: false) } else { LinearGradient(colors: [Theme.gunmetal, Theme.ink.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing) }
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().trim(from: 0, to: CGFloat(profile.levelProgress)).stroke(Theme.amberHot, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    Circle().trim(from: 0, to: CGFloat(profile.levelProgress)).stroke(band.color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90)).frame(width: 84, height: 84)
                     Circle().fill(av?.color2 ?? Theme.gunmetal).frame(width: 62, height: 62)
                     Image(systemName: av?.symbol ?? "person.fill").font(.system(size: 28, weight: .bold)).foregroundStyle(av?.color ?? Theme.text)
                     Circle().stroke(AngularGradient(colors: [fr?.color ?? Theme.steel, fr?.color2 ?? Theme.gunmetal, fr?.color ?? Theme.steel], center: .center), lineWidth: 5)
                         .frame(width: 70, height: 70)
                     Text("\(profile.level)").font(Theme.number(12)).foregroundStyle(.black)
-                        .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Theme.amberHot)).offset(y: 40)
+                        .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(band.gradient)).offset(y: 40)
                 }
                 .frame(width: 88, height: 96)
                 VStack(alignment: .leading, spacing: 3) {
@@ -35,22 +37,23 @@ struct PlayerCard: View {
                             SpaceArt(kind: c.symbol, c1: c.color, c2: c.color2).frame(width: 22, height: 22)
                         }
                     }
-                    if let t = title { Text(t.name).font(Theme.label(13, .bold)).foregroundStyle(t.color) }
+                    HStack(spacing: 5) {
+                        Image(systemName: band.symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(band.color)
+                        Text(band.name + (profile.x.prestige > 0 ? " · P\(profile.x.prestige)" : "")).font(Theme.label(11, .heavy)).foregroundStyle(band.color).lineLimit(1)
+                        if let t = title, !Cosmetics.isDefault(t.id) { Text("· " + t.name).font(Theme.label(11, .bold)).foregroundStyle(t.color).lineLimit(1) }
+                    }
                     HStack(spacing: 6) {
                         LeagueCrest(tier: tier, size: 22)
                         Text(League.tierName(tier)).font(Theme.label(12, .heavy)).foregroundStyle(League.color(tier))
                     }
-                    if let c = card {
-                        RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [c.color, c.color2], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: 150, height: 6)
-                    }
+                    Text("ID " + profile.x.playerID).font(Theme.number(10)).foregroundStyle(Theme.dim)
                 }
                 Spacer(minLength: 0)
             }
             .padding(12)
         }
         .clipShape(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true))
-        .overlay(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true).stroke((fr?.color ?? Theme.steel).opacity(0.7), lineWidth: 1.5))
+        .overlay(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true).stroke(band.color.opacity(0.8), lineWidth: 1.5))
         .environment(\.layoutDirection, L.layout)
         .accessibilityIdentifier("playerCard")
     }
@@ -136,19 +139,32 @@ struct ProfileView: View {
         GlassPanel(tint: Theme.teal) {
             VStack(spacing: 6) {
                 HStack {
-                    Text(T("LEVEL ", "المستوى ") + "\(p.level)").font(Theme.title(18)).foregroundStyle(Theme.amberHot)
+                    Text(T("LEVEL ", "المستوى ") + "\(p.level)").font(Theme.title(18)).foregroundStyle(p.band.color)
+                    Text(p.band.name).font(Theme.label(11, .heavy)).foregroundStyle(p.band.color.opacity(0.8)).lineLimit(1)
                     Spacer()
-                    Text("\(p.xp % 1_000) / 1,000 XP").font(Theme.number(12)).foregroundStyle(Theme.dim)
+                    let i = Progression.into(p.xp)
+                    Text("\(i.have.grouped) / \(i.need.grouped) XP").font(Theme.number(12)).foregroundStyle(Theme.dim).lineLimit(1)
                 }
-                ProgressView(value: p.levelProgress).tint(Theme.amberHot)
+                ProgressView(value: p.levelProgress).tint(p.band.color)
                 statRow(T("Matches", "الجولات"), p.matches.grouped)
                 statRow(T("Drones down", "درونات مطيّحة"), p.kills.grouped)
                 statRow(T("Accuracy", "الدقة"), p.shots == 0 ? "–" : "\(Int((Double(p.hits) / Double(p.shots) * 100).rounded()))%")
                 statRow(T("Best wave", "أعلى موجة"), "\(p.bestWave)")
-                statRow(T("Wins", "الانتصارات"), "\(p.history.filter(\.victory).count) / \(p.history.count)")
+                statRow(T("Wins", "الانتصارات"), "\(p.wins) / \(p.matches)")
+                Text(T("A win: wave 6+ in Waves/Survival, 3,000+ in Time Attack, the goal reached in every other mode.", "الفوز: موجة ٦+ بالموجات/النجاة، ٣٬٠٠٠+ بسباق الوقت، وبباقي الأطوار توصل للهدف."))
+                    .font(Theme.label(9.5)).foregroundStyle(Theme.dim).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                statRow(T("Hours played", "ساعات اللعب"), String(format: "%.1f", p.x.hours))
                 statRow(T("Collection", "المجموعة"), "\(p.cos.count) / \(Cosmetics.all.count)")
             }
         }
+    }
+
+    /// "5m ago" / "2h ago" / "3d ago" (one short word, never two lines).
+    static func ago(_ t: Double, now: Date = Date()) -> String {
+        let s = max(0, Int(now.timeIntervalSince1970 - t))
+        if s < 3_600 { return T("\(max(1, s / 60))m ago", "قبل \(max(1, s / 60))د") }
+        if s < 86_400 { return T("\(s / 3_600)h ago", "قبل \(s / 3_600)س") }
+        return T("\(s / 86_400)d ago", "قبل \(s / 86_400)ي")
     }
 
     private func statRow(_ a: String, _ b: String) -> some View {
@@ -165,17 +181,30 @@ struct ProfileView: View {
             if p.history.isEmpty {
                 Text(T("Play a match to start your history.", "العب جولة حتى يبدأ سجلك.")).font(Theme.label(13)).foregroundStyle(Theme.dim)
             }
-            ForEach(p.history.prefix(10)) { h in
-                HStack(spacing: 10) {
-                    Image(systemName: h.victory ? "checkmark.seal.fill" : "xmark.seal").foregroundStyle(h.victory ? Theme.teal : Theme.dim)
-                    Text(GameMode(rawValue: h.mode)?.title ?? h.mode).font(Theme.label(12, .bold)).foregroundStyle(Theme.text).frame(width: 120, alignment: .leading)
-                    Text(h.score.grouped).font(Theme.number(12)).foregroundStyle(Theme.amberHot).frame(width: 70, alignment: .trailing)
-                    Text("\(h.kills) " + T("kills", "تطييح")).font(Theme.label(11)).foregroundStyle(Theme.dim)
-                    Text("\(h.accuracy)%").font(Theme.label(11)).foregroundStyle(Theme.dim)
-                    Spacer()
-                    Text(Date(timeIntervalSince1970: h.date), style: .relative).font(Theme.label(10)).foregroundStyle(Theme.dim)
+            // build 39 (owner IMG_0341): clear columns, one line each: result · mode · score · kills · accuracy · duration · when
+            HStack(spacing: 8) {
+                Text("").frame(width: 16)
+                Text(T("MODE", "الطور")).frame(maxWidth: .infinity, alignment: .leading)
+                Text(T("SCORE", "النقاط")).frame(width: 58, alignment: .trailing)
+                Text(T("KILLS", "تدمير")).frame(width: 38, alignment: .trailing)
+                Text(T("ACC", "الدقة")).frame(width: 34, alignment: .trailing)
+                Text(T("TIME", "المدة")).frame(width: 40, alignment: .trailing)
+                Text(T("WHEN", "متى")).frame(width: 52, alignment: .trailing)
+            }
+            .font(Theme.label(9, .heavy)).foregroundStyle(Theme.dim)
+            ForEach(p.history) { h in
+                HStack(spacing: 8) {
+                    Image(systemName: h.win ? "checkmark.seal.fill" : "xmark.seal").font(.system(size: 12)).foregroundStyle(h.win ? Theme.teal : Theme.dim).frame(width: 16)
+                    Text(GameMode(rawValue: h.mode)?.title ?? h.mode).font(Theme.label(11, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(h.score.grouped).font(Theme.number(11)).foregroundStyle(Theme.amberHot).frame(width: 58, alignment: .trailing)
+                    Text("\(h.kills)").font(Theme.number(11)).foregroundStyle(Theme.text).frame(width: 38, alignment: .trailing)
+                    Text("\(h.accuracy)%").font(Theme.number(11)).foregroundStyle(Theme.dim).frame(width: 34, alignment: .trailing)
+                    Text(h.seconds.map { String(format: "%d:%02d", Int($0) / 60, Int($0) % 60) } ?? "–").font(Theme.number(11)).foregroundStyle(Theme.dim).frame(width: 40, alignment: .trailing)
+                    Text(Self.ago(h.date)).font(Theme.label(10)).foregroundStyle(Theme.dim).lineLimit(1).frame(width: 52, alignment: .trailing)
                 }
-                .padding(.vertical, 3)
+                .environment(\.layoutDirection, L.layout)
+                .padding(.vertical, 2)
             }
         }
         .padding(10)
@@ -192,7 +221,7 @@ struct LeaguesView: View {
 
     var body: some View {
         let p = store.profile
-        let tier = League.tier(p.league.lp)
+        let tier = p.leagueTier
         GeometryReader { g in
             ZStack {
                 Backdrop(name: "bg_results", dim: 0.5)

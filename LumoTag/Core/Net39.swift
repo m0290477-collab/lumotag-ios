@@ -1,0 +1,381 @@
+import Foundation
+import GameKit
+import MultipeerConnectivity
+import UIKit
+
+/// One player as the others see them (mini profile, board, kill feed). Small: ~200 bytes as JSON.
+struct NetPlayer: Codable, Equatable, Identifiable {
+    var id: String            // public player number (Extras39.playerID)
+    var name: String
+    var level: Int
+    var league: Int
+    var flag: String?
+    var card: String?
+    var avatar: String?
+    var weapon: String
+    var kills: Int = 0
+    var score: Int = 0
+    var lifetimeKills: Int = 0
+    var hours: Double = 0
+    var team: Int = 0
+    var host = false
+    var done = false
+
+    static func me(_ p: Profile) -> NetPlayer {
+        NetPlayer(id: p.x.playerID, name: p.name, level: p.level, league: p.leagueTier, flag: p.wearing(.flag), card: p.wearing(.card),
+                  avatar: p.wearing(.avatar), weapon: p.equippedWeapon.id, lifetimeKills: p.kills, hours: p.x.hours)
+    }
+}
+
+/// The few messages friends play needs. Reliable: hello, start, kill, done, board, kick. Unreliable: state (2 Hz).
+struct NetMsg: Codable {
+    var t: String
+    var p: NetPlayer?
+    var mode: String?
+    var seed: Int?
+    var board: [NetPlayer]?
+    var points: Int?
+    var by: String?
+}
+
+struct FeedLine: Identifiable, Equatable {
+    let id = UUID()
+    let who: String
+    let level: Int
+    let points: Int
+}
+
+/// Build 39 friends multiplayer (owner 15:36 / 15:42 / 15:47 PST): FRIENDS ONLY, no servers of ours.
+/// - Same room: MultipeerConnectivity (local Wi-Fi / Bluetooth, encrypted), host + 4-digit room code, 2-8 players.
+/// - Different places: Game Center real-time match (GKMatch, Apple's free relay), invite-only with Game Center friends
+///   (no random matchmaking with strangers).
+/// Every player fights the same host-seeded drone waves in their own room; scores, kills and the kill feed are shared.
+/// The host is the authority for the board: kills go to the host (reliable) and the host sends the board back.
+/// Tier weapon stats are NOT normalised (owner 15:49 PST).
+final class Net39: NSObject, ObservableObject {
+    static let shared = Net39()
+    static let service = "babylon-ar"       // Bonjour: _babylon-ar._tcp / _udp (Info.plist NSBonjourServices)
+    static let maxPlayers = 8
+
+    enum Kind: Equatable { case none, room, online }
+    @Published private(set) var kind: Kind = .none
+    @Published private(set) var players: [NetPlayer] = []
+    @Published private(set) var code = ""
+    @Published private(set) var status = ""
+    @Published private(set) var isHost = false
+    @Published private(set) var feed: [FeedLine] = []
+    /// Set when the host starts a match (the lobby moves to it).
+    @Published var startMode: GameMode?
+    private(set) var seed = 0
+    var blocked: Set<String> = []
+    private var me: NetPlayer?
+
+    // same room
+    private var peer: MCPeerID?
+    private var session: MCSession?
+    private var advertiser: MCNearbyServiceAdvertiser?
+    private var browser: MCNearbyServiceBrowser?
+    // online
+    private var match: GKMatch?
+    private var stateClock: Timer?
+
+    var active: Bool { kind != .none }
+    var teams: Bool { startMode == .teams }
+
+    // MARK: same room
+
+    func host(_ p: Profile) {
+        leave()
+        var m = NetPlayer.me(p); m.host = true
+        me = m; isHost = true; kind = .room
+        blocked = Set(p.x.blocked)
+        code = String(format: "%04d", Int.random(in: 0...9_999))
+        let id = MCPeerID(displayName: String(p.name.prefix(30)))
+        peer = id
+        let s = MCSession(peer: id, securityIdentity: nil, encryptionPreference: .required)
+        s.delegate = self
+        session = s
+        let adv = MCNearbyServiceAdvertiser(peer: id, discoveryInfo: ["code": code], serviceType: Self.service)
+        adv.delegate = self
+        adv.startAdvertisingPeer()
+        advertiser = adv
+        players = [m]
+        status = T("Room open. Friends nearby join with the code.", "الغرفة مفتوحة. الأصدقاء القريبين يدخلون بالرمز.")
+    }
+
+    func join(_ p: Profile, code c: String) {
+        leave()
+        me = NetPlayer.me(p); isHost = false; kind = .room; code = c
+        blocked = Set(p.x.blocked)
+        let id = MCPeerID(displayName: String(p.name.prefix(30)))
+        peer = id
+        let s = MCSession(peer: id, securityIdentity: nil, encryptionPreference: .required)
+        s.delegate = self
+        session = s
+        let b = MCNearbyServiceBrowser(peer: id, serviceType: Self.service)
+        b.delegate = self
+        b.startBrowsingForPeers()
+        browser = b
+        players = []
+        status = T("Looking for the room…", "جاري البحث عن الغرفة…")
+    }
+
+    // MARK: online (Game Center friends)
+
+    /// Shows Game Center's invite sheet (friends only).
+    func inviteFriends(_ p: Profile) {
+        guard GKLocalPlayer.local.isAuthenticated else {
+            status = T("Sign in to Game Center first (Settings > Account).", "سجّل دخول Game Center أول (الإعدادات > الحساب).")
+            return
+        }
+        leave()
+        var m = NetPlayer.me(p); m.host = true
+        me = m; isHost = true; kind = .online; players = [m]
+        blocked = Set(p.x.blocked)
+        let req = GKMatchRequest()
+        req.minPlayers = 2
+        req.maxPlayers = Self.maxPlayers
+        guard let vc = GKMatchmakerViewController(matchRequest: req) else { return }
+        vc.matchmakingMode = .inviteOnly
+        vc.matchmakerDelegate = self
+        present(vc)
+        status = T("Invite your Game Center friends.", "ادعُ أصدقاءك من Game Center.")
+    }
+
+    /// Accepting a friend's invite from Game Center's notification.
+    func accept(_ invite: GKInvite, _ p: Profile) {
+        leave()
+        me = NetPlayer.me(p); isHost = false; kind = .online
+        guard let vc = GKMatchmakerViewController(invite: invite) else { return }
+        vc.matchmakerDelegate = self
+        present(vc)
+    }
+
+    private func present(_ vc: UIViewController) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        var top = scenes.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
+        while let n = top?.presentedViewController { top = n }
+        top?.present(vc, animated: true)
+    }
+
+    // MARK: match flow
+
+    func start(_ mode: GameMode) {
+        guard isHost else { return }
+        seed = Int.random(in: 1...999_999)
+        for i in players.indices { players[i].team = i % 2; players[i].score = 0; players[i].kills = 0; players[i].done = false }
+        send(NetMsg(t: "start", mode: mode.rawValue, seed: seed, board: players), reliable: true)
+        startMode = mode
+        startState()
+    }
+
+    /// This phone destroyed a drone (called by the match).
+    func localKill(points: Int) {
+        guard active, var m = me else { return }
+        m.kills += 1; m.score += points; me = m
+        feedAdd(FeedLine(who: m.name, level: m.level, points: points))
+        if isHost { applyKill(from: m.id, points: points) } else { send(NetMsg(t: "kill", points: points, by: m.id), reliable: true) }
+    }
+
+    func localFinished(score: Int, kills: Int) {
+        guard active, var m = me else { return }
+        m.score = score; m.kills = kills; m.done = true; me = m
+        if isHost { upsert(m); broadcastBoard() } else { send(NetMsg(t: "done", p: m), reliable: true) }
+        stateClock?.invalidate()
+    }
+
+    private func applyKill(from id: String, points: Int) {
+        // host authority: one kill = one message, points capped to a real drone's worth
+        guard let i = players.firstIndex(where: { $0.id == id }) else { return }
+        players[i].kills += 1
+        players[i].score += max(0, min(points, 1_000))
+        broadcastBoard()
+    }
+
+    private func broadcastBoard() { send(NetMsg(t: "board", board: players), reliable: true) }
+
+    private func startState() {
+        stateClock?.invalidate()
+        stateClock = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self, let m = self.me else { return }
+            self.send(NetMsg(t: "state", p: m), reliable: false)
+        }
+    }
+
+    func leave() {
+        stateClock?.invalidate(); stateClock = nil
+        advertiser?.stopAdvertisingPeer(); advertiser = nil
+        browser?.stopBrowsingForPeers(); browser = nil
+        session?.disconnect(); session = nil
+        match?.disconnect(); match = nil
+        kind = .none; players = []; code = ""; isHost = false; feed = []; startMode = nil; status = ""
+    }
+
+    func kick(_ id: String) {
+        guard isHost else { return }
+        players.removeAll { $0.id == id }
+        send(NetMsg(t: "kick", by: id), reliable: true)
+        broadcastBoard()
+    }
+
+    // MARK: wire
+
+    private func send(_ m: NetMsg, reliable: Bool) {
+        guard let d = try? JSONEncoder().encode(m) else { return }
+        if let s = session, !s.connectedPeers.isEmpty {
+            try? s.send(d, toPeers: s.connectedPeers, with: reliable ? .reliable : .unreliable)
+        }
+        if let g = match {
+            try? g.sendData(toAllPlayers: d, with: reliable ? .reliable : .unreliable)
+        }
+    }
+
+    fileprivate func receive(_ d: Data) {
+        guard let m = try? JSONDecoder().decode(NetMsg.self, from: d) else { return }
+        DispatchQueue.main.async { self.handle(m) }
+    }
+
+    private func handle(_ m: NetMsg) {
+        switch m.t {
+        case "hello":
+            guard let p = m.p, !blocked.contains(p.id) else { if let p = m.p, isHost { kick(p.id) }; return }
+            if isHost {
+                guard players.count < Self.maxPlayers else { return }
+                upsert(p)
+                broadcastBoard()
+            }
+        case "board":
+            if let b = m.board {
+                players = b.filter { !blocked.contains($0.id) }
+            }
+        case "start":
+            if let b = m.board { players = b.filter { !blocked.contains($0.id) } }
+            seed = m.seed ?? 0
+            if let i = players.firstIndex(where: { $0.id == me?.id }) { me?.team = players[i].team }
+            startMode = m.mode.flatMap { GameMode(rawValue: $0) }
+            startState()
+        case "kill":
+            guard let id = m.by, !blocked.contains(id) else { return }
+            if let p = players.first(where: { $0.id == id }) { feedAdd(FeedLine(who: p.name, level: p.level, points: m.points ?? 0)) }
+            if isHost { applyKill(from: id, points: m.points ?? 0) }
+        case "state":
+            // between board updates: only fills in a friend's live numbers when they are ahead of the board
+            guard let p = m.p, !blocked.contains(p.id), let i = players.firstIndex(where: { $0.id == p.id }) else { return }
+            if !isHost && p.score > players[i].score { players[i].score = p.score; players[i].kills = p.kills }
+        case "done":
+            guard isHost, let p = m.p else { return }
+            upsert(p)
+            broadcastBoard()
+        case "kick":
+            if m.by == me?.id { leave(); status = T("You left the room.", "طلعت من الغرفة.") }
+        default: break
+        }
+    }
+
+    private func upsert(_ p: NetPlayer) {
+        if let i = players.firstIndex(where: { $0.id == p.id }) {
+            var q = p; q.team = players[i].team; q.host = players[i].host
+            if !p.done { q.score = max(p.score, players[i].score); q.kills = max(p.kills, players[i].kills) }
+            players[i] = q
+        } else {
+            var q = p; q.team = players.count % 2
+            players.append(q)
+        }
+    }
+
+    private func feedAdd(_ f: FeedLine) {
+        feed.insert(f, at: 0)
+        if feed.count > 5 { feed.removeLast(feed.count - 5) }
+        let id = f.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.feed.removeAll { $0.id == id } }
+    }
+
+    private func sayHello() {
+        guard let m = me else { return }
+        send(NetMsg(t: "hello", p: m), reliable: true)
+    }
+
+    /// Ranked board (score, then kills). Teams: team totals.
+    var board: [NetPlayer] { players.sorted { $0.score != $1.score ? $0.score > $1.score : $0.kills > $1.kills } }
+    func teamScore(_ t: Int) -> Int { players.filter { $0.team == t }.reduce(0) { $0 + $1.score } }
+}
+
+// MARK: - Multipeer delegates
+
+extension Net39: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
+    func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        DispatchQueue.main.async {
+            switch state {
+            case .connected:
+                self.status = T("Connected", "متصل")
+                self.sayHello()
+                if self.isHost { self.broadcastBoard() }
+            case .notConnected:
+                if !self.isHost && session.connectedPeers.isEmpty && self.kind == .room { self.status = T("Connection lost", "انقطع الاتصال") }
+            default: break
+            }
+        }
+    }
+    func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) { receive(data) }
+    func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
+    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?,
+                    invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        // the joiner sends the room code as context; a full room or a wrong code is declined
+        let ok = context.flatMap { String(data: $0, encoding: .utf8) } == code && (session?.connectedPeers.count ?? 0) < Self.maxPlayers - 1
+        invitationHandler(ok, ok ? session : nil)
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+        guard info?["code"] == code, let s = session else { return }
+        browser.invitePeer(peerID, to: s, withContext: code.data(using: .utf8), timeout: 20)
+        DispatchQueue.main.async { self.status = T("Joining…", "جاري الدخول…") }
+    }
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+}
+
+// MARK: - Game Center delegates
+
+extension Net39: GKMatchmakerViewControllerDelegate, GKMatchDelegate {
+    func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
+        viewController.dismiss(animated: true)
+        if players.count <= 1 { leave() }
+    }
+    func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
+        viewController.dismiss(animated: true)
+        status = T("Game Center could not start the match.", "Game Center ما كدر يبدي الجولة.")
+    }
+    func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
+        viewController.dismiss(animated: true)
+        self.match = match
+        match.delegate = self
+        // the host is the player with the smallest Game Center id (everyone agrees without a server)
+        let ids = (match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]).sorted()
+        isHost = ids.first == GKLocalPlayer.local.gamePlayerID
+        if var m = me { m.host = isHost; me = m; players = [m] }
+        status = T("Connected", "متصل")
+        sayHello()
+    }
+    func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) { receive(data) }
+    func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
+        DispatchQueue.main.async {
+            if state == .connected { self.sayHello(); if self.isHost { self.broadcastBoard() } }
+        }
+    }
+}
+
+/// Receives Game Center friend invites (tap on the invite notification) and opens the lobby on it.
+final class InviteListener: NSObject, GKLocalPlayerListener {
+    static let shared = InviteListener()
+    var profile: () -> Profile = { Profile() }
+    var onInvite: () -> Void = {}
+    func register() { GKLocalPlayer.local.register(self) }
+    func player(_ player: GKPlayer, didAccept invite: GKInvite) {
+        DispatchQueue.main.async {
+            Net39.shared.accept(invite, self.profile())
+            self.onInvite()
+        }
+    }
+}

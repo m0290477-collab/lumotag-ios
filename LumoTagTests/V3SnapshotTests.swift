@@ -180,6 +180,41 @@ final class V3SnapshotTests: XCTestCase {
             shoot("26_hud_scope", lang, rich) {
                 MatchView(mode: .waves, preview: true, weapon: Catalog.weapon("lance"), skin: Catalog.skin("solar"), startPhase: .playing)
             }
+            // build 39
+            rich.update { p in
+                p.xp = Progression.xpToReach(57) + 4_000
+                p.ownedWeapons += ["storm@2", "lance@3", "vex@1"]
+                p.cos += ["card.18", "card.16"]
+                p.worn["card"] = "card.18"
+                p.x.seasonXP = 7_300
+                p.x.seasonFree = [1, 2, 3]
+                p.x.winsTotal = 5
+                p.x.seconds = 3 * 3_600 + 1_200
+                p.logPurchase("weapon:storm@2", 43_200)
+                p.logPurchase("card.16", 14_000)
+                p.history = [MatchRecord(mode: "waves", score: 2_450, kills: 22, accuracy: 86, wave: 7, victory: false, date: Date().timeIntervalSince1970 - 600, seconds: 312, won: true),
+                             MatchRecord(mode: "sniperDuel", score: 1_500, kills: 15, accuracy: 74, wave: 3, victory: true, date: Date().timeIntervalSince1970 - 7_200, seconds: 141, won: true),
+                             MatchRecord(mode: "timeAttack", score: 2_100, kills: 18, accuracy: 61, wave: 4, victory: true, date: Date().timeIntervalSince1970 - 90_000, seconds: 90, won: false)]
+            }
+            for gr in GameMode.Group.allCases { shoot("30_modes_" + gr.rawValue, lang, rich) { ModesView(group: gr) } }
+            shoot("31_items", lang, rich) { MyItemsView() }
+            shoot("32_season", lang, rich) { SeasonView() }
+            shoot("33_lobby", lang, rich) { LobbyView() }
+            shoot("34_mini_profile", lang, rich) {
+                ZStack {
+                    Color(hex: 0x0B0F13)
+                    MiniProfileView(player: NetPlayer(id: "482913377", name: "Molierdawood", level: 57, league: 4, flag: "flag.IQ", card: "card.18",
+                                                      avatar: "avatar.4", weapon: "lance@3", lifetimeKills: 1_284, hours: 3.3), onClose: {})
+                }
+            }
+            shoot("35_profile39", lang, rich) { ProfileView() }
+            shoot("36_emblems", lang, rich) {
+                HStack(spacing: 18) { ForEach([1, 30, 80, 160, 260, 380, 480], id: \.self) { l in VStack { KillEmblemView(look: KillEmblem.look(l)); Text("LV \(l)").foregroundStyle(.white) } } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(hex: 0x0B0F13))
+            }
+            shoot("37_crates39", lang, rich) { StoreView(tab: .crates) }
+            shoot("38_armory39", lang, rich) { ArmoryView() }
+            shoot("39_results39", lang, rich) { ResultsView() }
         }
     }
 }

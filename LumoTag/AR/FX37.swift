@@ -112,11 +112,13 @@ final class FX37 {
     }
 
     /// Bright core + glow sleeve (+ zig-zag for the arc gun), tapered as it fades.
+    /// Build 39: tier weapons draw thicker, longer-lasting beams (Tiers.fxScale).
+    var beamScale: Float = 1
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color c: SIMD3<Float>, style: BeamStyle) {
         let d = b - a
         let len = simd_length(d)
         guard len > 0.01 else { return }
-        let width: Float, life: Float
+        var width: Float, life: Float
         switch style {
         case .rail: width = 0.012; life = 0.16
         case .pulse: width = 0.02; life = 0.07
@@ -125,6 +127,8 @@ final class FX37 {
         case .rapid: width = 0.012; life = 0.06
         default: width = 0.018; life = 0.08
         }
+        width *= beamScale
+        life *= min(1.5, 0.8 + beamScale * 0.2)
         let coreC = c * 0.35 + SIMD3<Float>(repeating: 0.65)
         if style == .arc {
             // lightning: 5 jittered segments

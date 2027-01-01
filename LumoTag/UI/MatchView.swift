@@ -43,12 +43,15 @@ struct MatchView: View {
     @State private var caption: String?
     /// First-match tutorial: 0 fire, 1 dodge, 2 zoom, 3 done (-1 = not shown).
     @State private var tut = -1
+    @State private var emblems: [EmblemPop] = []
+    @State private var mini: NetPlayer?
 
-    init(mode: GameMode, preview: Bool = false, weapon: Weapon? = nil, skin: Skin? = nil, startPhase: Phase = .gate) {
+    init(mode: GameMode, preview: Bool = false, weapon: Weapon? = nil, skin: Skin? = nil, startPhase: Phase = .gate, level: Int = 1) {
         self.mode = mode
         self.preview = preview
-        let w = weapon ?? Catalog.weapon("vex")
-        _arena = StateObject(wrappedValue: Arena(mode: mode, weapon: w, skin: skin ?? Catalog.skin(w.defaultSkin)))
+        let w = MatchLogic.forcedWeapon(mode) ?? weapon ?? Catalog.weapon("vex")
+        let sk = MatchLogic.forcedWeapon(mode) != nil ? Catalog.skin(w.defaultSkin) : (skin ?? Catalog.skin(w.defaultSkin))
+        _arena = StateObject(wrappedValue: Arena(mode: mode, weapon: w, skin: sk, level: level))
         _phase = State(initialValue: startPhase)
     }
 
@@ -72,6 +75,13 @@ struct MatchView: View {
                 .clipped()
                 if aiming && arena.logic.weapon.scoped && phase == .playing {
                     ScopeOverlay(range: arena.range, tint: arena.logic.weapon.beamColor).transition(.opacity)
+                }
+                if aiming && !arena.logic.weapon.scoped && phase == .playing {
+                    // build 39: a sight dot on the crosshair while aiming (the crosshair itself stays visible)
+                    ADSDot(tint: arena.logic.weapon.beamColor).position(x: g.size.width / 2, y: g.size.height / 2).allowsHitTesting(false)
+                }
+                ForEach(emblems) { e in
+                    KillEmblemView(look: KillEmblem.look(store.profile.level), points: e.points).position(e.point).allowsHitTesting(false)
                 }
                 if phase != .gate && phase != .noCamera {
                     MatchHUD(hud: arena.hud, mode: mode, settings: s, tags: preview ? PreviewDrones.tags(g.size) : arena.tags,
@@ -110,6 +120,15 @@ struct MatchView: View {
                         TutorialBanner(step: tut) { endTutorial() }
                             .position(x: g.size.width / 2, y: g.size.height * 0.2)
                     }
+                    if Net39.shared.active {
+                        PartyBoard { mini = $0 }
+                            .frame(width: 170, alignment: .trailing)
+                            .position(x: g.size.width - 100, y: g.size.height * 0.36)
+                    }
+                    if let m = mini {
+                        MiniProfileView(player: m, blocked: store.profile.x.blocked.contains(m.id), isMe: m.id == store.profile.x.playerID,
+                                        onClose: { mini = nil }) { store.block(m.id); Net39.shared.blocked.insert(m.id); mini = nil }
+                    }
                     if s.showFPS {
                         Text("\(arena.fps) FPS").font(Theme.number(11)).foregroundStyle(Theme.text.opacity(0.8))
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Color.black.opacity(0.45)))
@@ -133,7 +152,7 @@ struct MatchView: View {
         .ignoresSafeArea()
         .statusBarHidden(true)
         .onAppear(perform: start)
-        .onDisappear { arena.stop() }
+        .onDisappear { arena.stop(); SFX.shared.inMatch = false }
         .onChange(of: scenePhase) { _, p in
             // backgrounded, a call, Control Center: stop the match where it is
             if p != .active { pauseForSystem() }
@@ -166,7 +185,13 @@ struct MatchView: View {
         if let w2 = p.ownedWeapons.reversed().first(where: { $0 != p.equippedWeapon.id }) {
             arena.secondary = (Catalog.weapon(w2), Catalog.skin(p.skin(for: w2)))
         }
-        arena.onKill = { pt, pts in addFloater(Floater(point: CGPoint(x: pt.x, y: pt.y - 26), text: "+\(pts)")) }
+        arena.onKill = { pt, pts in
+            addFloater(Floater(point: CGPoint(x: pt.x, y: pt.y - 26), text: "+\(pts)"))
+            let e = EmblemPop(point: CGPoint(x: pt.x, y: pt.y - 70), points: pts)
+            emblems.append(e)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { emblems.removeAll { $0.id == e.id } }
+            Net39.shared.localKill(points: pts)
+        }
         arena.onHit = { e in
             markerID += 1
             marker = e
@@ -232,14 +257,14 @@ struct MatchView: View {
                     phase = .playing
                     arena.begin()
                     if !store.profile.tutorialSeen { tut = 0 }
-                    if store.profile.settings.musicInMatch { SFX.shared.playMusic(mode == .bossRush ? "music_boss" : "music_match") }
+                    if store.profile.settings.musicInMatch { SFX.shared.inMatch = true; SFX.shared.playMusic("music_menu") }
                     Haptics.shared.reward()
                 }
             }
         }
     }
 
-    private var zoomNow: CGFloat { aiming ? CGFloat(arena.logic.weapon.zoom) : 1 }
+    private var zoomNow: CGFloat { aiming ? CGFloat(Arena.zoom(for: arena.logic.weapon)) : 1 }
 
     private func setAim(_ on: Bool) {
         let v = on && phase == .playing
@@ -295,6 +320,7 @@ struct MatchView: View {
         app.lastLP = store.afterMatch(r, weekend: app.weekendRun && mode == .timeAttack)
         app.weekendRun = false
         if rec.newBest, let v = r.rankValue { GameCenter.shared.submit(v, mode: r.mode) }
+        Net39.shared.localFinished(score: r.score, kills: r.kills)
         DispatchQueue.main.async { arena.stop() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { app.go(r.ranked || r.score > 0 ? .results : .home) }
     }
@@ -303,7 +329,7 @@ struct MatchView: View {
 /// Wraps MatchView so the real equipped weapon/skin reach the Arena (StateObject is built once from init values).
 extension MatchView {
     init(mode: GameMode, store: ProfileStore) {
-        self.init(mode: mode, weapon: store.profile.equippedWeapon, skin: Catalog.skin(store.profile.equippedSkin))
+        self.init(mode: mode, weapon: store.profile.equippedWeapon, skin: Catalog.skin(store.profile.equippedSkin), level: store.profile.level)
     }
 }
 
@@ -555,7 +581,8 @@ struct ScorePill: View {
                 .background(Capsule().fill(Theme.tealDeep.opacity(0.45)))
                 .overlay(Capsule().stroke(Theme.teal.opacity(0.7), lineWidth: 1))
             if !minimal {
-                Text(mode == .waves ? T("WAVE ", "موجة ") + "\(hud.wave)" : hud.timeText)
+                Text(hud.objective.isEmpty ? (mode == .waves ? T("WAVE ", "موجة ") + "\(hud.wave)" : hud.timeText)
+                     : (hud.timed ? hud.timeText + "  ·  " + hud.objective : hud.objective))
                     .font(Theme.number(14)).foregroundStyle(Theme.text.opacity(0.9))
                     .padding(.horizontal, 12).padding(.vertical, 2)
                     .background(Capsule().fill(Color.black.opacity(0.35)))
@@ -911,5 +938,51 @@ struct PreviewDrones: View {
             FloatText(text: "+100").position(x: size.width * 0.74, y: size.height * 0.32)
             FloatText(text: "71", color: Theme.amberHot, small: true).position(x: size.width * 0.66, y: size.height * 0.38)
         }
+    }
+}
+
+
+// MARK: - Build 39: sight dot + kill emblem
+
+struct EmblemPop: Identifiable { let id = UUID(); let point: CGPoint; let points: Int }
+
+struct ADSDot: View {
+    let tint: Color
+    var body: some View {
+        ZStack {
+            Circle().stroke(tint.opacity(0.85), lineWidth: 1.5).frame(width: 22, height: 22)
+            Circle().fill(Color.red).frame(width: 5, height: 5).shadow(color: .red, radius: 3)
+        }
+    }
+}
+
+/// The animated kill badge (owner 15:36 PST): its design grows with the player's level band (colour, emblem, rings,
+/// spikes from band 11). Also shown in the friends kill feed.
+struct KillEmblemView: View {
+    let look: KillEmblem.Look
+    var points: Int = 0
+    var size: CGFloat = 54
+    @State private var go = false
+    var body: some View {
+        ZStack {
+            if look.spikes {
+                ForEach(0..<8, id: \.self) { i in
+                    Capsule().fill(look.band.color.opacity(0.85)).frame(width: 3, height: size * 0.32)
+                        .offset(y: -size * 0.55).rotationEffect(.degrees(Double(i) * 45 + (go ? 22 : 0)))
+                }
+            }
+            ForEach(0..<look.rings, id: \.self) { r in
+                Circle().stroke(r == 0 ? look.band.color : look.band.color2, lineWidth: r == 0 ? 3 : 1.5)
+                    .frame(width: size + CGFloat(r) * 10, height: size + CGFloat(r) * 10)
+                    .opacity(go ? 1 - Double(r) * 0.25 : 0)
+            }
+            Circle().fill(look.band.gradient).frame(width: size * 0.78, height: size * 0.78)
+            Image(systemName: look.symbol).font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.5), radius: 2)
+        }
+        .scaleEffect(go ? 1 : 0.4)
+        .opacity(go ? 1 : 0)
+        .onAppear { withAnimation(.spring(response: 0.32, dampingFraction: 0.55)) { go = true } }
+        .accessibilityLabel(T("Kill emblem", "شارة التدمير") + " " + look.band.name)
     }
 }

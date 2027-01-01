@@ -24,7 +24,8 @@ struct ArmoryView: View {
     @State private var fireTick = 0
     @State private var beamShot = false
 
-    private var weapon: Weapon { Catalog.weapons[max(0, min(Catalog.weapons.count - 1, index))] }
+    private var list: [Weapon] { Tiers.armory(store.profile) }
+    private var weapon: Weapon { list[max(0, min(list.count - 1, index))] }
 
     init(page: ArmoryPage = .weapons) { _page = State(initialValue: page) }
 
@@ -63,7 +64,7 @@ struct ArmoryView: View {
             }
         }
         .onAppear {
-            index = Catalog.weapons.firstIndex { $0.id == store.profile.equippedWeapon.id } ?? 0
+            index = list.firstIndex { $0.id == store.profile.equippedWeapon.id } ?? 0
             skin = store.profile.equippedSkin
         }
         .accessibilityIdentifier("screen.armory")
@@ -78,7 +79,7 @@ struct ArmoryView: View {
             // weapon list
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 6) {
-                    ForEach(Array(Catalog.weapons.enumerated()), id: \.element.id) { i, x in
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, x in
                         Button {
                             Haptics.shared.tick()
                             withAnimation(.spring(duration: 0.3)) { index = i; skin = store.profile.skin(for: x.id) }
@@ -110,15 +111,19 @@ struct ArmoryView: View {
                         RarityTag(r: w.rarity)
                         Text(w.styleName).font(Theme.label(10, .semibold)).foregroundStyle(Theme.dim).lineLimit(1)
                     }
+                    // build 39 (owner: description clipped in the stats panel): the description sits under the name
+                    Text(w.desc).font(Theme.label(10.5)).foregroundStyle(Theme.text.opacity(0.85)).lineLimit(2).minimumScaleFactor(0.75)
+                        .multilineTextAlignment(.center).frame(maxWidth: size.width * 0.42)
                 }
                 ZStack {
                     Ellipse().fill(RadialGradient(colors: [w.rarity.color.opacity(0.45), .clear], center: .center, startRadius: 0, endRadius: 160))
                         .frame(height: 46).offset(y: h * 0.2)
                     Ellipse().stroke(w.rarity.color.opacity(0.6), lineWidth: 1.5).frame(width: size.width * 0.3, height: 26).offset(y: h * 0.2)
                     WeaponStage(weapon: w, skin: skin, fireTick: fireTick)
-                    if beamShot {
-                        BeamPreview(core: .white, glow: w.beamColor).frame(height: 40).offset(x: -size.width * 0.16, y: -h * 0.02)
-                            .transition(.opacity)
+                    if beamShot && WeaponStage.twoD {
+                        BeamPreview(core: .white, glow: w.beamColor).frame(width: size.width * 0.2, height: 30).rotationEffect(.degrees(8))
+                            .scaleEffect(x: -1, y: 1).offset(x: -size.width * 0.2, y: -h * 0.02)
+                            .transition(.opacity).allowsHitTesting(false)
                     }
                     // equipped extras on the stand: charm and flag
                     HStack(spacing: 8) {
@@ -181,7 +186,6 @@ struct ArmoryView: View {
         GlassPanel(tint: Theme.teal) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(w.desc).font(Theme.label(11)).foregroundStyle(Theme.text.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                     statRow(T("Damage", "الضرر"), "\(w.damage)", w.power)
                     statRow(T("Fire rate", "سرعة الرمي"), String(format: "%.1f/s", w.fireRate), w.speed)
                     statRow(w.overheats ? T("Shots to overheat", "طلقات لحد السخونة") : T("Cell", "الخلية"), "\(w.magazine)", min(100, w.magazine * 100 / 40))
@@ -301,6 +305,7 @@ struct WeaponStage: View {
         return false
         #endif
     }
+    static var twoD: Bool { simulator || SnapshotEnv.active }
     var body: some View {
         if Self.simulator || SnapshotEnv.active {
             WeaponHero(weapon: weapon.id, skin: skin, glow: weapon.rarity.color)
@@ -322,6 +327,10 @@ final class StageCoordinator: NSObject {
     var kick: Float = 0
     var lastTick = 0
     var sub: Cancellable?
+    var beam: ModelEntity?
+    var muzzle: SIMD3<Float> = .zero
+    private var beamLeft: Float = 0
+    func fire() { kick = 1; beamLeft = 0.14; dragging = false; yaw = 0; pitch = 0 }
 
     func load(_ w: Weapon, _ s: String) {
         let k = w.id + "." + s
@@ -336,20 +345,40 @@ final class StageCoordinator: NSObject {
         let longest = max(ext.x, max(ext.y, ext.z))
         let h = Entity()
         let e1 = built.0
-        e1.position = -center
+        // build 39 (owner IMG_0339: pistols stood upright): the barrel (grip -> muzzle) is turned to lie along -Z,
+        // so every weapon lies flat with its muzzle forward on the stand
+        var d = m.muzzle - m.grip
+        d.y = 0.15 * d.y
+        let dir = simd_length(d) > 0.01 ? simd_normalize(d) : SIMD3<Float>(0, 0, -1)
+        let q = simd_quatf(from: dir, to: [0, 0, -1])
+        e1.orientation = q
+        e1.position = -q.act(center)
         h.addChild(e1)
         if w.style == .dual, let b2 = Models.entity("w_" + w.model, skin: Catalog.skin(s)) {
             let e2 = b2.0
-            e2.position = -center + SIMD3<Float>(0.09, -0.04, 0.05)
+            e2.orientation = q
+            e2.position = -q.act(center) + SIMD3<Float>(0.16, -0.03, 0.08)
             h.addChild(e2)
         }
         h.scale = SIMD3<Float>(repeating: 1.25 / max(0.05, longest))
         pivot.addChild(h)
         holder = h
+        muzzle = q.act(m.muzzle - center)
+        // the test-fire beam: a thin glowing bar from the muzzle along the barrel (shown for a moment per shot)
+        var bm = UnlitMaterial(color: UIColor(red: CGFloat(w.beam.x), green: CGFloat(w.beam.y), blue: CGFloat(w.beam.z), alpha: 1))
+        bm.blending = .transparent(opacity: .init(floatLiteral: 0.9))
+        let b = ModelEntity(mesh: .generateBox(size: [0.012, 0.012, 1.6]), materials: [bm])
+        b.position = muzzle + SIMD3<Float>(0, 0, -0.8)
+        b.isEnabled = false
+        h.addChild(b)
+        beam = b
     }
 
     func tick(_ dt: Float) {
-        if !dragging { yaw += dt * 0.45; pitch *= max(0, 1 - dt * 2) }
+        beamLeft = max(0, beamLeft - dt)
+        beam?.isEnabled = beamLeft > 0
+        // side view while test firing (muzzle to the left, barrel flat), slow turn otherwise
+        if !dragging && kick <= 0 && beamLeft <= 0 { yaw += dt * 0.45; pitch *= max(0, 1 - dt * 2) }
         kick = max(0, kick - dt * 5)
         pivot.orientation = simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: .pi / 2 + yaw, axis: [0, 1, 0])
         holder?.position = SIMD3<Float>(0, 0.015 * kick, 0.07 * kick)
@@ -410,7 +439,7 @@ struct WeaponStage3D: UIViewRepresentable {
     func updateUIView(_ v: ARView, context: Context) {
         let c = context.coordinator
         c.load(weapon, skin)
-        if fireTick != c.lastTick { c.lastTick = fireTick; c.kick = 1 }
+        if fireTick != c.lastTick { c.lastTick = fireTick; c.fire() }
     }
 
     static func dismantleUIView(_ v: ARView, coordinator: StageCoordinator) {
@@ -482,7 +511,7 @@ struct InventoryView: View {
                 LazyVGrid(columns: cols, spacing: 8) {
                     switch cat {
                     case .weapons:
-                        ForEach(Catalog.weapons.filter { p.owns(weapon: $0.id) }) { w in
+                        ForEach(Tiers.armory(p).filter { p.owns(weapon: $0.id) }) { w in
                             weaponCell(w, p)
                         }
                     case .skins:
@@ -506,7 +535,7 @@ struct InventoryView: View {
 
     private func count(_ c: InvCat, _ p: Profile) -> Int {
         switch c {
-        case .weapons: return Catalog.weapons.filter { p.owns(weapon: $0.id) }.count
+        case .weapons: return Tiers.armory(p).filter { p.owns(weapon: $0.id) }.count
         case .skins: return skinKeys(p).count
         case .cos(let x): return Cosmetics.list(x).filter { p.ownsCos($0.id) }.count
         }
@@ -515,7 +544,7 @@ struct InventoryView: View {
     /// "weapon.skin" for every skin the player owns (the default skin of each owned weapon included).
     private func skinKeys(_ p: Profile) -> [String] {
         var out: [String] = []
-        for w in Catalog.weapons where p.owns(weapon: w.id) {
+        for w in Tiers.armory(p) where p.owns(weapon: w.id) {
             for s in Catalog.skins where p.owns(skin: s.id, of: w.id) { out.append(Catalog.skinKey(w.id, s.id)) }
         }
         return out

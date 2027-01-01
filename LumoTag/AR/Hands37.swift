@@ -321,6 +321,7 @@ final class Viewmodel37 {
     /// is scaled back by 1 / zoom to keep its size).
     var ads: Float = 0
     var zoom: Float = 1
+    static let hipScale: Float = 0.84
     /// True when the skinned (real) arms are in use.
     var skeletal: Bool { arms != nil }
     /// Alternating barrel for the dual pistols.
@@ -576,20 +577,25 @@ final class Viewmodel37 {
         rot = rot * simd_quatf(angle: -0.35 * sprint, axis: [0, 1, 0]) * simd_quatf(angle: 0.25 * sprint, axis: [0, 0, 1])
         // overheated: the gun dips and shakes a little
         if overheated { pos.y -= 0.01; rot = rot * simd_quatf(angle: sin(t * 40) * 0.01, axis: [0, 0, 1]) }
-        // aim down sights: the gun comes toward the middle and up a little
-        pos += SIMD3<Float>(-0.075, 0.04, 0.06) * ads
+        // build 39 aim down sights (owner: the gun blew up over the screen): the gun moves toward the sight line in the
+        // middle and AWAY from the eye, and gets smaller, instead of coming closer
+        pos += SIMD3<Float>(-0.055, 0.018, -0.07) * ads
         // switch: drop out of view and come back
         let s = Hands37.switchDrop(switchU)
         pos += SIMD3<Float>(0.02 * s, -0.22 * s, 0.05 * s)
         rot = rot * simd_quatf(angle: -0.7 * s, axis: [1, 0, 0])
         root.position = pos
         root.orientation = rot
+        // the SwiftUI zoom enlarges the picture around the screen centre; shrinking x/y (not z) in camera space cancels
+        // that exactly for the gun, so it never grows with the zoom (a uniform scale around the eye changes nothing)
         let zc: Float = 1 / max(1, 1 + (zoom - 1) * ads)
-        root.scale = SIMD3<Float>(repeating: zc)
+        root.scale = SIMD3<Float>(zc, zc, 1)
         // a scoped weapon disappears behind the scope picture while aiming
         root.isEnabled = !(weapon.scoped && ads > 0.6)
-        place.scale = basePlace.scale * size
-        if let p2 = place2 { p2.scale = basePlace2.scale * size }
+        // build 39 (owner: weapon + hands smaller and farther): 0.84 of build 38 at the hip, 0.7 while aiming
+        let k39: Float = Self.hipScale * (1 - 0.17 * ads)
+        place.scale = basePlace.scale * size * k39
+        if let p2 = place2 { p2.scale = basePlace2.scale * size * k39 }
         // static support hand choreography (only without the skinned arms)
         if arms == nil, let hl = handL {
             let (off, roll) = Hands37.supportOffset(hold, reload)

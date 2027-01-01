@@ -79,14 +79,14 @@ struct Mission: Identifiable, Equatable {
 
 enum Missions {
     static let pool: [Mission] = [
-        Mission(id: "kills", goal: 30, sparks: 250, xp: 300),
-        Mission(id: "matches", goal: 3, sparks: 200, xp: 250),
-        Mission(id: "hits", goal: 60, sparks: 220, xp: 250),
-        Mission(id: "wave", goal: 6, sparks: 300, xp: 350),
-        Mission(id: "score", goal: 2_500, sparks: 300, xp: 350),
-        Mission(id: "boss", goal: 1, sparks: 350, xp: 400),
-        Mission(id: "accuracy", goal: 70, sparks: 250, xp: 300),
-        Mission(id: "timeattack", goal: 2, sparks: 200, xp: 250),
+        Mission(id: "kills", goal: 30, sparks: 250, xp: 50),
+        Mission(id: "matches", goal: 3, sparks: 200, xp: 41),
+        Mission(id: "hits", goal: 60, sparks: 220, xp: 41),
+        Mission(id: "wave", goal: 6, sparks: 300, xp: 58),
+        Mission(id: "score", goal: 2_500, sparks: 300, xp: 58),
+        Mission(id: "boss", goal: 1, sparks: 350, xp: 66),
+        Mission(id: "accuracy", goal: 70, sparks: 250, xp: 50),
+        Mission(id: "timeattack", goal: 2, sparks: 200, xp: 41),
     ]
     static func mission(_ id: String) -> Mission? { pool.first { $0.id == id } }
 

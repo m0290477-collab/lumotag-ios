@@ -106,12 +106,17 @@ struct CrystalIcon: View {
 
 struct CurrencyChip: View {
     let amount: Int
+    /// Build 39 (owner: tapping the Sparks balance anywhere opens the Sparks packs). Set once by RootView.
+    static var onTap: (() -> Void)?
     var body: some View {
         HStack(spacing: 8) {
             CrystalIcon(size: 26)
             Text(amount.grouped).font(Theme.number(20)).foregroundStyle(Theme.text)
                 .contentTransition(.numericText())
+            Image(systemName: "plus.circle.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.amberHot)
         }
+        .contentShape(Rectangle())
+        .onTapGesture { Haptics.shared.ui(); Self.onTap?() }
         .padding(.horizontal, 14).padding(.vertical, 7)
         .background(Plate(cut: 9, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: false, cutBottomLeading: false).fill(Color.black.opacity(0.55)))
         .overlay(Plate(cut: 9).stroke(Theme.steel.opacity(0.35), lineWidth: 1))

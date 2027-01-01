@@ -76,13 +76,14 @@ struct SignInView: View {
                     VStack(spacing: 16) {
                         Spacer()
                         if Flags.appleSignIn {
-                            GlassButton(title: T("Sign in with Apple", "تسجيل الدخول عبر Apple"), tint: .white, icon: "apple.logo") { guest() }
+                            GlassButton(title: T("Sign in with Apple", "تسجيل الدخول عبر Apple"), tint: .white, icon: "apple.logo") { apple() }
+                                .accessibilityIdentifier("signin.apple")
                         }
                         GlassButton(title: gc.state == .signingIn ? T("Connecting…", "جاري الاتصال…") : "Game Center", tint: Theme.teal, icon: "gamecontroller.fill") { gameCenter() }
                             .accessibilityIdentifier("signin.gamecenter")
                         GlassButton(title: T("Play as Guest", "العب كضيف"), tint: Theme.steel, icon: "person.fill") { guest() }
                             .accessibilityIdentifier("signin.guest")
-                        Text(T("Game Center keeps your ranks and bests on every device.", "Game Center يحفظ ترتيبك وأرقامك على كل أجهزتك."))
+                        Text(T("Your Apple ID keeps your progress, Sparks and items in iCloud. Game Center keeps your ranks.", "Apple ID يحفظ تقدمك وشراراتك وأغراضك على iCloud. Game Center يحفظ ترتيبك."))
                             .font(Theme.label(12)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
                         Spacer().frame(height: g.size.height * 0.04)
                     }
@@ -104,6 +105,13 @@ struct SignInView: View {
             app.go(.home)
         }
         GameCenter.shared.signIn(interactive: true)
+    }
+
+    private func apple() {
+        store.signInWithApple { ok in
+            if ok { app.say(T("Signed in. Your progress is saved to your Apple ID (iCloud).", "تم الدخول. تقدمك محفوظ على Apple ID (iCloud).")); app.go(.home) }
+            else { app.say(T("Sign in with Apple did not finish. You can try again or play as a guest.", "ما كمل الدخول عبر Apple. جرّب مرة ثانية أو العب كضيف.")) }
+        }
     }
 
     private func guest() {
@@ -162,16 +170,18 @@ struct HomeView: View {
                     }
                     Spacer()
                     HStack(alignment: .center) {
-                        HStack(alignment: .top, spacing: 6) {
+                        HStack(alignment: .top, spacing: 4) {
                             IconTile(icon: "wrench.and.screwdriver.fill", title: T("Armory", "الأسلحة")) { app.go(.armory) }
                             IconTile(icon: "cart.fill", title: T("Store", "المتجر")) { app.go(.store) }
-                            IconTile(icon: "shippingbox.fill", title: T("Crates", "الصناديق")) { app.storeTab = StoreTab.crates.rawValue; app.go(.store) }
                             IconTile(icon: "shield.lefthalf.filled", title: T("Leagues", "الدوريات"), badge: League.weekendOpen(Date()) && p.league.tourneyTries == 0) { app.go(.leagues) }
                             IconTile(icon: "trophy.fill", title: T("Ranks", "الترتيب")) { app.go(.ranks) }
                             IconTile(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
+                            IconTile(icon: "flag.checkered", title: T("Season", "الموسم"), badge: Season39.level(p.x.seasonXP) > p.x.seasonFree.count) { app.go(.season) }
+                            IconTile(icon: "tray.full.fill", title: T("My Items", "أغراضي")) { app.go(.items) }
+                            IconTile(icon: "person.3.fill", title: T("Friends", "الأصدقاء")) { app.go(.lobby) }
                         }
                         Spacer()
-                        AmberButton(title: T("PLAY", "العب"), height: 54, minWidth: 190) { app.go(.modes) }
+                        AmberButton(title: T("PLAY", "العب"), height: 54, minWidth: 160) { app.go(.modes) }
                             .accessibilityIdentifier("home.play")
                     }
                 }
@@ -200,6 +210,8 @@ struct ModesView: View {
     @EnvironmentObject var app: AppModel
     @State private var picked: GameMode?
     @State private var appear = false
+    @State private var group: GameMode.Group = .solo
+    init(group: GameMode.Group = .solo) { _group = State(initialValue: group) }
 
     var body: some View {
         GeometryReader { g in
@@ -213,17 +225,34 @@ struct ModesView: View {
                     .padding(8)
                     .ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 14) {
-                    BackButton(title: T("SELECT MODE", "اختر الطور")) { app.go(.home) }
-                    // build 37: only modes that work are shown (no "Soon" cards: Apple 2.1)
-                    let w = min(260, (g.size.width - 40 - 2 * 18) / 3)
-                    let h = min(g.size.height - 110, w * 1.55)
-                    HStack(spacing: 18) {
-                        ForEach(Array(GameMode.playable.enumerated()), id: \.element) { i, m in
-                            PosterCard(mode: m, best: store.profile.bests[m.rawValue], selected: picked == m, width: w, height: h)
-                                .opacity(appear ? 1 : 0)
-                                .offset(y: appear ? 0 : 30)
-                                .animation(.spring(duration: 0.5).delay(Double(i) * 0.05), value: appear)
-                                .onTapGesture { tap(m) }
+                    HStack(spacing: 12) {
+                        BackButton(title: T("SELECT MODE", "اختر الطور")) { app.go(.home) }
+                        Spacer()
+                        // build 39: mode picker tabs (solo / challenges / with friends)
+                        ForEach(GameMode.Group.allCases) { gr in
+                            Button { Haptics.shared.tick(); withAnimation(.easeOut(duration: 0.15)) { group = gr } } label: {
+                                Text(gr.title).font(Theme.label(12, .heavy)).lineLimit(1)
+                                    .foregroundStyle(group == gr ? Color.black : Theme.text)
+                                    .padding(.horizontal, 12).padding(.vertical, 7)
+                                    .background(Capsule().fill(group == gr ? Theme.amberHot : Color.black.opacity(0.5)))
+                            }
+                            .accessibilityIdentifier("modes.tab." + gr.rawValue)
+                        }
+                    }
+                    let list = GameMode.modes(group)
+                    let n = CGFloat(max(3, min(4, list.count)))
+                    let w = min(230, (g.size.width - 40 - (n - 1) * 14) / n)
+                    let h = min(g.size.height - 100, w * 1.5)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(Array(list.enumerated()), id: \.element) { i, m in
+                                PosterCard(mode: m, best: store.profile.bests[m.rawValue], selected: picked == m, width: w, height: h)
+                                    .opacity(appear ? 1 : 0)
+                                    .offset(y: appear ? 0 : 30)
+                                    .animation(.spring(duration: 0.5).delay(Double(i) * 0.05), value: appear)
+                                    .onTapGesture { tap(m) }
+                                    .accessibilityIdentifier("mode." + m.rawValue)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -237,11 +266,7 @@ struct ModesView: View {
     }
 
     private func tap(_ m: GameMode) {
-        guard m.available else {
-            Haptics.shared.tick()
-            app.say(T("Party modes are coming soon.", "أطوار الأصدقاء جاية قريباً."))
-            return
-        }
+        if m.party { Haptics.shared.ui(); app.partyMode = m; app.go(.lobby); return }
         Haptics.shared.ui()
         withAnimation(.easeOut(duration: 0.15)) { picked = m }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { app.go(.match(m)) }
@@ -305,7 +330,7 @@ struct MiniPlayer: View {
                     Text(profile.name).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).lineLimit(1)
                     Text(T("LV ", "مستوى ") + "\(profile.level)").font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot)
                 }
-                LeagueCrest(tier: League.tier(profile.league.lp), size: 16)
+                LeagueCrest(tier: profile.leagueTier, size: 16)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))

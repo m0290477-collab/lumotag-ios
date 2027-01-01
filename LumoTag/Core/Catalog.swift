@@ -5,9 +5,10 @@ enum Rarity: String, Codable, CaseIterable, Comparable {
     case common, rare, epic, legendary, mythic
     var title: String {
         switch self {
-        case .common: return T("COMMON", "عادي")
-        case .rare: return T("RARE", "نادر")
-        case .epic: return T("EPIC", "ملحمي")
+        // build 39 tiers (owner 15:49 PST): Normal < Special < Pro < Legendary < Mythic, each with its own colour
+        case .common: return T("NORMAL", "عادي")
+        case .rare: return T("SPECIAL", "خاص")
+        case .epic: return T("PRO", "برو")
         case .legendary: return T("LEGENDARY", "أسطوري")
         case .mythic: return T("MYTHIC", "خرافي")
         }
@@ -15,8 +16,8 @@ enum Rarity: String, Codable, CaseIterable, Comparable {
     var color: Color {
         switch self {
         case .common: return Color(hex: 0x9FB3BF)
-        case .rare: return Color(hex: 0x3FD8E0)
-        case .epic: return Color(hex: 0xB77CFF)
+        case .rare: return Color(hex: 0x4FD36A)
+        case .epic: return Color(hex: 0x3F9EFF)
         case .legendary: return Color(hex: 0xFFB43C)
         case .mythic: return Color(hex: 0xFF4F7A)
         }
@@ -58,8 +59,10 @@ struct Weapon: Identifiable, Equatable {
     let zoom: Float
     let descEN: String
     let descAR: String
-    /// The 3D model / picture set (every weapon has its own since build 38).
-    var model: String { id }
+    /// The 3D model / picture set (every weapon has its own since build 38; build-39 tier variants "storm@2" use their base).
+    var model: String { Tiers.base(id) }
+    /// Build 39 tier 0 (Normal) ... 4 (Mythic).
+    var tier: Int { Tiers.tier(id) }
     var name: String { T(nameEN, nameAR) }
     var desc: String { T(descEN, descAR) }
     /// Display stats 0...100 (Armory bars).
@@ -69,7 +72,7 @@ struct Weapon: Identifiable, Equatable {
     var fireRate: Double { 1 / interval }
     /// Light aim help cone in degrees (only used when Settings > Controls > Aim help is on; off by default in build 38).
     var assist: Float { style == .rail ? 0.8 : 1.6 }
-    var maxDistance: Float { 6 + Float(range) * 0.08 }
+    var maxDistance: Float { 12 + Float(range) * 0.1 }   // build 39: drones fly at 6-12 m
     /// Splash radius (m) for the cannon, chain jumps for the arc gun.
     var splash: Float { style == .cannon ? 0.9 : 0 }
     var chains: Int { style == .arc ? 2 : 0 }
@@ -139,7 +142,10 @@ enum Catalog {
         Skin(id: "violet", nameEN: "Violet", nameAR: "بنفسجي", price: 14_000, body: [0.20, 0.08, 0.34], bodyMetal: 0.6, bodyRough: 0.25, frame: [0.05, 0.05, 0.06], core: [0.85, 0.35, 1.0], accent: [0.6, 0.4, 1.0]),
         Skin(id: "solar", nameEN: "Solar", nameAR: "شمسي", price: 45_000, body: [0.85, 0.62, 0.22], bodyMetal: 1.0, bodyRough: 0.22, frame: [0.03, 0.03, 0.035], core: [1.0, 0.7, 0.2], accent: [1.0, 0.8, 0.35]),
     ]
-    static func weapon(_ id: String) -> Weapon { weapons.first { $0.id == id } ?? weapons[0] }
+    static func weapon(_ id: String) -> Weapon {
+        if id.contains("@") { return Tiers.variant(id) }
+        return weapons.first { $0.id == id } ?? weapons[0]
+    }
     /// Every weapon has its own model and pictures (build 38).
     static let models = ["vex", "smg", "duals", "storm", "arc", "lance", "cannon", "warden"]
     /// Sparks price of a weapon skin (build 38: by the skin's rarity).
@@ -151,7 +157,29 @@ enum Catalog {
 
 enum GameMode: String, Codable, CaseIterable, Identifiable {
     case waves, timeAttack, bossRush, ffa, teams
+    // build 39: the old game's solo modes are back (owner 15:28 PST), all solo against drones / bots
+    case training, vsBots, survival, ladder, zone, core, sniperDuel, oneShot
     var id: String { rawValue }
+
+    /// Mode picker tabs (build 39).
+    enum Group: String, CaseIterable, Identifiable {
+        case solo, challenge, party
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .solo: return T("SOLO", "فردي")
+            case .challenge: return T("CHALLENGES", "تحديات")
+            case .party: return T("WITH FRIENDS", "ويا الأصدقاء")
+            }
+        }
+    }
+    var group: Group {
+        switch self {
+        case .waves, .timeAttack, .bossRush, .survival: return .solo
+        case .ffa, .teams: return .party
+        default: return .challenge
+        }
+    }
     var title: String {
         switch self {
         case .waves: return T("SOLO WAVES", "موجات فردية")
@@ -159,6 +187,14 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .bossRush: return T("BOSS RUSH", "هجوم الزعماء")
         case .ffa: return T("FREE FOR ALL", "الكل ضد الكل")
         case .teams: return T("TEAMS", "فرق")
+        case .training: return T("TRAINING RANGE", "ساحة التدريب")
+        case .vsBots: return T("VS BOTS", "ضد البوتات")
+        case .survival: return T("ROBOT SURVIVAL", "النجاة من الروبوتات")
+        case .ladder: return T("WEAPON LADDER", "سلّم الأسلحة")
+        case .zone: return T("ZONE CONTROL", "السيطرة على المنطقة")
+        case .core: return T("CAPTURE THE CORE", "اسحب النواة")
+        case .sniperDuel: return T("SNIPER DUEL", "مبارزة القنص")
+        case .oneShot: return T("ONE SHOT", "طلقة وحدة")
         }
     }
     var rule: String {
@@ -166,8 +202,16 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .waves: return T("Survive wave after wave of drones.", "صمد موجة ورا موجة من الدرونات.")
         case .timeAttack: return T("90 seconds. Score as much as you can.", "٩٠ ثانية. اجمع أعلى نقاط.")
         case .bossRush: return T("Take down 3 bosses as fast as you can.", "طيّح ٣ زعماء بأسرع وقت.")
-        case .ffa: return T("Play with friends in the same room.", "العب ويا أصدقائك بنفس الغرفة.")
-        case .teams: return T("Team up with friends in the same room.", "سوّوا فرق ويا أصدقائك بنفس الغرفة.")
+        case .ffa: return T("Every player for themselves, in the same room or online with Game Center friends.", "كل لاعب لنفسه، بنفس الغرفة أو أونلاين ويا أصدقاء Game Center.")
+        case .teams: return T("Two teams, in the same room or online with Game Center friends.", "فريقين، بنفس الغرفة أو أونلاين ويا أصدقاء Game Center.")
+        case .training: return T("Practice targets. Drones do not shoot back. 2 minutes.", "أهداف تدريب. الدرونات ما ترمي. دقيقتين.")
+        case .vsBots: return T("Race 3 bots for the highest score in 2 minutes.", "تسابق ٣ بوتات على أعلى نقاط بدقيقتين.")
+        case .survival: return T("Endless drones that never stop coming. How long can you last?", "درونات ما تخلص أبد. شكد تصمد؟")
+        case .ladder: return T("Every 3 kills your weapon changes. Finish all 8 weapons.", "كل ٣ تدميرات يتغير سلاحك. خلّص الثمانية.")
+        case .zone: return T("Drones drain your zone. Keep control above zero for 2 minutes.", "الدرونات تسحب منطقتك. خلي السيطرة فوق الصفر دقيقتين.")
+        case .core: return T("Every kill drops a core. Capture 25 cores in 150 seconds.", "كل تدمير يطيّح نواة. اجمع ٢٥ نواة بـ١٥٠ ثانية.")
+        case .sniperDuel: return T("Sniper laser only. 15 kills before they take you down.", "قناص الليزر بس. ١٥ تدمير قبل لا يطيحوك.")
+        case .oneShot: return T("Every hit destroys, but three hits and you are out.", "كل إصابة تدمّر، بس ثلاث إصابات وتطلع.")
         }
     }
     var poster: String {
@@ -177,6 +221,7 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .bossRush: return "poster_bossrush"
         case .ffa: return "poster_ffa"
         case .teams: return "poster_teams"
+        default: return "poster_" + rawValue
         }
     }
     var tint: Color {
@@ -186,10 +231,19 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .bossRush: return Color(hex: 0xFF5A4E)
         case .ffa: return Color(hex: 0xFFC65A)
         case .teams: return Color(hex: 0x6CB8FF)
+        case .training: return Color(hex: 0x45E6D6)
+        case .vsBots: return Color(hex: 0xFF6F8A)
+        case .survival: return Color(hex: 0xFF4F4F)
+        case .ladder: return Color(hex: 0xFFC94A)
+        case .zone: return Color(hex: 0xA98CFF)
+        case .core: return Color(hex: 0xFF5AA8)
+        case .sniperDuel: return Color(hex: 0x7FFFA0)
+        case .oneShot: return Color(hex: 0xFFE07A)
         }
     }
-    /// Party modes need the multiplayer code, which v3 does not ship yet: their cards are hidden (build 37).
-    var available: Bool { self == .waves || self == .timeAttack || self == .bossRush }
+    /// Every mode is playable in build 39 (party modes open the multiplayer lobby).
+    var available: Bool { true }
+    var party: Bool { self == .ffa || self == .teams }
     /// Game Center leaderboard (existing ids, unchanged).
     var board: String? {
         switch self {
@@ -201,7 +255,11 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
     }
     /// Boss Rush ranks by clear time (centiseconds, lower is better).
     var lowerIsBetter: Bool { self == .bossRush }
-    static var playable: [GameMode] { allCases.filter(\.available) }
+    /// Solo modes shown in the picker (party modes are listed under their own tab).
+    static var playable: [GameMode] { allCases.filter { $0.available && !$0.party } }
+    static func modes(_ g: Group) -> [GameMode] { allCases.filter { $0.group == g } }
+    /// Modes whose best goes on a podium / Ranks.
+    static var ranked: [GameMode] { [.waves, .timeAttack, .bossRush, .survival, .vsBots, .ladder, .zone, .core, .sniperDuel, .oneShot] }
 }
 
 extension Color {

@@ -50,7 +50,7 @@ struct GameSettings: Codable, Equatable {
     // audio
     var master = 1.0
     var musicVolume = 0.6
-    var musicInMatch = true
+    var musicInMatch = false       // build 39: off by default (owner: in-match music very annoying)
     var sfxVolume = 1.0
     var voiceVolume = 1.0
     var hapticStrength = 1.0
@@ -80,6 +80,8 @@ struct GameSettings: Codable, Equatable {
     var hudLayouts: [String: [String: HUDItem]] = [:]
     /// Build 38 marker: saves from before build 38 get aim help switched off once (owner: aim mismatch bug).
     var v38 = true
+    /// Build 39 marker: in-match music switched off once for older saves.
+    var v39 = true
 
     init() {}
     init(from d: Decoder) throws {
@@ -104,6 +106,8 @@ struct GameSettings: Codable, Equatable {
         hudSize = c.v(.hudSize, hudSize); hudOpacity = c.v(.hudOpacity, hudOpacity); hudLayouts = c.v(.hudLayouts, hudLayouts)
         if !c.contains(.v38) { aimHelp = 0 }
         v38 = true
+        if !c.contains(.v39) { musicInMatch = false }
+        v39 = true
     }
 }
 
@@ -149,6 +153,10 @@ struct MatchRecord: Codable, Equatable, Identifiable {
     var wave: Int
     var victory: Bool
     var date: Double
+    /// Build 39: how long the run lasted (s) and whether it counts as a win (MatchResult.isWin). Nil in older saves.
+    var seconds: Double?
+    var won: Bool?
+    var win: Bool { won ?? false }
 }
 
 /// League progress kept on the phone (Game Center boards come later, behind Flags.leaguesGC).
@@ -221,6 +229,8 @@ struct Profile: Codable, Equatable {
     var missions: [String] = []
     var missionProgress: [String: Int] = [:]
     var missionsClaimed: [String] = []
+    // build 39
+    var x = Extras39()
 
     init() {}
 
@@ -242,8 +252,6 @@ struct Profile: Codable, Equatable {
     func ownsCos(_ id: String) -> Bool { Cosmetics.isDefault(id) || id.hasPrefix("flag.") || cos.contains(id) }
     func wearing(_ c: Cosmetic.Cat) -> String? { worn[c.rawValue] }
 
-    var level: Int { 1 + xp / 1_000 }
-    var levelProgress: Double { Double(xp % 1_000) / 1_000 }
 
     func owns(weapon id: String) -> Bool { ownedWeapons.contains(id) }
     func owns(skin: String, of weapon: String) -> Bool {
@@ -260,6 +268,7 @@ struct Profile: Codable, Equatable {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
         case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
         case sparkLog, tutorialSeen, loginDay, loginStreak, missionsDay, missions, missionProgress, missionsClaimed
+        case x
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -299,6 +308,14 @@ struct Profile: Codable, Equatable {
         missions = c.v(.missions, [String]())
         missionProgress = c.v(.missionProgress, [String: Int]())
         missionsClaimed = c.v(.missionsClaimed, [String]())
+        x = c.v(.x, Extras39())
+        if !c.contains(.x) {
+            // build 39 (owner: levels must be earned the hard way): the old easy XP is re-counted on the new curve
+            // from the matches already played, and the old league points are re-earned under the new rules
+            xp = min(xp, Progression.xpToReach(3))
+            league.lp = min(league.lp, 150)
+            x.playerID = Extras39.newPlayerID()
+        }
         // build 38: a save from before the history starts with one line for the balance it already had
         if sparkLog.isEmpty && sparks > 0 {
             sparkLog = [SparkEntry(amount: sparks, source: "start", balance: sparks, date: Date().timeIntervalSince1970, test: false)]
@@ -345,7 +362,10 @@ final class ProfileStore: ObservableObject {
     }
 
     func save() {
-        if let d = try? JSONEncoder().encode(profile) { defaults.set(d, forKey: Self.key) }
+        if let d = try? JSONEncoder().encode(profile) {
+            defaults.set(d, forKey: Self.key)
+            CloudSave.shared.push(d, profile: profile)
+        }
     }
 
     func update(_ change: (inout Profile) -> Void) {
@@ -359,8 +379,8 @@ final class ProfileStore: ObservableObject {
     @discardableResult
     func buyWeapon(_ id: String) -> Bool {
         let w = Catalog.weapon(id)
-        guard !profile.owns(weapon: id), profile.sparks >= w.price else { return false }
-        update { $0.addSparks(-w.price, "weapon"); $0.ownedWeapons.append(id) }
+        guard !profile.owns(weapon: id), w.sellable, w.price > 0 || w.tier == 0, profile.sparks >= w.price, profile.level >= w.unlockLevel else { return false }
+        update { $0.addSparks(-w.price, "weapon"); $0.ownedWeapons.append(id); $0.logPurchase("weapon:" + id, w.price) }
         return true
     }
 
@@ -368,7 +388,7 @@ final class ProfileStore: ObservableObject {
     func buySkin(_ skin: String, for weapon: String) -> Bool {
         let s = Catalog.skin(skin)
         guard profile.owns(weapon: weapon), !profile.owns(skin: skin, of: weapon), profile.sparks >= s.price else { return false }
-        update { $0.addSparks(-s.price, "skin"); $0.ownedSkins.append(Catalog.skinKey(weapon, skin)) }
+        update { $0.addSparks(-s.price, "skin"); $0.ownedSkins.append(Catalog.skinKey(weapon, skin)); $0.logPurchase("skin:" + Catalog.skinKey(weapon, skin), s.price) }
         return true
     }
 
@@ -390,11 +410,16 @@ final class ProfileStore: ObservableObject {
             p.hits += r.hits
             p.kills += r.kills
             p.addSparks(r.sparks, "match")
-            p.xp += r.xp
+            let got = p.gainXP(r.xp)
+            p.x.lastXP = got
+            p.x.seconds += max(0, r.seconds)
+            if r.isWin { p.x.winsTotal += 1 }
             p.bestWave = max(p.bestWave, r.mode == .waves ? r.wave : 0)
             p.history.insert(MatchRecord(mode: r.mode.rawValue, score: r.score, kills: r.kills, accuracy: r.accuracy, wave: r.wave,
-                                         victory: r.victory, date: Date().timeIntervalSince1970), at: 0)
-            if p.history.count > 20 { p.history = Array(p.history.prefix(20)) }
+                                         victory: r.victory, date: Date().timeIntervalSince1970, seconds: r.seconds, won: r.isWin), at: 0)
+            if p.history.count > 30 { p.history = Array(p.history.prefix(30)) }
+            Season39.addProgress(&p, xp: got)
+            Season39.apply(r, to: &p)
             guard r.ranked, let v = r.rankValue else { return }
             let lower = r.mode.lowerIsBetter
             let key = r.mode.rawValue

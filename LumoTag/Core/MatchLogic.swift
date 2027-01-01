@@ -52,18 +52,85 @@ final class MatchLogic {
     private(set) var alive = 0
 
     static let timeAttackLength: Double = 90
+    // build 39 modes
+    /// Drone toughness by the player's level (Progression.difficulty).
+    var difficulty = Progression.difficulty(1)
+    /// Zone Control: 0...100 (drones drain it, kills give some back).
+    private(set) var zone: Double = 100
+    /// Capture the Core: cores collected.
+    private(set) var cores = 0
+    static let coreGoal = 25
+    /// Weapon Ladder: rung 0...7 (weapon index), kills on this rung.
+    private(set) var rung = 0
+    private(set) var rungKills = 0
+    static let rungGoal = 3
+    /// The ladder moved the player to a new weapon (the arena swaps the model and clears this).
+    var ladderChanged = false
+    /// VS Bots: the three rival bots' scores.
+    private(set) var bots: [(name: String, score: Int)] = [("NOVA-7", 0), ("KRAKEN", 0), ("ZEPHYR", 0)]
+    private var botAcc: [Double] = [0, 0, 0]
+    private var botRate: [Double] = [0, 0, 0]
+    static let sniperGoal = 15
     /// Longest cell swap / overheat time of any weapon (every weapon's `reload` is at most this).
     static let reloadTime: Double = 1.1
     static let bossCount = 3
 
-    init(mode: GameMode, weapon: Weapon) {
+    init(mode: GameMode, weapon: Weapon, level: Int = 1) {
         self.mode = mode
-        self.weapon = weapon
-        ammo = weapon.magazine
+        let w = Self.forcedWeapon(mode) ?? weapon
+        self.weapon = w
+        ammo = w.magazine
+        difficulty = Progression.difficulty(level)
         queue = Self.wave(1, mode: mode)
+        // bots score like a player of about the same level (a little random each match)
+        let base = 9.0 + Double(min(level, 200)) * 0.04
+        botRate = [base * Double.random(in: 0.75...1.05), base * Double.random(in: 0.85...1.15), base * Double.random(in: 0.95...1.25)]
     }
 
-    var timeLeft: Double? { mode == .timeAttack ? max(0, Self.timeAttackLength - elapsed) : nil }
+    /// Modes that hand the player a weapon (Sniper Duel: the sniper; Weapon Ladder: the first rung).
+    static func forcedWeapon(_ m: GameMode) -> Weapon? {
+        switch m {
+        case .sniperDuel: return Catalog.weapon("lance")
+        case .ladder: return Catalog.weapon(ladder[0])
+        default: return nil
+        }
+    }
+    static let ladder = ["vex", "duals", "smg", "storm", "arc", "warden", "cannon", "lance"]
+
+    /// Length of a timed mode (nil = no clock).
+    static func length(_ m: GameMode) -> Double? {
+        switch m {
+        case .timeAttack: return timeAttackLength
+        case .training, .vsBots, .zone: return 120
+        case .ffa, .teams: return 180
+        case .core: return 150
+        case .sniperDuel: return 180
+        default: return nil
+        }
+    }
+    var timeLeft: Double? { Self.length(mode).map { max(0, $0 - elapsed) } }
+    /// Drones fire back (not in the Training Range).
+    var dronesShoot: Bool { mode != .training }
+    /// Damage of one drone hit on the player.
+    var hitDamage: Int { mode == .oneShot ? 34 : difficulty.damage }
+    /// Seconds between a drone's shots (x difficulty).
+    var fireFactor: Double { difficulty.fireEvery * (mode == .survival ? 0.85 : 1) }
+    /// Short objective line for the HUD ("" = none).
+    var objective: String {
+        switch mode {
+        case .zone: return T("ZONE ", "المنطقة ") + "\(Int(zone.rounded()))%"
+        case .core: return T("CORES ", "النوى ") + "\(cores)/\(Self.coreGoal)"
+        case .ladder: return T("LADDER ", "السلّم ") + "\(rung + 1)/\(Self.ladder.count) · \(rungKills)/\(Self.rungGoal)"
+        case .sniperDuel: return T("KILLS ", "تدمير ") + "\(kills)/\(Self.sniperGoal)"
+        case .vsBots:
+            let place = 1 + bots.filter { $0.score > score }.count
+            return T("PLACE ", "المركز ") + "\(place)/4"
+        case .survival: return T("TIME ", "الوقت ") + String(format: "%d:%02d", Int(elapsed) / 60, Int(elapsed) % 60)
+        case .training: return T("PRACTICE", "تدريب")
+        case .oneShot: return T("ONE SHOT", "طلقة وحدة")
+        default: return ""
+        }
+    }
     var reloading: Bool { reloadLeft > 0 }
     /// Overheating guns: locked while they cool down from empty.
     var overheated: Bool { weapon.overheats && reloadLeft > 0 }
@@ -76,8 +143,14 @@ final class MatchLogic {
         case .bossRush:
             guard n <= bossCount else { return [] }
             return [.boss(level: n), .scout, .scout]
-        case .timeAttack:
+        case .timeAttack, .training, .vsBots, .zone, .core, .sniperDuel, .ffa, .teams:
             return Array(repeating: .scout, count: 6 + n * 2)
+        case .survival:
+            var list: [Enemy] = Array(repeating: .scout, count: 4 + n * 2)
+            if n % 4 == 0 { list.append(.boss(level: n / 4)) }
+            return list
+        case .ladder:
+            return Array(repeating: .scout, count: 5 + n)
         default:
             var list: [Enemy] = Array(repeating: .scout, count: 2 + n)
             if n % 5 == 0 { list.append(.boss(level: n / 5)) }
@@ -88,8 +161,10 @@ final class MatchLogic {
     /// How many may fly at once.
     var maxAlive: Int {
         switch mode {
-        case .timeAttack: return 4
+        case .timeAttack, .training, .vsBots, .core, .ffa, .teams: return 4
         case .bossRush: return 3
+        case .survival: return min(3 + wave / 2, 7)
+        case .sniperDuel: return 3
         default: return min(2 + wave / 2, 5)
         }
     }
@@ -99,6 +174,12 @@ final class MatchLogic {
         case .scout: return 100
         case .boss(let lv): return 900 + lv * 300
         }
+    }
+    /// Health of a drone in this match (player level scales it; One Shot: one hit always destroys).
+    func health(of e: Enemy) -> Int {
+        if mode == .oneShot { return 1 }
+        if mode == .training { return Self.health(of: e) }
+        return Int((Double(Self.health(of: e)) * difficulty.health).rounded())
     }
     static func points(for e: Enemy) -> Int {
         switch e {
@@ -153,6 +234,25 @@ final class MatchLogic {
         let p = Self.points(for: e)
         score += p
         if case .boss = e { bossesDown += 1 }
+        switch mode {
+        case .zone: zone = min(100, zone + 6)
+        case .core:
+            cores += 1
+            if cores >= Self.coreGoal { finish(victory: true); return p }
+        case .sniperDuel:
+            if kills >= Self.sniperGoal { finish(victory: true); return p }
+        case .ladder:
+            rungKills += 1
+            if rungKills >= Self.rungGoal {
+                rungKills = 0
+                rung += 1
+                if rung >= Self.ladder.count { finish(victory: true); return p }
+                let w = Catalog.weapon(Self.ladder[rung])
+                weapon = w; ammo = w.magazine; reloadLeft = 0; coolAcc = 0; switchLeft = Self.switchTime
+                ladderChanged = true
+            }
+        default: break
+        }
         checkWave()
         return p
     }
@@ -163,14 +263,14 @@ final class MatchLogic {
             finish(victory: true)
             return
         }
-        if mode == .waves { score += 50 * wave }
+        if mode == .waves || mode == .survival { score += 50 * wave }
         wave += 1
         queue = Self.wave(wave, mode: mode)
         if queue.isEmpty { finish(victory: true) }
     }
 
     func damage(_ n: Int) {
-        guard !over else { return }
+        guard !over, mode != .training else { return }
         health = max(0, health - n)
         if health == 0 { finish(victory: false) }
     }
@@ -189,7 +289,25 @@ final class MatchLogic {
             let n = Int(coolAcc)
             if n > 0 { coolAcc -= Double(n); ammo = min(weapon.magazine, ammo + n) }
         }
-        if mode == .timeAttack && elapsed >= Self.timeAttackLength { finish(victory: true) }
+        switch mode {
+        case .zone:
+            zone = max(0, zone - dt * Double(alive) * 1.1)
+            if zone <= 0 { finish(victory: false); return }
+        case .vsBots:
+            for i in bots.indices {
+                botAcc[i] += dt * botRate[i]
+                if botAcc[i] >= 100 { botAcc[i] -= 100; bots[i].score += 100 }
+            }
+        default: break
+        }
+        if let len = Self.length(mode), elapsed >= len {
+            switch mode {
+            case .vsBots: finish(victory: bots.allSatisfy { $0.score < score })
+            case .core: finish(victory: cores >= Self.coreGoal)
+            case .sniperDuel: finish(victory: kills >= Self.sniperGoal)
+            default: finish(victory: true)
+            }
+        }
     }
 
     func leave() {
@@ -205,9 +323,13 @@ final class MatchLogic {
 
     func result() -> MatchResult {
         let base = min(score / 25, 400)
-        let sparks = quit ? 0 : base + (victory ? 50 : 0)
-        let ranked = !quit && (mode != .bossRush || victory)
+        var sparks = quit ? 0 : base + (victory ? 50 : 0)
+        if mode == .training { sparks = sparks / 4 }
+        let ranked = !quit && (mode != .bossRush || victory) && mode != .training
+        let acc = shots == 0 ? 0 : hits * 100 / shots
+        var xp = Progression.matchXP(kills: kills, wave: wave, seconds: elapsed, win: victory, quit: quit, accuracy: acc)
+        if mode == .training { xp /= 4 }
         return MatchResult(mode: mode, score: score, shots: shots, hits: hits, kills: kills, wave: wave, seconds: elapsed,
-                           victory: victory, sparks: sparks, xp: quit ? 0 : score / 5 + kills * 5, ranked: ranked)
+                           victory: victory, sparks: sparks, xp: xp, ranked: ranked)
     }
 }

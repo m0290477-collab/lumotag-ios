@@ -114,7 +114,9 @@ final class SFX {
         }
     }
 
-    private func applyMusicVolume() { music?.volume = 0.35 * musicVolume / 0.6 * master }
+    /// Build 39 (owner: in-match music very annoying): match music plays at a fifth of the menu level.
+    var inMatch = false { didSet { applyMusicVolume() } }
+    private func applyMusicVolume() { music?.volume = 0.35 * musicVolume / 0.6 * master * (inMatch ? 0.2 : 1) }
 
     func playMusic(_ name: String?) {
         guard musicOn, let name else { music?.stop(); musicName = nil; return }

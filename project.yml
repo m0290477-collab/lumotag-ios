@@ -43,6 +43,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
         UIRequiresFullScreen: true
+        NSLocalNetworkUsageDescription: "Babylon AR uses your local network only to play with friends in the same room (no internet server). Nothing else is shared."
+        NSBonjourServices: [_babylon-ar._tcp, _babylon-ar._udp]
         NSCameraUsageDescription: "Babylon AR uses the rear camera only to show your room in augmented reality so drones can fly around you. Everything is processed on this device; nothing is recorded, saved or uploaded."
     settings:
       base:

@@ -78,7 +78,7 @@ struct ResultsView: View {
                                 CountUp(value: Double(r.sparks) * t) { "+\(Int($0))" }.font(Theme.number(26)).foregroundStyle(Theme.text)
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 0) {
-                                    Text("+\(r.xp) XP").font(Theme.label(13, .bold)).foregroundStyle(Theme.teal)
+                                    Text("+\(store.profile.x.lastXP) XP").font(Theme.label(13, .bold)).foregroundStyle(Theme.teal)
                                     if app.lastLP > 0 && store.profile.settings.leagueNotes { Text("+\(app.lastLP) LP").font(Theme.label(12, .bold)).foregroundStyle(Theme.amberHot) }
                                 }
                             }

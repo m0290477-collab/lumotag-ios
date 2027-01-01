@@ -27,7 +27,7 @@ struct SpinOutcome: Equatable {
 }
 
 enum SpinWheel {
-    static let segments: [SpinPrize] = [.sparks(100), .skin, .sparks(50), .xp(250), .sparks(300), .chest(1_000), .sparks(150), .xp(500)]
+    static let segments: [SpinPrize] = [.sparks(100), .skin, .sparks(50), .xp(40), .sparks(300), .chest(1_000), .sparks(150), .xp(80)]
     static let weights: [Double] = [20, 8, 25, 15, 10, 2, 15, 5]
     static var count: Int { segments.count }
     static var oddsLine: String {

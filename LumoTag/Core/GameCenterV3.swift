@@ -84,7 +84,7 @@ final class GameCenter: ObservableObject {
     /// Pushes local bests Game Center does not have yet and pulls better remote bests into the save.
     func syncBests(_ store: ProfileStore) async {
         guard isSignedIn else { return }
-        for mode in GameMode.playable {
+        for mode in GameMode.allCases where mode.board != nil {
             guard let r = await load(mode) else { continue }
             let key = mode.rawValue
             let local = store.profile.bests[key]

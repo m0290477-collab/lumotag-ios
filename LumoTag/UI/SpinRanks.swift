@@ -299,7 +299,7 @@ struct RanksView: View {
                         BackButton(title: T("RANKS", "الترتيب")) { app.go(.home) }
                         Spacer()
                         HStack(spacing: 8) {
-                            ForEach(GameMode.playable) { m in
+                            ForEach(GameMode.allCases.filter { $0.board != nil }) { m in
                                 Button { Haptics.shared.tick(); mode = m; reload() } label: {
                                     Text(m.title).font(Theme.label(13, .bold)).foregroundStyle(mode == m ? .black : Theme.text)
                                         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -314,7 +314,7 @@ struct RanksView: View {
                     // your bests
                     HStack(spacing: 10) {
                         Text(T("YOUR BESTS", "أرقامك")).font(Theme.title(18)).foregroundStyle(Theme.text)
-                        ForEach(GameMode.playable) { m in
+                        ForEach(GameMode.allCases.filter { $0.board != nil }) { m in
                             VStack(spacing: 1) {
                                 Text(m.title).font(Theme.label(10, .bold)).foregroundStyle(m.tint)
                                 Text(p.bests[m.rawValue].map { value($0, m) } ?? "—").font(Theme.number(16)).foregroundStyle(.white)

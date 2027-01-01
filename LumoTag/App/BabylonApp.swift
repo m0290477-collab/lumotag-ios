@@ -4,12 +4,13 @@ enum Screen: Equatable {
     case splash, signIn, home, modes, armory, store, spin, ranks, results
     case onboarding, profile, leagues
     case match(GameMode)
+    // build 39
+    case items, season, lobby
 }
 
-/// Apple sign-in needs the "Sign in with Apple" capability on the App ID, which this build does not have yet.
-/// Flip to true once the capability and entitlement are added.
+/// Build 39: Sign in with Apple is on (capability APPLE_ID_AUTH + iCloud on the App ID, entitlements in the app).
 enum Flags {
-    static let appleSignIn = false
+    static let appleSignIn = true
     /// League tables on Game Center recurring leaderboards: off until the owner OKs creating them in App Store Connect
     /// (babylon.league.weekly / .season / .weekend). The leagues run on the phone until then.
     static let leaguesGC = false
@@ -29,6 +30,8 @@ final class AppModel: ObservableObject {
     var weekendRun = false
     /// Store tab to open (Home tiles jump straight to Crates / Spins).
     var storeTab: String?
+    /// Build 39: party mode picked in Modes (the lobby opens on it).
+    var partyMode: GameMode = .ffa
 
     init(start: Screen = .splash) { screen = start }
 
@@ -64,12 +67,23 @@ struct BabylonApp: App {
 
 enum Boot {
     static func run(_ store: ProfileStore) {
+        // build 39: a newer iCloud copy of the save (reinstall / new phone on the same Apple ID) comes back by itself
+        if CloudSave.shared.restoreIfNewer(into: store) { apply(store.profile.settings) }
+        CloudSave.shared.onRemoteChange = { d in
+            if let p = try? JSONDecoder().decode(Profile.self, from: d), p.matches > store.profile.matches { store.profile = p }
+        }
+        if let u = store.profile.x.appleUser {
+            AppleSignIn.check(u) { ok in if !ok { store.update { $0.x.appleUser = nil; if $0.signIn == .apple { $0.signIn = .guest } } } }
+        }
+        store.update { Season39.roll(&$0); Deals39.markSeen(&$0) }
         apply(store.profile.settings)
         store.rollLeague()
         Task { @MainActor in Shop.shared.start(store: store) }
         Task { @MainActor in await LootRules.shared.check() }
+        InviteListener.shared.profile = { store.profile }
         if store.profile.signIn == .gameCenter {
             GameCenter.shared.onSignedIn = {
+                InviteListener.shared.register()
                 store.update { $0.name = GameCenter.shared.alias }
                 Task { await GameCenter.shared.syncBests(store) }
             }
@@ -115,6 +129,9 @@ struct RootView: View {
                 case .profile: ProfileView()
                 case .leagues: LeaguesView()
                 case .match(let m): MatchView(mode: m, store: store)
+                case .items: MyItemsView()
+                case .season: SeasonView()
+                case .lobby: LobbyView()
                 }
             }
             .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.03)), removal: .opacity))
@@ -129,6 +146,17 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
+        .onAppear {
+            InviteListener.shared.onInvite = { app.go(.lobby) }
+            CurrencyChip.onTap = {
+                app.storeTab = StoreTab.coins.rawValue
+                NotificationCenter.default.post(name: .openSparks, object: nil)
+                if app.screen != .store { app.go(.store) }
+            }
+        }
+        .onReceive(Net39.shared.$startMode) { m in
+            if let m, Net39.shared.active { app.go(.match(m)) }
+        }
         .fullScreenCover(isPresented: $app.showSettings) { SettingsView().environmentObject(store).environmentObject(app) }
         .onChange(of: app.screen) { _, s in
             switch s {

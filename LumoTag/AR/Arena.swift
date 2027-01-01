@@ -33,6 +33,9 @@ struct HUDState: Equatable {
     var weaponName = ""
     var dodgeReady: Double = 1
     var canSwitch = false
+    // build 39
+    var objective = ""
+    var timed = false
 }
 
 /// What the HUD shows when a shot lands.
@@ -154,8 +157,8 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         #endif
     }
 
-    init(mode: GameMode, weapon: Weapon, skin: Skin) {
-        logic = MatchLogic(mode: mode, weapon: weapon)
+    init(mode: GameMode, weapon: Weapon, skin: Skin, level: Int = 1) {
+        logic = MatchLogic(mode: mode, weapon: weapon, level: level)
         self.skin = skin
         current = (weapon, skin)
         vm = Viewmodel37(weapon: weapon)
@@ -199,8 +202,9 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         vm.distance = Float(settings.weaponDistance)
         vm.steady = settings.steadyAim
         vm.sensitivity = Float(settings.sensitivity)
-        vm.zoom = logic.weapon.zoom
+        vm.zoom = Float(Self.zoom(for: logic.weapon))
         vm.load(logic.weapon, skin: skin, glove: gloveTint, simple: Quality.shared.tier == .saver)
+        fx.beamScale = Tiers.fxScale(logic.weapon.tier)
         cam.addChild(vm.root)
         fx.prewarm()
         sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in self?.update(e.deltaTime) }
@@ -209,11 +213,17 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         return v
     }
 
+    /// Camera zoom while aiming (build 39, owner: zoom blurred the picture): rifles and pistols 1.15x (the gun moves to the
+    /// sight line instead), the sniper 2.5x with its scope. The ARKit picture is never more than ~2.5x digitally enlarged.
+    static func zoom(for w: Weapon) -> Double { w.scoped ? 2.5 : 1.15 }
+    private static var sharp = false
     private static func videoFormat(fps: Int, tier: QualityTier) -> ARConfiguration.VideoFormat? {
         let all = ARWorldTrackingConfiguration.supportedVideoFormats.filter { $0.framesPerSecond == fps }
         let wide = all.filter { $0.captureDeviceType == .builtInWideAngleCamera }
         let list = (wide.isEmpty ? all : wide).sorted { $0.imageResolution.width < $1.imageResolution.width }
         let want: CGFloat = tier == .high ? 1920 : 1280
+        // build 39: a scoped weapon zooms, so it gets the largest picture the phone offers at this frame rate
+        if sharp && tier != .saver, let big = list.last, big.imageResolution.width > want { return big }
         return list.first { $0.imageResolution.width >= want } ?? list.last
     }
 
@@ -232,6 +242,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         _ = makeView()
         SFX.shared.preload([logic.weapon.sound, "explosion", "explosion_big", "impact", "drone_shot", "tagged_hit", "empty", "foley_mag_in", "foley_charge"]
                            + (secondary.map { [$0.0.sound] } ?? []))
+        Self.sharp = logic.weapon.scoped || (secondary?.0.scoped ?? false)
         guard let v = arView else { ready = true; tracking = .normal; return }
         // the camera format is chosen once per match (a mid-match change made the picture hitch); hot phones only
         // lose effects live, through the quality tier budgets
@@ -405,6 +416,18 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         hurtCooldown = max(0, hurtCooldown - dt)
         let wasHot = logic.overheated
         logic.tick(dt)
+        if logic.ladderChanged {
+            logic.ladderChanged = false
+            let w = logic.weapon
+            vm.beginSwitch { [weak self] in
+                guard let self else { return }
+                self.vm.zoom = Float(Self.zoom(for: w))
+                self.vm.load(w, skin: Catalog.skin(w.defaultSkin), glove: self.gloveTint, simple: Quality.shared.tier == .saver)
+                self.fx.beamScale = Tiers.fxScale(w.tier)
+            }
+            SFX.shared.preload([w.sound])
+            onCallout?(w.name)
+        }
         if (triggerDown || latch || burstLeft > 0) && logic.canFire(now: now) {
             if settings.fireMode == 0 { if triggerDown || latch { fire() } } else if burstLeft > 0 { burstLeft -= 1; fire() }
             latch = false
@@ -429,8 +452,19 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     private var lastYaw: Float = 0
     private var lastPitch: Float = 0
     private var turnRate = SIMD2<Float>(0, 0)
-    /// Drones are drawn 1.25x (build 38: they read as clear robots at 3-5 m, not dark dots).
-    static let droneScale: Float = 1.25
+    /// Drones are drawn 1.7x (build 39: they fly 6-12 m away, so they are bigger to read as clear robots, not dots).
+    static let droneScale: Float = 1.7
+    /// Build 39 distances: spawn 6-12 m (bosses 8-12 m); they come closer over time but never nearer than `minNear`.
+    static let spawnFar: ClosedRange<Float> = 6.0...12.0
+    static let bossFar: ClosedRange<Float> = 8.0...12.0
+    static let minNear: Float = 4.0
+    /// Distance a drone picks for its next move: a little closer than now (it approaches), never under 4 m.
+    static func nextDistance(current: Float, boss: Bool, u: Float) -> Float {
+        let step = 0.4 + u * 1.6
+        let back = u > 0.8          // sometimes it backs off again
+        let d = back ? current + step : current - step
+        return max(boss ? 5.0 : minNear, min(12, d))
+    }
 
     private func finish() {
         guard playing else { return }
@@ -457,7 +491,9 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         s.overheated = logic.overheated
         s.weaponName = logic.weapon.name
         s.dodgeReady = 1 - dodgeCooldown / Self.dodgeRecharge
-        s.canSwitch = secondary != nil
+        s.canSwitch = secondary != nil && logic.mode != .ladder && logic.mode != .sniperDuel
+        s.objective = logic.objective
+        s.timed = logic.timeLeft != nil
         return s
     }
 
@@ -525,8 +561,9 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     private func fire() {
         let w = logic.weapon
         logic.fired(now: now)
-        SFX.shared.play(w.sound, volume: 0.9)
-        Haptics.shared.shot(heavy: w.kick >= 1.3)
+        SFX.shared.play(w.sound, volume: min(1, 0.85 + Float(w.tier) * 0.05))
+        if w.tier >= 3 { SFX.shared.play("foley_charge", volume: 0.25) }
+        Haptics.shared.shot(heavy: w.kick >= 1.3 || w.tier >= 3)
         vm.fired()
         let (o, dir) = centerRay()
         let helpDeg: Float = [0, 1, 1.6, 2.2][max(0, min(3, settings.aimHelp))] * w.assist
@@ -581,7 +618,8 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         drones[i].flash = 0.12
         let d = drones[i]
         let toward = simd_normalize(cameraPos - p)
-        fx.sparks(at: p + toward * (d.isBoss ? 0.3 : 0.18), count: Quality.shared.sparks, color: hitColor)
+        let tk = Tiers.fxScale(logic.weapon.tier)
+        fx.sparks(at: p + toward * (d.isBoss ? 0.3 : 0.18), count: Int(Float(Quality.shared.sparks) * tk), color: hitColor)
         if d.isBoss { fx.shield(at: p, radius: 0.42, color: [0.3, 0.9, 1]) }
         let pt = arView.flatMap { $0.project(p) } ?? .zero
         // the arc gun jumps to two more drones; the cannon splashes the ones next to it
@@ -596,7 +634,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         }
         if d.hp <= 0 {
             let pts = logic.hit(d.enemy, killed: true)
-            fx.explode(at: p, big: d.isBoss, color: killColor, budget: Quality.shared.sparks)
+            fx.explode(at: p, big: d.isBoss || logic.weapon.tier >= 3, color: killColor, budget: Int(Float(Quality.shared.sparks) * tk))
             SFX.shared.play(d.isBoss ? "explosion_big" : "explosion", volume: d.isBoss ? 1 : 0.8)
             if settings.captions { onCaption?(d.isBoss ? T("[Big explosion]", "[انفجار كبير]") : T("[Explosion]", "[انفجار]")) }
             Haptics.shared.kill()
@@ -630,7 +668,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         ent.scale = SIMD3<Float>(repeating: 0.01)
         world.addChild(ent)
         let rotors = (0..<4).compactMap { ent.findEntity(named: "rotor\($0)") }
-        let hp = MatchLogic.health(of: e)
+        let hp = logic.health(of: e)
         var dr = Drone(id: nextID, entity: ent, enemy: e, hp: hp, maxHP: hp, center: c, target: c, phase: Float.random(in: 0...6.28),
                        orbit: boss ? 0.5 : Float.random(in: 0.25...0.6), speed: boss ? 0.5 : Float.random(in: 0.7...1.3),
                        fireIn: boss ? 2.0 : Double.random(in: 2.2...3.8), born: now, moveIn: Double.random(in: 3...6), rotors: rotors)
@@ -647,7 +685,8 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         if simd_length(flat) < 0.1 { flat = [0, 0, -1] }
         flat = simd_normalize(flat)
         let dir = simd_quatf(angle: Float.random(in: -1.2...1.2), axis: [0, 1, 0]).act(flat)
-        let dist = boss ? Float.random(in: 4.0...5.5) : Float.random(in: 3.0...5.0)
+        // build 39 (owner: "robots far too close"): drones appear 6-12 m away (bosses 8-12 m)
+        let dist = boss ? Float.random(in: Self.bossFar) : Float.random(in: Self.spawnFar)
         var c = cameraPos + dir * dist
         c.y = cameraPos.y + Float.random(in: -0.15...0.45)
         return c
@@ -678,12 +717,18 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                 d.moveIn = Double.random(in: 3...6)
                 var flat = SIMD3<Float>(d.center.x - cameraPos.x, 0, d.center.z - cameraPos.z)
                 if simd_length(flat) < 0.1 { flat = [0, 0, -1] }
-                let dir = simd_quatf(angle: Float.random(in: -0.7...0.7), axis: [0, 1, 0]).act(simd_normalize(flat))
-                var t = cameraPos + dir * Float.random(in: d.isBoss ? 3.8...5.2 : 2.8...5.0)
+                let cur = simd_length(flat)
+                let dir = simd_quatf(angle: Float.random(in: -0.5...0.5), axis: [0, 1, 0]).act(simd_normalize(flat))
+                var t = cameraPos + dir * Self.nextDistance(current: cur, boss: d.isBoss, u: Float.random(in: 0...1))
                 t.y = cameraPos.y + Float.random(in: -0.2...0.5)
                 d.target = t
             }
-            d.center += (d.target - d.center) * min(1, dt * 0.6)
+            d.center += (d.target - d.center) * min(1, dt * 0.6 * logic.difficulty.speed)
+            // never inside 4 m of the player, even when the player walks toward it
+            var away = SIMD3<Float>(d.center.x - cameraPos.x, 0, d.center.z - cameraPos.z)
+            let ad = simd_length(away)
+            let floorD: Float = d.isBoss ? 5.0 : Self.minNear
+            if ad < floorD { away = ad < 0.05 ? -cameraFwd * floorD : away / ad * floorD; d.center.x = cameraPos.x + away.x; d.center.z = cameraPos.z + away.z }
             let off = SIMD3<Float>(cos(d.phase) * d.orbit, sin(d.phase * 2) * 0.12, sin(d.phase) * d.orbit * 0.6)
             let p = d.center + off
             d.entity.position = p
@@ -695,8 +740,9 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
             for (k, r) in d.rotors.enumerated() { r.orientation = simd_quatf(angle: Float(now) * (k % 2 == 0 ? 38 : -38), axis: [0, 1, 0]) }
             d.fireIn -= Double(dt)
             if d.fireIn <= 0 && age > 1.2 {
-                d.fireIn = d.isBoss ? Double.random(in: 1.6...2.4) : max(1.6, Double.random(in: 2.6...4.2) - Double(logic.wave) * 0.08)
-                shoot(from: p + to * 0.25, boss: d.isBoss)
+                let k = logic.fireFactor
+                d.fireIn = (d.isBoss ? Double.random(in: 1.6...2.4) : max(1.6, Double.random(in: 2.6...4.2) - Double(logic.wave) * 0.08)) * k
+                if logic.dronesShoot { shoot(from: p + to * 0.25, boss: d.isBoss) }
             }
             drones[i] = d
         }
@@ -724,7 +770,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
             if boss { aim += SIMD3<Float>(Float(k - 1) * 0.35, 0, 0) }
             let o = takeOrb()
             o.position = p
-            orbs.append(Orb(entity: o, vel: simd_normalize(aim - p) * (boss ? 2.4 : 2.0), life: 4, dodged: false))
+            orbs.append(Orb(entity: o, vel: simd_normalize(aim - p) * (boss ? 3.6 : 3.2), life: 5, dodged: false))
         }
         SFX.shared.play("drone_shot", volume: 0.55)
         if settings.captions && boss { onCaption?(T("[Boss firing]", "[الزعيم يرمي]")) }
@@ -753,7 +799,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                     orbs[i].dodged = true
                 } else if hurtCooldown <= 0 {
                     hurtCooldown = 0.25
-                    logic.damage(8)
+                    logic.damage(logic.hitDamage)
                     SFX.shared.play("tagged_hit", volume: 0.9)
                     if settings.captions { onCaption?(T("[You were hit]", "[انصبت]")) }
                     Haptics.shared.damage()

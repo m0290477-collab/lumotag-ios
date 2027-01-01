@@ -261,7 +261,7 @@ final class V37Tests: XCTestCase {
     // MARK: modes / spin day
 
     func testOnlyPlayableModesAndUTCSpinDay() {
-        XCTAssertEqual(GameMode.playable, [.waves, .timeAttack, .bossRush])
+        XCTAssertEqual(GameMode.modes(.solo), [.waves, .timeAttack, .bossRush, .survival])
         let d = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertEqual(SpinWheel.dayKey(d), SpinWheel.dayKey(d, calendar: StoreRotation.utc))
         XCTAssertFalse(SpinWheel.oddsLine.isEmpty)

@@ -56,7 +56,7 @@ struct Cosmetic: Identifiable, Equatable {
     var color: Color { Color(hex: c1) }
     var color2: Color { Color(hex: c2) }
     var rgb: SIMD3<Float> { SIMD3<Float>(Float((c1 >> 16) & 0xFF) / 255, Float((c1 >> 8) & 0xFF) / 255, Float(c1 & 0xFF) / 255) }
-    var animated: Bool { rarity == .mythic || (cat == .background && rarity >= .epic) }
+    var animated: Bool { rarity == .mythic || (cat == .background && rarity >= .epic) || (cat == .card && rarity >= .legendary) }
     /// Sparks price in the store (0 = not sold: crates, league or level only).
     var price: Int { source == .store && rarity != .mythic && cat != .flag && !Cosmetics.isDefault(id) ? rarity.price : 0 }
     var sellable: Bool { price > 0 }
@@ -216,6 +216,13 @@ enum Cosmetics {
         ("Lava", "حمم", .epic, 0x3A0A04, 0xFF6A2B, "flame.fill"),
         ("Starlight", "ضوء النجوم", .legendary, 0x0A0A22, 0xFFF4DD, "sparkles"),
         ("Eternal Flame", "الشعلة الخالدة", .mythic, 0xFF4F7A, 0xFFC94A, "flame.circle.fill"),
+        // build 39 (owner 15:42 PST): profile cards that make an account stand out (Store > Profile Cards)
+        ("Gold Card", "البطاقة الذهبية", .epic, 0x8A6410, 0xFFD45A, "crown.fill"),
+        ("Royal Purple", "البنفسجي الملكي", .epic, 0x3A0A6A, 0xC77CFF, "sparkle"),
+        ("Aurora (animated)", "الشفق (متحركة)", .legendary, 0x0A3A4A, 0x7FFFE0, "wind"),
+        ("Inferno (animated)", "الجحيم (متحركة)", .legendary, 0x4A0A08, 0xFF7A2B, "flame.fill"),
+        ("Babylon Legend", "أسطورة بابل", .legendary, 0x0A1A5A, 0xFFD45A, "building.columns.fill"),
+        ("Galaxy (animated)", "المجرة (متحركة)", .mythic, 0x10002A, 0xFF4FD8, "moon.stars.fill"),
     ])
     static let emotes = make(.emote, [
         ("Inspect", "تفحّص", .common, 0x45E6D6, 0x0A2A2A, "eye.fill"), ("Wave", "تلويح", .common, 0xFFB43C, 0x2A1A08, "hand.wave.fill"),
@@ -320,6 +327,7 @@ struct CrateResult: Equatable, Identifiable {
     var name: String {
         if reward.hasPrefix("sparks:") { return "+" + String(reward.dropFirst(7)) + " " + T("Sparks", "شرارة") }
         if reward.hasPrefix("shards:") { return "+" + String(reward.dropFirst(7)) + " " + T("shards", "شظية") }
+        if reward.hasPrefix("weapon:") { return Catalog.weapon(String(reward.dropFirst(7))).name }
         if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             return Catalog.weapon(k.first ?? "vex").name + " · " + Catalog.skin(k.last ?? "factory").name
@@ -357,6 +365,8 @@ enum Crates {
     static func pool(_ r: Rarity) -> [String] {
         var out = Cosmetics.all.filter { $0.inCrates && $0.rarity == r && !Cosmetics.isDefault($0.id) }.map(\.id)
         for w in Catalog.weapons { for s in Catalog.skins where skinRarity(s.id) == r { out.append("skin:\(w.id).\(s.id)") } }
+        // build 39: tier weapons drop too (Special and up)
+        if r.rank >= 1 { for w in Catalog.weapons { out.append("weapon:" + Tiers.variantID(w.id, r.rank)) } }
         return out
     }
 
@@ -372,6 +382,7 @@ enum Crates {
     }
 
     static func owns(_ p: Profile, _ reward: String) -> Bool {
+        if reward.hasPrefix("weapon:") { return p.owns(weapon: String(reward.dropFirst(7))) }
         if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             guard k.count == 2 else { return true }
@@ -381,7 +392,10 @@ enum Crates {
     }
 
     static func grant(_ p: inout Profile, _ reward: String) {
-        if reward.hasPrefix("skin:") {
+        if reward.hasPrefix("weapon:") {
+            let id = String(reward.dropFirst(7))
+            if !p.ownedWeapons.contains(id) { p.ownedWeapons.append(id) }
+        } else if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
             if k.count == 2 { p.ownedSkins.append(Catalog.skinKey(k[0], k[1])) }
         } else if !p.cos.contains(reward) {
@@ -514,8 +528,8 @@ enum StoreRotation {
 
     /// Build 38: each category sells only today's picks (seeded by the UTC day, the same for everyone). Legendary items
     /// are never in the daily picks: they come as this week's limited items, from crates or the Shard shop.
-    static func daily(_ cat: Cosmetic.Cat, count: Int = 6, _ d: Date = Date()) -> [Cosmetic] {
-        let pool = Cosmetics.list(cat).filter { $0.sellable && $0.rarity < .legendary }
+    static func daily(_ cat: Cosmetic.Cat, count: Int = 6, _ d: Date = Date(), skip: Set<String> = []) -> [Cosmetic] {
+        let pool = Cosmetics.list(cat).filter { $0.sellable && $0.rarity < .legendary && !skip.contains($0.id) }
         guard !pool.isEmpty else { return [] }
         var g = Seeded(s: UInt64(max(0, dayIndex(d))) &* 40_503 &+ UInt64(Cosmetic.Cat.allCases.firstIndex(of: cat) ?? 0) &* 977 &+ 13)
         var out: [Cosmetic] = []
@@ -604,11 +618,13 @@ enum League {
     /// League Points for one run (0 when the run was left early). At most 10 runs a day count.
     static func points(_ r: MatchResult) -> Int {
         guard r.sparks > 0 else { return 0 }   // a run left early pays nothing
+        // build 39: League Points come slowly and mostly from wins (the shown tier is also capped by level)
         switch r.mode {
-        case .waves: return min(60, r.wave * 5 + r.kills / 3)
-        case .timeAttack: return min(60, r.score / 150)
-        case .bossRush: return r.victory ? min(60, 20 + Int(max(0, 240 - r.seconds) / 6)) : min(20, r.kills * 2)
-        default: return 0
+        case .waves, .survival: return min(20, max(0, r.wave - 3) * 2 + (r.isWin ? 4 : 0))
+        case .timeAttack: return min(20, r.score / 400)
+        case .bossRush: return r.victory ? min(20, 8 + Int(max(0, 240 - r.seconds) / 20)) : min(4, r.kills)
+        case .training: return 0
+        default: return r.isWin ? 8 : 1
         }
     }
     static func weekKey(_ d: Date) -> String { "W\(StoreRotation.weekIndex(d))" }

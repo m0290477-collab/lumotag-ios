@@ -7,7 +7,7 @@ extension ProfileStore {
     func buyCosmetic(_ id: String, price: Int) -> Bool {
         guard let c = Cosmetics.item(id), !profile.ownsCos(id), price > 0, profile.sparks >= price, c.cat != .title,
               profile.level >= c.unlockLevel else { return false }
-        update { $0.addSparks(-price, "cosmetic"); $0.cos.append(id) }
+        update { $0.addSparks(-price, "cosmetic"); $0.cos.append(id); $0.logPurchase(id, price) }
         return true
     }
 
@@ -16,7 +16,7 @@ extension ProfileStore {
         guard let c = Cosmetics.item(id), !profile.ownsCos(id), c.cat != .title, c.source != .league else { return false }
         let n = Crates.shardPrice(c)
         guard profile.shards >= n else { return false }
-        update { $0.shards -= n; $0.cos.append(id) }
+        update { $0.shards -= n; $0.cos.append(id); $0.logPurchase(id, n, shards: true) }
         return true
     }
 
