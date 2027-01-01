@@ -355,7 +355,7 @@ struct CrateResult: Equatable, Identifiable {
     let shards: Int
     var name: String {
         if reward.hasPrefix("sparks:") { return "+" + String(reward.dropFirst(7)) + " " + T("Sparks", "شرارة") }
-        if reward.hasPrefix("shards:") { return "+" + String(reward.dropFirst(7)) + " " + T("shards", "شظية") }
+        if reward.hasPrefix("shards:") { return "+" + String(reward.dropFirst(7)) + " " + T("Sparks", "شرارة") }
         if reward.hasPrefix("weapon:") { return Catalog.weapon(String(reward.dropFirst(7))).name }
         if reward.hasPrefix("skin:") {
             let k = reward.dropFirst(5).split(separator: ".").map(String.init)
@@ -491,7 +491,7 @@ enum PremiumSpin {
     static func label(_ p: Prize) -> String {
         switch p {
         case .sparks(let n): return n.grouped
-        case .shards(let n): return "\(n) " + T("shards", "شظية")
+        case .shards(let n): return "\(n) " + T("Sparks", "شرارة")
         case .item(let r): return r.title
         }
     }

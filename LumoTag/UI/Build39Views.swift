@@ -413,7 +413,9 @@ struct SeasonView: View {
     @EnvironmentObject var app: AppModel
     /// Build 43 (owner IMG_0386: "remove all of this"): missions and goals live behind the "?" button, not under the track.
     @State private var info: Bool
-    init(info: Bool = false) { _info = State(initialValue: info) }
+    /// b44: the reward close-up (index = (level - 1) * 2 + (premium ? 1 : 0)); nil = closed
+    @State private var preview: Int?
+    init(info: Bool = false, preview: Int? = nil) { _info = State(initialValue: info); _preview = State(initialValue: preview) }
     var body: some View {
         let p = store.profile
         let th = Season39.theme()
@@ -451,6 +453,7 @@ struct SeasonView: View {
                 }
                 .padding(.horizontal, 22).padding(.vertical, 10)
                 if info { infoSheet(p, size: g.size) }
+                if let sel = preview { SeasonRewardPreview44(index: sel, close: { withAnimation { preview = nil } }).transition(.opacity) }
             }
         }
         .onAppear { store.update { Season39.roll(&$0) } }
@@ -567,8 +570,8 @@ struct SeasonView: View {
                         ForEach(1...Season39.levels, id: \.self) { l in
                             VStack(spacing: 6) {
                                 Text("\(l)").font(Theme.number(10)).foregroundStyle(l <= lv ? Color(hex: 0x8CFF9A) : Theme.dim)
-                                rewardCell(Season39.free(l), cell: cell, claimed: p.x.seasonFree.contains(l), open: l <= lv, locked: false) { _ = store.claimSeason(l, premium: false) }
-                                rewardCell(Season39.premium(l), cell: cell, claimed: p.x.seasonPaid.contains(l), open: l <= lv, locked: !p.x.seasonPremium) { _ = store.claimSeason(l, premium: true) }
+                                rewardCell(Season39.free(l), cell: cell, claimed: p.x.seasonFree.contains(l), open: l <= lv, locked: false) { withAnimation(.easeOut(duration: 0.2)) { preview = (l - 1) * 2 } }
+                                rewardCell(Season39.premium(l), cell: cell, claimed: p.x.seasonPaid.contains(l), open: l <= lv, locked: !p.x.seasonPremium) { withAnimation(.easeOut(duration: 0.2)) { preview = (l - 1) * 2 + 1 } }
                             }
                             .id(l)
                         }
@@ -639,7 +642,7 @@ struct SeasonView: View {
         let rar = r.item.flatMap { SeasonRewardArt.rarity($0) }
         let edge: Color = rar?.color ?? Color(hex: 0x5BFF6A)
         let w = cell * 1.05
-        return Button { if ready { Haptics.shared.reward(); claim() } } label: {
+        return Button { Haptics.shared.ui(); claim() } label: {   // b44: any tile opens its close-up (Claim is there)
             VStack(spacing: 3) {
                 ZStack {
                     SeasonRewardArt(reward: r).frame(width: w - 12, height: cell - 30).opacity(claimed ? 0.45 : 1)
@@ -980,5 +983,91 @@ struct PartyBoard: View {
             }
         }
         .accessibilityIdentifier("partyBoard")
+    }
+}
+
+
+/// Build 44 (owner 14:20): the close-up of a season reward: big picture, name, type, rarity, level, free / premium,
+/// owned / locked, and Claim when it can be claimed. Swipe left / right through every tile of the track.
+struct SeasonRewardPreview44: View {
+    @EnvironmentObject var store: ProfileStore
+    @State var index: Int
+    let close: () -> Void
+    init(index: Int, close: @escaping () -> Void) { _index = State(initialValue: index); self.close = close }
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.78).ignoresSafeArea().onTapGesture { close() }
+            VStack(spacing: 8) {
+                HStack {
+                    Spacer()
+                    Button { Haptics.shared.ui(); close() } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.text)
+                            .frame(width: 36, height: 36).background(Circle().fill(Color.black.opacity(0.6)))
+                    }
+                    .accessibilityIdentifier("season.preview.close")
+                }
+                TabView(selection: $index) {
+                    ForEach(0..<(Season39.levels * 2), id: \.self) { i in page(i).tag(i) }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+            }
+            .frame(maxWidth: 560)
+            .padding(.horizontal, 24).padding(.vertical, 10)
+        }
+        .accessibilityIdentifier("season.preview")
+    }
+
+    private func page(_ i: Int) -> some View {
+        let p = store.profile
+        let l = i / 2 + 1
+        let premium = i % 2 == 1
+        let r = premium ? Season39.premium(l) : Season39.free(l)
+        let lv = Season39.level(p.x.seasonXP)
+        let claimed = premium ? p.x.seasonPaid.contains(l) : p.x.seasonFree.contains(l)
+        let locked = premium && !p.x.seasonPremium
+        let ready = l <= lv && !locked && !claimed
+        let rar = r.item.flatMap { SeasonRewardArt.rarity($0) }
+        let name = r.item.map { Purchase39(item: $0, price: 0, currency: "", date: 0).name } ?? "\(r.sparks.grouped) " + T("Sparks", "شرارة")
+        return VStack(spacing: 8) {
+            ZStack {
+                RadialGradient(colors: [(rar?.color ?? Theme.amberHot).opacity(0.35), .clear], center: .center, startRadius: 4, endRadius: 180)
+                SeasonRewardArt(reward: r).frame(width: 300, height: 200)
+            }
+            .frame(height: 200)
+            Text(name).font(Theme.title(22)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+            HStack(spacing: 6) {
+                chip(Self.kind(r), Theme.steel)
+                if let rr = rar { chip(rr.title, rr.color) }
+                chip(T("Level \(l)", "المستوى \(l)"), Color(hex: 0x8CFF9A))
+                chip(premium ? T("Premium", "مميز") : T("Free", "مجاني"), premium ? Theme.amberHot : Color(hex: 0x8CFF9A))
+            }
+            Group {
+                if claimed { Label(T("Owned", "مملوك"), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.teal) }
+                else if ready {
+                    AmberButton(title: T("CLAIM", "استلم"), height: 44, minWidth: 200) { Haptics.shared.reward(); _ = store.claimSeason(l, premium: premium) }
+                        .accessibilityIdentifier("season.preview.claim")
+                } else if locked { Label(T("Premium pass needed", "تحتاج التذكرة المميزة"), systemImage: "lock.fill").foregroundStyle(Theme.amberHot) }
+                else { Label(T("Reach level \(l) to claim", "وصّل المستوى \(l) حتى تستلم"), systemImage: "lock.fill").foregroundStyle(Theme.dim) }
+            }
+            .font(Theme.label(13, .heavy))
+            Text(T("Swipe for more", "اسحب للمزيد")).font(Theme.label(9)).foregroundStyle(Theme.dim)
+        }
+        .padding(16)
+        .background(Plate(cut: 14).fill(LinearGradient(colors: [Color(hex: 0x0E3A22), Color.black.opacity(0.9)], startPoint: .top, endPoint: .bottom)))
+        .overlay(Plate(cut: 14).stroke((rar?.color ?? Color(hex: 0x5BFF6A)).opacity(0.7), lineWidth: 1.5))
+    }
+
+    private func chip(_ t: String, _ c: Color) -> some View {
+        Text(t).font(Theme.label(10, .heavy)).foregroundStyle(c).lineLimit(1).fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Color.black.opacity(0.55))).overlay(Capsule().stroke(c.opacity(0.6), lineWidth: 1))
+    }
+
+    static func kind(_ r: Season39.Reward) -> String {
+        guard let it = r.item else { return T("Sparks", "شرارات") }
+        if it.hasPrefix("weapon:") { return T("Weapon", "سلاح") }
+        if it.hasPrefix("skin:") { return T("Weapon skin", "سكن سلاح") }
+        if it.hasPrefix("gship:") { return T("Ship", "سفينة") }
+        if let c = Cosmetics.item(it) { return c.cat.title }
+        return T("Item", "غرض")
     }
 }

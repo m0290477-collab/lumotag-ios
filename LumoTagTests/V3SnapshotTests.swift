@@ -56,7 +56,7 @@ final class V3SnapshotTests: XCTestCase {
                 .environment(\.layoutDirection, L.layout)
                 .preferredColorScheme(.dark)
                 // build 41: the iPad sheet shows the menus as RootView does on iPad (scaled up)
-                .padMenuScale(d.size.height >= 600 && !name.contains("galaxy_"))
+                .padMenuScale(d.size.height >= 600)   // b44: Galaxy screens too (RootView scales the hub; the play view scales its own sheets)
                 .safeAreaPadding(d.insets)
                 .frame(width: d.size.width, height: d.size.height)
                 .background(Color.black)

@@ -180,31 +180,43 @@ struct HomeView: View {
                     }
                     Spacer()
                     HStack(alignment: .bottom, spacing: 8) {
+                        // b44 (owner "ترتيب"): one tidy row of three: Spin, Compete (Leagues + Ranks), Achievements.
+                        // My Items lives in the Armory (its Inventory page).
+                        // b44 fix: on phones the weapon label sits above the row (it overlapped Achievements).
                         VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                QuickPill(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
-                                QuickPill(icon: "shield.lefthalf.filled", title: T("Leagues", "الدوريات"), badge: League.weekendOpen(Date()) && p.league.tourneyTries == 0) { app.go(.leagues) }
-                                QuickPill(icon: "trophy.fill", title: T("Ranks", "الترتيب")) { app.go(.ranks) }
+                        if compact { weaponLabel(w, compact: true) }
+                        HStack(spacing: 6) {
+                            QuickPill(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
+                            Menu {
+                                Button { app.go(.leagues) } label: { Label(T("Leagues", "الدوريات"), systemImage: "shield.lefthalf.filled") }
+                                Button { app.go(.ranks) } label: { Label(T("Ranks", "الترتيب"), systemImage: "trophy.fill") }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "flag.2.crossed.fill").font(.system(size: 12, weight: .bold))
+                                    Text(T("Compete", "المنافسة")).font(Theme.label(11, .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                                }
+                                .foregroundStyle(Theme.text)
+                                .padding(.horizontal, 9).frame(height: 28)
+                                .background(Capsule().fill(Color.black.opacity(0.55)))
+                                .overlay(Capsule().stroke(Theme.steel.opacity(0.3), lineWidth: 1))
+                                .overlay(alignment: .topTrailing) {
+                                    if League.weekendOpen(Date()) && p.league.tourneyTries == 0 { Circle().fill(Theme.danger).frame(width: 8, height: 8).offset(x: 1, y: -1) }
+                                }
                             }
-                            HStack(spacing: 6) {
-                                QuickPill(icon: "tray.full.fill", title: T("My Items", "أغراضي")) { app.go(.items) }
-                                QuickPill(icon: "medal.fill", title: T("Achievements", "الإنجازات")) { app.go(.achievements) }
-                            }
+                            .accessibilityIdentifier("home.compete")
+                            QuickPill(icon: "medal.fill", title: T("Achievements", "الإنجازات")) { app.go(.achievements) }
+                        }
                         }
                         Spacer(minLength: 6)
-                        if compact {
-                            weaponLabel(w, compact: true).layoutPriority(-1)
-                            Spacer(minLength: 6)
-                        }
                         VStack(alignment: .trailing, spacing: 6) {
                             // build 41 (owner IMG_0370): the Season card sits right above PLAY; the weekly mode moves into PLAY's caption
                             SeasonCard41(profile: p) { app.go(.season) }
                             VStack(spacing: 2) {
-                                AmberButton(title: T("PLAY", "العب"), height: 54, minWidth: 190) { app.go(.modes) }
+                                AmberButton(title: T("PLAY", "العب"), height: 58, minWidth: 214) { app.go(.modes) }
                                     .accessibilityIdentifier("home.play")
                                 Text(T("WEEKLY: ", "الأسبوعي: ") + WeeklyMode40.current().title)
                                     .font(Theme.label(9.5, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
-                                    .frame(maxWidth: 190)
+                                    .frame(maxWidth: 214)
                                     .padding(.bottom, Device41.pad ? 8 : 0)   // b43: iPad weekly line off the bottom edge
                             }
                         }
@@ -219,6 +231,12 @@ struct HomeView: View {
         .onAppear {
             if SnapshotEnv.active { appear = true } else { withAnimation(.spring(duration: 0.6)) { appear = true } }
             store.rollMissions()
+            store.update { _ in }   // b44: converts any old Shards into Sparks
+            let conv = UserDefaults.standard.integer(forKey: ProfileStore.convertedKey)
+            if conv > 0 {
+                UserDefaults.standard.set(0, forKey: ProfileStore.convertedKey)
+                app.say(T("Shards converted to \(conv.grouped) Sparks", "تحوّلت الشظايا إلى \(conv.grouped) شرارة"))
+            }
             // build 38: the daily reward greets the player once a day (UTC)
             if !SnapshotEnv.active && store.profile.onboarded && DailyLogin.due(store.profile) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { withAnimation { showDaily = true } }

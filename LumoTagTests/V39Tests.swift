@@ -35,10 +35,10 @@ final class V39Tests: XCTestCase {
     func testDiminishingAndSpam() {
         XCTAssertEqual(Progression.dailyFactor(0), 1)
         XCTAssertEqual(Progression.dailyFactor(10), 0.5)
-        XCTAssertEqual(Progression.dailyFactor(40), 0.05)
+        XCTAssertEqual(Progression.dailyFactor(40), 0.2)   // b44
         let short = Progression.matchXP(kills: 5, wave: 2, seconds: 20, win: false, quit: false, accuracy: 90)
         let normal = Progression.matchXP(kills: 5, wave: 2, seconds: 200, win: false, quit: false, accuracy: 90)
-        XCTAssertLessThan(short * 4, normal)
+        XCTAssertLessThan(short, normal)   // b44: short runs still pay less, but never ~0
         XCTAssertEqual(Progression.matchXP(kills: 50, wave: 9, seconds: 400, win: true, quit: true, accuracy: 90), 0)
         XCTAssertLessThanOrEqual(Progression.matchXP(kills: 999, wave: 999, seconds: 9_999, win: true, quit: false, accuracy: 100), Progression.runXPCap)
         var p = Profile()

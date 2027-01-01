@@ -26,6 +26,8 @@ enum GalaxyLane43 {
 /// with the aim (parallax). Also the whole picture in snapshots and the simulator preview.
 struct GalaxySky: View {
     let mode: GameMode
+    /// b44: the galaxy being flown: its clean planets view (no stars, no nebula noise) fills the frame.
+    var world: World43? = nil
     var aim: SIMD2<Float> = .zero
     var preview = false
     var body: some View {
@@ -33,7 +35,11 @@ struct GalaxySky: View {
             let w = g.size.width, h = g.size.height
             let tint = Color(hex: Foes41.mood(mode))
             ZStack {
-                if let sky = Art.ui(Realism42.skyName(mode)) {
+                if let wd = world, let view = Art.ui(wd.view) {
+                    Color.black
+                    Image(uiImage: view).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: w, height: h).clipped()
+                } else if let sky = Art.ui(Realism42.skyName(mode)) {
                     // build 42: the same nebula panorama the 3D view flies through
                     Image(uiImage: sky).resizable().interpolation(.high).scaledToFill()
                         .frame(width: w * 2.2, height: h * 1.3)
@@ -46,6 +52,7 @@ struct GalaxySky: View {
                 RadialGradient(colors: [Color(hex: 0x3F6BFF).opacity(0.45), .clear], center: .center, startRadius: 0, endRadius: w * 0.32)
                     .offset(x: -w * 0.28 - CGFloat(aim.x) * 20, y: h * 0.2 + CGFloat(aim.y) * 12)
                 }
+                if world == nil {
                 Canvas { ctx, size in
                     var g = StoreRotation.Seeded(s: 77)
                     for i in 0..<160 {
@@ -56,6 +63,7 @@ struct GalaxySky: View {
                     if preview && Art.ui(Realism42.skyName(mode)) == nil { GalaxySky.drawPreview(ctx, size, mode: mode) }
                 }
                 .offset(x: -CGFloat(aim.x) * 10, y: CGFloat(aim.y) * 6)
+                }
             }
         }
         .ignoresSafeArea()

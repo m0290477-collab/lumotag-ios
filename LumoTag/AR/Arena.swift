@@ -914,7 +914,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                     fx.explode(at: d.center, big: false, color: [1, 0.3, 0.2], budget: Quality.shared.sparks)
                     SFX.shared.play("explosion", volume: 0.9)
                     if dodgeLeft <= 0 {
-                        logic.damage(logic.mode == .oneShot ? logic.hitDamage : 18)
+                        logic.hurtScaled(logic.mode == .oneShot ? logic.hitDamage : 18)
                         Haptics.shared.damage()
                         vm.hit()
                         onDamage?(0)
@@ -1033,7 +1033,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                 if dodgeLeft > 0 {
                     missiles[i].dodged = true
                 } else {
-                    logic.damage(logic.mode == .oneShot ? logic.hitDamage : 14)
+                    logic.hurtScaled(logic.mode == .oneShot ? logic.hitDamage : 14)
                     SFX.shared.play("explosion", volume: 0.8)
                     Haptics.shared.damage()
                     vm.hit()
@@ -1104,7 +1104,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
                     orbs[i].dodged = true
                 } else if hurtCooldown <= 0 {
                     hurtCooldown = 0.25
-                    logic.damage(logic.hitDamage)
+                    logic.hurtScaled(logic.hitDamage)
                     SFX.shared.play("tagged_hit", volume: 0.9)
                     if settings.captions { onCaption?(T("[You were hit]", "[انصبت]")) }
                     Haptics.shared.damage()

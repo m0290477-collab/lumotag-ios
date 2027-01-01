@@ -84,21 +84,35 @@ enum World43: Int, CaseIterable, Codable, Identifiable {
     }
     var line: String {
         switch self {
-        case .tigris: return T("Amber asteroid belts around a ringed giant.", "أحزمة كويكبات عنبرية حول كوكب بحلقات.")
-        case .ishtar: return T("Pink nebula clouds full of fast drones.", "غيوم سديم وردية مليانة درونات سريعة.")
-        case .etemen: return T("Red dwarf light over the old ziggurat lanes.", "ضوء قزم أحمر فوق ممرات الزقورة القديمة.")
-        case .marduk: return T("Plasma storms and crystal fields.", "عواصف بلازما وحقول كريستال.")
-        case .enlil: return T("The deep rift at the edge of the map.", "الشق العميق بحافة الخريطة.")
+        case .tigris: return T("A ringed amber giant and its small blue moon.", "كوكب عنبري عملاق بحلقات وقمره الأزرق الصغير.")
+        case .ishtar: return T("A rose gas planet full of fast drones.", "كوكب غازي وردي مليان درونات سريعة.")
+        case .etemen: return T("Red dwarf light on a giant crimson world.", "ضوء قزم أحمر على عالم قرمزي عملاق.")
+        case .marduk: return T("A teal ocean giant with a thin ring.", "عملاق محيطي فيروزي بحلقة رفيعة.")
+        case .enlil: return T("A pale ice giant at the edge of the map.", "عملاق جليدي شاحب بحافة الخريطة.")
         }
     }
-    /// Sky panorama (also the image-based light).
-    var sky: String {
+    /// Build 44 (owner: "empty with only planets"): the clean deep-space panorama seen in play: a dark calm sky with
+    /// two big planets, no stars, dust or nebula noise, so nothing small can be mistaken for an enemy.
+    var sky: String { "sky44_" + key }
+    /// The same sky as a forward view (menus, galaxy cards, preview frames).
+    var view: String { "sky44_" + key + "_view" }
+    /// The build-42 nebula panorama, kept only as image-based LIGHT on the craft (never drawn), so enemies stay lit.
+    var light: String {
         switch self {
         case .tigris: return "sky42_astro"
         case .ishtar: return "sky42_nebula"
         case .etemen: return "sky42_station"
         case .marduk: return "sky42_tunnel"
         case .enlil: return "sky42_trial"
+        }
+    }
+    var key: String {
+        switch self {
+        case .tigris: return "tigris"
+        case .ishtar: return "ishtar"
+        case .etemen: return "etemen"
+        case .marduk: return "marduk"
+        case .enlil: return "enlil"
         }
     }
     var tint: UInt32 {
@@ -111,9 +125,9 @@ enum World43: Int, CaseIterable, Codable, Identifiable {
         }
     }
     var color: Color { Color(hex: tint) }
-    /// Share of the field that is rocks / crystals.
-    var rockShare: Double { [0.45, 0.2, 0.3, 0.35, 0.25][rawValue] }
-    var crystals: Bool { self == .marduk || self == .enlil }
+    /// Build 44: no rocks / crystals in the lane any more (owner: only planets); everything that flies at you is an enemy.
+    var rockShare: Double { 0 }
+    var crystals: Bool { false }
     /// Enemy toughness and fire rate multiplier.
     var difficulty: Double { [1.0, 1.15, 1.3, 1.5, 1.75][rawValue] }
     /// The galaxy's boss (its 6th mission and a Boss Battle).
@@ -200,6 +214,19 @@ enum Foe43: String, CaseIterable, Codable, Identifiable {
         }
     }
     var color: Color { Color(hex: tint) }
+    /// Build 44: the glow every enemy craft carries in play (reds / oranges only: hostile at a glance, never the
+    /// player's cyan / green).
+    var hostileTint: UInt32 {
+        switch self {
+        case .swift: return 0xFFA23A
+        case .raider: return 0xFF4A2E
+        case .swarm: return 0xFF6A3C
+        case .bulwark: return 0xFF3030
+        case .aegis: return 0xFF5A5A
+        case .lancer: return 0xFF3C7A
+        case .diver: return 0xFF2020
+        }
+    }
     var symbol: String {
         switch self {
         case .swift: return "location.north.fill"
@@ -309,7 +336,7 @@ enum Ship43: String, CaseIterable, Codable, Identifiable {
     var level: Int { self == .marduk ? 20 : 1 }
     var hullHex: UInt32 { [0x8C949E, 0x5A6470, 0xB8BEC6, 0xB8923A, 0x2A5A66, 0x2A2E36][Self.allCases.firstIndex(of: self)!] }
     var trimHex: UInt32 { [0xC9A040, 0xC9A040, 0xC9A040, 0x1E3C8C, 0xC9A040, 0x8A1A16][Self.allCases.firstIndex(of: self)!] }
-    var glowHex: UInt32 { [0x6FD3FF, 0xFFB43C, 0x45E6D6, 0x4FB8FF, 0x5BFF9A, 0xFF3B2E][Self.allCases.firstIndex(of: self)!] }
+    var glowHex: UInt32 { [0x6FD3FF, 0xFFB43C, 0x45E6D6, 0x4FB8FF, 0x5BFF9A, 0xC9A0FF][Self.allCases.firstIndex(of: self)!] }
     var portrait: String { "ship43p_" + rawValue }
     /// Skins: hull colour variations (index 0 = factory).
     static let skins: [(en: String, ar: String, hull: UInt32?, glow: UInt32?, price: Int)] = [
@@ -380,8 +407,8 @@ enum ShipWeapon43: String, CaseIterable, Codable, Identifiable {
     var beamHex: UInt32 {
         switch self {
         case .plasma: return 0x6FD3FF
-        case .beam: return 0xFF5AC8
-        case .missiles: return 0xFFB43C
+        case .beam: return 0x5CFF9A   // b44: player shots are cyan / green / white-cyan; red is only ever the enemy
+        case .missiles: return 0x9FF0FF
         }
     }
     /// Damage at an upgrade level (1...5): +15 % per level.
@@ -471,7 +498,7 @@ struct Mission43: Identifiable, Equatable {
             let d = 1 + w.rawValue
             let goals: [Goal] = [
                 .destroy(14 + d * 4),
-                .asteroids(10 + d * 3),
+                .destroyKind(.diver, 6 + d),   // b44: was "clear N asteroids" (no rocks in the lane now)
                 .formations(2 + d / 2),
                 .protect(50 + Double(d) * 10),
                 [Goal.destroyKind(.swift, 8 + d), .destroyKind(.lancer, 4 + d), .destroyKind(.aegis, 4 + d), .destroyKind(.bulwark, 3 + d), .survive(120 + Double(d) * 20)][w.rawValue],
@@ -674,8 +701,58 @@ struct GalaxyConfig43: Equatable {
     var hasBoss: Bool { boss != nil }
 }
 
+/// Build 44 (owner: "almost impossible to beat"): Easy / Normal / Hard for Galaxy Play and Camera Play. Normal is the
+/// default. Kept in UserDefaults (not in the save file) so older saves never need a new field.
+enum GameDifficulty: String, CaseIterable, Identifiable {
+    case easy, normal, hard
+    var id: String { rawValue }
+    static let key = "babylon.difficulty.v44"
+    static var current: GameDifficulty {
+        get { GameDifficulty(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .normal }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+    var title: String {
+        switch self {
+        case .easy: return T("Easy", "سهل")
+        case .normal: return T("Normal", "عادي")
+        case .hard: return T("Hard", "صعب")
+        }
+    }
+    /// Damage the player takes (x). Before b44 everything was 1.0 and felt like Hard+.
+    var incoming: Double { [0.5, 0.72, 1.05][index] }
+    /// Time between enemy shots (x, bigger = fewer shots).
+    var fireGap: Double { [1.7, 1.35, 1.0][index] }
+    /// How far enemy shots miss by on purpose (x).
+    var spread: Double { [1.45, 1.0, 0.65][index] }
+    /// Player damage (x).
+    var power: Double { [1.35, 1.15, 1.0][index] }
+    /// Enemy toughness (x).
+    var foeHP: Double { [0.75, 0.88, 1.1][index] }
+    /// Boss weak-point HP (x): Normal is 35 % below build 43.
+    var bossHP: Double { [0.5, 0.65, 0.85][index] }
+    /// Boss volley gap (x, bigger = slower).
+    var bossGap: Double { [1.9, 1.5, 1.1][index] }
+    /// Chance a destroyed enemy drops a repair / energy pickup.
+    var dropChance: Double { [0.24, 0.16, 0.08][index] }
+    /// Gravity Pulse charge at the start (of 100).
+    var pulseStart: Double { [80, 50, 20][index] }
+    /// Seconds of invulnerability after a hit.
+    var invuln: Double { [1.4, 1.0, 0.7][index] }
+    /// Starting hull (x).
+    var startHP: Double { [1.6, 1.3, 1.0][index] }
+    /// Camera Play: damage the player takes (x).
+    var arIncoming: Double { [0.55, 0.75, 1.0][index] }
+    private var index: Int { GameDifficulty.allCases.firstIndex(of: self)! }
+}
+
 final class GalaxyLogic43 {
     let cfg: GalaxyConfig43
+    /// b44: chosen at launch; fixed for the whole run.
+    let difficulty = GameDifficulty.current
+    private(set) var checkpointUsed = false
+    /// Counts checkpoint revives (the scene shows "CHECKPOINT" when it changes).
+    private(set) var checkpoints = 0
+    private(set) var pickups = 0
     private(set) var score = 0
     private(set) var shots = 0
     private(set) var hits = 0
@@ -714,12 +791,57 @@ final class GalaxyLogic43 {
     init(_ cfg: GalaxyConfig43) {
         self.cfg = cfg
         let hullLv = cfg.upgrades[.hull] ?? 1
-        hullMax = Int((Double(cfg.ship.hull) * (1 + 0.1 * Double(hullLv - 1))).rounded())
+        hullMax = Int((Double(cfg.ship.hull) * (1 + 0.1 * Double(hullLv - 1)) * GameDifficulty.current.startHP).rounded())
         hull = hullMax
         shieldMax = Double(cfg.ship.shield) * (1 + 0.15 * Double((cfg.upgrades[.shield] ?? 1) - 1))
         shield = shieldMax
         if let b = cfg.boss { startPhase(1, b) }
         waveLeft = waveSize(1)
+        pulse = difficulty.pulseStart
+    }
+
+    // MARK: b44 balance
+
+    /// 0.5 ... 1: how hard enemies hit / shoot right now. Starts gentle and ramps up by wave / time / galaxy.
+    var ramp: Double {
+        switch cfg.mode {
+        case .survival: return min(1, 0.5 + 0.08 * Double(wave - 1))
+        case .endless: return min(1, 0.5 + elapsed / 300)
+        case .boss: return min(1, 0.7 + 0.06 * Double(cfg.world.rawValue))
+        case .mission:
+            let i = cfg.mission?.index ?? 0
+            return min(1, 0.5 + 0.1 * Double(cfg.world.rawValue) + 0.03 * Double(i))
+        }
+    }
+    /// Damage after difficulty and ramp (what a hit really costs).
+    func incoming(_ n: Int) -> Int { max(1, Int((Double(n) * difficulty.incoming * (0.55 + 0.45 * ramp)).rounded())) }
+    /// Multiplier on an enemy's time between shots.
+    var fireGapScale: Double { difficulty.fireGap * (1.5 - 0.5 * ramp) }
+    /// Metres an enemy shot misses by at most (aimed at a random point this far around you).
+    var aimError: Float { Float((1.5 - 0.9 * ramp) * difficulty.spread) }
+    /// Player damage multiplier.
+    var playerPower: Double { difficulty.power }
+    /// A pickup: repair (hull) or energy (shield charge + shorter cooldown).
+    func repair(_ fraction: Double) {
+        guard !over else { return }
+        hull = min(hullMax, hull + max(1, Int((Double(hullMax) * fraction).rounded())))
+        pickups += 1
+    }
+    func energy() {
+        guard !over else { return }
+        shield = shieldMax
+        shieldCooldown = max(0, shieldCooldown - 5)
+        pickups += 1
+    }
+    /// Pulse clears nearby shots too (the scene removes them); this only notes it.
+    private var canCheckpoint: Bool {
+        guard !checkpointUsed, cfg.mode != .endless else { return false }
+        if difficulty == .easy { return true }
+        if difficulty == .hard { return false }
+        if let m = cfg.mission, !m.isBoss { return progress >= m.target * 0.5 }
+        if cfg.boss != nil { return phase >= 2 }
+        if cfg.mode == .survival { return wave >= 3 }
+        return false
     }
 
     var mode: GalaxyMode43 { cfg.mode }
@@ -742,7 +864,7 @@ final class GalaxyLogic43 {
         if cfg.mode == .survival { t *= 1 + Double(wave - 1) * 0.06 }
         return t
     }
-    func hp(_ f: Foe43) -> Int { max(1, Int((Double(f.hp) * toughness).rounded())) }
+    func hp(_ f: Foe43) -> Int { max(1, Int((Double(f.hp) * toughness * difficulty.foeHP).rounded())) }
     func waveSize(_ w: Int) -> Int { 6 + w * 2 }
     /// Survival: every 5th wave brings an elite Bulwark escort.
     var eliteWave: Bool { cfg.mode == .survival && wave % 5 == 0 }
@@ -824,7 +946,18 @@ final class GalaxyLogic43 {
         if shield > 0 { let s = min(shield, left * 0.6); shield -= s; left -= s }
         hull = max(0, hull - Int(left.rounded()))
         if cfg.boss != nil { bossHitTaken = true }
-        if hull == 0 { finish(victory: false) }
+        if hull == 0 {
+            // b44 checkpoint: once per run, past the middle of a mission / boss phase 2 / survival wave 3, you are
+            // put back in the fight with half the hull instead of losing everything
+            if canCheckpoint {
+                checkpointUsed = true
+                checkpoints += 1
+                hull = max(1, hullMax / 2)
+                shield = shieldMax
+            } else {
+                finish(victory: false)
+            }
+        }
     }
 
     /// Protect missions: the relay station takes damage.
@@ -838,7 +971,7 @@ final class GalaxyLogic43 {
     func raiseShield() -> Bool {
         guard shieldReady else { return false }
         shieldOn = Self.shieldTime + 0.5 * Double((cfg.upgrades[.shield] ?? 1) - 1)
-        shieldCooldown = Self.shieldCooldownTime - Double((cfg.upgrades[.shield] ?? 1) - 1)
+        shieldCooldown = Self.shieldCooldownTime - Double((cfg.upgrades[.shield] ?? 1) - 1) - (difficulty == .hard ? 0 : 2)
         return true
     }
 
@@ -856,7 +989,7 @@ final class GalaxyLogic43 {
 
     private func startPhase(_ p: Int, _ b: Boss43) {
         phase = p
-        weakMax = b.phaseHP(p)
+        weakMax = max(1, Int((Double(b.phaseHP(p)) * difficulty.bossHP).rounded()))
         weak = [:]
         for w in Boss43.weakPoints(p) { weak[w] = Int((Double(weakMax) * (cfg.mode == .boss ? 1 : 0.85)).rounded()) }
     }
@@ -884,6 +1017,20 @@ final class GalaxyLogic43 {
         finish(victory: true)
         return .defeated
     }
+    /// b44 boss-bar fix: a shot on the boss BODY (not a weak point) now deals half damage to the open weak point with
+    /// the most health left, so the bar always moves when you hit the boss. Before b44 only the small weak points took
+    /// damage and body shots did nothing, while escort kills kept raising score and kills.
+    @discardableResult
+    func hitBody(_ dmg: Int) -> BossEvent? {
+        guard !over, cfg.boss != nil, dmg > 0 else { return nil }
+        guard let target = weak.filter({ $0.value > 0 }).max(by: { $0.value < $1.value })?.key else { return nil }
+        return hitWeak(target, max(1, dmg / 2))
+    }
+    /// An enemy shot was shot down.
+    private(set) var interceptions = 0
+    func addPulse(_ x: Double) { pulse = min(Self.pulseCost, pulse + x) }
+    func intercepted() { guard !over else { return }; interceptions += 1; score += 10 }
+
     var bossFraction: Double {
         guard cfg.boss != nil else { return 0 }
         let total = Double(weakMax * max(1, weak.count))

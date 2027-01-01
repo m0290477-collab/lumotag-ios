@@ -31,7 +31,7 @@ struct SeasonCard41: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Image(systemName: th.symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(th.c2)
-                        Text(th.name).font(Theme.label(10, .heavy)).foregroundStyle(th.c2).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(th.name).font(Theme.label(10, .heavy)).foregroundStyle(th.c2).lineLimit(1).minimumScaleFactor(0.45).fixedSize(horizontal: false, vertical: true)   // b44: full season name fits
                     }
                     HStack(spacing: 4) {
                         Text(T("PASS ", "التذكرة ") + "\(lv)/\(Season39.levels)").font(Theme.label(11, .heavy)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
@@ -49,7 +49,7 @@ struct SeasonCard41: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dim)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .frame(width: 190)
+            .frame(width: 214)
             .background(Plate(cut: 8).fill(LinearGradient(colors: [th.c1.opacity(0.85), Color.black.opacity(0.7)], startPoint: .leading, endPoint: .trailing)))
             .overlay(Plate(cut: 8).stroke(th.c2.opacity(0.6), lineWidth: 1))
         }

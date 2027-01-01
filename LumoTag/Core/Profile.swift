@@ -241,6 +241,15 @@ struct Profile: Codable, Equatable {
     init() {}
 
     /// Adds (or with a negative amount spends) Sparks and writes the reason in the history.
+    /// Build 44 (owner: one currency): any Shards become Sparks 1:1. Returns how many were converted.
+    mutating func convertShards() -> Int {
+        guard shards > 0 else { return 0 }
+        let n = shards
+        shards = 0
+        addSparks(n, "shards")
+        return n
+    }
+
     mutating func addSparks(_ n: Int, _ source: String, test: Bool = false) {
         guard n != 0 else { return }
         sparks = max(0, sparks + n)
@@ -413,9 +422,12 @@ final class ProfileStore: ObservableObject {
         }
     }
 
+    static let convertedKey = "babylon.shardsConverted.pending.v44"
     func update(_ change: (inout Profile) -> Void) {
         var p = profile
         change(&p)
+        let n = p.convertShards()
+        if n > 0 { UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.convertedKey) + n, forKey: Self.convertedKey) }
         profile = p
     }
 

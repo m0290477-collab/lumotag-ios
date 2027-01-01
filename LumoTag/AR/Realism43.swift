@@ -71,13 +71,15 @@ enum Realism43 {
     static func foe(_ f: Foe43) -> (Entity, LMesh)? {
         Realism42.model(f.model, material: { role -> RealityKit.Material in
             if role == "glass" && f == .aegis {
+                // b44: the enemy shield bubble is red-tinted (blue reads as friendly / as the player's own shield)
                 var m = PhysicallyBasedMaterial()
-                m.baseColor = .init(tint: Realism42.ui(0x6FB8FF)); m.emissiveColor = .init(color: Realism42.ui(0x6FB8FF)); m.emissiveIntensity = 0.6
+                m.baseColor = .init(tint: Realism42.ui(0xFF6A6A)); m.emissiveColor = .init(color: Realism42.ui(0xFF5A5A)); m.emissiveIntensity = 0.6
                 m.roughness = .init(floatLiteral: 0.1); m.metallic = .init(floatLiteral: 0)
                 m.blending = .transparent(opacity: .init(floatLiteral: 0.28))
                 return m
             }
-            return craftMaterial(role, hull: 0x6A737C, glow: f.tint, core: f.tint)
+            // b44: lighter hull (a clear silhouette on the dark sky) and hostile red / orange glow on every enemy
+            return craftMaterial(role, hull: 0x8E979F, glow: f.hostileTint, core: f.hostileTint)
         })
     }
 

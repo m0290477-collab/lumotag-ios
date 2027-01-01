@@ -283,6 +283,20 @@ final class MatchLogic {
         score += p
     }
 
+    /// Build 44 (owner: "almost impossible to beat"): what a drone hit really costs in Camera Play. Early waves hit
+    /// softer (ramp 0.5 -> 1 over the first 6 waves), the chosen difficulty scales it, and after a hit you cannot be
+    /// hit again for 0.8 s. Party modes (friends) keep the raw numbers so everyone plays by the same rules.
+    private var lastHurt: Double = -10
+    var arRamp: Double { min(1, 0.5 + 0.1 * Double(max(0, wave - 1))) }
+    func hurtScaled(_ n: Int) {
+        guard !over, mode != .training else { return }
+        if mode.party || mode == .oneShot { damage(n); return }
+        guard elapsed - lastHurt >= 0.8 else { return }
+        lastHurt = elapsed
+        let d = GameDifficulty.current
+        damage(max(1, Int((Double(n) * d.arIncoming * arRamp).rounded())))
+    }
+
     func damage(_ n: Int) {
         guard !over, mode != .training else { return }
         health = max(0, health - n)

@@ -39,12 +39,23 @@ final class GalaxyScene43: NSObject, ObservableObject {
         var indicators: [Double] = []
         var lancerLock = false
         var caption: String?
+        /// b44: screen angle (radians, 0 = right, pi/2 = up) the last hit came from, and a counter that changes per hit
+        var hitDir: Double = 0
+        var hitSerial = 0
+        var shieldBlocks = 0
+        var bossWarn = false
+        var incoming: [Double] = []
+        var shieldLeft: Double = 0
+        var powerUp: String?
+        var powerLeft: Double = 0
+        var powerSymbol = ""
+        var dashCool: Double = 0
     }
     @Published private(set) var hud = HUD()
     let aimBox = AimBox43()
-    var aim = SIMD2<Float>(0, 0) { didSet { if simd_length(aim - aimBox.v) > 0.002 { aimBox.v = aim } } }
+    var aim = SIMD2<Float>(0, 0)
     @Published private(set) var over = false
-    @Published var cockpit = true { didSet { applyView() } }
+    @Published var cockpit = false { didSet { applyView() } }
 
     let logic: GalaxyLogic43
     var cfg: GalaxyConfig43 { logic.cfg }
@@ -92,7 +103,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
     private var protos: [Foe43: Entity] = [:]
     static let vfov: Float = 62
 
-    private enum Kind: Equatable { case rock, foe(Foe43), orb, missile }
+    private enum Kind: Equatable { case rock, foe(Foe43), orb, missile, pickup(Int) }   // b44 pickup: 0 repair, 1 shield energy, 2 spread, 3 rapid, 4 charged
     private struct Obj {
         let id: Int
         let entity: Entity
@@ -110,13 +121,36 @@ final class GalaxyScene43: NSObject, ObservableObject {
         var formation = -1
         var life: Double = 6
         var toRelay = false
+        var maxHP = 1
+        /// b44: the hostile marker (red corner brackets + small health bar) that follows an enemy
+        var marker: Entity?
+        var bar: ModelEntity?
+        /// b44: seconds left of the warning glow before this enemy fires (0 = not charging)
+        var charge: Double = 0
+        var warn: ModelEntity?
     }
     private var objs: [Obj] = []
-    private var stars: [ModelEntity] = []
     private var sky: ModelEntity?
+    private var bossMarker: Entity?
+    private var weakMarkers: [String: Entity] = [:]
+    private var relayMarker: Entity?
+    private var bossRadius: Float = 6
     private var trails: [ModelEntity] = []
     private let post = Realism42.PostFX()
     private var nextID = 1
+    private var invulnUntil: Double = -10
+    private var stick = SIMD2<Float>(0, 0)
+    private var shipVel = SIMD2<Float>(0, 0)
+    private var dashLeft: Double = 0
+    private var dashDir = SIMD2<Float>(1, 0)
+    private var dashReadyAt: Double = 0
+    private var defeatClock: Double = 0
+    /// b44 playtest counters
+    private(set) var intercepted = 0
+    private var killsSinceDrop = 0
+    private var seenCheckpoints = 0
+    /// b44 playtest counters
+    private(set) var hitsTaken = 0
 
     init(config: GalaxyConfig43) {
         logic = GalaxyLogic43(config)
@@ -141,14 +175,15 @@ final class GalaxyScene43: NSObject, ObservableObject {
     func makeView() -> ARView {
         if let v = view { return v }
         let v = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
-        let skyName = cfg.world.sky
-        if let sk = Realism42.skySphere(skyName) {
+        // b44 (owner: "empty with only planets"): the visible sky is the clean planets panorama; the old nebula only
+        // lights the craft (image-based light, never drawn) so enemies keep a readable shape against the dark sky.
+        if let sk = Realism42.skySphere(cfg.world.sky) ?? Realism42.skySphere(cfg.world.light) {
             sky = sk
             world.addChild(sk)
         }
         v.environment.background = .color(.black)
         v.backgroundColor = .black
-        Realism42.applyEnvironment(skyName, to: v, exponent: 0.85)
+        Realism42.applyEnvironment(cfg.world.light, to: v, exponent: 1.0)
         if Quality.shared.tier != .saver && !SnapshotEnv.active { post.strength = Quality.shared.tier == .high ? 0.8 : 0.55; post.install(on: v) }
         v.renderOptions.insert(.disableMotionBlur)
         v.renderOptions.insert(.disableDepthOfField)
@@ -181,7 +216,9 @@ final class GalaxyScene43: NSObject, ObservableObject {
             ship.scale = [0.55, 0.55, 0.55]
         }
         cam.addChild(ship)
-        if let c = Realism43.cockpit(glow: glow) {
+        // b44 (owner spec 1): the black cockpit struts / dashboard blocked the battlefield; they are gone. First person is
+        // now a clean view, and the default is the chase view with the player ship visible.
+        if false, let c = Realism43.cockpit(glow: glow) {
             // b43 owner fix ("Galaxy is a jumble"): the dashboard's top edge sat exactly at eye height and filled the lower
             // half of the screen. Lower it so the dash is a slim band at the bottom (~15 deg below the view centre) and
             // widen the frame so the canopy rails sit at the screen edges; the view ahead stays open.
@@ -201,24 +238,30 @@ final class GalaxyScene43: NSObject, ObservableObject {
         v.scene.addAnchor(world)
         fx.beamScale = 1.6
         fx.prewarm()
-        let starMesh = MeshResource.generateBox(size: [0.035, 0.035, Quality.shared.tier == .saver ? 0.4 : 1.4])
-        let count = Quality.shared.tier == .saver ? 40 : 80
-        for i in 0..<count {
-            let e = ModelEntity(mesh: starMesh, materials: [Models41.glow(i % 5 == 0 ? 0x9FE8FF : 0xFFFFFF)])
-            world.addChild(e)
-            stars.append(e)
-            placeStar(e, ahead: Float(i) * 2.5)
-        }
+        // b44: no speed-star streaks any more (they read as tiny targets); the sky stays empty except the planets.
         for f in Foe43.allCases { if let p = Realism43.foe(f) { protos[f] = p.0 } }
         if let b = cfg.boss, let e = Realism43.boss(b) {
             e.scale = SIMD3<Float>(repeating: b.scale)
             world.addChild(e)
             boss = e
+            let bb = e.visualBounds(relativeTo: e)
+            bossRadius = max(3, simd_length(bb.extents) * 0.38 * b.scale)
+            let m = Self.marker(0xFF2A2A, bar: false, thick: 0.05)
+            world.addChild(m.0)
+            bossMarker = m.0
+            for w in ["wp0", "wp1", "wp2"] {
+                let wm = Self.marker(0xFFC83A, bar: false, thick: 0.09)
+                world.addChild(wm.0)
+                weakMarkers[w] = wm.0
+            }
         }
         if case .protect(_)? = cfg.mission?.goal, let st = Realism42.station() {
             st.scale = [0.22, 0.22, 0.22]
             world.addChild(st)
             relay = st
+            let m = Self.marker(0x5AF0FF, bar: false, thick: 0.05)   // friendly: cyan, never red
+            world.addChild(m.0)
+            relayMarker = m.0
         }
         sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in self?.update(e.deltaTime) }
         view = v
@@ -241,12 +284,76 @@ final class GalaxyScene43: NSObject, ObservableObject {
         ship.isEnabled = !cockpit
     }
 
-    private func placeStar(_ e: Entity, ahead: Float) {
-        let a = r01() * 2 * .pi
-        let d = rr(8, 40)
-        let ts = s + 10 + ahead
-        e.position = Self.point(ts, SIMD2<Float>(cos(a) * d, sin(a) * d * 0.6))
-        e.orientation = simd_quatf(from: [0, 0, 1], to: Self.frame(ts).t)
+    // MARK: b44 target markers
+
+    private static var markerMats: [UInt32: UnlitMaterial] = [:]
+    private static func flat(_ hex: UInt32) -> UnlitMaterial {
+        if let m = markerMats[hex] { return m }
+        var m = UnlitMaterial(color: Models41.ui(hex))
+        m.blending = .transparent(opacity: .init(floatLiteral: 0.95))
+        markerMats[hex] = m
+        return m
+    }
+
+    /// Corner brackets on a unit square (faces +Z, turned to the camera every frame) and, for enemies, a small health
+    /// bar above it. Unlit, so it reads the same in every light.
+    static func marker(_ hex: UInt32, bar: Bool, thick: Float) -> (Entity, ModelEntity?) {
+        let root = Entity()
+        root.name = "marker"
+        let mat = flat(hex)
+        let len: Float = 0.26
+        let h = MeshResource.generateBox(size: [len, thick, 0.001])
+        let v = MeshResource.generateBox(size: [thick, len, 0.001])
+        for sx: Float in [-1, 1] {
+            for sy: Float in [-1, 1] {
+                let a = ModelEntity(mesh: h, materials: [mat])
+                a.position = [sx * (0.5 - len / 2), sy * 0.5, 0]
+                let b = ModelEntity(mesh: v, materials: [mat])
+                b.position = [sx * 0.5, sy * (0.5 - len / 2), 0]
+                root.addChild(a); root.addChild(b)
+            }
+        }
+        guard bar else { return (root, nil) }
+        let back = ModelEntity(mesh: .generateBox(size: [0.84, 0.085, 0.001]), materials: [flat(0x2A0C0C)])
+        back.position = [0, 0.66, -0.001]
+        root.addChild(back)
+        let fill = ModelEntity(mesh: .generateBox(size: [0.8, 0.06, 0.001]), materials: [flat(0xFF5040)])
+        fill.position = [0, 0.66, 0]
+        root.addChild(fill)
+        return (root, fill)
+    }
+
+    /// Keeps every marker on its target, facing the camera, never smaller than ~4 degrees of the view.
+    private func updateMarkers() {
+        let cp = cam.position(relativeTo: nil)
+        let cq = cam.orientation(relativeTo: nil)
+        let fwd = cq.act([0, 0, -1])
+        func put(_ m: Entity, at p: SIMD3<Float>, radius: Float, minDeg: Float = 0.075) {
+            let d = p - cp
+            let dist = simd_length(d)
+            let ahead = simd_dot(d, fwd)
+            m.isEnabled = ahead > 1.5 && dist < 110
+            guard m.isEnabled else { return }
+            m.position = p - d / dist * min(radius, dist * 0.3)
+            m.orientation = cq
+            m.scale = SIMD3<Float>(repeating: max(radius * 2.5, dist * minDeg))
+        }
+        for o in objs {
+            guard let m = o.marker else { continue }
+            put(m, at: o.pos, radius: o.radius)
+            if let b = o.bar {
+                let f = Float(max(0, o.hp)) / Float(max(1, o.maxHP))
+                b.scale = [max(0.02, f), 1, 1]
+                b.position = [-0.4 + 0.4 * max(0.02, f), 0.66, 0]
+            }
+        }
+        if let bm = bossMarker, let b = boss {
+            if b.isEnabled { put(bm, at: b.position(relativeTo: nil), radius: bossRadius, minDeg: 0.16) } else { bm.isEnabled = false }
+            for (w, m) in weakMarkers {
+                if b.isEnabled, logic.weakOpen(w), let p = weakPos(w) { put(m, at: p, radius: weakRadius * 0.8, minDeg: 0.05) } else { m.isEnabled = false }
+            }
+        }
+        if let rm = relayMarker, let r = relay { put(rm, at: r.position(relativeTo: nil), radius: 1.4, minDeg: 0.06) }
     }
 
     func start() {
@@ -264,7 +371,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
         fx.clear()
         if let v = view { for a in Array(v.scene.anchors) { v.scene.removeAnchor(a) } }
         objs.removeAll()
-        stars.removeAll()
+        weakMarkers.removeAll()
         protos.removeAll()
         view = nil
     }
@@ -292,6 +399,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
         guard playing, logic.raiseShield() else { return }
         SFX.shared.play("ability_on", volume: 0.9)
         Haptics.shared.reward()
+        Haptics.shared.shot(heavy: true)
         publish()
     }
     func gravityPulse() {
@@ -300,6 +408,13 @@ final class GalaxyScene43: NSObject, ObservableObject {
         pulseAt = o + d * 22
         pulseLeft = 1.1
         pulseDamage = dmg
+        // b44: the pulse also wipes every enemy shot near you right away
+        let me = shipWorld
+        let cleared = objs.filter { $0.kind == .orb && simd_length($0.pos - me) < 30 }.map { $0.id }
+        for id in cleared { if let o = objs.first(where: { $0.id == id }) { fx.sparks(at: o.pos, count: 3, color: [0.75, 0.5, 1]) } }
+        remove(cleared)
+        lancerLock = nil
+        Haptics.shared.kill()
         let orb = ModelEntity(mesh: .generateSphere(radius: 1), materials: [Self.bubbleMaterial(0xB77CFF, 0.35)])
         orb.position = pulseAt
         orb.scale = [0.2, 0.2, 0.2]
@@ -316,23 +431,111 @@ final class GalaxyScene43: NSObject, ObservableObject {
         let dt = min(dtRaw, 1.0 / 20)
         now += dt
         fx.update(Float(dt))
-        guard playing else { place(); return }
+        guard playing else { place(); pushCrosshair(); updateMarkers(); return }
         readMotion(Float(dt))
         logic.tick(dt)
         s += Float(logic.speed * dt)
-        let want = SIMD2<Float>(aim.x * 1.5, aim.y * 0.85)
-        shipOff += (want - shipOff) * min(1, Float(dt) * 6)
+        moveShip(Float(dt))
         place()
+        pushCrosshair()
         spawn()
         move(Float(dt))
         weaponTick(dt)
         moveBoss(Float(dt))
         pulseTick(dt)
         lancerTick(dt)
-        for e in stars where e.position.z > -s + 2 { placeStar(e, ahead: rr(120, 200)) }
+        updateMarkers()
         hudClock += dt
-        if hudClock > 1.0 / 12 { hudClock = 0; publish() }
-        if logic.over && !over { publish(); over = true; playing = false; firing = false }
+        if hudClock > 1.0 / 20 { hudClock = 0; publish() }
+        if logic.over && !over {
+            // b44: a beaten boss goes down in a chain of blasts before the victory screen
+            if logic.victory, cfg.boss != nil, let b = boss {
+                defeatClock += dt
+                if defeatClock < 1.8 {
+                    if Int(defeatClock * 10) != Int((defeatClock - dt) * 10) {
+                        boom(b.position(relativeTo: nil) + SIMD3<Float>(rr(-1, 1), rr(-1, 1), rr(-1, 1)) * bossRadius * 0.6, big: true)
+                    }
+                    b.isEnabled = true
+                    b.scale = SIMD3<Float>(repeating: (cfg.boss?.scale ?? 1) * Float(max(0.05, 1 - defeatClock / 1.8)))
+                    return
+                }
+                b.isEnabled = false
+            }
+            publish(); over = true; playing = false; firing = false
+        }
+    }
+
+    // MARK: b44 movement (left joystick, 360 degrees, dash)
+
+    /// Joystick input, each axis -1...1 (x right, y up).
+    func setStick(_ v: SIMD2<Float>) {
+        let l = simd_length(v)
+        stick = l > 1 ? v / l : v
+    }
+    /// A short burst in the stick direction (or sideways when the stick rests), with a moment of invulnerability.
+    func dash() {
+        guard playing, now >= dashReadyAt else { return }
+        let d = simd_length(stick) > 0.2 ? simd_normalize(stick) : SIMD2<Float>(shipVel.x >= 0 ? 1 : -1, 0)
+        dashDir = d
+        dashLeft = 0.22
+        dashReadyAt = now + Self.dashCooldown
+        invulnUntil = max(invulnUntil, now + 0.35)
+        SFX.shared.play("foley_charge", volume: 0.4)
+        Haptics.shared.shot(heavy: false)
+    }
+    static let laneHalf = SIMD2<Float>(2.6, 1.5)
+    static let shipSpeed: Float = 5.5
+    static let dashCooldown: Double = 1.2
+    var dashReady: Double { max(0, dashReadyAt - now) }
+    /// Where the ship sits in the lane (x right, y up, metres).
+    var shipOffset: SIMD2<Float> { shipOff }
+
+    private func moveShip(_ dt: Float) {
+        let want = stick * Self.shipSpeed
+        shipVel += (want - shipVel) * min(1, dt * 10)
+        if dashLeft > 0 { dashLeft -= Double(dt); shipVel = dashDir * 15 }
+        shipOff += shipVel * dt
+        // soft edges: the ship stops at the lane border and moves away at once (never stuck)
+        for k in 0..<2 {
+            let h = Self.laneHalf[k]
+            if shipOff[k] > h { shipOff[k] = h; if shipVel[k] > 0 { shipVel[k] = 0 } }
+            if shipOff[k] < -h { shipOff[k] = -h; if shipVel[k] < 0 { shipVel[k] = 0 } }
+        }
+    }
+
+    private func pushCrosshair() {
+        let n = crosshairNDC
+        if simd_length(n - aimBox.v) > 0.003 { aimBox.v = n }
+    }
+
+    /// Test hook: runs the game loop for dt seconds (the renderer normally drives it).
+    func simulate(_ dt: Double) { update(dt) }
+    /// Test hook: an enemy shot `ahead` metres along the crosshair line (or right in front of the ship), flying at you.
+    func testSpawnShot(ahead: Float, atShip: Bool = false) {
+        let (o, d) = aimRay()
+        let me = shipWorld
+        let p = atShip ? me + cam.orientation(relativeTo: nil).act([0, 0, -2.5]) : o + d * ahead
+        let e = Self.enemyShot(0.15)
+        e.position = p
+        world.addChild(e)
+        var ob = Obj(id: nextID, entity: e, kind: .orb, pos: p, radius: 0.25, hp: 1, side: .zero, trackS: s, fireIn: 5, phase: 0)
+        ob.vel = simd_normalize(me - p) * Self.shotSpeed
+        objs.append(ob)
+        nextID += 1
+    }
+    /// Test hook: fills the Gravity Pulse.
+    func testChargePulse() { logic.addPulse(GalaxyLogic43.pulseCost) }
+    /// Test hook: stops new enemies appearing (isolated checks).
+    var testNoSpawns = false
+    var overheated: Bool { overheatLeft > 0 }
+    var objectCount: (foes: Int, shots: Int, pickups: Int) {
+        var f = 0, o = 0, p = 0
+        for ob in objs {
+            if case .foe = ob.kind { f += 1 }
+            if ob.kind == .orb { o += 1 }
+            if case .pickup = ob.kind { p += 1 }
+        }
+        return (f, o, p)
     }
 
     private func readMotion(_ dt: Float) {
@@ -357,13 +560,15 @@ final class GalaxyScene43: NSObject, ObservableObject {
             cockpitEntity?.position = .zero
             sky?.position = eye
         } else {
-            let eye = Self.center(s) + f.u * 0.9
-            let target = Self.center(s + 12) + f.u * 0.6
+            // chase view: the camera follows the ship a little so moving feels like flying
+            let eye = Self.center(s) + f.u * 0.9 + f.r * (shipOff.x * 0.25) + f.u * (shipOff.y * 0.15)
+            let target = Self.center(s + 12) + f.u * 0.6 + f.r * (shipOff.x * 0.3)
             cam.look(at: target, from: eye, upVector: f.u, relativeTo: nil)
             sky?.position = eye
-            ship.position = [shipOff.x * 0.9, -0.55 + shipOff.y * 0.55, -3.2]
-            let bank = -(aim.x - shipOff.x / 1.5) * 1.2 - shipOff.x * 0.12
-            ship.orientation = simd_quatf(angle: bank, axis: [0, 0, 1]) * simd_quatf(angle: shipOff.y * 0.15, axis: [1, 0, 0])
+            ship.position = [shipOff.x * 0.75, -0.55 + shipOff.y * 0.5, -3.2]
+            // bank into the turn, pitch with climbs (movement feedback)
+            let bank = -shipVel.x * 0.09 - (dashLeft > 0 ? dashDir.x * 0.6 : 0)
+            ship.orientation = simd_quatf(angle: bank, axis: [0, 0, 1]) * simd_quatf(angle: shipVel.y * 0.04, axis: [1, 0, 0])
         }
         for (i, t) in trails.enumerated() {
             let k = 0.8 + 0.25 * sin(Float(now) * 31 + Float(i) * 2) + (firing ? 0.2 : 0)
@@ -385,10 +590,23 @@ final class GalaxyScene43: NSObject, ObservableObject {
     /// Where the player is (the ship in third person, the cockpit in first person).
     private var shipWorld: SIMD3<Float> { cockpit ? cam.position(relativeTo: nil) : ship.position(relativeTo: nil) }
 
+    /// b44: the crosshair sits ahead of the ship and the drag aim moves it from there (normalised screen units -1...1).
+    var crosshairNDC: SIMD2<Float> {
+        let tv = tan(Self.vfov / 2 * .pi / 180)
+        let th = tv * aspect
+        var base = SIMD2<Float>(0, 0)
+        if !cockpit {
+            let L = ship.position + SIMD3<Float>(0, 0.35, -26)
+            base = SIMD2<Float>(L.x / -L.z / th, L.y / -L.z / tv)
+        }
+        let v = base + aim * 0.7
+        return SIMD2<Float>(max(-0.95, min(0.95, v.x)), max(-0.9, min(0.9, v.y)))
+    }
     private func aimRay() -> (o: SIMD3<Float>, d: SIMD3<Float>) {
         let tv = tan(Self.vfov / 2 * .pi / 180)
         let th = tv * aspect
-        let local = simd_normalize(SIMD3<Float>(aim.x * 0.76 * th, aim.y * 0.76 * tv, -1))
+        let n = crosshairNDC
+        let local = simd_normalize(SIMD3<Float>(n.x * th, n.y * tv, -1))
         let q = cam.orientation(relativeTo: nil)
         return (cam.position(relativeTo: nil), simd_normalize(q.act(local)))
     }
@@ -431,19 +649,10 @@ final class GalaxyScene43: NSObject, ObservableObject {
     }
 
     private func spawn() {
-        let ahead: Float = 85
-        // rocks / crystals
-        var rockShare = cfg.world.rockShare
-        if case .asteroids(_)? = cfg.mission?.goal { rockShare = 0.85 }
-        if cfg.mode == .boss { rockShare = 0.1 }
-        while rockAt < s + ahead {
-            if r01() < Float(rockShare) {
-                let seed = Int(r01() * 1_000)
-                let made = (cfg.world.crystals && r01() < 0.4 ? Realism42.crystal(seed).map { ($0, Float(0.9)) } : nil) ?? Realism42.asteroid(seed: seed) ?? Models41.asteroid(seed: seed)
-                addObj(made.0, .rock, trackS: rockAt, side: SIMD2<Float>(rr(-2.6, 2.6), rr(-1.4, 1.4)), radius: made.1 * 0.9, hp: 60)
-            }
-            rockAt += 7 * rr(0.7, 1.3)
-        }
+        if testNoSpawns { return }
+        // b44: enemies appear closer (70 m ahead instead of 85) and there are no rocks / crystals in the lane: the only
+        // things in front of you are enemies (marked) and the planets far behind them.
+        let ahead: Float = 70
         let cap = cfg.mode == .endless ? 16 : 12
         var survivalRoom = Int.max
         if cfg.mode == .survival { survivalRoom = max(0, logic.waveLeft - foesAlive) }
@@ -455,7 +664,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
             if f == .swarm {
                 formationCount += 1
                 let id = formationCount
-                let base = SIMD2<Float>(rr(-1.6, 1.6), rr(-0.8, 0.8))
+                let base = SIMD2<Float>(rr(-1.2, 1.2), rr(-0.6, 0.6))
                 let slots: [SIMD2<Float>] = [[0, 0], [-0.9, 0.35], [0.9, 0.35], [-1.8, 0.7], [1.8, 0.7]]
                 for (k, sl) in slots.enumerated() {
                     spawnFoe(.swarm, at: spawnAt + Float(k) * 1.2, side: base + sl * 0.7, formation: id)
@@ -463,7 +672,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
                 formationAlive[id] = slots.count
                 survivalRoom -= slots.count
             } else {
-                spawnFoe(f, at: spawnAt, side: SIMD2<Float>(rr(-2.2, 2.2), rr(-1.2, 1.2)), formation: -1)
+                spawnFoe(f, at: spawnAt, side: SIMD2<Float>(rr(-1.7, 1.7), rr(-0.9, 0.9)), formation: -1)
                 survivalRoom -= 1
             }
         }
@@ -472,9 +681,17 @@ final class GalaxyScene43: NSObject, ObservableObject {
     private func spawnFoe(_ f: Foe43, at trackS: Float, side: SIMD2<Float>, formation: Int) {
         guard let proto = protos[f] else { return }
         let e = proto.clone(recursive: true)
-        e.scale = SIMD3<Float>(repeating: f.scale)
+        // b44: enemies drawn 35 % bigger (readable at a glance); the hit sphere grows with them, the ram-damage check
+        // below keeps the old size so flying past is no more dangerous than before
+        e.scale = SIMD3<Float>(repeating: f.scale * Self.foeBoost)
         let hp = logic.hp(f)
-        addObj(e, .foe(f), trackS: trackS, side: side, radius: max(0.5, 0.32 * f.scale), hp: hp, formation: formation)
+        addObj(e, .foe(f), trackS: trackS, side: side, radius: max(0.6, 0.32 * f.scale * Self.foeBoost), hp: hp, formation: formation)
+        if let i = objs.indices.last {
+            let m = Self.marker(f == .bulwark ? 0xFF2A2A : 0xFF3B30, bar: true, thick: f == .bulwark ? 0.085 : 0.065)
+            world.addChild(m.0)
+            objs[i].marker = m.0
+            objs[i].bar = m.1
+        }
         if f == .aegis, let i = objs.indices.last { objs[i].shieldLeft = Foe43.aegisShield }
         if f == .diver, let i = objs.indices.last, relay != nil, r01() < 0.5 { objs[i].toRelay = true }
     }
@@ -488,6 +705,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
         var o = Obj(id: nextID, entity: e, kind: k, pos: p, radius: radius, hp: hp, side: side, trackS: trackS,
                     fireIn: Double(rr(1.5, 3.5)), phase: rr(0, 6.28))
         o.formation = formation
+        o.maxHP = max(1, hp)
         objs.append(o)
         nextID += 1
     }
@@ -518,7 +736,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
                     o.side.y += cos(o.phase * 2.2) * dt * 0.8
                     o.pos = Self.point(o.trackS, o.side)
                 case .lancer, .bulwark:
-                    o.trackS = max(o.trackS, camS + (f == .lancer ? 38 : 24))   // keep their distance
+                    o.trackS = max(o.trackS, camS + (f == .lancer ? 28 : 18))   // keep their distance (b44: closer, easier to see)
                     o.side.y += sin(o.phase * 0.8) * dt * 0.2
                     o.pos = Self.point(o.trackS, o.side)
                 default:
@@ -527,22 +745,41 @@ final class GalaxyScene43: NSObject, ObservableObject {
                     o.pos = Self.point(o.trackS, o.side)
                 }
                 if let every = f.fireEvery {
-                    o.fireIn -= Double(dt)
                     let d = o.trackS - camS
-                    if o.fireIn <= 0 && d > 10 && d < 70 {
-                        o.fireIn = every / diff * Double(rr(0.8, 1.2))
-                        if f == .lancer {
-                            if lancerLock == nil { lancerLock = (o.id, sp, 0.9); SFX.shared.play("foley_charge", volume: 0.6) }
-                        } else {
+                    if o.charge > 0 {
+                        // b44: the warning glow grows for ~0.7 s, then the shot leaves (aimed where you are NOW, with a
+                        // deliberate miss radius, slow enough to steer out of the way)
+                        o.charge -= Double(dt)
+                        let k = Float(1 - max(0, o.charge) / Self.telegraph)
+                        o.warn?.scale = SIMD3<Float>(repeating: 0.4 + 1.4 * k)
+                        if o.charge <= 0 {
+                            o.warn?.removeFromParent(); o.warn = nil
                             let toRelay = relayPos != nil && r01() < 0.35
                             let tgt = toRelay ? relayPos! : sp
                             let n = f == .raider ? 3 : 1
-                            for k in 0..<n {
-                                let spread = SIMD3<Float>(Float(k - n / 2) * 0.6, 0, 0)
-                                newOrbs.append((o.pos, simd_normalize(tgt + spread - o.pos) * (f == .bulwark ? 13 : 17), toRelay))
+                            let err = logic.aimError
+                            let miss = SIMD3<Float>(rr(-err, err), rr(-err, err) * 0.7, 0)
+                            for kk in 0..<n {
+                                let spread = SIMD3<Float>(Float(kk - n / 2) * 0.9, 0, 0)
+                                newOrbs.append((o.pos, simd_normalize(tgt + miss + spread - o.pos) * (f == .bulwark ? Self.shotSpeedSlow : Self.shotSpeed), toRelay))
+                            }
+                        }
+                    } else {
+                        o.fireIn -= Double(dt)
+                        if o.fireIn <= 0 && d > 12 && d < 50 {
+                            o.fireIn = every / diff * logic.fireGapScale * Double(rr(0.85, 1.25))
+                            if f == .lancer {
+                                if lancerLock == nil { lancerLock = (o.id, sp, 1.1); SFX.shared.play("foley_charge", volume: 0.6) }
+                            } else {
+                                o.charge = Self.telegraph
+                                let w = ModelEntity(mesh: Models41.ball(0.5), materials: [Models41.glow(0xFF3A3A, 0.55)])
+                                w.scale = [0.4, 0.4, 0.4]
+                                world.addChild(w)
+                                o.warn = w
                             }
                         }
                     }
+                    o.warn?.position = o.pos
                 }
                 o.entity.position = o.pos
                 if f == .aegis, let sh = o.entity.findEntity(named: "shield") { sh.isEnabled = o.shieldLeft > 0 }
@@ -552,9 +789,9 @@ final class GalaxyScene43: NSObject, ObservableObject {
                 o.life -= Double(dt)
                 if o.kind == .orb {
                     if o.toRelay, let rp = relayPos, simd_length(o.pos - rp) < 1.2 {
-                        logic.relayDamage(6); gone.append(o.id)
-                    } else if simd_length(o.pos - sp) < (cockpit ? 0.9 : 0.55) {
-                        hurt(Int(7 * diff)); gone.append(o.id)
+                        logic.relayDamage(logic.incoming(6)); gone.append(o.id)
+                    } else if simd_length(o.pos - sp) < (cockpit ? Self.hitRadiusCockpit : Self.hitRadiusChase) {
+                        hurt(Int(7 * diff), from: o.pos - o.vel); gone.append(o.id)
                     }
                 } else {
                     // player missile: explode on contact
@@ -565,6 +802,29 @@ final class GalaxyScene43: NSObject, ObservableObject {
                 if o.life <= 0 { gone.append(o.id) }
             case .rock:
                 o.entity.orientation = simd_quatf(angle: o.phase * 0.2 + Float(now) * 0.15, axis: [0.3, 1, 0.2]) * simd_quatf(angle: 0, axis: [0, 1, 0])
+            case .pickup(let kind):
+                // b44: pickups drift to you by themselves (no chasing needed) and spin so they read as a gift
+                o.phase += dt
+                let to = sp - o.pos
+                let dist = simd_length(to)
+                o.pos += to / max(0.01, dist) * min(dist, dt * (6 + o.phase * 10))
+                o.entity.position = o.pos
+                o.entity.orientation = simd_quatf(angle: o.phase * 3, axis: [0, 1, 0])
+                if dist < 1.3 {
+                    switch kind {
+                    case 0: logic.repair(0.25); hud.caption = T("+ REPAIR", "+ تصليح")
+                    case 1: logic.energy(); hud.caption = T("+ SHIELD ENERGY", "+ طاقة الدرع")
+                    default:
+                        if let pu = PowerUp(rawValue: kind) { givePowerUp(pu); hud.caption = pu.title }
+                    }
+                    SFX.shared.play("ability_on", volume: 0.6)
+                    Haptics.shared.reward()
+                    gone.append(o.id)
+                }
+                o.life -= Double(dt)
+                if o.life <= 0 { gone.append(o.id) }
+                objs[i] = o
+                continue
             }
             if !o.passed && o.kind != .orb && o.kind != .missile {
                 let local = cam.convert(position: o.pos, from: nil)
@@ -573,11 +833,12 @@ final class GalaxyScene43: NSObject, ObservableObject {
                     o.passed = true
                     let me = cockpit ? SIMD2<Float>(0, 0) : SIMD2<Float>(ship.position.x, ship.position.y)
                     let lateral = simd_length(SIMD2<Float>(local.x, local.y) - me)
+                    let ram = o.radius / Self.foeBoost
                     switch o.kind {
                     case .rock:
-                        if lateral < o.radius + 0.35 { hurt(Int(14 * diff)); boom(o.pos, big: false); gone.append(o.id) }
+                        if lateral < o.radius + 0.35 { hurt(Int(14 * diff), from: o.pos); boom(o.pos, big: false); gone.append(o.id) }
                     case .foe(let f):
-                        if lateral < o.radius + 0.35 { hurt(f == .diver ? Int(22 * diff) : Int(10 * diff)); boom(o.pos, big: false); gone.append(o.id) }
+                        if lateral < ram + 0.35 { hurt(f == .diver ? Int(22 * diff) : Int(10 * diff), from: o.pos); boom(o.pos, big: false); gone.append(o.id) }
                     default: break
                     }
                 }
@@ -586,7 +847,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
             objs[i] = o
         }
         for (p, v, toRelay) in newOrbs where objs.filter({ $0.kind == .orb }).count < 14 {
-            let e = ModelEntity(mesh: Models41.ball(0.12), materials: [Models41.glow(0xFF7A2B)])
+            let e = Self.enemyShot(0.15)
             e.position = p
             world.addChild(e)
             var o = Obj(id: nextID, entity: e, kind: .orb, pos: p, radius: 0.25, hp: 1, side: .zero, trackS: camS, fireIn: 5, phase: 0)
@@ -600,8 +861,20 @@ final class GalaxyScene43: NSObject, ObservableObject {
         for (p, dmg) in splashes { splash(at: p, damage: dmg, radius: max(2, weaponSplash)) }
     }
 
+    static let foeBoost: Float = 1.35
+    static let enemyShotHex: UInt32 = 0xFF2A48
+
+    /// b44: every enemy shot is a hot red ball with a soft red halo (player shots are cyan / green / white-cyan).
+    static func enemyShot(_ r: Float) -> ModelEntity {
+        let e = ModelEntity(mesh: Models41.ball(r), materials: [Models41.glow(enemyShotHex)])
+        let halo = ModelEntity(mesh: Models41.ball(r * 2.1), materials: [Models41.glow(0xFF4A5A, 0.3)])
+        e.addChild(halo)
+        return e
+    }
+
     private static func isTarget(_ k: Kind) -> Bool {
         switch k {
+        case .pickup: return false
         case .rock, .foe: return true
         default: return false
         }
@@ -609,26 +882,85 @@ final class GalaxyScene43: NSObject, ObservableObject {
 
     private func remove(_ ids: [Int]) {
         guard !ids.isEmpty else { return }
-        for o in objs where ids.contains(o.id) { o.entity.removeFromParent() }
+        for o in objs where ids.contains(o.id) { o.entity.removeFromParent(); o.marker?.removeFromParent(); o.warn?.removeFromParent() }
         objs.removeAll { ids.contains($0.id) }
     }
 
-    private func hurt(_ n: Int) {
+    static let telegraph: Double = 0.7
+    static let shotSpeed: Float = 9.5          // b43: 17 m/s
+    static let shotSpeedSlow: Float = 8        // b43: 13 m/s
+    static let hitRadiusCockpit: Float = 0.62  // b43: 0.9 m
+    static let hitRadiusChase: Float = 0.45    // b43: 0.55 m
+
+    private func hurt(_ n: Int, from src: SIMD3<Float>? = nil) {
         let shielded = logic.shieldActive
-        logic.damage(n)
         if shielded {
-            SFX.shared.play("impact", volume: 0.6)
-            fx.shield(at: shipWorld + cam.orientation(relativeTo: nil).act([0, 0, -1.2]), radius: 0.8, color: [0.45, 0.75, 1])
+            logic.damage(n)   // counted as blocked
+            SFX.shared.play("impact", volume: 0.7)
+            let at = src.map { shipWorld + simd_normalize($0 - shipWorld) * 1.3 } ?? (shipWorld + cam.orientation(relativeTo: nil).act([0, 0, -1.3]))
+            fx.shield(at: at, radius: 1.0, color: [0.45, 0.8, 1])
+            Haptics.shared.tick()
+            hud.shieldBlocks += 1
             return
         }
+        // b44: a short invulnerability after each hit, so one volley can't chain-kill you
+        guard now >= invulnUntil else { return }
+        invulnUntil = now + logic.difficulty.invuln
+        logic.damage(logic.incoming(n))
+        hitsTaken += 1
         Haptics.shared.damage()
         SFX.shared.play("tagged_hit", volume: 0.8)
+        if let p = src {
+            let l = cam.convert(position: p, from: nil)
+            hud.hitDir = Double(atan2(l.y, l.x))
+        } else { hud.hitDir = -.pi / 2 }
+        hud.hitSerial += 1
         hud.hitFlash += 1
         onHit?(false)
+        if logic.checkpoints != seenCheckpoints {
+            seenCheckpoints = logic.checkpoints
+            invulnUntil = now + 2.5
+            hud.caption = T("CHECKPOINT: back in the fight", "نقطة حفظ: رجعت للمعركة")
+            Haptics.shared.reward()
+        }
+        publish()
+    }
+
+    /// b44: destroyed enemies sometimes leave a repair (green) or shield energy (cyan) pickup; a low hull makes a repair
+    /// more likely and one is guaranteed after 8 kills without a drop while under 60 %.
+    private func maybeDrop(at p: SIMD3<Float>) {
+        killsSinceDrop += 1
+        let low = logic.healthFraction < 0.6
+        guard r01() < Float(logic.difficulty.dropChance * (low ? 1.6 : 1)) || (low && killsSinceDrop >= 8) else { return }
+        killsSinceDrop = 0
+        let roll = r01()
+        let kind = low ? 0 : (roll < 0.35 ? 0 : (roll < 0.55 ? 1 : (roll < 0.7 ? 2 : (roll < 0.85 ? 3 : 4))))
+        let e = Self.pickupEntity(kind)
+        e.position = p
+        world.addChild(e)
+        var o = Obj(id: nextID, entity: e, kind: .pickup(kind), pos: p, radius: 0.5, hp: 1, side: .zero, trackS: s, fireIn: 0, phase: 0)
+        o.life = 6
+        objs.append(o)
+        nextID += 1
+    }
+
+    /// Green cross = repair, cyan cell = shield energy, gold = weapon power-up. Never red.
+    static func pickupEntity(_ kind: Int) -> Entity {
+        let hex: UInt32 = kind == 0 ? 0x5CFF9A : (kind == 1 ? 0x6FD3FF : 0xFFD24A)
+        let root = Entity()
+        root.name = "pickup\(kind)"
+        let a = ModelEntity(mesh: .generateBox(size: [0.5, 0.16, 0.16], cornerRadius: 0.04), materials: [Models41.glow(hex)])
+        let b = ModelEntity(mesh: .generateBox(size: [0.16, 0.5, 0.16], cornerRadius: 0.04), materials: [Models41.glow(hex)])
+        let halo = ModelEntity(mesh: Models41.ball(0.55), materials: [Models41.glow(hex, 0.22)])
+        if kind == 1 { b.isEnabled = false; a.scale = [0.7, 1.6, 0.7] }        // energy: a tall cell
+        if kind >= 2 { a.orientation = simd_quatf(angle: .pi / 4, axis: [0, 0, 1]); b.orientation = a.orientation }   // power-up: an X
+        root.addChild(a); root.addChild(b); root.addChild(halo)
+        return root
     }
 
     private func boom(_ p: SIMD3<Float>, big: Bool) {
-        fx.explode(at: p, big: big, color: [1, 0.6, 0.2], budget: Quality.shared.sparks)
+        // robots vanish in light (white-gold flash, few sparks)
+        fx.explode(at: p, big: big, color: [1, 0.88, 0.62], budget: max(2, Quality.shared.sparks / 2))
         SFX.shared.play(big ? "explosion_big" : "explosion", volume: big ? 1 : 0.7)
     }
 
@@ -637,13 +969,16 @@ final class GalaxyScene43: NSObject, ObservableObject {
     private func lancerTick(_ dt: Double) {
         guard var l = lancerLock else { return }
         l.left -= dt
-        guard let o = objs.first(where: { $0.id == l.from }) else { lancerLock = nil; return }
-        if Int(now * 14) % 2 == 0 { fx.beam(from: o.pos, to: l.at, color: [1, 0.15, 0.1], style: .rail) }
+        let src: SIMD3<Float>
+        if l.from == -1, let b = boss { src = b.position(relativeTo: nil) }
+        else if let o = objs.first(where: { $0.id == l.from }) { src = o.pos }
+        else { lancerLock = nil; return }
+        // telegraph: a flickering thin red line to where you WERE; move off it before it fires
+        if Int(now * 14) % 2 == 0 { fx.beam(from: src, to: l.at, color: [1, 0.16, 0.24], style: .rail) }
         if l.left <= 0 {
-            // a locked lancer beam misses when the ship moved away from where it was aimed
             let moved = simd_length(shipWorld - l.at)
-            fx.beam(from: o.pos, to: shipWorld, color: [1, 0.3, 0.9], style: .heavy)
-            if moved < 0.9 { hurt(Int(16 * cfg.world.difficulty)) }
+            fx.beam(from: src, to: moved < 0.75 ? shipWorld : l.at, color: [1, 0.2, 0.28], style: .heavy)
+            if moved < 0.75 { hurt(Int(16 * cfg.world.difficulty), from: src) }
             lancerLock = nil
         } else {
             lancerLock = l
@@ -665,7 +1000,42 @@ final class GalaxyScene43: NSObject, ObservableObject {
         }
         return b.findEntity(named: name)?.position(relativeTo: nil)
     }
-    private var weakRadius: Float { cfg.boss == .etemen ? 2.6 : 1.4 }
+    private var weakRadius: Float { cfg.boss == .etemen ? 3.0 : 2.2 }   // b44: bigger weak points (were 2.6 / 1.4)
+    private var bossCharge: Double = 0
+    private var bossWarn: ModelEntity?
+
+    private func fireBossPattern(from p: SIMD3<Float>) {
+        let sp = shipWorld
+        let f = Self.frame(s)
+        var dirs: [SIMD3<Float>] = []
+        let aimAt = simd_normalize(sp - p)
+        switch logic.phase {
+        case 1:
+            for k in [-1, 1] { dirs.append(simd_normalize(sp + f.r * Float(k) * 0.9 - p)) }
+        case 2:
+            // a fan of 6 with a gap in the middle-ish: stay still or slip through the gap
+            let gap = Int(r01() * 5)
+            for k in 0..<6 where k != gap { dirs.append(simd_normalize(sp + f.r * (Float(k) - 2.5) * 1.1 - p)) }
+        default:
+            for k in 0..<7 {
+                let a = Float(k) / 7 * 2 * .pi
+                dirs.append(simd_normalize(aimAt * 6 + f.r * cos(a) * 1.6 + f.u * sin(a) * 1.1))
+            }
+            if lancerLock == nil { lancerLock = (-1, sp, 1.1) }
+        }
+        let speed: Float = 8.5 + Float(logic.phase) * 1.0
+        for d in dirs where objs.filter({ $0.kind == .orb }).count < 18 {
+            let e = Self.enemyShot(0.22)
+            e.position = p
+            world.addChild(e)
+            var o = Obj(id: nextID, entity: e, kind: .orb, pos: p, radius: 0.32, hp: 1, side: .zero, trackS: s, fireIn: 5, phase: 0)
+            o.vel = d * speed
+            o.life = 7
+            objs.append(o)
+            nextID += 1
+        }
+        SFX.shared.play("drone_shot", volume: 0.6)
+    }
 
     private func moveBoss(_ dt: Float) {
         guard let b = boss, let kind = cfg.boss else { return }
@@ -683,24 +1053,31 @@ final class GalaxyScene43: NSObject, ObservableObject {
             for w in ["wp0", "wp1", "wp2"] { b.findEntity(named: w)?.isEnabled = logic.weakOpen(w) || (w == "wp2" && logic.phase < 3) }
         }
         guard playing, !logic.over else { return }
-        bossFire -= Double(dt)
-        if bossFire <= 0 {
-            bossFire = kind.volleyEvery(logic.phase) / cfg.world.difficulty
-            let sp = shipWorld
-            let n = 2 + logic.phase
-            for k in 0..<n {
-                let e = ModelEntity(mesh: Models41.ball(0.18), materials: [Models41.glow(0xFF3B2E)])
-                e.position = p
-                world.addChild(e)
-                var o = Obj(id: nextID, entity: e, kind: .orb, pos: p, radius: 0.3, hp: 1, side: .zero, trackS: s, fireIn: 5, phase: 0)
-                let spread = SIMD3<Float>(Float(k) - Float(n - 1) / 2, Float(k % 2) * 0.5, 0) * 1.1
-                o.vel = simd_normalize(sp + spread - p) * (16 + Float(logic.phase) * 2)
-                objs.append(o)
-                nextID += 1
+        // b44: every boss volley is telegraphed: the boss glows red and a warning shows for ~0.9 s, then it fires
+        // one of three patterns (phase 1 aimed pair, phase 2 wide fan with a gap, phase 3 ring burst), slower shots.
+        if bossCharge > 0 {
+            bossCharge -= Double(dt)
+            let k = Float(1 - max(0, bossCharge) / 0.9)
+            bossWarn?.position = p
+            bossWarn?.scale = SIMD3<Float>(repeating: bossRadius * (0.5 + 0.9 * k))
+            if bossCharge <= 0 {
+                bossWarn?.isEnabled = false
+                hud.bossWarn = false
+                fireBossPattern(from: p)
             }
-            SFX.shared.play("drone_shot", volume: 0.6)
-            if logic.phase == 3, lancerLock == nil, let any = objs.first(where: { $0.kind == .orb }) {
-                lancerLock = (any.id, sp, 1.0)
+        } else {
+            bossFire -= Double(dt)
+            if bossFire <= 0 {
+                bossFire = kind.volleyEvery(logic.phase) / cfg.world.difficulty * logic.difficulty.bossGap * (1.4 - 0.4 * logic.ramp)
+                bossCharge = 0.9
+                if bossWarn == nil {
+                    let w = ModelEntity(mesh: Models41.ball(1), materials: [Models41.glow(0xFF2A2A, 0.28)])
+                    world.addChild(w)
+                    bossWarn = w
+                }
+                bossWarn?.isEnabled = true
+                hud.bossWarn = true
+                SFX.shared.play("foley_charge", volume: 0.8)
             }
         }
         escortClock -= Double(dt)
@@ -715,44 +1092,105 @@ final class GalaxyScene43: NSObject, ObservableObject {
     private var weaponLevel: Int { cfg.weapons[weapon] ?? 1 }
     private var weaponSplash: Float { weapon.splash }
 
+    // b44 weapon power-ups (from pickups): spread (3 beams), rapid (double rate), charged (big piercing bolts)
+    enum PowerUp: Int, Equatable { case spread = 2, rapid = 3, charged = 4
+        var title: String {
+            switch self {
+            case .spread: return T("SPREAD SHOT", "رمي متفرّق")
+            case .rapid: return T("RAPID FIRE", "رمي سريع")
+            case .charged: return T("CHARGED SHOT", "طلقة مشحونة")
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .spread: return "arrow.up.left.and.arrow.up.right"
+            case .rapid: return "bolt.fill"
+            case .charged: return "burst.fill"
+            }
+        }
+    }
+    private(set) var powerUp: PowerUp?
+    private(set) var powerLeft: Double = 0
+    static let powerTime: Double = 12
+    static let overheatLock: Double = 0.9      // b43: 1.2 s
+    func givePowerUp(_ p: PowerUp) { powerUp = p; powerLeft = Self.powerTime; publish() }
+
     private func weaponTick(_ dt: Double) {
+        if powerLeft > 0 { powerLeft -= dt; if powerLeft <= 0 { powerUp = nil } }
         if overheatLeft > 0 {
             overheatLeft -= dt
-            if overheatLeft <= 0 { heat = 0 }
-        } else if !firing || now - lastShot > 0.3 {
-            heat = max(0, heat - dt * 0.6)
+            if overheatLeft <= 0 { heat = 0.35 }
+        } else if !firing || now - lastShot > 0.25 {
+            heat = max(0, heat - dt * 0.9)
         }
-        let interval = weapon.interval * cfg.ship.rate
-        guard firing, overheatLeft <= 0, now - lastShot >= interval else { return }
+        var interval = weapon.interval * cfg.ship.rate
+        if powerUp == .rapid { interval *= 0.5 }
+        guard firing else { return }
+        if overheatLeft > 0 {
+            // never defenceless: a slow, weaker reserve shot keeps going while the gun cools
+            guard now - lastShot >= 0.32 else { return }
+            lastShot = now
+            fireOnce(reserve: true)
+            return
+        }
+        guard now - lastShot >= interval else { return }
         lastShot = now
-        fireOnce()
-        heat += weapon.heat
-        if heat >= 1 { heat = 1; overheatLeft = 1.2; SFX.shared.play("empty", volume: 0.7); Haptics.shared.overheat() }
+        fireOnce(reserve: false)
+        heat += weapon.heat * (powerUp == .rapid ? 0.5 : 0.7)
+        if heat >= 1 { heat = 1; overheatLeft = Self.overheatLock; SFX.shared.play("empty", volume: 0.7); Haptics.shared.overheat() }
     }
 
-    private var damageNow: Int { Int((Double(weapon.damage(level: weaponLevel)) * cfg.ship.power).rounded()) }
+    private var damageNow: Int { Int((Double(weapon.damage(level: weaponLevel)) * cfg.ship.power * logic.playerPower).rounded()) }
 
-    private func fireOnce() {
+    private func fireOnce(reserve: Bool) {
         logic.fired()
         if weapon != .beam || Int(now / 0.24) != Int((now - weapon.interval) / 0.24) { SFX.shared.play(weapon.sound, volume: weapon == .beam ? 0.45 : 0.7) }
         if weapon == .missiles { Haptics.shared.shot(heavy: true) } else if Int(now * 10) % 2 == 0 { Haptics.shared.tick() }
-        let (o, d) = aimRay()
+        let (o, d0) = aimRay()
         let side: Float = Int(now * 20) % 2 == 0 ? 0.35 : -0.35
         let muzzle: SIMD3<Float> = cockpit ? SIMD3<Float>(side, -0.35, -0.6) : SIMD3<Float>(0, 0.05, -0.5)
         let from = shipWorld + cam.orientation(relativeTo: nil).act(muzzle)
-        let hex = weapon.beamHex
-        let color = SIMD3<Float>(Float((hex >> 16) & 255) / 255, Float((hex >> 8) & 255) / 255, Float(hex & 255) / 255)
-        if weapon == .missiles {
-            let e = ModelEntity(mesh: Models41.ball(0.14), materials: [Models41.glow(0xFFB43C)])
+        var dmg = damageNow
+        if reserve { dmg = max(1, dmg / 2) }
+        if powerUp == .charged { dmg = dmg * 5 / 2 }
+        if weapon == .missiles && !reserve {
+            let e = ModelEntity(mesh: Models41.ball(0.14), materials: [Models41.glow(ShipWeapon43.missiles.beamHex)])
             e.position = from
             world.addChild(e)
-            var ob = Obj(id: nextID, entity: e, kind: .missile, pos: from, radius: 0.2, hp: damageNow, side: .zero, trackS: s, fireIn: 0, phase: 0)
-            ob.vel = d * 46 + Self.frame(s).t * Float(logic.speed)
+            var ob = Obj(id: nextID, entity: e, kind: .missile, pos: from, radius: 0.2, hp: dmg, side: .zero, trackS: s, fireIn: 0, phase: 0)
+            ob.vel = d0 * 46 + Self.frame(s).t * Float(logic.speed)
             ob.life = 1.6
             objs.append(ob)
             nextID += 1
             return
         }
+        let d = assisted(o, d0)
+        var dirs = [d]
+        if powerUp == .spread {
+            let r = cam.orientation(relativeTo: nil).act([1, 0, 0])
+            dirs = [d, simd_normalize(d + r * 0.07), simd_normalize(d - r * 0.07)]
+        }
+        for dd in dirs { shootRay(o, dd, from: from, dmg: dmg, reserve: reserve) }
+    }
+
+    /// Aim help: bends the shot onto the nearest enemy / enemy shot within a small cone of the crosshair.
+    private func assisted(_ o: SIMD3<Float>, _ d: SIMD3<Float>) -> SIMD3<Float> {
+        guard aimAssist else { return d }
+        var best: (SIMD3<Float>, Float)?
+        for ob in objs where Self.isTarget(ob.kind) || ob.kind == .orb {
+            let v = ob.pos - o
+            let dist = simd_length(v)
+            guard dist > 1, dist < 90 else { continue }
+            let c = simd_dot(v / dist, d)
+            if c > 0.9945, c > (best?.1 ?? 0) { best = (v / dist, c) }   // ~6 degrees
+        }
+        return best?.0 ?? d
+    }
+
+    /// One beam: the first thing along it takes the hit. Enemy shots on the way are shot down (interception).
+    private func shootRay(_ o: SIMD3<Float>, _ d: SIMD3<Float>, from: SIMD3<Float>, dmg: Int, reserve: Bool) {
+        let hex = reserve ? 0x9FB8C8 : (powerUp == .charged ? 0xFFFFFF : weapon.beamHex)
+        let color = SIMD3<Float>(Float((hex >> 16) & 255) / 255, Float((hex >> 8) & 255) / 255, Float(hex & 255) / 255)
         let extra: Float = aimAssist ? 0.45 : 0.2
         var best: (i: Int, t: Float)?
         for (i, ob) in objs.enumerated() {
@@ -760,25 +1198,65 @@ final class GalaxyScene43: NSObject, ObservableObject {
             if let h = Arena.rayHit(origin: o, dir: d, center: ob.pos, radius: ob.radius + extra, maxDist: 120), h.t < (best?.t ?? .infinity) { best = (i, h.t) }
         }
         var weakHit: (String, Float)?
-        if cfg.boss != nil {
+        var bodyHit: Float?
+        if cfg.boss != nil, let b = boss, b.isEnabled {
             for w in ["wp0", "wp1", "wp2"] where logic.weakOpen(w) {
                 if let c = weakPos(w), let h = Arena.rayHit(origin: o, dir: d, center: c, radius: weakRadius + extra, maxDist: 140), h.t < (weakHit?.1 ?? .infinity) { weakHit = (w, h.t) }
             }
+            // b44 boss-bar fix: shots on the boss body count too (they used to pass through and do nothing)
+            if let h = Arena.rayHit(origin: o, dir: d, center: b.position(relativeTo: nil), radius: bossRadius, maxDist: 140) { bodyHit = h.t }
         }
-        let style: BeamStyle = weapon == .beam ? .heavy : .pulse
-        if let wh = weakHit, wh.1 < (best?.t ?? .infinity) {
-            let w = wh.0
+        var endT: Float = 70
+        if let b = best { endT = min(endT, b.t) }
+        if let w = weakHit { endT = min(endT, w.1) }
+        if let bh = bodyHit { endT = min(endT, bh) }
+        // interception: the beam travels muzzle -> end point; the first enemy shot on that segment is destroyed
+        let end = o + d * endT
+        let seg = end - from
+        let segLen = simd_length(seg)
+        if segLen > 0.1 {
+            let sd = seg / segLen
+            var shot: (i: Int, t: Float)?
+            for (i, ob) in objs.enumerated() where ob.kind == .orb {
+                if let h = Arena.rayHit(origin: from, dir: sd, center: ob.pos, radius: ob.radius + 0.45, maxDist: segLen), h.t < (shot?.t ?? .infinity) { shot = (i, h.t) }
+            }
+            if let sh = shot, powerUp != .charged {
+                let p = objs[sh.i].pos
+                fx.beam(from: from, to: p, color: color, style: .pulse)
+                interceptAt(sh.i)
+                return
+            } else if let sh = shot {
+                interceptAt(sh.i)   // charged bolts pierce enemy shots
+            }
+        }
+        let style: BeamStyle = (weapon == .beam || powerUp == .charged) ? .heavy : .pulse
+        if let wh = weakHit, wh.1 <= endT + 0.001 {
             let p = o + d * wh.1
             fx.beam(from: from, to: p, color: color, style: style)
-            fx.sparks(at: p, count: Quality.shared.sparks / 3, color: [1, 0.5, 0.3])
-            bossEvent(logic.hitWeak(w, damageNow), at: p)
-        } else if let b = best {
+            fx.sparks(at: p, count: Quality.shared.sparks / 3, color: [1, 0.85, 0.4])
+            bossEvent(logic.hitWeak(wh.0, dmg * 3 / 2), at: p)
+        } else if let b = best, b.t <= endT + 0.001 {
             let p = o + d * b.t
             fx.beam(from: from, to: p, color: color, style: style)
-            damageObj(b.i, damageNow, at: p, pulse: false)
+            damageObj(b.i, dmg, at: p, pulse: false)
+        } else if let bh = bodyHit {
+            let p = o + d * bh
+            fx.beam(from: from, to: p, color: color, style: style)
+            fx.sparks(at: p, count: Quality.shared.sparks / 5, color: [1, 0.7, 0.4])
+            bossEvent(logic.hitBody(dmg), at: p)
         } else {
-            fx.beam(from: from, to: o + d * 70, color: color, style: style)
+            fx.beam(from: from, to: end, color: color, style: style)
         }
+    }
+
+    private func interceptAt(_ i: Int) {
+        guard objs.indices.contains(i) else { return }
+        let p = objs[i].pos
+        fx.explode(at: p, big: false, color: [0.55, 0.9, 1], budget: 3)
+        SFX.shared.play("impact", volume: 0.45)
+        intercepted += 1
+        logic.intercepted()
+        remove([objs[i].id])
     }
 
     private func bossEvent(_ e: GalaxyLogic43.BossEvent?, at p: SIMD3<Float>) {
@@ -827,7 +1305,11 @@ final class GalaxyScene43: NSObject, ObservableObject {
             Haptics.shared.kill()
             onHit?(true)
             ob.entity.removeFromParent()
+            ob.marker?.removeFromParent()
+            ob.warn?.removeFromParent()
+            let at = ob.pos
             objs.remove(at: i)
+            if foe != nil { maybeDrop(at: at) }
             return true
         }
         logic.hit(nil, killed: false)
@@ -922,6 +1404,11 @@ final class GalaxyScene43: NSObject, ObservableObject {
         h.weapon = weapon
         h.kills = logic.kills
         h.lancerLock = lancerLock != nil
+        h.shieldLeft = logic.shieldOn
+        h.powerUp = powerUp?.title
+        h.powerSymbol = powerUp?.symbol ?? ""
+        h.powerLeft = max(0, powerLeft)
+        h.dashCool = dashReady / Self.dashCooldown
         // off-screen enemy indicators (angle on the screen edge, radians)
         var ind: [Double] = []
         let tv = tan(Self.vfov / 2 * .pi / 180)
@@ -934,6 +1421,19 @@ final class GalaxyScene43: NSObject, ObservableObject {
             if ind.count >= 6 { break }
         }
         h.indicators = ind
+        // b44: enemy shots closing in from outside the view (or very close) get their own warning chevrons
+        var inc: [Double] = []
+        let me = shipWorld
+        for o in objs where o.kind == .orb {
+            let toMe = me - o.pos
+            let dist = simd_length(toMe)
+            guard dist < 22, simd_dot(o.vel, toMe) > 0 else { continue }
+            let l = cam.convert(position: o.pos, from: nil)
+            let onScreen = l.z < -0.5 && abs(l.x / -l.z) < tv * aspect * 0.85 && abs(l.y / -l.z) < tv * 0.85
+            if !onScreen { inc.append(Double(atan2(l.y, l.x))) }
+            if inc.count >= 6 { break }
+        }
+        h.incoming = inc
         if h != hud { hud = h }
     }
     func clearCaption() { hud.caption = nil }

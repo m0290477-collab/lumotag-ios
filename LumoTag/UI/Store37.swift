@@ -97,7 +97,7 @@ struct StoreView: View {
                     HStack(alignment: .top, spacing: 10) {
                         BackButton(title: T("STORE", "المتجر")) { app.go(.home) }
                         Spacer()
-                        ShardChip(amount: p.shards)
+                        EmptyView()   // b44: Sparks only
                         CurrencyChip(amount: p.sparks)
                     }
                     HStack(alignment: .top, spacing: 10) {
@@ -269,9 +269,9 @@ struct StoreView: View {
     }
 
     private func resultText(_ r: (segment: Int, result: CrateResult?, sparks: Int, shards: Int)) -> String {
-        if let c = r.result { return (c.duplicate ? T("Duplicate → +\(c.shards) shards: ", "مكرر ← +\(c.shards) شظية: ") : T("You won: ", "ربحت: ")) + c.name }
+        if let c = r.result { return (c.duplicate ? T("Duplicate → +\(c.shards) Sparks: ", "مكرر ← +\(c.shards) شرارة: ") : T("You won: ", "ربحت: ")) + c.name }
         if r.sparks > 0 { return T("You won +\(r.sparks.grouped) Sparks", "ربحت +\(r.sparks.grouped) شرارة") }
-        return T("You won +\(r.shards) shards", "ربحت +\(r.shards) شظية")
+        return T("You won +\(r.shards) Sparks", "ربحت +\(r.shards) شرارة")
     }
 
     private func premiumSpin(_ n: Int) {
@@ -784,7 +784,7 @@ struct CratesTab: View {
             // Shard shop are two pages, so the crates never scroll
             HStack(spacing: 6) {
                 pageChip(T("CRATES", "الصناديق"), "shippingbox.fill", !shardsPage) { shardsPage = false }
-                pageChip(T("SHARD SHOP", "متجر الشظايا"), "seal.fill", shardsPage) { shardsPage = true }
+                // b44: the Shard shop is gone (Sparks only)
                 Spacer()
                 if !shardsPage {
                     Text(T("Odds always shown before you pay · 10 cost 9", "النسب تنعرض قبل الدفع · العشرة بسعر تسعة")).font(Theme.label(9.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
@@ -855,7 +855,7 @@ struct CratesTab: View {
 
     private func fillerText(_ c: CrateDef) -> String {
         let share = ((c.odds[.common] ?? 0) + (c.odds[.rare] ?? 0)) * Crates.fillerShare
-        return T("Includes small Sparks / shards drops: ", "يشمل جوائز صغيرة شرارات / شظايا: ") + OddsTable.pct(share, total: 100)
+        return T("Includes small Sparks drops: ", "يشمل جوائز صغيرة شرارات: ") + OddsTable.pct(share, total: 100)
     }
 
     private func pityText(_ c: CrateDef, _ p: Profile) -> String {
@@ -905,7 +905,7 @@ struct ShardShop: View {
             HStack {
                 Text(T("SHARD SHOP", "متجر الشظايا")).font(Theme.title(18)).foregroundStyle(Theme.teal)
                 Spacer()
-                ShardChip(amount: p.shards)
+                EmptyView()   // b44: Sparks only
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 8), spacing: 6) {
                 ForEach(picks) { c in
@@ -1188,7 +1188,7 @@ struct CrateOpenOverlay: View {
                         .shadow(color: r.rarity.color, radius: 10)
                     Text(r.name).font(Theme.title(22)).foregroundStyle(Theme.text)
                     if r.duplicate {
-                        Text(T("Duplicate → +\(r.shards) shards", "مكرر ← +\(r.shards) شظية")).font(Theme.label(14, .bold)).foregroundStyle(Theme.teal)
+                        Text(T("Duplicate → +\(r.shards) Sparks", "مكرر ← +\(r.shards) شرارة")).font(Theme.label(14, .bold)).foregroundStyle(Theme.teal)
                     }
                     AmberButton(title: results.count > 1 ? T("NEXT", "التالي") : T("COLLECT", "استلم"), height: 48, minWidth: 220) {
                         if results.count > 1 { withAnimation(.spring(duration: 0.35)) { index += 1 } } else { done() }

@@ -43,7 +43,7 @@ struct SpaceBackdrop43: View {
         GeometryReader { g in
             ZStack {
                 G43.bg
-                if let img = Art.ui(world.sky) {
+                if let img = Art.ui(world.view) ?? Art.ui(world.sky) {
                     Image(uiImage: img).resizable().interpolation(.high).scaledToFill()
                         .frame(width: g.size.width * 1.6, height: g.size.height * 1.2)
                         .frame(width: g.size.width, height: g.size.height).clipped()
@@ -122,7 +122,11 @@ struct Galaxy43Hub: View {
                     case .settings: GalaxySettings43(back: { go(.menu) })
                     }
                 }
+                // b44 iPad fix: on a tall (4:3) screen the pages keep a phone-like shape and sit centred, instead of
+                // filling only the top-left part of the screen
+                .frame(maxWidth: .infinity, maxHeight: min(g.size.height, max(360, g.size.width * 0.56)))
                 .padding(.horizontal, 20).padding(.vertical, 10)
+                .frame(width: g.size.width, height: g.size.height)
                 if let n = note {
                     VStack { Spacer(); Text(n).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).padding(10).background(Capsule().fill(Color.black.opacity(0.75))).padding(.bottom, 14) }
                         .transition(.opacity).allowsHitTesting(false)
@@ -303,7 +307,7 @@ struct Galaxy43Hub: View {
             }
         } label: {
             ZStack(alignment: .bottomLeading) {
-                if let img = Art.ui("world43_\(w.rawValue)") ?? Art.ui(w.sky) {
+                if let img = Art.ui("world44_\(w.rawValue)") ?? Art.ui("world43_\(w.rawValue)") ?? Art.ui(w.view) {
                     Image(uiImage: img).resizable().scaledToFill().frame(width: cw, height: h).clipped()
                 }
                 if m == .boss, let bi = Art.ui("boss43p_\(w.boss.rawValue)") {
@@ -639,6 +643,7 @@ struct Achievements43: View {
 struct GalaxySettings43: View {
     @EnvironmentObject var store: ProfileStore
     let back: () -> Void
+    @AppStorage("babylon.galaxy.firstPerson.v44") private var firstPerson = false
     var x: Extras43 { store.profile.x43 }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -646,9 +651,11 @@ struct GalaxySettings43: View {
             ScrollView(.vertical, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Picker(T("View", "العرض"), selection: Binding(get: { store.profile.x43.cockpit }, set: { v in store.update { $0.x43.cockpit = v } })) {
-                            Text(T("Cockpit", "قمرة القيادة")).tag(true)
-                            Text(T("Third person", "من ورا")).tag(false)
+                        Text(T("DIFFICULTY", "الصعوبة")).font(Theme.label(10, .heavy)).foregroundStyle(Theme.dim)
+                        DifficultyPicker44()
+                        Picker(T("View", "العرض"), selection: $firstPerson) {
+                            Text(T("First person", "منظور أول")).tag(true)
+                            Text(T("Ship view", "منظور السفينة")).tag(false)
                         }
                         .pickerStyle(.segmented)
                         Toggle(T("Aim assist", "مساعدة التصويب"), isOn: Binding(get: { store.profile.x43.aimAssist }, set: { v in store.update { $0.x43.aimAssist = v } }))
@@ -695,10 +702,16 @@ struct Galaxy43PlayView: View {
     @State private var earned = 0
     @State private var result: MatchResult?
     @State private var stars = 0
+    @State private var hints = false
 
-    init(config: GalaxyConfig43, preview: Bool = false, startPhase: Phase = .intro) {
+    /// Scale the controls and sheets up as a whole (iPad). nil = decide by device.
+    var padScaleOverride: Bool?
+    private var padScale: Bool { padScaleOverride ?? Device41.pad }
+
+    init(config: GalaxyConfig43, preview: Bool = false, startPhase: Phase = .intro, padScale: Bool? = nil) {
         self.config = config
         self.preview = preview
+        self.padScaleOverride = padScale
         _scene = StateObject(wrappedValue: GalaxyScene43(config: config))
         _phase = State(initialValue: startPhase)
     }
@@ -708,7 +721,7 @@ struct Galaxy43PlayView: View {
     var body: some View {
         GeometryReader { g in
             ZStack {
-                GalaxySky(mode: config.mode.gameMode, preview: drawn)
+                GalaxySky(mode: config.mode.gameMode, world: config.world, preview: drawn)
                 if !drawn {
                     Galaxy43Container(scene: scene).ignoresSafeArea()
                         .onAppear { scene.setAspect(g.size) }
@@ -724,24 +737,39 @@ struct Galaxy43PlayView: View {
                         }
                         .onEnded { _ in lastDrag = .zero })
                     .simultaneousGesture(TapGesture(count: 2).onEnded { scene.recentre() })
-                if phase == .playing || phase == .paused || (preview && phase != .intro) { Galaxy43HUD(scene: scene, size: g.size, pause: pause) }
-                if flash { Color.red.opacity(0.22).ignoresSafeArea().allowsHitTesting(false) }
-                if scene.hud.shieldOn { RoundedRectangle(cornerRadius: 30).stroke(Color(hex: 0x6FB8FF).opacity(0.7), lineWidth: 10).blur(radius: 6).ignoresSafeArea().allowsHitTesting(false) }
-                switch phase {
-                case .intro: intro
-                case .countdown:
-                    Text("\(count)").font(.system(size: 110, weight: .black).width(.condensed)).foregroundStyle(config.world.color).shadow(color: .black, radius: 8)
-                case .paused: pauseSheet
-                case .victory, .defeat: endSheet
-                case .rewards: rewardsSheet
-                default: EmptyView()
+                let showHUD = phase == .playing || phase == .paused || (preview && phase != .intro)
+                if showHUD { Galaxy43Aim(scene: scene, size: g.size) }
+                if flash {
+                    // b44: hits flash the screen EDGES red (the middle stays clear so you can still see)
+                    RadialGradient(colors: [.clear, .clear, Color.red.opacity(0.55)], center: .center, startRadius: 0, endRadius: max(g.size.width, g.size.height) * 0.62)
+                        .ignoresSafeArea().allowsHitTesting(false)
                 }
+                if scene.hud.shieldOn { RoundedRectangle(cornerRadius: 30).stroke(Color(hex: 0x6FB8FF).opacity(0.7), lineWidth: 10).blur(radius: 6).ignoresSafeArea().allowsHitTesting(false) }
+                // b44 iPad fix: the HUD controls and the briefing / pause / result sheets are laid out at an iPhone-like
+                // size and scaled up as a whole on iPad (they were drawn small, off in a corner); the aim layer above
+                // stays at full size because it lines up with the 3D view.
+                ZStack {
+                    if showHUD { Galaxy43HUD(scene: scene, size: g.size, pause: pause, hints: hints) }
+                    switch phase {
+                    case .intro: intro
+                    case .countdown:
+                        Text("\(count)").font(.system(size: 110, weight: .black).width(.condensed)).foregroundStyle(config.world.color).shadow(color: .black, radius: 8)
+                    case .paused: pauseSheet
+                    case .victory, .defeat: endSheet
+                    case .rewards: rewardsSheet
+                    default: EmptyView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padMenuScale(padScale)
             }
         }
         .onAppear {
             opened = Date()
             let x = store.profile.x43
-            scene.cockpit = x.cockpit
+            // b44: chase view with the ship visible by default; first person only when the player picks it again
+            scene.cockpit = UserDefaults.standard.bool(forKey: "babylon.galaxy.firstPerson.v44")
+            hints = preview || UserDefaults.standard.integer(forKey: "babylon.galaxy.hints.v44") < 3
             scene.motionOn = x.motionAim
             scene.invertY = x.invertY
             scene.sens = Float(x.sensitivity)
@@ -770,7 +798,13 @@ struct Galaxy43PlayView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(config.mode.title + " · " + config.world.title).font(Theme.label(11, .heavy)).foregroundStyle(Theme.dim).lineLimit(1)
                     Text(objective).font(Theme.title(26)).foregroundStyle(config.world.color).lineLimit(2).minimumScaleFactor(0.6)
-                    Text(config.boss?.line ?? config.world.line).font(Theme.label(12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 10) {
+                        if let b = config.boss, let img = Art.ui("boss43p_\(b.rawValue)") {
+                            Image(uiImage: img).resizable().scaledToFit().frame(width: 120, height: 80)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.4)))
+                        }
+                        Text(config.boss?.line ?? config.world.line).font(Theme.label(12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 5) {
                         ForEach(introFoes, id: \.self) { f in
                             HStack(spacing: 3) {
@@ -781,11 +815,13 @@ struct Galaxy43PlayView: View {
                         }
                     }
                     HStack(spacing: 12) {
-                        Label(T("Drag to aim", "اسحب حتى تصوّب"), systemImage: "hand.draw.fill")
+                        Label(T("Stick: move + dodge", "العصا: تحرك وتفادى"), systemImage: "circle.grid.cross.fill")
                         Label(T("Hold FIRE", "اضغط مطوّل على إطلاق"), systemImage: "hand.tap.fill")
-                        Label(T("Pulse pulls enemies in", "النبضة تسحب الأعداء"), systemImage: "hurricane")
+                        Label(T("Shield blocks shots", "الدرع يصد الطلقات"), systemImage: "shield.lefthalf.filled")
+                        Label(T("Pulse clears shots", "النبضة تمسح الطلقات"), systemImage: "hurricane")
                     }
                     .font(Theme.label(10, .semibold)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
+                    DifficultyPicker44().frame(maxWidth: 320)
                     HStack(spacing: 10) {
                         GlassButton(title: T("Back", "رجوع"), tint: Theme.steel, height: 42) { app.go(.galaxy) }.frame(width: 130)
                         AmberButton(title: T("LAUNCH", "انطلق"), height: 42, minWidth: 190) { begin() }
@@ -820,6 +856,10 @@ struct Galaxy43PlayView: View {
                 if i < 3 { count = 3 - i; Haptics.shared.tick() } else {
                     phase = .playing
                     scene.start()
+                    if hints {
+                        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "babylon.galaxy.hints.v44") + 1, forKey: "babylon.galaxy.hints.v44")
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { withAnimation { hints = false } }
+                    }
                     if store.profile.settings.musicInMatch { SFX.shared.inMatch = true; SFX.shared.playMusic(config.boss != nil ? "music_boss" : "music_calm3") }
                     Haptics.shared.reward()
                 }
@@ -841,7 +881,7 @@ struct Galaxy43PlayView: View {
             GlassPanel(tint: G43.cyan) {
                 VStack(spacing: 9) {
                     Text(T("PAUSED", "متوقف")).font(Theme.title(26)).foregroundStyle(Theme.text)
-                    Picker("", selection: Binding(get: { scene.cockpit }, set: { v in scene.cockpit = v; store.update { $0.x43.cockpit = v } })) {
+                    Picker("", selection: Binding(get: { scene.cockpit }, set: { v in scene.cockpit = v; UserDefaults.standard.set(v, forKey: "babylon.galaxy.firstPerson.v44") })) {
                         Text(T("Cockpit", "قمرة القيادة")).tag(true)
                         Text(T("Third person", "من ورا")).tag(false)
                     }
@@ -889,7 +929,7 @@ struct Galaxy43PlayView: View {
         var got: [Achievement43] = []
         store.update { got = $0.x43.apply(l) }
         unlocked = got
-        if rec.newBest, let v = r.rankValue { GameCenter.shared.submit(v, mode: r.mode) }
+        if rec.newBest, l.difficulty != .easy, let v = r.rankValue { GameCenter.shared.submit(v, mode: r.mode) }
         SFX.shared.inMatch = false
         SFX.shared.play(l.victory ? "spin_win" : "explosion", volume: 0.8)
         phase = l.victory ? .victory : .defeat
@@ -914,12 +954,50 @@ struct Galaxy43PlayView: View {
                     stat(T("ACCURACY", "الدقة"), "\(result?.accuracy ?? 0)%")
                     stat(config.mode == .survival ? T("WAVE", "الموجة") : T("TIME", "الوقت"), config.mode == .survival ? "\(result?.wave ?? 1)" : Clock.text(result?.seconds ?? 0))
                 }
-                if !win { Text(T("Upgrade your hull and shield in the hangar, then try again.", "طوّر الهيكل والدرع بالحظيرة وجرّب مرة ثانية.")).font(Theme.label(11)).foregroundStyle(Theme.dim) }
-                AmberButton(title: T("CONTINUE", "كمّل"), height: 42, minWidth: 200) { withAnimation { phase = .rewards } }
-                    .accessibilityIdentifier("galaxy43.continue")
+                // b44: one results screen: rewards, a tip, and Retry / Upgrade / Menu right here
+                HStack(spacing: 18) {
+                    reward("sparkles", "+\((result?.sparks ?? 0).grouped)", T("Sparks", "شرارات"), Theme.amberHot)
+                    reward("arrow.up.circle.fill", "+\((result?.xp ?? 0).grouped)", "XP", G43.cyan)
+                    reward("seal.fill", "+\(earned.grouped)", T("credits", "رصيد"), G43.gold)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
+                if !unlocked.isEmpty {
+                    Text(unlocked.prefix(2).map { $0.title }.joined(separator: " · ")).font(Theme.label(11, .bold)).foregroundStyle(G43.gold).lineLimit(1)
+                }
+                if !win {
+                    Text(tip).font(Theme.label(11)).foregroundStyle(Theme.text).multilineTextAlignment(.center).frame(maxWidth: 460)
+                }
+                HStack(spacing: 8) {
+                    GlassButton(title: T("Menu", "القائمة"), tint: Theme.steel, height: 40) { app.galaxyConfig = nil; app.go(.galaxy) }.frame(width: 110)
+                    GlassButton(title: T("Upgrade", "طوّر"), tint: G43.gold, height: 40) { app.galaxyConfig = nil; app.galaxyPage = .upgrades; app.go(.galaxy) }.frame(width: 120)
+                    if let n = nextMission, win {
+                        AmberButton(title: T("NEXT", "التالي"), height: 40, minWidth: 150) {
+                            app.galaxyConfig = GalaxyConfig43.make(.mission, world: n.world, mission: n, x: store.profile.x43, level: store.profile.level)
+                            app.galaxyRun += 1
+                            app.go(.match(.trial))
+                        }
+                    } else {
+                        AmberButton(title: T("RETRY", "إعادة"), height: 40, minWidth: 150) {
+                            app.galaxyConfig = GalaxyConfig43.make(config.mode, world: config.world, mission: config.mission, boss: config.boss, x: store.profile.x43, level: store.profile.level)
+                            app.galaxyRun += 1
+                            app.go(.match(config.mode.gameMode))
+                        }
+                        .accessibilityIdentifier("galaxy43.continue")
+                    }
+                }
             }
             .padding(20)
         }
+    }
+
+    /// A short tip after a loss, from what happened in the run.
+    private var tip: String {
+        let l = scene.logic
+        if l.pulsesUsed == 0 && l.pulse >= GalaxyLogic43.pulseCost { return T("Tip: your PULSE was ready. It clears every shot near you.", "نصيحة: النبضة كانت جاهزة. تمسح كل الطلقات القريبة.") }
+        if l.blocked == 0 { return T("Tip: tap SHIELD when red shots come: it blocks everything for 3 s.", "نصيحة: اضغط الدرع لما تجي الطلقات الحمر: يصد كلشي ٣ ثواني.") }
+        if config.boss != nil { return T("Tip: shoot the gold marks on the boss and move when it glows red.", "نصيحة: اضرب العلامات الذهبية على الزعيم وتحرك لما يتوهج أحمر.") }
+        return T("Tip: move with the stick when an enemy glows red, and shoot its shot down.", "نصيحة: تحرك بالعصا لما العدو يتوهج أحمر، واضرب طلقته.")
     }
 
     private func stat(_ t: String, _ v: String) -> some View {
@@ -991,142 +1069,299 @@ struct Galaxy43PlayView: View {
 
 // MARK: HUD
 
-struct Galaxy43HUD: View {
+/// Build 44: the aim layer at full screen size (never scaled on iPad because it lines up with the 3D view): the
+/// crosshair, red arrows at the screen edge for enemies off screen, orange chevrons for enemy shots closing in from
+/// outside the view, and a red wedge on the edge showing where the last hit came from.
+struct Galaxy43Aim: View {
     @ObservedObject var scene: GalaxyScene43
     let size: CGSize
-    let pause: () -> Void
+    @State private var hitFade = 0.0
+    @State private var hitAngle = 0.0
     var body: some View {
         let h = scene.hud
         return ZStack {
             Galaxy43Crosshair(aim: scene.aimBox, size: size, lock: h.lancerLock)
             ForEach(Array(h.indicators.enumerated()), id: \.offset) { _, a in
-                Image(systemName: "arrowtriangle.right.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.danger)
-                    .rotationEffect(.radians(-a))
-                    .position(x: size.width / 2 + CGFloat(cos(a)) * size.width * 0.44, y: size.height / 2 - CGFloat(sin(a)) * size.height * 0.4)
+                ZStack {
+                    Circle().fill(Color.black.opacity(0.45)).frame(width: 30, height: 30)
+                    Image(systemName: "arrowtriangle.right.fill").font(.system(size: 17, weight: .black)).foregroundStyle(Color(hex: 0xFF3B30))
+                        .rotationEffect(.radians(-a))
+                }
+                .shadow(color: Color(hex: 0xFF3B30).opacity(0.7), radius: 6)
+                .position(edge(a, inset: 34))
             }
-            .environment(\.layoutDirection, .leftToRight)
+            ForEach(Array(h.incoming.enumerated()), id: \.offset) { _, a in
+                Image(systemName: "chevron.compact.right").font(.system(size: 30, weight: .black)).foregroundStyle(Color(hex: 0xFF7A3C))
+                    .rotationEffect(.radians(-a + .pi))
+                    .shadow(color: Color(hex: 0xFF2A48), radius: 6)
+                    .position(edge(a, inset: 62))
+            }
+            if hitFade > 0.01 {
+                Galaxy43HitWedge(angle: hitAngle).opacity(hitFade)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
+        .onChange(of: h.hitSerial) { _, _ in
+            hitAngle = scene.hud.hitDir
+            hitFade = 1
+            withAnimation(.easeOut(duration: 0.9)) { hitFade = 0 }
+        }
+    }
+    private func edge(_ a: Double, inset: CGFloat) -> CGPoint {
+        // the point where the ray from the centre at angle a meets the screen border (minus inset)
+        let hw = size.width / 2 - inset, hh = size.height / 2 - inset
+        let c = cos(a), s = sin(a)
+        let k = min(hw / max(0.001, abs(c)), hh / max(0.001, abs(s)))
+        return CGPoint(x: size.width / 2 + CGFloat(c) * k, y: size.height / 2 - CGFloat(s) * k)
+    }
+}
+
+/// A red glow on the screen edge toward the hit.
+struct Galaxy43HitWedge: View {
+    let angle: Double
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            let c = cos(angle), s = sin(angle)
+            let k = min(w / 2 / max(0.001, abs(c)), h / 2 / max(0.001, abs(s)))
+            let p = CGPoint(x: w / 2 + CGFloat(c) * k, y: h / 2 - CGFloat(s) * k)
+            RadialGradient(colors: [Color(hex: 0xFF2A2A).opacity(0.85), Color(hex: 0xFF2A2A).opacity(0)], center: .center, startRadius: 0, endRadius: min(w, h) * 0.42)
+                .frame(width: min(w, h) * 0.84, height: min(w, h) * 0.84)
+                .position(p)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// Build 44 HUD (owner spec 8): joystick bottom-left, big FIRE bottom-right with SHIELD and PULSE beside it,
+/// health + shield bars top-left, score + kills top-centre, boss health + phase top-right. Big buttons with press
+/// feedback, cooldown rings and seconds; the overheat gauge wraps FIRE and turns red.
+struct Galaxy43HUD: View {
+    @ObservedObject var scene: GalaxyScene43
+    let size: CGSize
+    let pause: () -> Void
+    var hints = false
+    var body: some View {
+        let h = scene.hud
+        return ZStack {
             VStack(spacing: 6) {
                 top(h)
                 if let c = h.caption {
-                    Text(c).font(G43.title(18)).foregroundStyle(G43.gold).shadow(color: .black, radius: 4).transition(.opacity)
+                    Text(c).font(G43.title(15)).foregroundStyle(G43.gold).shadow(color: .black, radius: 4).transition(.opacity)
                 }
                 Spacer()
                 bottom(h)
             }
-            .padding(.horizontal, 20).padding(.vertical, 10)
+            .padding(.horizontal, 18).padding(.vertical, 10)
         }
+        // b44 spec: joystick bottom-left, FIRE bottom-right, HP top-left, boss top-right in every language (no RTL mirroring)
+        .environment(\.layoutDirection, .leftToRight)
     }
+
+    // MARK: top
 
     private func top(_ h: GalaxyScene43.HUD) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Button(action: pause) {
-                Image(systemName: "pause.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                    .frame(width: 40, height: 34).background(Plate(cut: 7).fill(Color.black.opacity(0.5)))
+                Image(systemName: "pause.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
+                    .frame(width: 38, height: 32).background(Plate(cut: 7).fill(Color.black.opacity(0.45)))
             }
             .accessibilityIdentifier("galaxy43.pause")
-            VStack(alignment: .leading, spacing: 3) {
-                bar(icon: "shield.lefthalf.filled", value: h.hull, color: h.hull > 0.3 ? G43.cyan : Theme.danger, width: 150)
-                bar(icon: "circle.dashed.inset.filled", value: h.shield, color: Color(hex: 0x6FB8FF), width: 150)
-                if let r = h.relay { bar(icon: "building.columns.fill", value: Double(r) / 100, color: G43.gold, width: 150) }
+            VStack(alignment: .leading, spacing: 4) {
+                bar(icon: "heart.fill", value: h.hull, color: h.hull > 0.3 ? Color(hex: 0x5CFF9A) : Color(hex: 0xFF3B30), width: 150, height: 9)
+                    .accessibilityIdentifier("galaxy43.health")
+                bar(icon: "shield.fill", value: h.shieldOn ? 1 : h.shield, color: Color(hex: 0x6FB8FF), width: 150, height: 6, glow: h.shieldOn)
+                if let r = h.relay { bar(icon: "building.columns.fill", value: Double(r) / 100, color: G43.gold, width: 150, height: 5) }
             }
-            Spacer()
+            .padding(.top, 4)
+            .frame(width: 190, alignment: .leading)
+            Spacer(minLength: 6)
             VStack(spacing: 1) {
                 Text(h.score.grouped).font(Theme.number(22)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
-                Text(objectiveLine(h)).font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).fixedSize()
+                    .shadow(color: .black.opacity(0.8), radius: 3)
+                Text(T("\(h.kills) KILLS", "\(h.kills) تدمير") + " · " + objectiveLine(h)).font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).fixedSize()
+                    .shadow(color: .black.opacity(0.8), radius: 3)
             }
-            Spacer()
-            if let b = h.bossHP, let boss = scene.cfg.boss {
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(boss.title.uppercased() + " · " + T("PHASE \(h.phase)/3", "المرحلة \(h.phase)/٣")).font(Theme.label(9, .heavy)).foregroundStyle(Theme.danger).lineLimit(1).fixedSize()
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.15))
-                        Capsule().fill(Theme.danger).frame(width: max(3, 160 * CGFloat(b)))
+            Spacer(minLength: 6)
+            Group {
+                if let b = h.bossHP, let boss = scene.cfg.boss {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(boss.title.uppercased() + " · " + T("PHASE \(h.phase)/3", "المرحلة \(h.phase)/٣")).font(Theme.label(10, .heavy)).foregroundStyle(Color(hex: 0xFF5A4E)).lineLimit(1).minimumScaleFactor(0.7)
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.14))
+                            Capsule().fill(LinearGradient(colors: [Color(hex: 0xFF2A2A), Color(hex: 0xFF8A3C)], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: max(3, 220 * CGFloat(b)))
+                                .animation(.easeOut(duration: 0.15), value: b)
+                        }
+                        .frame(width: 220, height: 10)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .accessibilityIdentifier("galaxy43.bossbar")
+                        if h.bossWarn {
+                            Label(T("INCOMING ATTACK", "هجوم قادم"), systemImage: "exclamationmark.triangle.fill")
+                                .font(Theme.label(10, .heavy)).foregroundStyle(Color(hex: 0xFFD24A))
+                        }
                     }
-                    .frame(width: 160, height: 8)
-                    .environment(\.layoutDirection, .leftToRight)
+                } else {
+                    Color.clear.frame(height: 10)
                 }
-            } else {
-                Color.clear.frame(width: 40, height: 10)
             }
+            .frame(width: 230, alignment: .trailing)
         }
     }
 
     private func objectiveLine(_ h: GalaxyScene43.HUD) -> String {
         let c = scene.cfg
+        if let r = h.relay, c.mission != nil { return T("relay \(r)%", "المحطة \(r)%") }
         if let t = h.timeLeft { return String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
         if let m = c.mission, !m.isBoss { return "\(Int(h.progress))/\(Int(m.target))" }
         switch c.mode {
         case .survival: return T("WAVE \(h.wave)", "الموجة \(h.wave)")
         case .endless: return String(format: "%d:%02d", Int(h.elapsed) / 60, Int(h.elapsed) % 60)
-        default: return T("\(h.kills) KILLS", "\(h.kills) تدمير")
+        default: return c.boss?.title ?? ""
         }
     }
 
-    private func bar(icon: String, value: Double, color: Color, width: CGFloat) -> some View {
-        HStack(spacing: 5) {
+    private func bar(icon: String, value: Double, color: Color, width: CGFloat, height: CGFloat, glow: Bool = false) -> some View {
+        HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(color).frame(width: 14)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
+                Capsule().fill(Color.white.opacity(0.14))
                 Capsule().fill(color).frame(width: max(2, width * CGFloat(min(1, max(0, value)))))
             }
-            .frame(width: width, height: 7)
+            .frame(width: width, height: height)
+            .shadow(color: glow ? color : .clear, radius: 6)
             .environment(\.layoutDirection, .leftToRight)
         }
     }
+
+    // MARK: bottom
 
     private func bottom(_ h: GalaxyScene43.HUD) -> some View {
         HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Button { scene.switchWeapon() } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: h.weapon.symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(Color(hex: h.weapon.beamHex))
-                        Text(h.weapon.title).font(Theme.label(11, .heavy)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
-                        if scene.weapons.count > 1 { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.dim) }
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(Plate(cut: 7).fill(Color.black.opacity(0.55)))
-                    .overlay(Plate(cut: 7).stroke(Color(hex: h.weapon.beamHex).opacity(0.6), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 8) {
+                Button { scene.dash() } label: {
+                    Label(T("DASH", "اندفاع"), systemImage: "wind").font(Theme.label(11, .heavy))
+                        .foregroundStyle(h.dashCool <= 0 ? Theme.text : Theme.dim)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Capsule().fill(Color.black.opacity(0.5)))
+                        .overlay(Capsule().trim(from: 0, to: CGFloat(1 - h.dashCool)).stroke(G43.cyan, lineWidth: 2))
                 }
-                .accessibilityIdentifier("galaxy43.weapon")
-                heat(h)
+                .buttonStyle(PressScale())
+                .accessibilityIdentifier("galaxy43.dash")
+                Galaxy43Joystick(scene: scene)
+                    .accessibilityIdentifier("galaxy43.stick")
             }
             Spacer()
-            roundButton(icon: "circle.dashed.inset.filled", label: T("SHIELD", "درع"), fill: h.shieldOn ? 1 : 1 - h.shieldCool, ready: h.shieldCool <= 0 && !h.shieldOn, tint: Color(hex: 0x6FB8FF)) { scene.raiseShield() }
-                .accessibilityIdentifier("galaxy43.shield")
-            roundButton(icon: "hurricane", label: T("PULSE", "نبضة"), fill: h.pulse, ready: h.pulse >= 1, tint: Color(hex: 0xB77CFF)) { scene.gravityPulse() }
-                .accessibilityIdentifier("galaxy43.pulse")
-            FireButton(title: T("FIRE", "إطلاق"), enabled: true) { down in scene.setFire(down) }
-                .frame(width: 100, height: 100)
-                .accessibilityIdentifier("galaxy43.fire")
-        }
-    }
-
-    private func heat(_ h: GalaxyScene43.HUD) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: h.overheated ? "flame.fill" : "thermometer.medium").font(.system(size: 11, weight: .bold)).foregroundStyle(h.overheated ? Theme.danger : Theme.amberHot)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
-                Capsule().fill(h.overheated ? Theme.danger : Theme.amberHot).frame(width: max(2, 120 * CGFloat(h.heat)))
-            }
-            .frame(width: 120, height: 5)
-            .environment(\.layoutDirection, .leftToRight)
-        }
-    }
-
-    private func roundButton(icon: String, label: String, fill: Double, ready: Bool, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack {
-                Circle().fill(Color.black.opacity(0.5))
-                Circle().trim(from: 0, to: CGFloat(min(1, max(0, fill)))).stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
-                VStack(spacing: 1) {
-                    Image(systemName: icon).font(.system(size: 18, weight: .bold)).foregroundStyle(ready ? tint : Theme.dim)
-                    Text(label).font(Theme.label(8, .heavy)).foregroundStyle(ready ? Theme.text : Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
+            VStack(alignment: .trailing, spacing: 8) {
+                if let pu = h.powerUp {
+                    HStack(spacing: 5) {
+                        Image(systemName: h.powerSymbol).font(.system(size: 12, weight: .bold))
+                        Text(pu + " \(Int(h.powerLeft.rounded(.up)))s").font(Theme.label(10, .heavy)).lineLimit(1).fixedSize()
+                    }
+                    .foregroundStyle(Color(hex: 0xFFD24A))
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                }
+                HStack(alignment: .bottom, spacing: 10) {
+                    VStack(spacing: 4) {
+                        if hints { hint(T("Shield: blocks all shots \(Int(GalaxyLogic43.shieldTime)) s", "الدرع: يصد كل الطلقات \(Int(GalaxyLogic43.shieldTime)) ث")) }
+                        ability(icon: "shield.lefthalf.filled", label: T("SHIELD", "درع"),
+                                fill: h.shieldOn ? h.shieldLeft / GalaxyLogic43.shieldTime : 1 - h.shieldCool,
+                                ready: h.shieldCool <= 0 && !h.shieldOn, active: h.shieldOn,
+                                seconds: h.shieldOn ? h.shieldLeft : h.shieldCool * GalaxyLogic43.shieldCooldownTime,
+                                tint: Color(hex: 0x6FB8FF)) { scene.raiseShield() }
+                            .accessibilityIdentifier("galaxy43.shield")
+                    }
+                    VStack(spacing: 4) {
+                        if hints { hint(T("Pulse: clears nearby shots + enemies", "النبضة: تمسح الطلقات والأعداء القريبين")) }
+                        ability(icon: "hurricane", label: T("PULSE", "نبضة"), fill: h.pulse, ready: h.pulse >= 1, active: false,
+                                seconds: nil, tint: Color(hex: 0xB77CFF)) { scene.gravityPulse() }
+                            .accessibilityIdentifier("galaxy43.pulse")
+                    }
+                    ZStack {
+                        // overheat gauge around FIRE: amber while heating, red + OVERHEAT while cooling down
+                        Circle().trim(from: 0, to: CGFloat(min(1, h.heat)))
+                            .stroke(h.overheated ? Color(hex: 0xFF3B30) : Theme.amberHot, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 122, height: 122)
+                            .opacity(h.heat > 0.03 ? 1 : 0)
+                        FireButton(title: T("FIRE", "إطلاق"), enabled: true) { down in scene.setFire(down) }
+                            .frame(width: 108, height: 108)
+                            .accessibilityIdentifier("galaxy43.fire")
+                        if h.overheated {
+                            Text(T("OVERHEAT", "سخونة")).font(Theme.label(10, .heavy)).foregroundStyle(Color(hex: 0xFF3B30))
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Color.black.opacity(0.7)))
+                                .offset(y: -70)
+                        }
+                    }
+                    .frame(width: 124, height: 124)
+                    .accessibilityIdentifier("galaxy43.heat")
                 }
             }
-            .frame(width: 62, height: 62)
-            .shadow(color: ready ? tint.opacity(0.6) : .clear, radius: 8)
+        }
+    }
+
+    private func hint(_ t: String) -> some View {
+        Text(t).font(Theme.label(9, .bold)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
+            .frame(width: 96).fixedSize(horizontal: false, vertical: true)
+            .padding(5).background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.7)))
+    }
+
+    private func ability(icon: String, label: String, fill: Double, ready: Bool, active: Bool, seconds: Double?, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(active ? tint.opacity(0.35) : Color.black.opacity(0.5))
+                Circle().stroke(Color.white.opacity(0.12), lineWidth: 5)
+                Circle().trim(from: 0, to: CGFloat(min(1, max(0, fill)))).stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+                VStack(spacing: 1) {
+                    Image(systemName: icon).font(.system(size: 22, weight: .bold)).foregroundStyle(ready || active ? tint : Theme.dim)
+                    Text(label).font(Theme.label(10, .heavy)).foregroundStyle(ready || active ? Theme.text : Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
+                    if let sec = seconds, sec > 0.05 {
+                        Text("\(Int(sec.rounded(.up)))s").font(Theme.number(10)).foregroundStyle(active ? tint : Theme.dim)
+                    } else if ready {
+                        Text(T("READY", "جاهز")).font(Theme.label(8, .heavy)).foregroundStyle(tint)
+                    }
+                }
+            }
+            .frame(width: 80, height: 80)
+            .shadow(color: (ready || active) ? tint.opacity(0.7) : .clear, radius: active ? 14 : 8)
         }
         .buttonStyle(PressScale())
+    }
+}
+
+/// Build 44: the left virtual joystick (360 degrees). Drag from anywhere on it; the knob follows the thumb.
+struct Galaxy43Joystick: View {
+    @ObservedObject var scene: GalaxyScene43
+    @State private var knob: CGSize = .zero
+    let radius: CGFloat = 62
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.black.opacity(0.35)).overlay(Circle().stroke(G43.cyan.opacity(0.45), lineWidth: 2))
+            ForEach(0..<4, id: \.self) { i in
+                Image(systemName: "chevron.up").font(.system(size: 11, weight: .heavy)).foregroundStyle(G43.cyan.opacity(0.5))
+                    .offset(y: -radius + 12).rotationEffect(.degrees(Double(i) * 90))
+            }
+            Circle().fill(RadialGradient(colors: [G43.cyan.opacity(0.9), G43.cyan.opacity(0.35)], center: .center, startRadius: 2, endRadius: 30))
+                .frame(width: 54, height: 54)
+                .offset(knob)
+        }
+        .frame(width: radius * 2, height: radius * 2)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                var d = CGSize(width: v.location.x - radius, height: v.location.y - radius)
+                let l = sqrt(d.width * d.width + d.height * d.height)
+                if l > radius { d = CGSize(width: d.width / l * radius, height: d.height / l * radius) }
+                knob = d
+                scene.setStick(SIMD2<Float>(Float(d.width / radius), Float(-d.height / radius)))
+            }
+            .onEnded { _ in
+                withAnimation(.spring(response: 0.2)) { knob = .zero }
+                scene.setStick(.zero)
+            })
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -1135,8 +1370,8 @@ struct Galaxy43Crosshair: View {
     let size: CGSize
     var lock = false
     var body: some View {
-        Crosshair40(kind: "plus.viewfinder", color: lock ? Theme.danger : Color(hex: 0x6FD3FF), size: 46)
-            .position(x: size.width / 2 + CGFloat(aim.v.x) * size.width * 0.38, y: size.height / 2 - CGFloat(aim.v.y) * size.height * 0.38)
+        Crosshair40(kind: "plus.viewfinder", color: lock ? Color(hex: 0xFF3B30) : Color(hex: 0x6FD3FF), size: 44)
+            .position(x: size.width / 2 + CGFloat(aim.v.x) * size.width / 2, y: size.height / 2 - CGFloat(aim.v.y) * size.height / 2)
             .allowsHitTesting(false)
     }
 }
@@ -1166,5 +1401,19 @@ struct CockpitFrame43: View {
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+
+/// Build 44: Easy / Normal / Hard (Normal default) for Galaxy Play and Camera Play. Easy runs do not go to the Game
+/// Center boards.
+struct DifficultyPicker44: View {
+    @AppStorage(GameDifficulty.key) private var raw = GameDifficulty.normal.rawValue
+    var body: some View {
+        Picker(T("Difficulty", "الصعوبة"), selection: $raw) {
+            ForEach(GameDifficulty.allCases) { d in Text(d.title).tag(d.rawValue) }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("galaxy.difficulty")
     }
 }

@@ -56,14 +56,16 @@ enum Progression {
     static func matchXP(kills: Int, wave: Int, seconds: Double, win: Bool, quit: Bool, accuracy: Int) -> Int {
         guard !quit else { return 0 }
         var xp = 20 + min(kills, 80) * 4 + min(wave, 30) * 5 + (win ? 40 : 0) + (accuracy >= 60 ? 15 : 0)
-        if seconds < 30 { xp /= 5 } else if seconds < 60 { xp = xp * 7 / 10 }
+        if seconds < 30 { xp /= 3 } else if seconds < 60 { xp = xp * 8 / 10 }   // b44: short runs were cut to a fifth
+        // b44 (owner: "+0 XP after 7 kills"): real play always pays something
+        if kills > 0 || seconds >= 20 { xp = max(xp, 12 + min(kills, 40) * 3) }
         return max(0, min(runXPCap, xp))
     }
     static let runXPCap = 360
     /// Build 43 (owner: "a run floods Sparks"): a run pays 0-5 Sparks; a first win each UTC day adds `firstWinSparks`.
     static func runSparks(score: Int, victory: Bool, quit: Bool) -> Int {
         guard !quit else { return 0 }
-        return min(5, score / 400 + (victory ? 1 : 0))
+        return min(5, max(score >= 200 ? 1 : 0, score / 300 + (victory ? 1 : 0)))   // b44: at least 1 after real play
     }
     static let firstWinSparks = 25
 
@@ -73,7 +75,7 @@ enum Progression {
         case ..<8: return 1
         case 8..<16: return 0.5
         case 16..<30: return 0.25
-        default: return 0.05
+        default: return 0.2   // b44: was 5 %, which showed as +0 XP
         }
     }
 

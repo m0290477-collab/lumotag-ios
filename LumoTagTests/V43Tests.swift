@@ -175,7 +175,7 @@ final class V43Tests: XCTestCase {
         XCTAssertTrue(l.over && l.victory)
         let ast = Mission43.all[1]
         let l2 = GalaxyLogic43(.make(.mission, world: ast.world, mission: ast, x: x(), level: 1))
-        for _ in 0..<Int(ast.target) { l2.hit(nil, killed: true, rock: true) }
+        for _ in 0..<Int(ast.target) { l2.hit(.diver, killed: true) }   // b44: mission 2 hunts divers (no rocks any more)
         XCTAssertTrue(l2.victory)
         let prot = Mission43.all[3]
         let l3 = GalaxyLogic43(.make(.mission, world: prot.world, mission: prot, x: x(), level: 1))
