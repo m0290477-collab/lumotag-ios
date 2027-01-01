@@ -332,10 +332,10 @@ enum Foes41 {
         case .oneShot: return T("Kamikazes dive at you. One hit kills them, three hits end you.", "الانتحاريين ينقضون عليك. إصابة وحدة تطيّحهم، وثلاث تنهيك.")
         case .training: return T("Every enemy type, none shoot back. Learn their weak points.", "كل أنواع الأعداء وما يرمون. تعلّم نقاط ضعفهم.")
         case .ffa, .teams: return T("Same drones for everyone. Most points wins.", "نفس الدرونات للكل. أكثر نقاط يفوز.")
-        case .astro: return T("Dodge rocks by steering. Shoot them for points.", "تفادى الصخور بالتوجيه. اضربها للنقاط.")
+        case .astro: return T("Survive the waves. Dodge rocks, shoot drones.", "اصمد بالموجات. تفادى الصخور واضرب الدرونات.")
         case .nebula: return T("Stay on the raider's tail. Escorts try to cut you off.", "خليك ورا المغير. الحراس يحاولون يقطعون طريقك.")
         case .station: return T("Three phases: turrets, shields, then the core.", "ثلاث مراحل: أبراج، دروع، وبعدين النواة.")
-        case .tunnel: return T("Faster every 20 seconds. Missiles come from behind.", "أسرع كل ٢٠ ثانية. الصواريخ تجي من وراك.")
+        case .tunnel: return T("Faster every 20 seconds. Crystals and rocks block the way.", "أسرع كل ٢٠ ثانية. كريستال وصخور بالطريق.")
         case .trial: return T("Steer through the gold gates. Drones only slow you down.", "وجّه خلال البوابات الذهبية. الدرونات بس تأخرك.")
         case .route: return T("A fixed route for today. Learn it and beat your score.", "مسار ثابت لليوم. احفظه وكسّر نتيجتك.")
         }
@@ -387,20 +387,20 @@ struct SuitSpec: Equatable {
 enum Suits41 {
     struct Row { let en: String; let ar: String; let rarity: Rarity; let source: Cosmetic.Source; let spec: SuitSpec }
     static let rows: [Row] = [
-        Row(en: "Recruit", ar: "مجنّد", rarity: .common, source: .level, spec: SuitSpec(build: .neutral, helmet: .visor, armor: 0x5A6B78, glow: 0x45E6D6, under: 0x1A2026)),
+        Row(en: "Recruit", ar: "مجنّد", rarity: .common, source: .level, spec: SuitSpec(build: .neutral, helmet: .visor, armor: 0x4A545C, glow: 0x45E6D6, under: 0x14181C)),
         Row(en: "Scout Vela", ar: "الكشّافة فيلا", rarity: .common, source: .level, spec: SuitSpec(build: .female, helmet: .visor, armor: 0x2F4A66, glow: 0x6FD3FF, under: 0x101820)),
         Row(en: "Unit-7", ar: "الوحدة ٧", rarity: .common, source: .level, spec: SuitSpec(build: .robot, helmet: .mono, armor: 0x8A949C, glow: 0xFFB43C, under: 0x2A2E33)),
-        Row(en: "Ranger Kai", ar: "الحارس كاي", rarity: .rare, source: .store, spec: SuitSpec(build: .male, helmet: .crest, armor: 0x3A5A2A, glow: 0x8CFF9A, under: 0x141A10)),
-        Row(en: "Nova", ar: "نوفا", rarity: .rare, source: .store, spec: SuitSpec(build: .female, helmet: .dome, armor: 0x5A2A6A, glow: 0xFF6FCF, under: 0x1A0E20)),
-        Row(en: "Bulwark", ar: "الحصن", rarity: .epic, source: .store, spec: SuitSpec(build: .heavy, helmet: .visor, armor: 0x4A4A52, glow: 0xFF5A3C, under: 0x18181C)),
-        Row(en: "Sable", ar: "السمّور", rarity: .epic, source: .store, spec: SuitSpec(build: .neutral, helmet: .hood, armor: 0x16181C, glow: 0xA86BFF, under: 0x0A0A0E)),
+        Row(en: "Ranger Kai", ar: "الحارس كاي", rarity: .rare, source: .store, spec: SuitSpec(build: .male, helmet: .crest, armor: 0x3A4A2A, glow: 0x8CFF9A, under: 0x141A10)),
+        Row(en: "Nova", ar: "نوفا", rarity: .rare, source: .store, spec: SuitSpec(build: .female, helmet: .crest, armor: 0x5A2A6A, glow: 0xFF6FCF, under: 0x1A0E20)),
+        Row(en: "Ember Warden", ar: "حارس الجمر", rarity: .epic, source: .store, spec: SuitSpec(build: .heavy, helmet: .visor, armor: 0x5A1512, glow: 0xFF6A1A, under: 0x141210)),
+        Row(en: "Ghost Lynx", ar: "الوشق الشبح", rarity: .epic, source: .store, spec: SuitSpec(build: .female, helmet: .hood, armor: 0x1C1E24, glow: 0xA86BFF, under: 0x0C0C10)),
         Row(en: "Tigris Warden", ar: "حارس دجلة", rarity: .legendary, source: .store, spec: SuitSpec(build: .male, helmet: .horned, armor: 0x0A3A4A, glow: 0x45E6D6, under: 0x061A20)),
         Row(en: "Ishtar Sentinel", ar: "حارسة عشتار", rarity: .legendary, source: .store, spec: SuitSpec(build: .female, helmet: .crest, armor: 0x1B3A9A, glow: 0xFFD45A, under: 0x0A1430)),
-        Row(en: "Vanguard", ar: "الطليعة", rarity: .rare, source: .level, spec: SuitSpec(build: .male, helmet: .visor, armor: 0x6A3A1A, glow: 0xFFC94A, under: 0x1A1008)),
-        Row(en: "Strider", ar: "العدّاء", rarity: .epic, source: .level, spec: SuitSpec(build: .scout, helmet: .dome, armor: 0xDDE6F0, glow: 0x3F9EFF, under: 0x1A2030)),
+        Row(en: "Nova Vanguard", ar: "طليعة نوفا", rarity: .rare, source: .level, spec: SuitSpec(build: .male, helmet: .visor, armor: 0x1A1D22, glow: 0x27E8FF, under: 0x0E1014)),
+        Row(en: "Strider", ar: "العدّاء", rarity: .epic, source: .level, spec: SuitSpec(build: .scout, helmet: .visor, armor: 0xC8B894, glow: 0x3F9EFF, under: 0x1A2030)),
         Row(en: "Colossus", ar: "العملاق", rarity: .legendary, source: .level, spec: SuitSpec(build: .heavy, helmet: .mono, armor: 0x2A2E33, glow: 0xFF2E3B, under: 0x0E0F12)),
-        Row(en: "Lion of Babylon", ar: "أسد بابل", rarity: .legendary, source: .league, spec: SuitSpec(build: .male, helmet: .horned, armor: 0x8A6A2A, glow: 0xFFB43C, under: 0x2A1E08)),
-        Row(en: "Storm Seer", ar: "عرّافة العاصفة", rarity: .epic, source: .league, spec: SuitSpec(build: .female, helmet: .dome, armor: 0x0A3A4A, glow: 0x45E6D6, under: 0x041A20)),
+        Row(en: "Babylon Gold", ar: "ذهب بابل", rarity: .legendary, source: .league, spec: SuitSpec(build: .male, helmet: .horned, armor: 0xC9A040, glow: 0x4FB8FF, under: 0x101830)),
+        Row(en: "Storm Seer", ar: "عرّافة العاصفة", rarity: .epic, source: .league, spec: SuitSpec(build: .female, helmet: .horned, armor: 0x0A3A4A, glow: 0x45E6D6, under: 0x041A20)),
         Row(en: "Rift Walker", ar: "ماشي الشق", rarity: .legendary, source: .league, spec: SuitSpec(build: .scout, helmet: .hood, armor: 0x2A0A3A, glow: 0xC04BFF, under: 0x10041A)),
         Row(en: "Ishtar Ascendant", ar: "عشتار الصاعدة", rarity: .mythic, source: .league, spec: SuitSpec(build: .female, helmet: .crest, armor: 0xE8D8B0, glow: 0xFF4F7A, under: 0x2A1020)),
         Row(en: "Zenith Core", ar: "نواة الذروة", rarity: .mythic, source: .crate, spec: SuitSpec(build: .robot, helmet: .mono, armor: 0x101418, glow: 0x5BFF6A, under: 0x060808)),
@@ -425,6 +425,11 @@ enum Suits41 {
         if free.contains(id) { return true }
         if let l = levelGate[id] { return level >= l }
         return false
+    }
+    /// Build 42: the suit id whose look this is (specs are unique per suit).
+    static func id(for spec: SuitSpec) -> String? {
+        guard let i = rows.firstIndex(where: { $0.spec == spec }) else { return nil }
+        return i == 0 ? "suit.default" : "suit.\(i)"
     }
     static func spec(_ id: String?) -> SuitSpec {
         guard let id, id.hasPrefix("suit.") else { return rows[0].spec }

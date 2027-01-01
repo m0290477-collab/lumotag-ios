@@ -344,6 +344,14 @@ struct CosmeticSwatch: View {
                         .overlay(Pattern40(seed: Seed40.of(item.id), c1: item.color, c2: item.color2).clipShape(RoundedRectangle(cornerRadius: 6)))
                         .frame(width: g.size.width * 0.9, height: s * 0.4)
                     Image(systemName: item.symbol).font(.system(size: s * 0.2)).foregroundStyle(.white.opacity(0.6)).offset(x: g.size.width * 0.28)
+                case .suit:
+                    if let card = Art.ui(Realism42.cardName(item.id)) {
+                        Image(uiImage: card).resizable().interpolation(.high).scaledToFit()
+                            .frame(height: g.size.height * 0.98)
+                            .shadow(color: item.color2.opacity(0.35), radius: 5)
+                    } else {
+                        Image(systemName: item.symbol).font(.system(size: s * 0.4)).foregroundStyle(item.color)
+                    }
                 case .title:
                     Text(item.name).font(Theme.title(s * 0.2)).foregroundStyle(item.color).multilineTextAlignment(.center).minimumScaleFactor(0.5).padding(4)
                 case .glove:

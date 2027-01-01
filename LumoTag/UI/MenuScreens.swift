@@ -301,7 +301,7 @@ struct ModesView: View {
                     let h = max(160, g.size.height - 96)
                     if let gr = group {
                         let list = GameMode.modes(gr)
-                        let w = min(h * 0.74, (g.size.width - 60) / 3.15)
+                        let w = min(h * 0.74, (g.size.width - 60) / (g.size.width / max(1, g.size.height) < 1.6 && list.count <= 4 ? CGFloat(list.count) + 0.15 : 3.15))   // b42: iPad shows all four Galaxy modes
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
                                 ForEach(list) { m in

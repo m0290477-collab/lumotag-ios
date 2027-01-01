@@ -107,7 +107,7 @@ final class V41Tests: XCTestCase {
     // MARK: Galaxy Play (item 7)
 
     func testGalaxyModes() {
-        XCTAssertEqual(GameMode.galaxyModes.count, 6)
+        XCTAssertEqual(GameMode.galaxyModes.count, 4, "build 42: Survival, Mission, Boss Battle, Endless Galaxy")
         XCTAssertTrue(GameMode.galaxyModes.allSatisfy { $0.galaxy && !GameMode.playable.contains($0) })
         XCTAssertEqual(GameMode.modes(.galaxy), GameMode.galaxyModes)
         for m in GameMode.galaxyModes { XCTAssertNotNil(Art.ui(m.poster), m.rawValue) }

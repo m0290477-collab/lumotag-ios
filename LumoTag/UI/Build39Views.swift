@@ -210,7 +210,9 @@ struct Countdown: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { tl in
             let s = max(0, Int(to.timeIntervalSince(tl.date)))
-            Text(String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)).font(Theme.number(12)).foregroundStyle(color)
+            // b42: over a day reads as days + hours ("51d 14h"), not "1238:07:52"
+            Text(s >= 86_400 ? T("\(s / 86_400)d \((s / 3600) % 24)h", "\(s / 86_400) يوم \((s / 3600) % 24) س") : String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60))
+                .font(Theme.number(12)).foregroundStyle(color)
         }
     }
 }

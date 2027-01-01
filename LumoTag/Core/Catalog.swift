@@ -208,11 +208,11 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .core: return T("CAPTURE THE CORE", "اسحب النواة")
         case .sniperDuel: return T("SNIPER DUEL", "مبارزة القنص")
         case .oneShot: return T("ONE SHOT", "طلقة وحدة")
-        case .astro: return T("ASTEROID RUN", "سباق الكويكبات")
+        case .astro: return T("SURVIVAL", "الصمود")
         case .nebula: return T("NEBULA CHASE", "مطاردة السديم")
-        case .station: return T("BOSS STATION", "محطة الزعيم")
-        case .tunnel: return T("ENDLESS TUNNEL", "النفق اللانهائي")
-        case .trial: return T("TIME TRIAL", "تجربة الوقت")
+        case .station: return T("BOSS BATTLE", "معركة الزعيم")
+        case .tunnel: return T("ENDLESS GALAXY", "المجرة اللانهائية")
+        case .trial: return T("MISSION", "المهمة")
         case .route: return T("DAILY ROUTE", "مسار اليوم")
         }
     }
@@ -231,11 +231,11 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         case .core: return T("Every kill drops a core. Capture 25 cores in 150 seconds.", "كل تدمير يطيّح نواة. اجمع ٢٥ نواة بـ١٥٠ ثانية.")
         case .sniperDuel: return T("Sniper laser only. 15 kills before they take you down.", "قناص الليزر بس. ١٥ تدمير قبل لا يطيحوك.")
         case .oneShot: return T("Every hit destroys, but three hits and you are out.", "كل إصابة تدمّر، بس ثلاث إصابات وتطلع.")
-        case .astro: return T("Ride the rail through an asteroid field for 2 minutes. Shoot rocks and drones.", "اركب السكة وسط حقل كويكبات دقيقتين. اضرب الصخور والدرونات.")
+        case .astro: return T("Waves of drones and rocks for 2 minutes in an asteroid field or a nebula. Stay alive.", "موجات درونات وصخور دقيقتين بحقل كويكبات أو سديم. اصمد.")
         case .nebula: return T("Chase the raider ship through the nebula and take it down in 100 seconds.", "طارد سفينة المغير بالسديم وطيّحها بـ١٠٠ ثانية.")
-        case .station: return T("A giant station in 3 phases. Break its shields, then its core.", "محطة عملاقة بثلاث مراحل. اكسر دروعها وبعدين نواتها.")
-        case .tunnel: return T("An endless wormhole that keeps getting faster. How far can you go?", "ثقب دودي ما يخلص ويصير أسرع. شكد توصل؟")
-        case .trial: return T("Fly through 20 gold gates as fast as you can. A missed gate costs 3 seconds.", "اعبر ٢٠ بوابة ذهبية بأسرع وقت. البوابة الفايتة تكلف ٣ ثواني.")
+        case .station: return T("The Etemen ziggurat fortress in 3 phases: turrets, shields, then its glowing core.", "قلعة إيتيمين الزقورة بثلاث مراحل: أبراج، دروع، وبعدين نواتها.")
+        case .tunnel: return T("An endless plasma tunnel through the galaxy that keeps getting faster. Beat your high score.", "نفق بلازما ما يخلص بالمجرة ويصير أسرع. كسّر أعلى نتيجة.")
+        case .trial: return T("Mission: fly through 20 gold gates fast. A missed gate costs 3 seconds.", "المهمة: اعبر ٢٠ بوابة ذهبية بسرعة. البوابة الفايتة تكلف ٣ ثواني.")
         case .route: return T("Today's route is the same for every player. One run, best score counts.", "مسار اليوم نفسه لكل اللاعبين. أفضل نتيجة تنحسب.")
         }
     }
@@ -290,8 +290,10 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
     /// Solo modes shown in the picker (party modes are listed under their own tab).
     static var playable: [GameMode] { allCases.filter { $0.available && !$0.party && !$0.galaxy } }
     /// Build 41: the Galaxy Play modes in menu order.
-    static var galaxyModes: [GameMode] { [.astro, .nebula, .station, .tunnel, .trial, .route] }
-    static func modes(_ g: Group) -> [GameMode] { allCases.filter { $0.group == g } }
+    /// Build 42 (owner spec 2027-01-01 00:49): four Galaxy modes - Survival, Mission, Boss Battle, Endless Galaxy. Nebula Chase
+    /// and Daily Route live on as environments (Survival's nebula days) and stay in the enum for saved records.
+    static var galaxyModes: [GameMode] { [.astro, .trial, .station, .tunnel] }
+    static func modes(_ g: Group) -> [GameMode] { g == .galaxy ? galaxyModes : allCases.filter { $0.group == g } }
     /// Modes whose best goes on a podium / Ranks.
     static var ranked: [GameMode] { [.waves, .timeAttack, .bossRush, .survival, .vsBots, .ladder, .zone, .core, .sniperDuel, .oneShot] }
 }

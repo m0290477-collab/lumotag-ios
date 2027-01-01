@@ -13,6 +13,27 @@ struct SuitFigure: View {
     var skin: String? = nil
     var victory = false
     var body: some View {
+        if let id = Suits41.id(for: spec), let card = Art.ui(Realism42.cardName(id)) {
+            // build 42: the realistic operator's own lit portrait (rendered from the same 3D model)
+            GeometryReader { g in
+                ZStack {
+                    Ellipse().fill(RadialGradient(colors: [Color(hex: spec.glow).opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: g.size.height * 0.3))
+                        .frame(width: g.size.height * 0.5, height: g.size.height * 0.09)
+                        .offset(y: g.size.height * 0.44)
+                    Image(uiImage: card).resizable().interpolation(.high).scaledToFit()
+                        .scaleEffect(victory ? 1.04 : 1)
+                        .shadow(color: Color(hex: spec.glow).opacity(victory ? 0.5 : 0.25), radius: victory ? 14 : 6)
+                }
+                .frame(width: g.size.width, height: g.size.height)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .accessibilityIdentifier("suitFigure")
+        } else {
+            figure
+        }
+    }
+
+    private var figure: some View {
         GeometryReader { g in
             let h = min(g.size.height, g.size.width * 2.2)
             ZStack {
@@ -148,12 +169,59 @@ final class OperatorCoordinator: NSObject {
     var sub: Cancellable?
     var onWeapon: (() -> Void)?
     var onBody: (() -> Void)?
+    var glowParts: [ModelEntity] = []
+    var glowHex: UInt32 = 0x45E6D6
+    var pulse = false
+    var clock: Float = 0
 
     func load(_ spec: SuitSpec, suitID: String, weapon w: Weapon, skin: String, charm: Cosmetic?) {
         let k = suitID + "|" + w.id + "." + skin + "|" + (charm?.id ?? "")
         guard k != key else { return }
         key = k
         for c in Array(pivot.children) { c.removeFromParent() }
+        glowParts.removeAll()
+        // build 42: the realistic operator (its hands are posed on the rifle grips); the old figure only as a fallback
+        if let real = Realism42.suit(suitID) {
+            let body = real.0
+            let m = real.1
+            body.generateCollisionShapes(recursive: true)
+            pivot.addChild(body)
+            pulse = Realism42.pulses(suitID)
+            glowParts = body.children.compactMap { $0 as? ModelEntity }.filter { $0.name == "glow" }
+            glowHex = Realism42.palette(suitID).glow
+            let holder = Entity()
+            holder.name = "weaponHolder"
+            if let built = Models.weaponEntity(w, skin: Catalog.skin(skin)) {
+                let wm = built.1
+                let g0 = wm.grip
+                let g1 = wm.gripL ?? (wm.grip + (wm.muzzle - wm.grip) * 0.45)
+                let hand0 = m.grip
+                let hand1 = m.gripL ?? (m.grip + SIMD3<Float>(0.3, 0, 0.2))
+                let from = simd_normalize(g1 - g0), to = simd_normalize(hand1 - hand0)
+                var q = simd_quatf(from: from, to: to)
+                // roll about the barrel so the gun's top faces up
+                let up = q.act([0, 1, 0])
+                let want = SIMD3<Float>(0, 1, 0) - to * simd_dot(to, [0, 1, 0])
+                let up2 = up - to * simd_dot(to, up)
+                if simd_length(want) > 1e-3 && simd_length(up2) > 1e-3 {
+                    let a = simd_normalize(up2), b = simd_normalize(want)
+                    let ang = acos(max(-1, min(1, simd_dot(a, b))))
+                    let sgn: Float = simd_dot(simd_cross(a, b), to) > 0 ? 1 : -1
+                    q = simd_quatf(angle: ang * sgn, axis: to) * q
+                }
+                let gun = built.0
+                gun.orientation = q
+                gun.position = hand0 - q.act(g0)
+                holder.addChild(gun)
+                if let c = charm {
+                    Models41.part(holder, Models41.ball(0.03), Models41.glow(c.c1), hand0 + SIMD3<Float>(0, -0.09, 0.03))
+                }
+            }
+            holder.generateCollisionShapes(recursive: true)
+            pivot.addChild(holder)
+            return
+        }
+        pulse = false
         let body = Models41.operatorBody(spec)
         body.generateCollisionShapes(recursive: true)
         pivot.addChild(body)
@@ -191,7 +259,14 @@ final class OperatorCoordinator: NSObject {
     }
 
     func tick(_ dt: Float) {
+        clock += dt
         if !dragging { yaw += dt * 0.25 }
+        // legendary / mythic suits: their light seams breathe
+        if pulse, !glowParts.isEmpty, Int(clock * 20) % 2 == 0 {
+            let k = 2.2 + 1.6 * (0.5 + 0.5 * sin(clock * 2.4))
+            let mat = Realism42.emissive(glowHex, k)
+            for g in glowParts { g.model?.materials = [mat] }
+        }
         pivot.scale = SIMD3<Float>(repeating: zoom)
         pivot.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
     }
@@ -234,6 +309,14 @@ struct OperatorStage3D: UIViewRepresentable {
     func makeCoordinator() -> OperatorCoordinator { OperatorCoordinator() }
 
     func makeUIView(context: Context) -> ARView {
+        let c = context.coordinator
+        c.onWeapon = onWeapon
+        c.onBody = onBody
+        return Self.buildView(c, spec: spec, suitID: suitID, weapon: weapon, skin: skin, charm: charm)
+    }
+
+    /// The Home stage (also used by the build 42 render snapshots).
+    static func buildView(_ c: OperatorCoordinator, spec: SuitSpec, suitID: String, weapon: Weapon, skin: String, charm: Cosmetic?) -> ARView {
         let v = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         v.environment.background = .color(.clear)
         v.backgroundColor = .clear
@@ -243,8 +326,10 @@ struct OperatorStage3D: UIViewRepresentable {
         cam.camera.fieldOfViewInDegrees = 32
         cam.look(at: [0, 0.95, 0], from: [0, 1.15, 4.4], relativeTo: nil)
         anchor.addChild(cam)
+        Realism42.applyEnvironment("env42_studio", to: v, exponent: 0.6)
         let key = DirectionalLight()
-        key.light.intensity = 2_600
+        key.light.intensity = 2_200
+        key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 6, depthBias: 2)
         key.look(at: [0, 1, 0], from: [1.2, 2.4, 2.4], relativeTo: nil)
         anchor.addChild(key)
         let rim = DirectionalLight()
@@ -258,15 +343,12 @@ struct OperatorStage3D: UIViewRepresentable {
         glow.light.color = UIColor(red: CGFloat(weapon.beam.x), green: CGFloat(weapon.beam.y), blue: CGFloat(weapon.beam.z), alpha: 1)
         glow.position = [0, 1.2, 1.0]
         anchor.addChild(glow)
-        let c = context.coordinator
         anchor.addChild(c.pivot)
         v.scene.addAnchor(anchor)
         v.addGestureRecognizer(UIPanGestureRecognizer(target: c, action: #selector(OperatorCoordinator.pan(_:))))
         v.addGestureRecognizer(UIPinchGestureRecognizer(target: c, action: #selector(OperatorCoordinator.pinch(_:))))
         v.addGestureRecognizer(UITapGestureRecognizer(target: c, action: #selector(OperatorCoordinator.tap(_:))))
         c.view = v
-        c.onWeapon = onWeapon
-        c.onBody = onBody
         c.sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak c] e in c?.tick(Float(e.deltaTime)) }
         c.load(spec, suitID: suitID, weapon: weapon, skin: skin, charm: charm)
         return v

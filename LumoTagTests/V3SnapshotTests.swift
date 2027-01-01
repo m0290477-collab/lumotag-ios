@@ -48,7 +48,7 @@ final class V3SnapshotTests: XCTestCase {
     private func shoot<V: View>(_ name: String, _ lang: Lang, _ st: ProfileStore, app: AppModel = AppModel(), wait: Double = 1.0,
                                 devices: [Device]? = nil, _ view: () -> V) {
         guard let dir = outDir else { return }
-        for d in devices ?? Self.devices {
+        for d in devices ?? Self.devices41 {   // build 42: every screen on 16e, SE3 and iPad 13
             L.current = lang
             let root = view()
                 .environmentObject(st)

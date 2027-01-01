@@ -87,6 +87,11 @@ final class GalaxyScene41: NSObject, ObservableObject {
     }
     private var objs: [Obj] = []
     private var stars: [ModelEntity] = []
+    private var sky: ModelEntity?
+    private var trails: [ModelEntity] = []
+    private let post = Realism42.PostFX()
+    private var plasmaClock: Float = 0
+    private var tunnelHex: UInt32 = 0x5AF0FF
     private var nextID = 1
 
     init(mode: GameMode, weapon: Weapon, level: Int) {
@@ -121,9 +126,20 @@ final class GalaxyScene41: NSObject, ObservableObject {
     func makeView() -> ARView {
         if let v = view { return v }
         let v = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
-        v.environment.background = .color(.clear)
-        v.backgroundColor = .clear
-        v.isOpaque = false
+        // build 42: a real nebula around the player (also the image-based light) instead of the flat backdrop
+        let skyName = Realism42.skyName(logic.mode)
+        if let sk = Realism42.skySphere(skyName) {
+            sky = sk
+            world.addChild(sk)
+            v.environment.background = .color(.black)
+            v.backgroundColor = .black
+        } else {
+            v.environment.background = .color(.clear)
+            v.backgroundColor = .clear
+            v.isOpaque = false
+        }
+        Realism42.applyEnvironment(skyName, to: v, exponent: 0.85)   // b42: brighter image light from the brighter sky
+        if Quality.shared.tier != .saver && !SnapshotEnv.active { post.strength = Quality.shared.tier == .high ? 0.8 : 0.55; post.install(on: v) }
         v.renderOptions.insert(.disableMotionBlur)
         v.renderOptions.insert(.disableDepthOfField)
         v.renderOptions.insert(.disableGroundingShadows)
@@ -132,7 +148,7 @@ final class GalaxyScene41: NSObject, ObservableObject {
         cam.camera.far = 220
         world.addChild(cam)
         let key = DirectionalLight()
-        key.light.intensity = 2_400
+        key.light.intensity = 3_200
         key.look(at: .zero, from: [0.6, 1, 0.8], relativeTo: nil)
         cam.addChild(key)
         let rim = DirectionalLight()
@@ -140,14 +156,27 @@ final class GalaxyScene41: NSObject, ObservableObject {
         rim.light.color = UIColor(red: 0.7, green: 0.6, blue: 1, alpha: 1)
         rim.look(at: .zero, from: [-1, 0.3, -1], relativeTo: nil)
         cam.addChild(rim)
-        ship = Models41.ship(beam: weapon.beam)
-        ship.scale = [0.55, 0.55, 0.55]
+        let beamHex = (UInt32(max(0, min(1, weapon.beam.x)) * 255) << 16) | (UInt32(max(0, min(1, weapon.beam.y)) * 255) << 8) | UInt32(max(0, min(1, weapon.beam.z)) * 255)
+        if let real = Realism42.ship(glow: beamHex) {
+            ship = real
+            ship.scale = [0.7, 0.7, 0.7]
+            // engine glow trails (stretched light that flickers with the throttle)
+            for x: Float in [-0.15, 0.15] {
+                let t = ModelEntity(mesh: .generateBox(size: [0.09, 0.09, 0.9], cornerRadius: 0.04), materials: [Realism42.emissive(beamHex, 6.0)])
+                t.position = [x, 0, 1.12]
+                ship.addChild(t)
+                trails.append(t)
+            }
+        } else {
+            ship = Models41.ship(beam: weapon.beam)
+            ship.scale = [0.55, 0.55, 0.55]
+        }
         cam.addChild(ship)
         v.scene.addAnchor(world)
         fx.beamScale = 1.6
         fx.prewarm()
         // stars: small glowing chips recycled ahead of the ship
-        let starMesh = MeshResource.generateBox(size: 0.08)
+        let starMesh = MeshResource.generateBox(size: [0.035, 0.035, Quality.shared.tier == .saver ? 0.4 : 1.4])
         let count = Quality.shared.tier == .saver ? 40 : 80
         for i in 0..<count {
             let e = ModelEntity(mesh: starMesh, materials: [Models41.glow(i % 5 == 0 ? 0x9FE8FF : 0xFFFFFF)])
@@ -156,7 +185,9 @@ final class GalaxyScene41: NSObject, ObservableObject {
             placeStar(e, ahead: Float(i) * 2.5)
         }
         if logic.hasBoss {
-            let b = Models41.station(raider: logic.mode == .nebula)
+            let real = logic.mode == .station ? Realism42.station() : nil
+            let b = real ?? Models41.station(raider: logic.mode == .nebula)
+            if real != nil { b.scale = [1.7, 1.7, 1.7] }   // b42: the Etemen station fills the sky like a real capital ship
             world.addChild(b)
             boss = b
         }
@@ -169,7 +200,9 @@ final class GalaxyScene41: NSObject, ObservableObject {
     private func placeStar(_ e: Entity, ahead: Float) {
         let a = r01() * 2 * .pi
         let d = rr(8, 40)
-        e.position = Self.point(s + 10 + ahead, SIMD2<Float>(cos(a) * d, sin(a) * d * 0.6))
+        let ts = s + 10 + ahead
+        e.position = Self.point(ts, SIMD2<Float>(cos(a) * d, sin(a) * d * 0.6))
+        e.orientation = simd_quatf(from: [0, 0, 1], to: Self.frame(ts).t)
     }
 
     func start() {
@@ -224,6 +257,12 @@ final class GalaxyScene41: NSObject, ObservableObject {
         weaponTick(dt)
         moveBoss(Float(dt))
         for e in stars where e.position.z > -s + 2 { placeStar(e, ahead: rr(120, 200)) }
+        // plasma walls flow past
+        if logic.mode == .tunnel {
+            plasmaClock += Float(dt) * 0.35
+            let mat = Realism42.plasma(tunnelHex, offset: plasmaClock)
+            for o in objs where o.kind == .ring { (o.entity.findEntity(named: "plasma") as? ModelEntity)?.model?.materials = [mat] }
+        }
         hudClock += dt
         if hudClock > 1.0 / 12 { hudClock = 0; publish() }
         if logic.over && !over { publish(); over = true; playing = false; firing = false }
@@ -247,6 +286,11 @@ final class GalaxyScene41: NSObject, ObservableObject {
         let eye = Self.center(s) + f.u * 0.9
         let target = Self.center(s + 12) + f.u * 0.6
         cam.look(at: target, from: eye, upVector: f.u, relativeTo: nil)
+        sky?.position = eye
+        for (i, t) in trails.enumerated() {
+            let k = 0.8 + 0.25 * sin(Float(now) * 31 + Float(i) * 2) + (firing ? 0.2 : 0)
+            t.scale = [1, 1, k]
+        }
         // ship: ahead of the camera, offset by the aim, banked into turns
         ship.position = [shipOff.x * 0.9, -0.55 + shipOff.y * 0.55, -3.2]
         let bank = -(aim.x - shipOff.x / 1.5) * 1.2 - shipOff.x * 0.12
@@ -272,9 +316,14 @@ final class GalaxyScene41: NSObject, ObservableObject {
         // tunnel rings (scenery) in the Endless Tunnel
         if m == .tunnel {
             while ringAt < s + ahead {
-                let e = Models41.gate()
-                e.scale = [2.6, 2.6, 2.6]
-                tint(e, 0x8F7CFF)
+                var e: Entity
+                if let seg = Realism42.tunnelSegment(tunnelHex) {
+                    e = seg
+                } else {
+                    e = Models41.gate()
+                    e.scale = [2.6, 2.6, 2.6]
+                    tint(e, 0x8F7CFF)
+                }
                 addObj(e, .ring, trackS: ringAt, side: .zero, radius: 0, hp: 0)
                 ringAt += 14
             }
@@ -298,7 +347,8 @@ final class GalaxyScene41: NSObject, ObservableObject {
             let side = SIMD2<Float>(rr(-2.2, 2.2), rr(-1.2, 1.2))
             let rock = (m == .astro && r01() < 0.6) || (m == .tunnel && r01() < 0.25) || (m == .route && r01() < 0.3)
             if rock {
-                let made = Models41.asteroid(seed: Int(r01() * 1_000))
+                let seed = Int(r01() * 1_000)
+                let made = (m == .tunnel && r01() < 0.5 ? Realism42.crystal(seed).map { ($0, Float(0.9)) } : nil) ?? Realism42.asteroid(seed: seed) ?? Models41.asteroid(seed: seed)
                 addObj(made.0, .rock, trackS: spawnAt, side: side, radius: made.1 * 0.9, hp: 60)
             } else {
                 var f = Foes41.pick(m, wave: 1 + Int(logic.elapsed / 30), u: Double(r01()))
@@ -439,6 +489,10 @@ final class GalaxyScene41: NSObject, ObservableObject {
         let f = Self.frame(s + dist)
         b.look(at: p + f.t * (logic.mode == .nebula ? -1 : 1), from: p, upVector: f.u, relativeTo: nil)
         b.isEnabled = logic.bossHP > 0
+        // the Etemen station's armoured rings turn in their own planes
+        for (name, tilt, speed) in [("ring0", Float(0.35), Float(0.22)), ("ring1", Float(-0.5), Float(-0.15))] {
+            if let r = b.findEntity(named: name) { r.orientation = simd_quatf(angle: Float(now) * speed, axis: simd_normalize(SIMD3<Float>(0, cos(tilt), sin(tilt)))) }
+        }
         guard playing, logic.bossHP > 0 else { return }
         bossFire -= Double(dt)
         if bossFire <= 0 {
@@ -489,7 +543,7 @@ final class GalaxyScene41: NSObject, ObservableObject {
         var bossT: Float?
         if let b = boss, logic.bossHP > 0 {
             let core = b.findEntity(named: "core")?.position(relativeTo: nil) ?? b.position(relativeTo: nil)
-            if let h = Arena.rayHit(origin: o, dir: d, center: core, radius: logic.mode == .nebula ? 2.0 : 2.6, maxDist: 120) { bossT = h.t }
+            if let h = Arena.rayHit(origin: o, dir: d, center: core, radius: logic.mode == .nebula ? 2.0 : (logic.mode == .station ? 3.8 : 2.6), maxDist: 120) { bossT = h.t }
         }
         let from = shipWorld + (cam.orientation(relativeTo: nil).act([0, 0.05, -0.5]))
         let color = weapon.beam
@@ -560,11 +614,19 @@ struct GalaxySky: View {
             let w = g.size.width, h = g.size.height
             let tint = Color(hex: Foes41.mood(mode))
             ZStack {
+                if let sky = Art.ui(Realism42.skyName(mode)) {
+                    // build 42: the same nebula panorama the 3D view flies through
+                    Image(uiImage: sky).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: w * 2.2, height: h * 1.3)
+                        .offset(x: -CGFloat(aim.x) * 30, y: CGFloat(aim.y) * 18)
+                        .frame(width: w, height: h).clipped()
+                } else {
                 LinearGradient(colors: [Color(hex: 0x05030F), Color(hex: 0x0B0828), Color(hex: 0x030208)], startPoint: .top, endPoint: .bottom)
                 RadialGradient(colors: [tint.opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: w * 0.38)
                     .offset(x: w * 0.22 - CGFloat(aim.x) * 30, y: -h * 0.18 + CGFloat(aim.y) * 18)
                 RadialGradient(colors: [Color(hex: 0x3F6BFF).opacity(0.45), .clear], center: .center, startRadius: 0, endRadius: w * 0.32)
                     .offset(x: -w * 0.28 - CGFloat(aim.x) * 20, y: h * 0.2 + CGFloat(aim.y) * 12)
+                }
                 Canvas { ctx, size in
                     var g = StoreRotation.Seeded(s: 77)
                     for i in 0..<160 {
@@ -572,7 +634,7 @@ struct GalaxySky: View {
                         let r = CGFloat(0.6 + g.next() * (i % 9 == 0 ? 2.2 : 1.1))
                         ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)), with: .color(.white.opacity(0.35 + g.next() * 0.6)))
                     }
-                    if preview { GalaxySky.drawPreview(ctx, size, mode: mode) }
+                    if preview && Art.ui(Realism42.skyName(mode)) == nil { GalaxySky.drawPreview(ctx, size, mode: mode) }
                 }
                 .offset(x: -CGFloat(aim.x) * 10, y: CGFloat(aim.y) * 6)
             }
