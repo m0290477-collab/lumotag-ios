@@ -154,6 +154,7 @@ extension ProfileStore {
     /// Settings > Account > Reset test balance & items (build 38, owner's TestFlight Sparks): Sparks to zero, every
     /// bought / won item removed (weapons back to the starter), records and settings kept.
     func resetTestEconomy() {
+        allowDowngradeOnce = true
         update { p in
             let n = p.sparks
             p.addSparks(-n, "reset")

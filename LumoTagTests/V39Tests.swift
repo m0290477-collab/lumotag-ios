@@ -160,7 +160,7 @@ final class V39Tests: XCTestCase {
         XCTAssertFalse(Season39.claim(&p, level: 1, premium: true), "premium not bought")
         p.x.seasonPremium = true
         XCTAssertTrue(Season39.claim(&p, level: 1, premium: true))
-        XCTAssertEqual(Season39.ranking(p, now: now).count, 50)
+        XCTAssertEqual(Season39.ranking(p, now: now).count, 5)
         Season39.roll(&p, now: now.addingTimeInterval(86_400 * 30))
         XCTAssertEqual(p.x.seasonXP, 0)
         XCTAssertFalse(p.x.seasonPremium)

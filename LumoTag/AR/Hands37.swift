@@ -201,6 +201,8 @@ final class Arms38 {
     private var map: [Int] = []
     private var fingerL: [Int] = []
     private var fingerR: [Int] = []
+    /// Build 40 (owner: fingers must wrap the grip): the middle / tip joints of the gripping fingers curl a bit more.
+    private var wrapJoints: [Int] = []
     private var hideLeft: Int = -1
     private var base: [Transform]
     private let collapseLeft: Bool
@@ -234,6 +236,9 @@ final class Arms38 {
             if leaf.hasPrefix("f_") && leaf.hasSuffix("_01_L") { fingerL.append(k) }
             if leaf.hasPrefix("f_") && leaf.hasSuffix("_01_R") && !leaf.contains("index") { fingerR.append(k) }
             if leaf == "upper_arm_L" { hideLeft = k }
+            let mid = leaf.hasSuffix("_02_R") || leaf.hasSuffix("_03_R") || leaf.hasSuffix("_02_L") || leaf.hasSuffix("_03_L")
+            if leaf.hasPrefix("f_") && mid && !leaf.contains("index_0") { wrapJoints.append(k) }
+            if leaf.hasPrefix("f_index_0") && leaf.hasSuffix("_L") && mid { wrapJoints.append(k) }
         }
         if var mc = m.model {
             mc.materials = Array(repeating: material, count: max(1, mc.materials.count))
@@ -261,6 +266,7 @@ final class Arms38 {
         let breath = sin(t * 1.7) * 0.035
         for k in fingerL where k < out.count { out[k].rotation = out[k].rotation * simd_quatf(angle: breath, axis: [1, 0, 0]) }
         if grip > 0 { for k in fingerR where k < out.count { out[k].rotation = out[k].rotation * simd_quatf(angle: 0.08 * grip, axis: [1, 0, 0]) } }
+        for k in wrapJoints where k < out.count { out[k].rotation = out[k].rotation * simd_quatf(angle: 0.16, axis: [1, 0, 0]) }
         if collapseLeft, hideLeft >= 0, hideLeft < out.count { out[hideLeft].scale = SIMD3<Float>(repeating: 0.0001) }
         model.jointTransforms = out
     }
@@ -351,7 +357,9 @@ final class Viewmodel37 {
         cellRest = cellPiece?.position ?? .zero
         corePiece = e.findEntity(named: "core")
         arcPiece = e.findEntity(named: "arc")
-        let m = Hands37.placements[w.model] ?? Self.fallback(w.model, built.1)
+        var m = Hands37.placements[w.model] ?? Self.fallback(w.model, built.1)
+        // build 40 (owner: dual pistols were held from below and turned inward): the pistols point forward
+        if w.style == .dual { m = Self.toeFix(m, grip: built.1.grip, yaw: -0.42, pitch: -0.14) }
         basePlace = Transform(matrix: m)
         place.transform = basePlace
         flash = makeFlash(on: e, at: built.1.muzzle, color: w.beam)
@@ -405,6 +413,17 @@ final class Viewmodel37 {
             m.model = mc
         }
         for c in e.children { drawBothSides(c) }
+    }
+
+    /// Turns a placement about its grip point (camera space): yaw < 0 turns the muzzle right, pitch < 0 lowers it.
+    static func toeFix(_ m: simd_float4x4, grip: SIMD3<Float>, yaw: Float, pitch: Float) -> simd_float4x4 {
+        let gp = m * SIMD4<Float>(grip.x, grip.y, grip.z, 1)
+        var t1 = matrix_identity_float4x4
+        t1.columns.3 = SIMD4<Float>(gp.x, gp.y, gp.z, 1)
+        var t0 = matrix_identity_float4x4
+        t0.columns.3 = SIMD4<Float>(-gp.x, -gp.y, -gp.z, 1)
+        let r = simd_float4x4(simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]))
+        return t1 * r * t0 * m
     }
 
     /// A placement when the baked table has no entry (keeps the gun low right, muzzle forward).

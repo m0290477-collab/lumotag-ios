@@ -87,6 +87,8 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     var settings = GameSettings()
     /// Cosmetics worn for this match (beam colour override, hit/kill colours, glove tint).
     var beamOverride: SIMD3<Float>?
+    /// Build 40 laser trail colour (store cosmetic).
+    var trailColor: SIMD3<Float>?
     var hitColor: SIMD3<Float> = [1, 0.62, 0.2]
     var killColor: SIMD3<Float> = [1, 0.55, 0.15]
     var gloveTint: UIColor?
@@ -205,6 +207,7 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
         vm.zoom = Float(Self.zoom(for: logic.weapon))
         vm.load(logic.weapon, skin: skin, glove: gloveTint, simple: Quality.shared.tier == .saver)
         fx.beamScale = Tiers.fxScale(logic.weapon.tier)
+        fx.trailColor = trailColor
         cam.addChild(vm.root)
         fx.prewarm()
         sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in self?.update(e.deltaTime) }
@@ -561,9 +564,11 @@ final class Arena: NSObject, ObservableObject, ARSessionDelegate {
     private func fire() {
         let w = logic.weapon
         logic.fired(now: now)
-        SFX.shared.play(w.sound, volume: min(1, 0.85 + Float(w.tier) * 0.05))
-        if w.tier >= 3 { SFX.shared.play("foley_charge", volume: 0.25) }
-        Haptics.shared.shot(heavy: w.kick >= 1.3 || w.tier >= 3)
+        // build 40: every tier sounds and feels stronger (Special adds a low layer, Pro+ the charge layer, heavy haptics)
+        SFX.shared.play(w.sound, volume: min(1, 0.8 + Float(w.tier) * 0.06))
+        if w.tier >= 1 { SFX.shared.play("impact", volume: 0.12 + Float(w.tier) * 0.05) }
+        if w.tier >= 2 { SFX.shared.play("foley_charge", volume: 0.12 + Float(w.tier) * 0.06) }
+        Haptics.shared.shot(heavy: w.kick >= 1.3 || w.tier >= 2)
         vm.fired()
         let (o, dir) = centerRay()
         let helpDeg: Float = [0, 1, 1.6, 2.2][max(0, min(3, settings.aimHelp))] * w.assist

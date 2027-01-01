@@ -299,8 +299,92 @@ struct CosmeticVisual: View {
             } else {
                 Text(item.symbol).font(.system(size: big ? 90 : 40))
             }
+        // build 40 categories: each draws itself
+        case .banner:
+            BannerArt(item: item).clipShape(RoundedRectangle(cornerRadius: 4)).padding(.vertical, big ? 30 : 10)
+        case .namecolor:
+            Text("Aa").font(.system(size: big ? 80 : 30, weight: .black).width(.expanded))
+                .foregroundStyle(LinearGradient(colors: [item.color, item.color2], startPoint: .leading, endPoint: .trailing))
+                .shadow(color: item.color.opacity(0.5), radius: 4)
+        case .trail:
+            ZStack {
+                BeamPreview(core: .white, glow: item.color, rainbow: item.rarity == .mythic).padding(.horizontal, 8)
+                Image(systemName: item.symbol).font(.system(size: big ? 30 : 14, weight: .bold)).foregroundStyle(item.color2).offset(x: big ? 60 : 24, y: big ? 14 : 8)
+            }
+        case .crosshair:
+            ZStack {
+                Circle().fill(Color.black.opacity(0.45)).padding(big ? 20 : 6)
+                Crosshair40(kind: item.symbol, color: item.color, size: big ? 110 : 40)
+            }
+        case .hud:
+            HUDThemeSwatch(item: item, big: big)
+        case .victory:
+            VictorySwatch(item: item, big: big)
+        case .music:
+            MusicSwatch(item: item, big: big)
         default:
             CosmeticSwatch(item: item)
+        }
+    }
+}
+
+/// HUD theme preview: a tiny health bar, score pill and fire button in the theme colour.
+struct HUDThemeSwatch: View {
+    let item: Cosmetic
+    var big = false
+    var body: some View {
+        let k: CGFloat = big ? 2.2 : 1
+        ZStack {
+            RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [item.color2, Color.black], startPoint: .top, endPoint: .bottom))
+            VStack(spacing: 4 * k) {
+                HStack(spacing: 3 * k) {
+                    Capsule().fill(item.color).frame(width: 26 * k, height: 4 * k)
+                    Spacer()
+                    Capsule().stroke(item.color, lineWidth: 1).frame(width: 18 * k, height: 7 * k)
+                }
+                Spacer()
+                HStack {
+                    Spacer()
+                    Circle().stroke(item.color, lineWidth: 1.5 * k).frame(width: 14 * k, height: 14 * k)
+                }
+            }
+            .padding(5 * k)
+            Crosshair40(kind: "cross", color: item.color, size: 16 * k)
+        }
+        .padding(big ? 16 : 3)
+    }
+}
+
+/// Victory pose: the figure bouncing on a small podium.
+struct VictorySwatch: View {
+    let item: Cosmetic
+    var big = false
+    @State private var up = false
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Ellipse().fill(item.color.opacity(0.35)).frame(width: big ? 120 : 44, height: big ? 20 : 8)
+            Image(systemName: item.symbol).font(.system(size: big ? 80 : 30, weight: .bold)).foregroundStyle(LinearGradient(colors: [item.color, item.color.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+                .offset(y: up ? (big ? -14 : -6) : 0)
+                .padding(.bottom, big ? 10 : 4)
+        }
+        .onAppear {
+            if SnapshotEnv.active { return }
+            withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { up = true }
+        }
+    }
+}
+
+/// Music pack: a note over three sound waves.
+struct MusicSwatch: View {
+    let item: Cosmetic
+    var big = false
+    var body: some View {
+        ZStack {
+            ForEach(0..<3, id: \.self) { i in
+                Circle().stroke(item.color.opacity(0.5 - Double(i) * 0.14), lineWidth: big ? 3 : 1.5)
+                    .frame(width: CGFloat(big ? 70 : 26) + CGFloat(i) * (big ? 30 : 11), height: CGFloat(big ? 70 : 26) + CGFloat(i) * (big ? 30 : 11))
+            }
+            Image(systemName: item.symbol).font(.system(size: big ? 46 : 18, weight: .bold)).foregroundStyle(item.color)
         }
     }
 }
@@ -320,8 +404,9 @@ struct LoadingView38: View {
                     .ignoresSafeArea()
                 VStack(spacing: 10) {
                     Text(mode.title).font(Theme.title(min(30, g.size.width * 0.032))).foregroundStyle(Theme.text)
+                    // build 40 (owner: the loading weapon was tiny)
                     Art.image(Art.weapon(weapon.id, skin)).resizable().scaledToFit()
-                        .frame(width: g.size.width * 0.34, height: g.size.height * 0.34)
+                        .frame(width: g.size.width * 0.52, height: g.size.height * 0.46)
                         .shadow(color: weapon.beamColor.opacity(0.4), radius: 16)
                     Text(weapon.name).font(Theme.label(12, .bold)).foregroundStyle(weapon.beamColor)
                     VStack(spacing: 6) {

@@ -120,7 +120,7 @@ struct SignInView: View {
     }
 }
 
-// MARK: - D4 Home
+// MARK: - D4 Home (build 40: clean top tab bar, big PLAY, a weapon you can turn and pinch)
 
 struct HomeView: View {
     @EnvironmentObject var store: ProfileStore
@@ -131,62 +131,85 @@ struct HomeView: View {
 
     var body: some View {
         let p = store.profile
+        let w = p.equippedWeapon
         GeometryReader { g in
             ZStack {
                 // build 38 (owner 12:06 PST): the equipped Background is the Home backdrop
                 MenuBackdrop(fallback: "bg_home")
                 Embers()
-                // build 37: no opacity fade on the hero (the Arabic 16e snapshot caught it invisible)
-                // build 38 (owner 11:50 PST "everything too close"): smaller hero, clear of the bottom row
-                WeaponHero(weapon: p.equippedWeapon.id, skin: p.equippedSkin, glow: p.equippedWeapon.beamColor)
-                    .frame(width: g.size.width * 0.56, height: g.size.height * 0.56)
-                    .scaleEffect(appear ? 1 : 0.94)
-                    .position(x: g.size.width * 0.5, y: g.size.height * 0.45)
-                VStack {
-                    HStack(alignment: .top) {
-                        Wordmark(size: 30, flare: false)
-                            .padding(.top, 6)
-                        MiniPlayer(profile: p) { app.go(.profile) }
-                            .padding(.leading, 10)
-                        Spacer()
+                // build 40 (owner IMG_0363): the weapon turns 360 with a finger, pinch to zoom, tap opens the Armory
+                VStack(spacing: 4) {
+                    HomeWeapon(weapon: w, skin: p.equippedSkin) { app.go(.armory) }
+                        .frame(width: g.size.width * 0.5, height: g.size.height * 0.5)
+                        .scaleEffect(appear ? 1 : 0.94)
+                    Button { Haptics.shared.ui(); app.go(.armory) } label: {
+                        HStack(spacing: 6) {
+                            Text(w.name).font(Theme.title(17)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                            RarityTag(r: w.tierRarity)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dim)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                        .background(Capsule().fill(Color.black.opacity(0.5)))
+                    }
+                    .buttonStyle(PressScale())
+                    .accessibilityIdentifier("home.weaponName")
+                }
+                .position(x: g.size.width * 0.5, y: g.size.height * 0.53)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
+                        TopTabBar(current: .home, badges: badges(p)) { t in app.go(t.screen) }
+                        Spacer(minLength: 4)
                         Button { Haptics.shared.ui(); showMissions = true } label: {
-                            Image(systemName: "checklist").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
-                                .frame(width: 40, height: 36)
-                                .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))
+                            Image(systemName: "checklist").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
+                                .frame(width: 36, height: 34)
+                                .background(Plate(cut: 7).fill(Color.black.opacity(0.5)))
                                 .overlay(alignment: .topTrailing) {
-                                    if Missions.unclaimed(p) > 0 { Circle().fill(Theme.danger).frame(width: 9, height: 9).offset(x: 2, y: -2) }
+                                    if Missions.unclaimed(p) > 0 { Circle().fill(Theme.danger).frame(width: 8, height: 8).offset(x: 2, y: -2) }
                                 }
                         }
                         .buttonStyle(PressScale())
                         .accessibilityIdentifier("home.missions")
                         Button { Haptics.shared.ui(); app.showSettings = true } label: {
-                            Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
-                                .frame(width: 42, height: 40)
-                                .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))
+                            Image(systemName: "gearshape.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text.opacity(0.85))
+                                .frame(width: 36, height: 34)
+                                .background(Plate(cut: 7).fill(Color.black.opacity(0.5)))
                         }
                         .buttonStyle(PressScale())
                         .accessibilityIdentifier("home.settings")
                         CurrencyChip(amount: p.sparks)
                     }
-                    Spacer()
-                    HStack(alignment: .center) {
-                        HStack(alignment: .top, spacing: 4) {
-                            IconTile(icon: "wrench.and.screwdriver.fill", title: T("Armory", "الأسلحة")) { app.go(.armory) }
-                            IconTile(icon: "cart.fill", title: T("Store", "المتجر")) { app.go(.store) }
-                            IconTile(icon: "shield.lefthalf.filled", title: T("Leagues", "الدوريات"), badge: League.weekendOpen(Date()) && p.league.tourneyTries == 0) { app.go(.leagues) }
-                            IconTile(icon: "trophy.fill", title: T("Ranks", "الترتيب")) { app.go(.ranks) }
-                            IconTile(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
-                            IconTile(icon: "flag.checkered", title: T("Season", "الموسم"), badge: Season39.level(p.x.seasonXP) > p.x.seasonFree.count) { app.go(.season) }
-                            IconTile(icon: "tray.full.fill", title: T("My Items", "أغراضي")) { app.go(.items) }
-                            IconTile(icon: "person.3.fill", title: T("Friends", "الأصدقاء")) { app.go(.lobby) }
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Wordmark(size: 22, flare: false)
+                            MiniPlayer(profile: p) { app.go(.profile) }
                         }
                         Spacer()
-                        AmberButton(title: T("PLAY", "العب"), height: 54, minWidth: 160) { app.go(.modes) }
-                            .accessibilityIdentifier("home.play")
+                    }
+                    Spacer()
+                    HStack(alignment: .bottom, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                QuickPill(icon: "dial.medium.fill", title: T("Spin", "العجلة"), badge: SpinWheel.available(p)) { app.go(.spin) }
+                                QuickPill(icon: "shield.lefthalf.filled", title: T("Leagues", "الدوريات"), badge: League.weekendOpen(Date()) && p.league.tourneyTries == 0) { app.go(.leagues) }
+                                QuickPill(icon: "trophy.fill", title: T("Ranks", "الترتيب")) { app.go(.ranks) }
+                            }
+                            HStack(spacing: 6) {
+                                QuickPill(icon: "tray.full.fill", title: T("My Items", "أغراضي")) { app.go(.items) }
+                                QuickPill(icon: "medal.fill", title: T("Achievements", "الإنجازات")) { app.go(.achievements) }
+                            }
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(T("WEEKLY: ", "الأسبوعي: ") + WeeklyMode40.current().title)
+                                .font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
+                                .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Color.black.opacity(0.55)))
+                            AmberButton(title: T("PLAY", "العب"), height: 58, minWidth: 190) { app.go(.modes) }
+                                .accessibilityIdentifier("home.play")
+                        }
                     }
                 }
-                .padding(.horizontal, 26)
-                .padding(.vertical, 16)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
                 if showDaily { DailyRewardSheet { withAnimation { showDaily = false } }.transition(.opacity) }
                 if showMissions { MissionsView { withAnimation { showMissions = false } }.transition(.opacity) }
             }
@@ -201,68 +224,113 @@ struct HomeView: View {
         }
         .accessibilityIdentifier("screen.home")
     }
+
+    private func badges(_ p: Profile) -> Set<HomeTab> {
+        var b: Set<HomeTab> = []
+        if Season39.level(p.x.seasonXP) > p.x.seasonFree.count { b.insert(.season) }
+        if Deals39.special(p) != nil { b.insert(.store) }
+        return b
+    }
 }
 
-// MARK: - D5 Modes
+/// The equipped weapon on Home: the 3D stand on a phone (drag 360, pinch, tap = Armory), the picture elsewhere.
+struct HomeWeapon: View {
+    let weapon: Weapon
+    let skin: String
+    let open: () -> Void
+    var body: some View {
+        if WeaponStage.twoD {
+            WeaponHero(weapon: weapon.id, skin: skin, glow: weapon.beamColor)
+                .contentShape(Rectangle())
+                .onTapGesture { Haptics.shared.ui(); open() }
+        } else {
+            WeaponStage3D(weapon: weapon, skin: skin, fireTick: 0, home: true, onTap: open)
+                .accessibilityIdentifier("home.stage3d")
+        }
+    }
+}
+
+// MARK: - D5 Modes (build 40, owner IMG_0347 as a LAYOUT idea: big illustrated tilted cards, our own art)
 
 struct ModesView: View {
     @EnvironmentObject var store: ProfileStore
     @EnvironmentObject var app: AppModel
     @State private var picked: GameMode?
-    @State private var appear = false
-    @State private var group: GameMode.Group = .solo
-    init(group: GameMode.Group = .solo) { _group = State(initialValue: group) }
+    @State private var group: GameMode.Group?
+    init(group: GameMode.Group? = nil) { _group = State(initialValue: group) }
 
     var body: some View {
         GeometryReader { g in
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x1A222A), Color(hex: 0x0B0F13)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                LinearGradient(colors: [Color(hex: 0x10305A), Color(hex: 0x071426)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
                 if let id = store.profile.wearing(.background), !Cosmetics.isDefault(id), let c = Cosmetics.item(id) {
-                    BackgroundArt(item: c).ignoresSafeArea().overlay(Color.black.opacity(0.45).ignoresSafeArea())
+                    BackgroundArt(item: c).ignoresSafeArea().overlay(Color.black.opacity(0.5).ignoresSafeArea())
                 }
-                Plate(cut: 26, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: true, cutBottomLeading: true)
-                    .stroke(LinearGradient(colors: [Theme.steel.opacity(0.5), Theme.steel.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
-                    .padding(8)
-                    .ignoresSafeArea()
-                VStack(alignment: .leading, spacing: 14) {
+                ModesBackdrop().ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
-                        BackButton(title: T("SELECT MODE", "اختر الطور")) { app.go(.home) }
+                        BackButton(title: group?.title ?? T("SELECT MODE", "اختر الطور")) {
+                            if group != nil { withAnimation(.easeOut(duration: 0.2)) { group = nil } } else { app.go(.home) }
+                        }
                         Spacer()
-                        // build 39: mode picker tabs (solo / challenges / with friends)
-                        ForEach(GameMode.Group.allCases) { gr in
-                            Button { Haptics.shared.tick(); withAnimation(.easeOut(duration: 0.15)) { group = gr } } label: {
-                                Text(gr.title).font(Theme.label(12, .heavy)).lineLimit(1)
-                                    .foregroundStyle(group == gr ? Color.black : Theme.text)
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(Capsule().fill(group == gr ? Theme.amberHot : Color.black.opacity(0.5)))
-                            }
-                            .accessibilityIdentifier("modes.tab." + gr.rawValue)
-                        }
+                        CurrencyChip(amount: store.profile.sparks)
                     }
-                    let list = GameMode.modes(group)
-                    let n = CGFloat(max(3, min(4, list.count)))
-                    let w = min(230, (g.size.width - 40 - (n - 1) * 14) / n)
-                    let h = min(g.size.height - 100, w * 1.5)
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    let h = max(160, g.size.height - 96)
+                    if let gr = group {
+                        let list = GameMode.modes(gr)
+                        let w = min(h * 0.74, (g.size.width - 60) / 3.15)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(list) { m in
+                                    ModeCard40(art: ModeCard40.art(m), title: m.title, line: line(m), tint: m.tint,
+                                               badge: m == WeeklyMode40.current() ? T("WEEKLY", "الأسبوعي") : nil,
+                                               selected: picked == m, width: w, height: h)
+                                        .onTapGesture { tap(m) }
+                                        .accessibilityIdentifier("mode." + m.rawValue)
+                                }
+                            }
+                            .padding(.horizontal, 6)
+                        }
+                        .environment(\.layoutDirection, .leftToRight)
+                    } else {
+                        let w = min(h * 0.74, (g.size.width - 60) / 3)
                         HStack(spacing: 14) {
-                            ForEach(Array(list.enumerated()), id: \.element) { i, m in
-                                PosterCard(mode: m, best: store.profile.bests[m.rawValue], selected: picked == m, width: w, height: h)
-                                    .opacity(appear ? 1 : 0)
-                                    .offset(y: appear ? 0 : 30)
-                                    .animation(.spring(duration: 0.5).delay(Double(i) * 0.05), value: appear)
-                                    .onTapGesture { tap(m) }
-                                    .accessibilityIdentifier("mode." + m.rawValue)
+                            ForEach(GameMode.Group.allCases) { gr in
+                                ModeCard40(art: "mode40_g_" + gr.rawValue, title: gr.title, line: groupLine(gr), tint: groupTint(gr),
+                                           badge: nil, selected: false, width: w, height: h)
+                                    .onTapGesture { Haptics.shared.ui(); withAnimation(.easeOut(duration: 0.2)) { group = gr } }
+                                    .accessibilityIdentifier("modes.tab." + gr.rawValue)
                             }
                         }
+                        .frame(maxWidth: .infinity)
+                        .environment(\.layoutDirection, .leftToRight)
                     }
-                    .frame(maxWidth: .infinity)
-                    .environment(\.layoutDirection, .leftToRight)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 14)
+                .padding(.horizontal, 22).padding(.vertical, 12)
             }
         }
-        .onAppear { appear = true }
         .accessibilityIdentifier("screen.modes")
+    }
+
+    private func line(_ m: GameMode) -> String {
+        if let b = store.profile.bests[m.rawValue] {
+            return m.lowerIsBetter ? T("BEST ", "الأفضل ") + Clock.text(Double(b) / 100) : T("BEST ", "الأفضل ") + b.grouped
+        }
+        return m.rule
+    }
+    private func groupLine(_ g: GameMode.Group) -> String {
+        switch g {
+        case .solo: return store.profile.bestWave > 0 ? T("BEST WAVE ", "أفضل موجة ") + "\(store.profile.bestWave)" : T("Drones, bosses and the clock", "درونات وزعماء ووقت")
+        case .challenge: return T("7 special rules · weekly mode", "٧ قواعد خاصة · طور الأسبوع")
+        case .party: return T("Same room or Game Center friends", "نفس الغرفة أو أصدقاء Game Center")
+        }
+    }
+    private func groupTint(_ g: GameMode.Group) -> Color {
+        switch g {
+        case .solo: return Color(hex: 0xFFB43C)
+        case .challenge: return Color(hex: 0xFF4FD8)
+        case .party: return Color(hex: 0xB77CFF)
+        }
     }
 
     private func tap(_ m: GameMode) {
@@ -273,67 +341,119 @@ struct ModesView: View {
     }
 }
 
-struct PosterCard: View {
-    let mode: GameMode
-    let best: Int?
-    let selected: Bool
-    let width: CGFloat
-    let height: CGFloat
+/// Diagonal light bands behind the mode cards (drawn, no picture).
+struct ModesBackdrop: View {
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Art.image(mode.poster).resizable().scaledToFill().frame(width: width, height: height).clipped()
-                .saturation(mode.available ? 1 : 0.35)
-                .brightness(mode.available ? 0 : -0.15)
-            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-            VStack(spacing: 3) {
-                Text(mode.title).font(Theme.title(min(26, width * 0.15))).foregroundStyle(mode.tint)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .shadow(color: mode.tint.opacity(0.6), radius: 6)
-                if !mode.available {
-                    Text(T("SOON", "قريباً")).font(Theme.label(12, .bold)).foregroundStyle(.black)
-                        .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(Theme.steel))
-                } else if let b = best {
-                    Text(mode.lowerIsBetter ? T("BEST ", "الأفضل ") + Clock.text(Double(b) / 100) : T("BEST ", "الأفضل ") + b.grouped)
-                        .font(Theme.label(11, .semibold)).foregroundStyle(Theme.text.opacity(0.8))
-                } else {
-                    Text(mode.rule).font(Theme.label(10, .medium)).foregroundStyle(Theme.text.opacity(0.75))
-                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                        .padding(.horizontal, 6)
-                }
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            for i in 0..<3 {
+                let x = w * (0.35 + CGFloat(i) * 0.18)
+                var p = Path()
+                p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x + w * 0.12, y: 0))
+                p.addLine(to: CGPoint(x: x - w * 0.18, y: h)); p.addLine(to: CGPoint(x: x - w * 0.3, y: h)); p.closeSubpath()
+                ctx.fill(p, with: .color(Color(hex: 0x3F9EFF, alpha: 0.07 + Double(i) * 0.02)))
             }
-            .padding(.bottom, 14)
+            var y: CGFloat = h * 0.1
+            while y < h * 0.5 {
+                var p = Path(); p.move(to: CGPoint(x: w * 0.55, y: y)); p.addLine(to: CGPoint(x: w * 0.8, y: y - h * 0.3))
+                ctx.stroke(p, with: .color(Color.white.opacity(0.06)), lineWidth: 1); y += 9
+            }
         }
-        .frame(width: width, height: height)
-        .overlay(Rectangle().stroke(selected ? Theme.amberHot : Theme.steel.opacity(0.35), lineWidth: selected ? 3 : 1))
-        .shadow(color: selected ? Theme.amber.opacity(0.7) : .clear, radius: 14)
-        .scaleEffect(selected ? 1.03 : 1)
-        .contentShape(Rectangle())
-        .accessibilityIdentifier("mode." + mode.rawValue)
+        .allowsHitTesting(false)
     }
 }
 
-/// Small profile chip on Home (avatar, name, level, league crest); opens the Profile screen.
+/// Parallelogram card outline (cards lean like the layout idea, drawn in our own style).
+struct LeanCard: Shape {
+    var lean: CGFloat = 0.07
+    func path(in r: CGRect) -> Path {
+        let d = r.width * lean
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + d, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - d, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Big illustrated mode card: our own generated art (Resources/Art/mode40_*.webp), a title, a best / rule line and a
+/// coloured bottom bar.
+struct ModeCard40: View {
+    let art: String
+    let title: String
+    let line: String
+    let tint: Color
+    let badge: String?
+    let selected: Bool
+    let width: CGFloat
+    let height: CGFloat
+    static func art(_ m: GameMode) -> String { m == .teams ? "mode40_g_party" : "mode40_" + m.rawValue }
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Art.image(art).resizable().scaledToFill().frame(width: width, height: height).clipped()
+            LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
+            VStack(spacing: 4) {
+                Text(title).font(.system(size: min(30, width * 0.13), weight: .black).width(.condensed)).italic()
+                    .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
+                    .shadow(color: .black.opacity(0.7), radius: 3, y: 2)
+                Text(line).font(Theme.label(11, .semibold)).foregroundStyle(tint)
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                    .padding(.horizontal, width * 0.1)
+                Rectangle().fill(tint).frame(height: 5).padding(.top, 6)
+            }
+            if let b = badge {
+                VStack {
+                    Text(b).font(Theme.label(10, .heavy)).foregroundStyle(.black)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Theme.amberHot))
+                        .padding(.top, 10)
+                    Spacer()
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(LeanCard())
+        .overlay(LeanCard().stroke(selected ? Theme.amberHot : Color.white.opacity(0.18), lineWidth: selected ? 3 : 1))
+        .shadow(color: selected ? tint.opacity(0.8) : .black.opacity(0.5), radius: selected ? 16 : 10, y: 6)
+        .scaleEffect(selected ? 1.03 : 1)
+        .contentShape(LeanCard())
+    }
+}
+
+/// Home profile chip (build 40 bug A1: reads the one live profile): avatar / photo, name, level with its band colour,
+/// XP bar, league crest; opens Profile.
 struct MiniPlayer: View {
     let profile: Profile
     let action: () -> Void
     var body: some View {
-        let av = Cosmetics.item(profile.wearing(.avatar) ?? "avatar.default")
         let fr = Cosmetics.item(profile.wearing(.frame) ?? "frame.default")
+        let band = profile.band
         Button(action: { Haptics.shared.ui(); action() }) {
             HStack(spacing: 8) {
                 ZStack {
-                    Circle().fill(av?.color2 ?? Theme.gunmetal).frame(width: 30, height: 30)
-                    Image(systemName: av?.symbol ?? "person.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(av?.color ?? Theme.text)
-                    Circle().stroke(fr?.color ?? Theme.steel, lineWidth: 2).frame(width: 34, height: 34)
+                    AvatarView(profile: profile, size: 32)
+                    Circle().stroke(fr?.color ?? Theme.steel, lineWidth: 2).frame(width: 36, height: 36)
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(profile.name).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(T("LV ", "مستوى ") + "\(profile.level)").font(Theme.label(10, .heavy)).foregroundStyle(Theme.amberHot)
+                VStack(alignment: .leading, spacing: 2) {
+                    NameText(name: profile.name, colorID: profile.wearing(.namecolor), size: 14)
+                    HStack(spacing: 5) {
+                        Text(T("LV ", "مستوى ") + "\(profile.level)").font(Theme.label(10, .heavy)).foregroundStyle(band.color).lineLimit(1).fixedSize()
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.15))
+                                Capsule().fill(band.gradient).frame(width: max(3, g.size.width * CGFloat(profile.levelProgress)))
+                            }
+                        }
+                        .frame(width: 70, height: 4)
+                        .environment(\.layoutDirection, .leftToRight)
+                    }
                 }
                 LeagueCrest(tier: profile.leagueTier, size: 16)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Plate(cut: 8).fill(Color.black.opacity(0.5)))
+            .background(Plate(cut: 8).fill(Color.black.opacity(0.55)))
+            .overlay(Plate(cut: 8).stroke(band.color.opacity(0.5), lineWidth: 1))
         }
         .buttonStyle(PressScale())
         .accessibilityIdentifier("home.profile")

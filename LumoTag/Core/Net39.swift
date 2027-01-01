@@ -36,6 +36,8 @@ struct NetMsg: Codable {
     var board: [NetPlayer]?
     var points: Int?
     var by: String?
+    /// Build 40: own photos (96 px JPEG), sent once per player and relayed by the host (never in state / board).
+    var photos: [String: Data]?
 }
 
 struct FeedLine: Identifiable, Equatable {
@@ -66,6 +68,9 @@ final class Net39: NSObject, ObservableObject {
     @Published private(set) var feed: [FeedLine] = []
     /// Set when the host starts a match (the lobby moves to it).
     @Published var startMode: GameMode?
+    /// Build 40: friends' own photos by player id (shown on the mini profile unless hidden / reported).
+    @Published private(set) var photos: [String: Data] = [:]
+    private var myPhoto: Data?
     private(set) var seed = 0
     var blocked: Set<String> = []
     private var me: NetPlayer?
@@ -89,7 +94,10 @@ final class Net39: NSObject, ObservableObject {
         var m = NetPlayer.me(p); m.host = true
         me = m; isHost = true; kind = .room
         blocked = Set(p.x.blocked)
-        code = String(format: "%04d", Int.random(in: 0...9_999))
+        myPhoto = p.showsPhoto ? PhotoStore40.thumb() : nil
+        if let ph = myPhoto { photos[m.id] = ph }
+        // build 40 (owner IMG_0359: the code changed every time): the same code for this player every time
+        code = p.x40.roomCode.count == 4 ? p.x40.roomCode : String(format: "%04d", Int.random(in: 1_000...9_999))
         let id = MCPeerID(displayName: String(p.name.prefix(30)))
         peer = id
         let s = MCSession(peer: id, securityIdentity: nil, encryptionPreference: .required)
@@ -106,6 +114,7 @@ final class Net39: NSObject, ObservableObject {
     func join(_ p: Profile, code c: String) {
         leave()
         me = NetPlayer.me(p); isHost = false; kind = .room; code = c
+        myPhoto = p.showsPhoto ? PhotoStore40.thumb() : nil
         blocked = Set(p.x.blocked)
         let id = MCPeerID(displayName: String(p.name.prefix(30)))
         peer = id
@@ -208,7 +217,7 @@ final class Net39: NSObject, ObservableObject {
         browser?.stopBrowsingForPeers(); browser = nil
         session?.disconnect(); session = nil
         match?.disconnect(); match = nil
-        kind = .none; players = []; code = ""; isHost = false; feed = []; startMode = nil; status = ""
+        kind = .none; players = []; code = ""; isHost = false; feed = []; startMode = nil; status = ""; photos = [:]
     }
 
     func kick(_ id: String) {
@@ -243,7 +252,11 @@ final class Net39: NSObject, ObservableObject {
                 guard players.count < Self.maxPlayers else { return }
                 upsert(p)
                 broadcastBoard()
+                if let ph = m.photos?[p.id], ph.count < 40_000 { photos[p.id] = ph }
+                if !photos.isEmpty { send(NetMsg(t: "photos", photos: photos), reliable: true) }
             }
+        case "photos":
+            if let ph = m.photos { for (k, v) in ph where !blocked.contains(k) && v.count < 40_000 { photos[k] = v } }
         case "board":
             if let b = m.board {
                 players = b.filter { !blocked.contains($0.id) }
@@ -292,7 +305,7 @@ final class Net39: NSObject, ObservableObject {
 
     private func sayHello() {
         guard let m = me else { return }
-        send(NetMsg(t: "hello", p: m), reliable: true)
+        send(NetMsg(t: "hello", p: m, photos: myPhoto.map { [m.id: $0] }), reliable: true)
     }
 
     /// Ranked board (score, then kills). Teams: team totals.

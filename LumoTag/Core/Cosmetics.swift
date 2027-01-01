@@ -5,6 +5,8 @@ import SwiftUI
 struct Cosmetic: Identifiable, Equatable {
     enum Cat: String, CaseIterable, Codable, Identifiable {
         case beam, hit, kill, muzzle, background, frame, avatar, card, emote, glove, charm, title, flag
+        // build 40 (owner: profile and store feel incomplete)
+        case banner, namecolor, trail, crosshair, hud, victory, music
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -21,6 +23,13 @@ struct Cosmetic: Identifiable, Equatable {
             case .charm: return T("Charms", "التعليقات")
             case .title: return T("Titles", "الألقاب")
             case .flag: return T("Flags", "الأعلام")
+            case .banner: return T("Banners", "البانرات")
+            case .namecolor: return T("Name colours", "ألوان الاسم")
+            case .trail: return T("Laser trails", "ذيول الليزر")
+            case .crosshair: return T("Crosshairs", "علامات التصويب")
+            case .hud: return T("HUD themes", "ثيمات الواجهة")
+            case .victory: return T("Victory poses", "حركات الفوز")
+            case .music: return T("Music packs", "حزم الموسيقى")
             }
         }
         var icon: String {
@@ -38,6 +47,13 @@ struct Cosmetic: Identifiable, Equatable {
             case .charm: return "star.circle.fill"
             case .title: return "textformat"
             case .flag: return "flag.fill"
+            case .banner: return "rectangle.inset.filled"
+            case .namecolor: return "textformat.abc"
+            case .trail: return "scribble.variable"
+            case .crosshair: return "plus.viewfinder"
+            case .hud: return "rectangle.3.group.fill"
+            case .victory: return "figure.wave"
+            case .music: return "music.note"
             }
         }
     }
@@ -73,14 +89,16 @@ struct Cosmetic: Identifiable, Equatable {
 }
 
 enum Cosmetics {
-    private static func make(_ cat: Cosmetic.Cat, _ rows: [(String, String, Rarity, UInt32, UInt32, String)], source: Cosmetic.Source = .store) -> [Cosmetic] {
+    static func make(_ cat: Cosmetic.Cat, _ rows: [(String, String, Rarity, UInt32, UInt32, String)], source: Cosmetic.Source = .store) -> [Cosmetic] {
         rows.enumerated().map { i, r in
             Cosmetic(id: "\(cat.rawValue).\(i == 0 ? "default" : String(i))", cat: cat, nameEN: r.0, nameAR: r.1, rarity: i == 0 ? .common : r.2,
                      c1: r.3, c2: r.4, symbol: r.5, source: r.2 == .mythic ? .crate : source)
         }
     }
 
-    static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles, flags].flatMap { $0 }
+    static let all: [Cosmetic] = [beams, hits, kills, muzzles, backgrounds, frames, avatars, cards, emotes, gloves, charms, titles, flags,
+                                  Cosmetics40.more, Cosmetics40.banners, Cosmetics40.nameColors, Cosmetics40.trails, Cosmetics40.crosshairs,
+                                  Cosmetics40.huds, Cosmetics40.victories, Cosmetics40.music].flatMap { $0 }
     /// Build 38 (owner 12:05 PST): country flags (UN member states, neutral), free to pick; shown on the player card and
     /// as a charm on the weapon. Names come from the phone's own region names in the game language.
     static let flags: [Cosmetic] = [Cosmetic(id: "flag.default", cat: .flag, nameEN: "No flag", nameAR: "بدون علم", rarity: .common,
@@ -580,6 +598,10 @@ struct Bundle37: Identifiable {
         Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 32_000, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
         Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 95_000, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
         Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 260_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
+        // build 40 themed full sets (cheaper than buying the pieces one by one)
+        Bundle37(id: "set.gardens", nameEN: "Hanging Gardens Set", nameAR: "طقم الجنائن المعلقة", price: 36_000, weapon: nil, items: ["background.4", "banner.5", "card.10", "namecolor.6"], sparksBonus: 0),
+        Bundle37(id: "set.plasma", nameEN: "Plasma Storm Set", nameAR: "طقم عاصفة البلازما", price: 44_000, weapon: nil, items: ["banner.23", "trail.6", "hud.4", "namecolor.8"], sparksBonus: 0),
+        Bundle37(id: "set.lion", nameEN: "Lion Frieze Set", nameAR: "طقم جدارية الأسد", price: 140_000, weapon: nil, items: ["background.8", "banner.10", "card.11", "crosshair.8"], sparksBonus: 0),
     ]
 }
 

@@ -279,17 +279,14 @@ enum Season39 {
     }
 
     /// Local season ranking: the player among 49 seeded rivals of the same season (same for everyone that season).
+    /// Build 40 (owner: remove made-up players): the player's own season XP and the XP each goal needs (pass level 10 /
+    /// 25 / 40 / 50). No invented names.
     static func ranking(_ p: Profile, now: Date = Date()) -> [(name: String, xp: Int, me: Bool)] {
-        let elapsed = max(0.05, min(1, 1 - ends(now).timeIntervalSince(now) / (28 * 86_400)))
-        var g = StoreRotation.Seeded(s: UInt64(abs(StoreRotation.weekIndex(now) / 4)) &* 104_729 &+ 7)
-        let names = ["Nabu", "Enki", "Hammurabi", "Shamash", "Gilgamesh", "Ishtar", "Marduk", "Tiamat", "Sargon", "Nergal", "Anu", "Utu",
-                     "Zephyr", "Kraken", "Nova", "Vortex", "Echo", "Raven", "Blaze", "Frost", "Orion", "Lyra", "Atlas", "Vega", "Rogue"]
-        var rows: [(String, Int, Bool)] = (0..<49).map { i in
-            let n = names[i % names.count] + "\(Int(g.next() * 90) + 10)"
-            return (n, Int(pow(g.next(), 1.8) * 30_000 * elapsed), false)
+        var rows: [(name: String, xp: Int, me: Bool)] = [10, 25, 40, 50].map { l in
+            (name: T("Goal: pass level \(l)", "الهدف: مستوى \(l)"), xp: l * xpPerLevel, me: false)
         }
-        rows.append((p.name, p.x.seasonXP, true))
-        return rows.sorted { $0.1 > $1.1 }.map { (name: $0.0, xp: $0.1, me: $0.2) }
+        rows.append((name: p.name, xp: p.x.seasonXP, me: true))
+        return rows.sorted { $0.xp > $1.xp }
     }
 }
 

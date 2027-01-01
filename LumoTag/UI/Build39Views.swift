@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Notification.Name {
     /// Build 39: a Sparks chip was tapped while the Store is already open.
@@ -75,6 +76,8 @@ struct ProfileCardArt: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: [item.color, item.color2], startPoint: .topLeading, endPoint: .bottomTrailing)
+            // build 40: each card its own pattern (not only a recolour)
+            Pattern40(seed: Seed40.of(item.id), c1: item.color, c2: item.color2).opacity(0.7)
             GeometryReader { g in
                 Image(systemName: item.symbol).font(.system(size: g.size.height * 0.9, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.08)).position(x: g.size.width * 0.82, y: g.size.height * 0.5)
@@ -103,25 +106,24 @@ struct ProfileCardsTab: View {
         let cards = Cosmetics.list(.card).filter { !Cosmetics.isDefault($0.id) && !p.ownsCos($0.id) }.sorted { $0.rarity > $1.rarity }
         VStack(alignment: .leading, spacing: 8) {
             Text(T("PROFILE CARDS · shown on your profile and to friends", "بطاقات الحساب · تنعرض بملفك وللأصدقاء")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.amberHot)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            // build 40 (owner IMG_0352: "Mol...", "REC...", prices wrapped): two wide columns so the card reads in full
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                 ForEach(cards) { c in
                     VStack(alignment: .leading, spacing: 4) {
-                        PlayerCard(profile: p, override: c).frame(height: 96).allowsHitTesting(false)
+                        PlayerCard(profile: p, override: c).frame(height: 112).allowsHitTesting(false)
                         HStack(spacing: 5) {
                             Text(c.name).font(Theme.label(11, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
                             RarityTag(r: c.rarity)
                             Spacer(minLength: 0)
                             if c.price > 0 {
-                                HStack(spacing: 3) { CrystalIcon(size: 12); Text(c.price.grouped).font(Theme.number(11)).foregroundStyle(Theme.amberHot) }
-                                    .environment(\.layoutDirection, .leftToRight)
+                                PriceTag(price: c.price, size: 12)
                             } else {
                                 Text(T("Crates", "صناديق")).font(Theme.label(10, .bold)).foregroundStyle(Theme.dim)
                             }
                         }
                     }
                     .padding(6)
-                    .background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
-                    .overlay(Plate(cut: 8).stroke(c.rarity.color.opacity(0.7), lineWidth: 1))
+                    .tierFrame(c.rarity)
                     .onTapGesture {
                         store.noteLooked(c.id)
                         guard c.price > 0 else { app.say(T("From crates or the Shard shop.", "من الصناديق أو متجر الشظايا.")); return }
@@ -144,17 +146,18 @@ struct TierWeaponsTab: View {
     var body: some View {
         let p = store.profile
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            // build 40 (owner IMG_0354: "PRO" overlapped): one chip per tier with room, the rule on its own line
+            HStack(spacing: 10) {
                 ForEach(0..<Tiers.count, id: \.self) { t in
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         Circle().fill(Tiers.rarity(t).color).frame(width: 8, height: 8)
-                        Text(Tiers.rarity(t).title).font(Theme.label(10, .heavy)).foregroundStyle(Tiers.rarity(t).color).lineLimit(1)
+                        Text(Tiers.rarity(t).title).font(Theme.label(10, .heavy)).foregroundStyle(Tiers.rarity(t).color).lineLimit(1).fixedSize()
                     }
                 }
-                Spacer()
-                Text(T("+13% damage, faster fire and reload, more range per tier", "+١٣٪ ضرر ورمي وتعبئة أسرع ومدى أكثر لكل درجة"))
-                    .font(Theme.label(10)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
             }
+            Text(T("+13% damage, faster fire and reload, more range per tier", "+١٣٪ ضرر ورمي وتعبئة أسرع ومدى أكثر لكل درجة"))
+                .font(Theme.label(10)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.6)
             ForEach(Catalog.weapons) { base in
                 let list = (0..<Tiers.count).map { Catalog.weapon(Tiers.variantID(base.id, $0)) }.filter { !p.owns(weapon: $0.id) }
                 if !list.isEmpty {
@@ -187,14 +190,12 @@ struct TierWeaponCard: View {
             } else if level < weapon.unlockLevel {
                 Label(T("LV \(weapon.unlockLevel)", "مستوى \(weapon.unlockLevel)"), systemImage: "lock.fill").font(Theme.label(9, .bold)).foregroundStyle(Theme.dim)
             } else {
-                HStack(spacing: 2) { CrystalIcon(size: 10); Text(weapon.price.grouped).font(Theme.number(10)).foregroundStyle(Theme.amberHot) }
-                    .environment(\.layoutDirection, .leftToRight)
+                PriceTag(price: weapon.price, size: 10)
             }
         }
         .padding(5)
         .frame(maxWidth: .infinity)
-        .background(Plate(cut: 6).fill(LinearGradient(colors: [c.opacity(0.22), Color(hex: 0x10161B, alpha: 0.92)], startPoint: .top, endPoint: .bottom)))
-        .overlay(Plate(cut: 6).stroke(c.opacity(0.8), lineWidth: weapon.tier >= 3 ? 1.6 : 1))
+        .tierFrame(weapon.tierRarity, cut: 6)
         .accessibilityIdentifier("store.tier." + weapon.id)
     }
 }
@@ -401,7 +402,7 @@ struct MyItemsView: View {
     }
 }
 
-// MARK: - Season (o)
+// MARK: - Season (o) · build 40: green hanging-gardens look, nothing clipped, big reward tiles with real art
 
 struct SeasonView: View {
     @EnvironmentObject var store: ProfileStore
@@ -411,65 +412,28 @@ struct SeasonView: View {
         let th = Season39.theme()
         let lv = Season39.level(p.x.seasonXP)
         ZStack {
-            LinearGradient(colors: [th.c1, Color(hex: 0x05070A)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 10) {
+            LinearGradient(colors: [Color(hex: 0x0E3A22), Color(hex: 0x03110A)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+            ScreenAmbience(kind: .season)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
                     BackButton(title: T("SEASON", "الموسم")) { app.go(.home) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(th.name, systemImage: th.symbol).font(Theme.title(18)).foregroundStyle(th.c2).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Label(th.name, systemImage: th.symbol).font(Theme.title(16)).foregroundStyle(Color(hex: 0x8CFF9A)).lineLimit(1).minimumScaleFactor(0.7)
                         HStack(spacing: 4) { Text(T("Ends in", "ينتهي بعد")).font(Theme.label(10)).foregroundStyle(Theme.dim); Countdown(to: Season39.ends()) }
                     }
                     Spacer()
                     CurrencyChip(amount: p.sparks)
                 }
-                HStack(spacing: 10) {
-                    Text(T("PASS LEVEL ", "مستوى التذكرة ") + "\(lv)/\(Season39.levels)").font(Theme.title(16)).foregroundStyle(Theme.text)
-                    ProgressView(value: Double(p.x.seasonXP % Season39.xpPerLevel) / Double(Season39.xpPerLevel)).tint(th.c2).frame(width: 160)
-                    Text("\(p.x.seasonXP % Season39.xpPerLevel)/\(Season39.xpPerLevel) XP").font(Theme.number(11)).foregroundStyle(Theme.dim)
-                    Spacer()
-                    if p.x.seasonPremium {
-                        Label(T("PREMIUM ACTIVE", "المميزة مفعّلة"), systemImage: "crown.fill").font(Theme.label(12, .heavy)).foregroundStyle(Theme.amberHot)
-                    } else {
-                        PriceButton(title: T("PREMIUM PASS", "التذكرة المميزة"), price: Season39.premiumPrice, afford: p.sparks >= Season39.premiumPrice) {
-                            if store.buySeasonPass() { Haptics.shared.reward() } else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
-                        }
-                        .accessibilityIdentifier("season.buy")
-                    }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(1...Season39.levels, id: \.self) { l in
-                            VStack(spacing: 4) {
-                                Text("\(l)").font(Theme.number(10)).foregroundStyle(l <= lv ? th.c2 : Theme.dim)
-                                rewardCell(Season39.free(l), claimed: p.x.seasonFree.contains(l), open: l <= lv, locked: false) { _ = store.claimSeason(l, premium: false) }
-                                rewardCell(Season39.premium(l), claimed: p.x.seasonPaid.contains(l), open: l <= lv, locked: !p.x.seasonPremium) { _ = store.claimSeason(l, premium: true) }
-                            }
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        passHeader(p, lv)
+                        track(p, lv)
+                        HStack(alignment: .top, spacing: 10) {
+                            missions(p)
+                            ranking(p)
                         }
                     }
-                }
-                .frame(height: 150)
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(T("SEASON MISSIONS", "مهمات الموسم")).font(Theme.label(11, .heavy)).foregroundStyle(th.c2)
-                        ForEach(Season39.missions) { m in
-                            let n = p.x.seasonMissions[m.id] ?? 0
-                            HStack {
-                                Image(systemName: n >= m.goal ? "checkmark.circle.fill" : "circle").foregroundStyle(n >= m.goal ? Theme.teal : Theme.dim)
-                                Text(m.title).font(Theme.label(11, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                                Spacer()
-                                Text("\(n)/\(m.goal) · +\(m.xp.grouped)").font(Theme.number(10)).foregroundStyle(Theme.dim)
-                            }
-                        }
-                    }
-                    .padding(8).background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(T("SEASON RANKING", "ترتيب الموسم")).font(Theme.label(11, .heavy)).foregroundStyle(th.c2)
-                        let rows = Season39.ranking(p)
-                        let mine = rows.firstIndex { $0.me } ?? 0
-                        ForEach(Array(rows.prefix(5).enumerated()), id: \.offset) { i, r in rankRow(i + 1, r.name, r.xp, r.me) }
-                        if mine >= 5 { rankRow(mine + 1, rows[mine].name, rows[mine].xp, true) }
-                    }
-                    .padding(8).frame(width: 230).background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
+                    .padding(.bottom, 12)
                 }
             }
             .padding(.horizontal, 22).padding(.vertical, 10)
@@ -478,27 +442,134 @@ struct SeasonView: View {
         .accessibilityIdentifier("screen.season")
     }
 
-    private func rankRow(_ n: Int, _ name: String, _ xp: Int, _ me: Bool) -> some View {
-        HStack {
-            Text("\(n)").font(Theme.number(10)).foregroundStyle(me ? Theme.amberHot : Theme.dim).frame(width: 26, alignment: .leading)
-            Text(name).font(Theme.label(11, me ? .heavy : .semibold)).foregroundStyle(me ? Theme.amberHot : Theme.text).lineLimit(1)
-            Spacer()
-            Text(xp.grouped).font(Theme.number(10)).foregroundStyle(Theme.dim)
+    private func passHeader(_ p: Profile, _ lv: Int) -> some View {
+        HStack(spacing: 10) {
+            Text(T("PASS LEVEL ", "مستوى التذكرة ") + "\(lv)/\(Season39.levels)").font(Theme.title(16)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+            ProgressView(value: Double(p.x.seasonXP % Season39.xpPerLevel) / Double(Season39.xpPerLevel)).tint(Color(hex: 0x5BFF6A)).frame(width: 130)
+            Text("\(p.x.seasonXP % Season39.xpPerLevel)/\(Season39.xpPerLevel) XP").font(Theme.number(11)).foregroundStyle(Theme.dim).lineLimit(1).fixedSize()
+            Spacer(minLength: 4)
+            if p.x.seasonPremium {
+                Label(T("PREMIUM ACTIVE", "المميزة مفعّلة"), systemImage: "crown.fill").font(Theme.label(12, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).fixedSize()
+            } else {
+                // build 40 (owner IMG_0356: "PREMIUM P..."): a compact button that always shows its whole label
+                Button {
+                    if store.buySeasonPass() { Haptics.shared.reward() } else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "crown.fill").font(.system(size: 13, weight: .bold))
+                        Text(T("PREMIUM PASS", "التذكرة المميزة")).font(Theme.title(15)).lineLimit(1).fixedSize()
+                        PriceTag(price: Season39.premiumPrice, size: 13, color: .white)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12).frame(height: 38)
+                    .background(Hex(cut: 8).fill(LinearGradient(colors: [Color(hex: 0xF2A23A), Color(hex: 0xB85E12)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(Hex(cut: 8).stroke(Theme.amberHot, lineWidth: 1.2))
+                }
+                .buttonStyle(PressScale())
+                .fixedSize()
+                .accessibilityIdentifier("season.buy")
+            }
         }
     }
 
-    private func rewardCell(_ r: Season39.Reward, claimed: Bool, open: Bool, locked: Bool, claim: @escaping () -> Void) -> some View {
-        let text: String = r.item.map { Purchase39(item: $0, price: 0, currency: "", date: 0).name } ?? (r.sparks > 0 ? "\(r.sparks.grouped)" : "\(r.shards) ◆")
-        let icon: String = r.item == nil ? (r.sparks > 0 ? "bolt.fill" : "seal.fill") : (r.item!.hasPrefix("weapon:") ? "scope" : "gift.fill")
-        return Button { if open && !locked && !claimed { Haptics.shared.reward(); claim() } } label: {
-            VStack(spacing: 2) {
-                Image(systemName: claimed ? "checkmark" : (locked ? "lock.fill" : icon)).font(.system(size: 14, weight: .bold))
-                Text(text).font(Theme.label(8.5, .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.6)
+    private func track(_ p: Profile, _ lv: Int) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            VStack(spacing: 6) {
+                Text(" ").font(Theme.number(10))
+                laneLabel(T("FREE", "مجاني"), Color(hex: 0x8CFF9A))
+                laneLabel(T("PREMIUM", "مميز"), Theme.amberHot)
             }
-            .foregroundStyle(claimed ? Theme.dim : (open && !locked ? Color.black : Theme.text))
-            .frame(width: 62, height: 54)
-            .background(Plate(cut: 5).fill(open && !locked && !claimed ? AnyShapeStyle(Theme.amberHot) : AnyShapeStyle(Color.black.opacity(0.5))))
-            .overlay(Plate(cut: 5).stroke((r.item != nil ? Theme.amberHot : Theme.steel).opacity(0.5), lineWidth: 1))
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(1...Season39.levels, id: \.self) { l in
+                            VStack(spacing: 6) {
+                                Text("\(l)").font(Theme.number(10)).foregroundStyle(l <= lv ? Color(hex: 0x8CFF9A) : Theme.dim)
+                                rewardCell(Season39.free(l), claimed: p.x.seasonFree.contains(l), open: l <= lv, locked: false) { _ = store.claimSeason(l, premium: false) }
+                                rewardCell(Season39.premium(l), claimed: p.x.seasonPaid.contains(l), open: l <= lv, locked: !p.x.seasonPremium) { _ = store.claimSeason(l, premium: true) }
+                            }
+                            .id(l)
+                        }
+                    }
+                    .padding(.trailing, 20)
+                }
+                .onAppear { proxy.scrollTo(max(1, lv - 1), anchor: .leading) }
+            }
+        }
+        .frame(height: 176)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func laneLabel(_ t: String, _ c: Color) -> some View {
+        Text(t).font(Theme.label(9, .heavy)).foregroundStyle(c).rotationEffect(.degrees(-90)).fixedSize().frame(width: 16, height: 74)
+    }
+
+    private func missions(_ p: Profile) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(T("SEASON MISSIONS", "مهمات الموسم")).font(Theme.label(11, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A))
+            ForEach(Season39.missions) { m in
+                let n = p.x.seasonMissions[m.id] ?? 0
+                HStack {
+                    Image(systemName: n >= m.goal ? "checkmark.circle.fill" : "circle").foregroundStyle(n >= m.goal ? Theme.teal : Theme.dim)
+                    Text(m.title).font(Theme.label(11, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer()
+                    Text("\(n)/\(m.goal) · +\(m.xp.compact)").font(Theme.number(10)).foregroundStyle(Theme.dim).lineLimit(1).fixedSize()
+                }
+            }
+        }
+        .padding(8).background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
+    }
+
+    /// Build 40 (owner: no made-up players): your own season standing and the XP each reward tier needs. Friends' season
+    /// tables need Game Center boards the owner has not created yet.
+    private func ranking(_ p: Profile) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(T("YOUR SEASON", "موسمك")).font(Theme.label(11, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A))
+            ForEach(Season39.ranking(p), id: \.name) { r in
+                HStack {
+                    Image(systemName: r.me ? "person.fill" : (p.x.seasonXP >= r.xp ? "checkmark.seal.fill" : "flag.fill"))
+                        .font(.system(size: 10)).foregroundStyle(r.me ? Theme.amberHot : (p.x.seasonXP >= r.xp ? Theme.teal : Theme.dim)).frame(width: 14)
+                    Text(r.name).font(Theme.label(11, r.me ? .heavy : .semibold)).foregroundStyle(r.me ? Theme.amberHot : Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer()
+                    Text(r.xp.compact + " XP").font(Theme.number(10)).foregroundStyle(Theme.dim).lineLimit(1).fixedSize()
+                }
+            }
+            Text(T("No made-up players: only you and the goals. Friends' tables come with Game Center.", "بدون لاعبين وهميين: بس إنت والأهداف. جداول الأصدقاء تجي ويا Game Center."))
+                .font(Theme.label(9)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(8).frame(width: 250).background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
+    }
+
+    private func rewardCell(_ r: Season39.Reward, claimed: Bool, open: Bool, locked: Bool, claim: @escaping () -> Void) -> some View {
+        let text: String = r.item.map { Purchase39(item: $0, price: 0, currency: "", date: 0).name } ?? (r.sparks > 0 ? r.sparks.compact : "\(r.shards)")
+        let ready = open && !locked && !claimed
+        return Button { if ready { Haptics.shared.reward(); claim() } } label: {
+            VStack(spacing: 3) {
+                ZStack {
+                    SeasonRewardArt(reward: r).frame(width: 46, height: 34).opacity(claimed ? 0.45 : 1)
+                    if claimed { Image(systemName: "checkmark.circle.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.teal) }
+                    else if locked { Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.text).padding(3).background(Circle().fill(Color.black.opacity(0.6))).offset(x: 18, y: -12) }
+                }
+                Text(text).font(Theme.label(9, .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.6)
+                    .foregroundStyle(ready ? Color.black : Theme.text).frame(height: 22)
+            }
+            .frame(width: 74, height: 72)
+            .background(Plate(cut: 6).fill(ready ? AnyShapeStyle(LinearGradient(colors: [Theme.amberHot, Theme.amber], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.black.opacity(0.5))))
+            .overlay(Plate(cut: 6).stroke((r.item != nil ? Theme.amberHot : Color(hex: 0x5BFF6A)).opacity(r.item != nil ? 0.8 : 0.35), lineWidth: r.item != nil ? 1.5 : 1))
+        }
+    }
+}
+
+/// The picture of a season reward: Sparks crystal, shards seal, the weapon, or the cosmetic itself.
+struct SeasonRewardArt: View {
+    let reward: Season39.Reward
+    var body: some View {
+        if let it = reward.item {
+            RewardVisual(reward: it)
+        } else if reward.sparks > 0 {
+            CrystalIcon(size: 28)
+        } else {
+            Image(systemName: "seal.fill").font(.system(size: 24, weight: .bold)).foregroundStyle(Theme.teal)
         }
     }
 }
@@ -537,8 +608,18 @@ struct LobbyView: View {
                                 HStack(spacing: 8) {
                                     GlassButton(title: T("Host", "افتح غرفة"), tint: Theme.teal, height: 36, icon: "antenna.radiowaves.left.and.right") { net.host(p) }
                                         .accessibilityIdentifier("lobby.host")
-                                    TextField("0000", text: $joinCode).keyboardType(.numberPad).font(Theme.number(16)).frame(width: 64)
-                                        .padding(6).background(Plate(cut: 5).fill(Color.black.opacity(0.5)))
+                                    // build 40 (owner IMG_0359: the field said 0000 while the room was 4701): the host sees the real code
+                                    if net.isHost && !net.code.isEmpty {
+                                        VStack(spacing: 0) {
+                                            Text(T("CODE", "الرمز")).font(Theme.label(8, .heavy)).foregroundStyle(Theme.dim)
+                                            Text(net.code).font(Theme.number(16)).foregroundStyle(Theme.amberHot).lineLimit(1).fixedSize()
+                                        }
+                                        .frame(width: 64).padding(.vertical, 3).background(Plate(cut: 5).fill(Color.black.opacity(0.5)))
+                                        .accessibilityIdentifier("lobby.code")
+                                    } else {
+                                        TextField(T("Code", "الرمز"), text: $joinCode).keyboardType(.numberPad).font(Theme.number(16)).frame(width: 64)
+                                            .padding(6).background(Plate(cut: 5).fill(Color.black.opacity(0.5)))
+                                    }
                                     GlassButton(title: T("Join", "ادخل"), tint: Theme.steel, height: 36) {
                                         let c = String(joinCode.filter(\.isNumber).prefix(4))
                                         if c.count == 4 { net.join(p, code: c) } else { app.say(T("Enter the 4-digit room code.", "اكتب رمز الغرفة من ٤ أرقام.")) }
@@ -588,12 +669,20 @@ struct LobbyView: View {
             }
             .padding(.horizontal, 22).padding(.vertical, 10)
             if let m = mini {
-                MiniProfileView(player: m, blocked: p.x.blocked.contains(m.id), isMe: m.id == p.x.playerID, onClose: { mini = nil }) {
-                    store.block(m.id); net.blocked.insert(m.id); if net.isHost { net.kick(m.id) }; mini = nil
-                }
+                // build 40 (owner IMG_0360: the popup covered Join / Invite): it opens over the player list side
+                MiniProfileView(player: m, blocked: p.x.blocked.contains(m.id), isMe: m.id == p.x.playerID,
+                                photo: m.id == p.x.playerID ? (p.showsPhoto ? PhotoStore40.image() : nil)
+                                    : (p.x40.hiddenPhotos.contains(m.id) ? nil : net.photos[m.id].flatMap { UIImage(data: $0) }),
+                                align: .trailing, onClose: { mini = nil },
+                                onBlock: { store.block(m.id); net.blocked.insert(m.id); if net.isHost { net.kick(m.id) }; mini = nil },
+                                onReport: { store.hidePhoto(of: m.id, report: true); Report40.open(m) })
             }
         }
-        .onAppear { mode = app.partyMode }
+        .background(ScreenAmbience(kind: .friends))
+        .onAppear {
+            mode = app.partyMode
+            store.update { if $0.x40.roomCode.count != 4 { $0.x40.roomCode = String(format: "%04d", Int.random(in: 1_000...9_999)) } }
+        }
         .accessibilityIdentifier("screen.lobby")
     }
 }
@@ -629,8 +718,12 @@ struct MiniProfileView: View {
     let player: NetPlayer
     var blocked = false
     var isMe = false
+    /// Build 40: the friend's own photo (nil = drawn avatar), where the card sits, report (Apple 1.2).
+    var photo: UIImage? = nil
+    var align: Alignment = .center
     let onClose: () -> Void
     var onBlock: () -> Void = {}
+    var onReport: () -> Void = {}
     var body: some View {
         let b = Progression.band(player.level)
         let card = player.card.flatMap { Cosmetics.item($0) }
@@ -641,9 +734,13 @@ struct MiniProfileView: View {
                 HStack(spacing: 10) {
                     ZStack {
                         Circle().stroke(b.gradient, lineWidth: 4).frame(width: 62, height: 62)
-                        Circle().fill(Cosmetics.item(player.avatar ?? "")?.color2 ?? Theme.gunmetal).frame(width: 52, height: 52)
-                        Image(systemName: Cosmetics.item(player.avatar ?? "")?.symbol ?? "person.fill").font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(Cosmetics.item(player.avatar ?? "")?.color ?? Theme.text)
+                        if let img = photo {
+                            Image(uiImage: img).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(Circle())
+                        } else {
+                            Circle().fill(Cosmetics.item(player.avatar ?? "")?.color2 ?? Theme.gunmetal).frame(width: 52, height: 52)
+                            Image(systemName: Cosmetics.item(player.avatar ?? "")?.symbol ?? "person.fill").font(.system(size: 24, weight: .bold))
+                                .foregroundStyle(Cosmetics.item(player.avatar ?? "")?.color ?? Theme.text)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
@@ -663,7 +760,7 @@ struct MiniProfileView: View {
                 }
                 HStack(spacing: 14) {
                     stat(T("Kills", "تدمير"), player.lifetimeKills.grouped)
-                    stat(T("Hours", "ساعات"), String(format: "%.1f", player.hours))
+                    stat(T("Played", "لعب"), Profile.timeText(player.hours * 3_600))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(T("Weapon", "السلاح")).font(Theme.label(9, .heavy)).foregroundStyle(Theme.dim)
                         HStack(spacing: 4) {
@@ -672,7 +769,14 @@ struct MiniProfileView: View {
                         }
                     }
                 }
-                HStack {
+                HStack(spacing: 14) {
+                    if !isMe && photo != nil {
+                        Button(action: onReport) {
+                            Label(T("Report photo", "بلّغ عن الصورة"), systemImage: "exclamationmark.bubble.fill")
+                                .font(Theme.label(11, .bold)).foregroundStyle(Theme.amberHot)
+                        }
+                        .accessibilityIdentifier("mini.report")
+                    }
                     if !isMe {
                         Button(action: onBlock) {
                             Label(blocked ? T("Blocked", "محظور") : T("Block player", "احظر اللاعب"), systemImage: "hand.raised.fill")
@@ -687,9 +791,15 @@ struct MiniProfileView: View {
             }
             .padding(14)
             .frame(width: 400)
-            .background(ZStack { if let c = card, !Cosmetics.isDefault(c.id) { ProfileCardArt(item: c) } else { Color(hex: 0x10161B) } })
+            .background(ZStack {
+                if let c = card, !Cosmetics.isDefault(c.id) { ProfileCardArt(item: c) } else { Color(hex: 0x10161B) }
+                // build 40 (owner IMG_0359: unreadable on light cards): dark scrim so every label reads
+                Color.black.opacity(0.5)
+            })
             .clipShape(Plate(cut: 12))
             .overlay(Plate(cut: 12).stroke(b.color.opacity(0.9), lineWidth: 1.5))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
+            .padding(.horizontal, align == .center ? 0 : 22)
         }
         .accessibilityIdentifier("miniProfile")
     }

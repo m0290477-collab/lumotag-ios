@@ -231,6 +231,8 @@ struct Profile: Codable, Equatable {
     var missionsClaimed: [String] = []
     // build 39
     var x = Extras39()
+    // build 40
+    var x40 = Extras40()
 
     init() {}
 
@@ -268,7 +270,7 @@ struct Profile: Codable, Equatable {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
         case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
         case sparkLog, tutorialSeen, loginDay, loginStreak, missionsDay, missions, missionProgress, missionsClaimed
-        case x
+        case x, x40
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -309,6 +311,13 @@ struct Profile: Codable, Equatable {
         missionProgress = c.v(.missionProgress, [String: Int]())
         missionsClaimed = c.v(.missionsClaimed, [String]())
         x = c.v(.x, Extras39())
+        x40 = c.v(.x40, Extras40())
+        if !x.seconds.isFinite { x.seconds = 0 }
+        if !x40.timeFixed {
+            // build 40 (owner: hours played always 0.0): the time of the matches already in the history counts
+            x.seconds = max(x.seconds, history.reduce(0.0) { $0 + max(0, $1.seconds.isFinite ? $1.seconds : 0) })
+            x40.timeFixed = true
+        }
         if !c.contains(.x) {
             // build 39 (owner: levels must be earned the hard way): the old easy XP is re-counted on the new curve
             // from the matches already played, and the old league points are re-earned under the new rules
@@ -328,7 +337,11 @@ struct Profile: Codable, Equatable {
 final class ProfileStore: ObservableObject {
     static let key = "babylon.v3.profile"
     static let oldKey = "lumotag.profile.v1"
+    /// Build 40: the richest save seen on this phone (a fresh-looking save never silently replaces it).
+    static let backupKey = "babylon.v40.profile.best"
     let defaults: UserDefaults
+    /// Set by an intended reset / account deletion: the next save may have less progress than the backup.
+    var allowDowngradeOnce = false
 
     @Published var profile: Profile {
         didSet {
@@ -339,8 +352,16 @@ final class ProfileStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let backup: Profile? = defaults.data(forKey: Self.backupKey).flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
         if let d = defaults.data(forKey: Self.key), let p = try? JSONDecoder().decode(Profile.self, from: d) {
-            profile = p
+            // build 40 (bug A1): a save that looks never-played while the backup holds real progress comes back
+            if p.looksFresh, let b = backup, !b.looksFresh { profile = b } else { profile = p }
+        } else if let d = defaults.data(forKey: Self.key) {
+            // unreadable save: keep the bytes, never overwrite them with an empty profile
+            defaults.set(d, forKey: Self.key + ".unreadable")
+            profile = backup ?? Profile()
+        } else if let b = backup {
+            profile = b
         } else {
             var p = Profile()
             let old = Self.oldSparks(defaults)
@@ -362,9 +383,16 @@ final class ProfileStore: ObservableObject {
     }
 
     func save() {
-        if let d = try? JSONEncoder().encode(profile) {
-            defaults.set(d, forKey: Self.key)
-            CloudSave.shared.push(d, profile: profile)
+        if !profile.x.seconds.isFinite { profile.x.seconds = 0; return }
+        guard let d = try? JSONEncoder().encode(profile) else { return }
+        defaults.set(d, forKey: Self.key)
+        CloudSave.shared.push(d, profile: profile)
+        // build 40: keep the richest save as a backup (an intended reset / delete replaces it)
+        let bw = defaults.integer(forKey: Self.backupKey + ".w")
+        if allowDowngradeOnce || profile.progressWeight >= bw {
+            defaults.set(d, forKey: Self.backupKey)
+            defaults.set(profile.progressWeight, forKey: Self.backupKey + ".w")
+            allowDowngradeOnce = false
         }
     }
 

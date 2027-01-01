@@ -114,6 +114,8 @@ final class FX37 {
     /// Bright core + glow sleeve (+ zig-zag for the arc gun), tapered as it fades.
     /// Build 39: tier weapons draw thicker, longer-lasting beams (Tiers.fxScale).
     var beamScale: Float = 1
+    /// Build 40 laser trail (store cosmetic): the colour of the outer glow sleeve (nil = the beam colour).
+    var trailColor: SIMD3<Float>?
     func beam(from a: SIMD3<Float>, to b: SIMD3<Float>, color c: SIMD3<Float>, style: BeamStyle) {
         let d = b - a
         let len = simd_length(d)
@@ -150,7 +152,7 @@ final class FX37 {
         guard len > 0.005 else { return }
         let q = simd_quatf(from: [0, 0, 1], to: d / len)
         spawn(.core, at: (a + b) / 2, mat: unlit(core, 1), life: life, scale: [w * 0.35, w * 0.35, len], orient: q)
-        spawn(.glow, at: (a + b) / 2, mat: unlit(glow, 0.45), life: life, scale: [w * 1.6, w * 1.6, len], orient: q)
+        spawn(.glow, at: (a + b) / 2, mat: unlit(trailColor ?? glow, 0.45), life: life * (trailColor == nil ? 1 : 1.35), scale: [w * 1.6, w * 1.6, len], orient: q)
     }
 
     func explode(at p: SIMD3<Float>, big: Bool, color: SIMD3<Float>, budget: Int) {

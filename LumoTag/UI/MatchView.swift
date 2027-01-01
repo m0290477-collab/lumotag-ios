@@ -1,6 +1,7 @@
 import AVFoundation
 import RealityKit
 import SwiftUI
+import UIKit
 
 struct ARContainer: UIViewRepresentable {
     let arena: Arena
@@ -28,6 +29,8 @@ struct MatchView: View {
     @StateObject private var arena: Arena
     enum Phase { case gate, countdown, playing, paused, over, noCamera, editor }
     @State private var phase: Phase = .gate
+    /// Build 40: when the match screen opened (play time counts the whole match, countdown and pauses included).
+    @State private var opened = Date()
     @State private var count = 3
     @State private var gateProgress: Double = 0
     @State private var floaters: [Floater] = []
@@ -127,7 +130,10 @@ struct MatchView: View {
                     }
                     if let m = mini {
                         MiniProfileView(player: m, blocked: store.profile.x.blocked.contains(m.id), isMe: m.id == store.profile.x.playerID,
-                                        onClose: { mini = nil }) { store.block(m.id); Net39.shared.blocked.insert(m.id); mini = nil }
+                                        photo: store.profile.x40.hiddenPhotos.contains(m.id) ? nil : Net39.shared.photos[m.id].flatMap { UIImage(data: $0) },
+                                        onClose: { mini = nil },
+                                        onBlock: { store.block(m.id); Net39.shared.blocked.insert(m.id); mini = nil },
+                                        onReport: { store.hidePhoto(of: m.id, report: true); Report40.open(m) })
                     }
                     if s.showFPS {
                         Text("\(arena.fps) FPS").font(Theme.number(11)).foregroundStyle(Theme.text.opacity(0.8))
@@ -179,6 +185,10 @@ struct MatchView: View {
         if let b = p.wearing(.beam), !Cosmetics.isDefault(b), let c = Cosmetics.item(b) { arena.beamOverride = c.rgb }
         if let h = p.wearing(.hit), let c = Cosmetics.item(h) { arena.hitColor = c.rgb }
         if let k = p.wearing(.kill), let c = Cosmetics.item(k) { arena.killColor = c.rgb }
+        // build 40: laser trail, crosshair theme and HUD theme from the store
+        if let t = p.wearing(.trail), !Cosmetics.isDefault(t), let c = Cosmetics.item(t) { arena.trailColor = c.rgb }
+        CrossTheme40.crosshair = p.wearing(.crosshair).flatMap { Cosmetics.item($0) }.flatMap { Cosmetics.isDefault($0.id) ? nil : $0 }
+        CrossTheme40.hud = p.wearing(.hud).flatMap { Cosmetics.item($0) }.flatMap { Cosmetics.isDefault($0.id) ? nil : $0 }
         if let gl = p.wearing(.glove), !Cosmetics.isDefault(gl), let c = Cosmetics.item(gl) {
             arena.gloveTint = UIColor(red: CGFloat(c.rgb.x), green: CGFloat(c.rgb.y), blue: CGFloat(c.rgb.z), alpha: 1)
         }
@@ -314,6 +324,7 @@ struct MatchView: View {
         let r = arena.logic.result()
         app.lastSparksBefore = store.profile.sparks
         let rec = store.record(r)
+        store.after40(r, weapon: arena.logic.weapon.id, wallSeconds: Date().timeIntervalSince(opened))
         app.lastResult = r
         app.lastPlace = rec.place
         app.lastNewBest = rec.newBest
@@ -462,7 +473,14 @@ struct MatchHUD: View {
                     ForEach(tags.filter(\.offscreen)) { t in EdgeArrow(tag: t, size: g.size, color: t.boss ? Palette.danger(settings.colorBlind) : Theme.amberHot) }
                 }
                 if !scoped {
-                    Crosshair(style: settings.crosshair, color: CrossColors.color(settings.crossColor), size: CGFloat(settings.crossSize), bloom: bloom)
+                    Group {
+                        if let ct = CrossTheme40.crosshair {
+                            Crosshair40(kind: ct.symbol, color: CrossTheme40.hud?.color ?? ct.color, size: 30 * CGFloat(settings.crossSize))
+                                .scaleEffect(bloom ? 1.15 : 1)
+                        } else {
+                            Crosshair(style: settings.crosshair, color: CrossTheme40.hud?.color ?? CrossColors.color(settings.crossColor), size: CGFloat(settings.crossSize), bloom: bloom)
+                        }
+                    }
                         .position(x: g.size.width / 2, y: g.size.height / 2)
                         .onTapGesture(count: 2) { onInspect() }
                 }

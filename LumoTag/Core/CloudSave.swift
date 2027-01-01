@@ -69,6 +69,8 @@ final class CloudSave {
         guard r.stamp > local + 1, let p = try? JSONDecoder().decode(Profile.self, from: r.data) else { return false }
         // never replace a richer local save with an emptier one from another device by mistake
         if store.profile.matches > p.matches + 3 && local > 0 { return false }
+        // build 40 (bug A1): an emptier copy never replaces a richer save on this phone
+        if p.progressWeight < store.profile.progressWeight && !store.profile.looksFresh { return false }
         UserDefaults.standard.set(r.stamp, forKey: Self.stampKey)
         store.profile = p
         return true

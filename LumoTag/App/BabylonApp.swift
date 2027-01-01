@@ -6,6 +6,8 @@ enum Screen: Equatable {
     case match(GameMode)
     // build 39
     case items, season, lobby
+    // build 40
+    case achievements
 }
 
 /// Build 39: Sign in with Apple is on (capability APPLE_ID_AUTH + iCloud on the App ID, entitlements in the app).
@@ -70,7 +72,7 @@ enum Boot {
         // build 39: a newer iCloud copy of the save (reinstall / new phone on the same Apple ID) comes back by itself
         if CloudSave.shared.restoreIfNewer(into: store) { apply(store.profile.settings) }
         CloudSave.shared.onRemoteChange = { d in
-            if let p = try? JSONDecoder().decode(Profile.self, from: d), p.matches > store.profile.matches { store.profile = p }
+            if let p = try? JSONDecoder().decode(Profile.self, from: d), p.matches > store.profile.matches, p.progressWeight >= store.profile.progressWeight { store.profile = p }
         }
         if let u = store.profile.x.appleUser {
             AppleSignIn.check(u) { ok in if !ok { store.update { $0.x.appleUser = nil; if $0.signIn == .apple { $0.signIn = .guest } } } }
@@ -132,6 +134,7 @@ struct RootView: View {
                 case .items: MyItemsView()
                 case .season: SeasonView()
                 case .lobby: LobbyView()
+                case .achievements: AchievementsView()
                 }
             }
             .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.03)), removal: .opacity))
@@ -161,7 +164,7 @@ struct RootView: View {
         .onChange(of: app.screen) { _, s in
             switch s {
             case .match: SFX.shared.playMusic(nil)
-            default: SFX.shared.playMusic("music_menu")
+            default: SFX.shared.playMusic(Music40.track(store.profile.wearing(.music)))
             }
         }
     }

@@ -34,6 +34,8 @@ struct ArmoryView: View {
         GeometryReader { g in
             ZStack {
                 MenuBackdrop(fallback: "bg_armory", dim: 0.35)
+                // build 40: the Armory has its own look (blue tech lab)
+                ScreenAmbience(kind: .armory)
                 VStack(spacing: 8) {
                     HStack(alignment: .center, spacing: 12) {
                         BackButton(title: T("ARMORY", "الأسلحة")) { app.go(.home) }
@@ -330,6 +332,11 @@ final class StageCoordinator: NSObject {
     var beam: ModelEntity?
     var muzzle: SIMD3<Float> = .zero
     private var beamLeft: Float = 0
+    /// Build 40 Home stand: pinch to zoom (0.7...1.8), tap opens the Armory, slower idle turn.
+    var zoom: Float = 1
+    var pinchStart: Float = 1
+    var onTap: (() -> Void)?
+    var idleSpeed: Float = 0.45
     func fire() { kick = 1; beamLeft = 0.14; dragging = false; yaw = 0; pitch = 0 }
 
     func load(_ w: Weapon, _ s: String) {
@@ -378,11 +385,22 @@ final class StageCoordinator: NSObject {
         beamLeft = max(0, beamLeft - dt)
         beam?.isEnabled = beamLeft > 0
         // side view while test firing (muzzle to the left, barrel flat), slow turn otherwise
-        if !dragging && kick <= 0 && beamLeft <= 0 { yaw += dt * 0.45; pitch *= max(0, 1 - dt * 2) }
+        if !dragging && kick <= 0 && beamLeft <= 0 { yaw += dt * idleSpeed; pitch *= max(0, 1 - dt * 2) }
+        pivot.scale = SIMD3<Float>(repeating: zoom)
         kick = max(0, kick - dt * 5)
         pivot.orientation = simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: .pi / 2 + yaw, axis: [0, 1, 0])
         holder?.position = SIMD3<Float>(0, 0.015 * kick, 0.07 * kick)
     }
+
+    @objc func pinch(_ g: UIPinchGestureRecognizer) {
+        switch g.state {
+        case .began: pinchStart = zoom; dragging = true
+        case .changed: zoom = max(0.7, min(1.8, pinchStart * Float(g.scale)))
+        default: dragging = false
+        }
+    }
+
+    @objc func tap(_ g: UITapGestureRecognizer) { onTap?() }
 
     @objc func pan(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: g.view)
@@ -402,6 +420,9 @@ struct WeaponStage3D: UIViewRepresentable {
     let weapon: Weapon
     let skin: String
     let fireTick: Int
+    /// Build 40 Home: pinch zoom + tap + a glow light in the beam colour.
+    var home = false
+    var onTap: (() -> Void)?
 
     func makeCoordinator() -> StageCoordinator { StageCoordinator() }
 
@@ -429,6 +450,18 @@ struct WeaponStage3D: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(StageCoordinator.pan(_:)))
         v.addGestureRecognizer(pan)
         let c = context.coordinator
+        if home {
+            v.addGestureRecognizer(UIPinchGestureRecognizer(target: c, action: #selector(StageCoordinator.pinch(_:))))
+            v.addGestureRecognizer(UITapGestureRecognizer(target: c, action: #selector(StageCoordinator.tap(_:))))
+            c.idleSpeed = 0.3
+            let glow = PointLight()
+            glow.light.intensity = 9_000
+            glow.light.attenuationRadius = 3
+            glow.light.color = UIColor(red: CGFloat(weapon.beam.x), green: CGFloat(weapon.beam.y), blue: CGFloat(weapon.beam.z), alpha: 1)
+            glow.position = [0, 0.35, 0.6]
+            anchor.addChild(glow)
+        }
+        c.onTap = onTap
         c.view = v
         c.sub = v.scene.subscribe(to: SceneEvents.Update.self) { [weak c] e in c?.tick(Float(e.deltaTime)) }
         c.load(weapon, skin)
@@ -438,6 +471,7 @@ struct WeaponStage3D: UIViewRepresentable {
 
     func updateUIView(_ v: ARView, context: Context) {
         let c = context.coordinator
+        c.onTap = onTap
         c.load(weapon, skin)
         if fireTick != c.lastTick { c.lastTick = fireTick; c.fire() }
     }
@@ -555,14 +589,13 @@ struct InventoryView: View {
             VStack(spacing: 3) {
                 art().frame(height: 52).frame(maxWidth: .infinity).clipped()
                 Text(name).font(Theme.label(10, .semibold)).foregroundStyle(Theme.text)
-                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
-                    .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26)
+                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.55)
+                    .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
                 Text(worn ? T("EQUIPPED", "مجهّز") : T("EQUIP", "جهّز")).font(Theme.label(9, .heavy)).foregroundStyle(worn ? Theme.teal : Theme.amberHot)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(5)
-            .background(Plate(cut: 7).fill(Color(hex: 0x10161B, alpha: 0.9)))
-            .overlay(Plate(cut: 7).stroke(worn ? Theme.teal : rarity.color.opacity(0.55), lineWidth: worn ? 2 : 1))
+            .tierFrame(rarity, selected: worn, cut: 7)
         }
         .buttonStyle(PressScale())
     }

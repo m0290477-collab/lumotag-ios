@@ -10,9 +10,9 @@ struct PriceButton: View {
     var body: some View {
         Button(action: { Haptics.shared.ui(); action() }) {
             HStack(spacing: 8) {
-                Text(title).font(Theme.title(24))
+                Text(title).font(Theme.title(24)).lineLimit(1).minimumScaleFactor(0.6)
                 CrystalIcon(size: 22)
-                Text(price.grouped).font(Theme.number(20))
+                Text(price >= 100_000 ? price.compact : price.grouped).font(Theme.number(20)).lineLimit(1).fixedSize()
             }
             .foregroundStyle(afford ? .white : Theme.dim)
             .frame(minWidth: 228, minHeight: 56)
@@ -100,7 +100,7 @@ struct PackCard: View {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     HStack(spacing: 5) {
-                        Text(sparks.grouped).font(.system(size: w * 0.15, weight: .heavy).width(.condensed)).foregroundStyle(Theme.amberHot)
+                        Text(sparks.grouped).font(.system(size: w * 0.15, weight: .heavy).width(.condensed)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .padding(.top, 12)
                     Art.image(SparkPacks.art(id)).resizable().scaledToFit()
@@ -113,17 +113,20 @@ struct PackCard: View {
                 .overlay(Plate(cut: 14, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: true, cutBottomLeading: true)
                     .stroke(best ? Theme.amberHot : Theme.steel.opacity(0.55), lineWidth: best ? 3 : 2))
                 .shadow(color: best ? Theme.amber.opacity(0.55) : .clear, radius: 16)
+            }
+            // build 40 (owner IMG_0348: the BEST ribbon covered the amount): a small tag under the crystals
+            .overlay(alignment: .bottom) {
                 if best {
-                    Text(T("BEST", "الأفضل")).font(Theme.label(13, .heavy)).foregroundStyle(.black)
-                        .padding(.horizontal, 18).padding(.vertical, 3)
-                        .background(Rectangle().fill(LinearGradient(colors: [Theme.amberHot, Theme.amber], startPoint: .top, endPoint: .bottom)))
-                        .rotationEffect(.degrees(-45))
-                        .offset(x: -14, y: 14)
+                    Text(T("BEST", "الأفضل")).font(Theme.label(10, .heavy)).foregroundStyle(.black).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 10).padding(.vertical, 2)
+                        .background(Capsule().fill(LinearGradient(colors: [Theme.amberHot, Theme.amber], startPoint: .top, endPoint: .bottom)))
+                        .offset(y: 7)
                 }
             }
             Button(action: { Haptics.shared.ui(); buy() }) {
                 Group {
-                    if busy { ProgressView().tint(.white) } else { Text(price).font(Theme.number(20)).foregroundStyle(.white) }
+                    // build 40 (owner IMG_0348: "$14...."): the whole price always shows
+                    if busy { ProgressView().tint(.white) } else { Text(price).font(Theme.number(17)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 3) }
                 }
                 .frame(width: w * 0.92, height: 42)
                 .background(Hex(cut: 10).fill(LinearGradient(colors: [Color(hex: 0xC97A28), Color(hex: 0x7A3E0E)], startPoint: .top, endPoint: .bottom)))

@@ -45,6 +45,12 @@ struct ResultsView: View {
                     .scaleEffect(appear ? 1 : 0.6)
                     .opacity(appear ? 1 : 0)
                     .position(x: min(map.point(688, 380).x, panelLeft - g.size.width * 0.19), y: map.point(688, 380).y)
+                // build 40: the victory pose the player picked celebrates a win
+                if r.isWin, let v = p.wearing(.victory).flatMap({ Cosmetics.item($0) }) {
+                    VictorySwatch(item: v, big: true).frame(width: 130, height: 130)
+                        .position(x: min(map.point(688, 380).x, panelLeft - g.size.width * 0.19) - g.size.width * 0.17, y: map.point(688, 380).y + 30)
+                        .opacity(appear ? 1 : 0)
+                }
                 VStack {
                     HStack {
                         Spacer()

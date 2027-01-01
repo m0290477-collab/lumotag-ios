@@ -74,6 +74,41 @@ final class V3SnapshotTests: XCTestCase {
         }
     }
 
+    /// Build 40: a played profile for the new screens (banner, name colour, pins, mastery, per-mode stats, photo off).
+    private func rich40(_ lang: Lang) -> ProfileStore {
+        let s = store(lang)
+        s.update { p in
+            p.birthYear = 1990
+            p.matches = 42
+            p.kills = 760
+            p.shots = 1_900
+            p.hits = 1_330
+            p.bestWave = 9
+            p.xp = Progression.xpToReach(57) + 4_000
+            p.sparks = 70_728
+            p.shards = 640
+            p.ownedWeapons = ["vex", "storm", "lance", "duals", "storm@2"]
+            p.cos = ["avatar.4", "avatar.30", "frame.3", "frame.15", "card.11", "card.18", "banner.11", "banner.6", "namecolor.9",
+                     "title.4", "title.33", "victory.7", "trail.6", "crosshair.8", "hud.6", "music.1", "background.8", "beam.5"]
+            p.worn = ["avatar": "avatar.30", "frame": "frame.15", "card": "card.18", "banner": "banner.11", "namecolor": "namecolor.9",
+                      "title": "title.33", "victory": "victory.7", "background": "background.8", "beam": "beam.5", "trail": "trail.6"]
+            p.league.lp = 640
+            p.x.seasonXP = 7_300
+            p.x.seasonFree = [1, 2, 3]
+            p.x.winsTotal = 17
+            p.x.seconds = 3 * 3_600 + 1_200
+            p.x40.pins = ["first", "k500", "w5"]
+            p.x40.weaponKills = ["storm": 380, "vex": 120, "lance": 45, "duals": 8]
+            p.x40.weaponMatches = ["storm": 21, "vex": 14, "lance": 6, "duals": 1]
+            p.x40.modePlays = ["waves": 18, "timeAttack": 9, "bossRush": 4, "sniperDuel": 6, "zone": 5]
+            p.x40.modeScores = ["waves": [900, 1_200, 1_650, 1_400, 2_100, 2_450, 1_980, 2_300], "timeAttack": [2_100, 3_400, 3_900]]
+            p.x40.roomCode = "4701"
+            p.history = [MatchRecord(mode: "waves", score: 2_450, kills: 22, accuracy: 86, wave: 7, victory: false, date: Date().timeIntervalSince1970 - 600, seconds: 312, won: true),
+                         MatchRecord(mode: "sniperDuel", score: 1_500, kills: 15, accuracy: 74, wave: 3, victory: true, date: Date().timeIntervalSince1970 - 7_200, seconds: 141, won: true)]
+        }
+        return s
+    }
+
     private func resultsApp() -> AppModel {
         let app = AppModel()
         app.lastResult = MatchResult(mode: .waves, score: 2_450, shots: 44, hits: 38, kills: 22, wave: 7, seconds: 140, victory: true, sparks: 150, xp: 600, ranked: true)
@@ -104,6 +139,16 @@ final class V3SnapshotTests: XCTestCase {
                 shoot("12_settings_controls", lang, st) { SettingsView(tab: .controls) }
                 shoot("13a_onb_language", lang, st) { OnboardingView() }
                 shoot("17_leagues", lang, st) { LeaguesView() }
+                // build 40: Arabic coverage of the new screens
+                let r40 = rich40(lang)
+                shoot("40_home", lang, r40) { HomeView() }
+                shoot("41_modes_groups", lang, r40) { ModesView() }
+                shoot("42_profile_overview", lang, r40) { ProfileView() }
+                shoot("43_profile_mastery", lang, r40) { ProfileView(tab: .mastery) }
+                shoot("44_profile_badges", lang, r40) { ProfileView(tab: .achievements) }
+                shoot("47_season", lang, r40) { SeasonView() }
+                shoot("48_store_skins", lang, r40) { StoreView(tab: .skins) }
+                shoot("49_store_coins", lang, r40) { StoreView(tab: .coins) }
             }
             guard lang == .en else { continue }
             shoot("01_splash", lang, st, wait: 1.4) { SplashView() }
@@ -119,15 +164,8 @@ final class V3SnapshotTests: XCTestCase {
                 SpinView(previewOutcome: SpinOutcome(segment: 4, sparks: 300, xp: 0, skinKey: nil, chest: false))
             }
             shoot("10_results", lang, st, app: resultsApp(), wait: 1.2) { ResultsView() }
-            shoot("11_ranks", lang, st) {
-                RanksView(previewRows: [
-                    GameCenter.Row(id: "a", rank: 1, name: "NovaStrike", value: 8_420, me: false),
-                    GameCenter.Row(id: "b", rank: 2, name: "Molierdawood", value: 6_100, me: true),
-                    GameCenter.Row(id: "c", rank: 3, name: "Zaid_IQ", value: 5_870, me: false),
-                    GameCenter.Row(id: "d", rank: 4, name: "Rasha", value: 4_400, me: false),
-                    GameCenter.Row(id: "e", rank: 5, name: "Kian", value: 3_950, me: false),
-                ])
-            }
+            // build 40 (owner: no made-up players): signed out, the podium shows only the player's own runs
+            shoot("11_ranks", lang, st) { RanksView(previewRows: []) }
             shoot("12_settings", lang, st) { SettingsView() }
             // build 37
             for t in SettingsView.Tab.allCases { shoot("12_settings_" + t.rawValue, lang, st) { SettingsView(tab: t) } }
@@ -215,6 +253,36 @@ final class V3SnapshotTests: XCTestCase {
             shoot("37_crates39", lang, rich) { StoreView(tab: .crates) }
             shoot("38_armory39", lang, rich) { ArmoryView() }
             shoot("39_results39", lang, rich) { ResultsView() }
+            // build 40
+            let r40 = rich40(lang)
+            shoot("40_home", lang, r40) { HomeView() }
+            shoot("41_modes_groups", lang, r40) { ModesView() }
+            for gr in GameMode.Group.allCases { shoot("41_modes_" + gr.rawValue, lang, r40, wait: 1.2) { ModesView(group: gr) } }
+            for t in ProfileTab.allCases { shoot("42_profile_" + t.rawValue, lang, r40) { ProfileView(tab: t) } }
+            shoot("45_achievements", lang, r40) { AchievementsView() }
+            shoot("46_share_card", lang, r40) {
+                ShareCard40(profile: r40.profile).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(hex: 0x0B0F13))
+            }
+            shoot("47_season", lang, r40) { SeasonView() }
+            for t in [StoreTab.skins, .frames, .hud, .emotes, .effects, .cards, .bundles, .coins, .crates, .featured] {
+                shoot("48_store_" + t.rawValue, lang, r40) { StoreView(tab: t) }
+            }
+            shoot("50_lobby", lang, r40) { LobbyView() }
+            shoot("51_mini_profile_light", lang, r40) {
+                ZStack {
+                    Color(hex: 0x0B0F13)
+                    MiniProfileView(player: NetPlayer(id: "482913377", name: "Molierdawood", level: 57, league: 4, flag: "flag.IQ", card: "card.17",
+                                                      avatar: "avatar.30", weapon: "storm@2", lifetimeKills: 1_284, hours: 3.3), align: .trailing, onClose: {})
+                }
+            }
+            shoot("52_spin_won_xp", lang, store(lang, spun: true)) {
+                SpinView(previewOutcome: SpinOutcome(segment: 2, sparks: 0, xp: 40, skinKey: nil, chest: false))
+            }
+            shoot("53_inventory", lang, r40) { ArmoryView(page: .inventory) }
+            shoot("54_settings_account", lang, r40) { SettingsView(tab: .account) }
+            shoot("55_delete_account", lang, r40) { DeleteAccountView(confirm: {}, cancel: {}) }
+            shoot("56_results_win", lang, r40, app: resultsApp(), wait: 1.2) { ResultsView() }
+            shoot("57_loading", lang, r40) { LoadingView38(mode: .waves, weapon: Catalog.weapon("storm"), skin: "factory", progress: 0.6) }
         }
     }
 }

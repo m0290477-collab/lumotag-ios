@@ -6,11 +6,13 @@ enum StoreTab: String, CaseIterable, Identifiable {
     case featured, weapons, skins, effects, backgrounds, frames, emotes, crates, spins, bundles, coins
     // build 39
     case deals, cards
+    // build 40: crosshairs, HUD themes, calm music
+    case hud
     var id: String { rawValue }
     /// Build 39 PUBG-style left category list: sections with their sub-sections.
     static let sections: [(String, String, [StoreTab])] = [
         ("SHOP", "المتجر", [.featured, .deals, .weapons, .skins]),
-        ("STYLE", "الستايل", [.effects, .backgrounds, .frames, .cards, .emotes]),
+        ("STYLE", "الستايل", [.effects, .backgrounds, .frames, .cards, .emotes, .hud]),
         ("LUCK", "الحظ", [.crates, .spins]),
         ("OFFERS", "العروض", [.bundles, .coins]),
     ]
@@ -21,7 +23,7 @@ enum StoreTab: String, CaseIterable, Identifiable {
         case .skins: return T("Skins", "الأشكال")
         case .effects: return T("Effects", "المؤثرات")
         case .backgrounds: return T("Backgrounds", "الخلفيات")
-        case .frames: return T("Frames", "الإطارات")
+        case .frames: return T("Profile look", "مظهر الملف")
         case .emotes: return T("Emotes", "الحركات")
         case .crates: return T("Crates", "الصناديق")
         case .spins: return T("Spins", "اللفات")
@@ -29,6 +31,7 @@ enum StoreTab: String, CaseIterable, Identifiable {
         case .coins: return T("Sparks", "الشرارات")
         case .deals: return T("Deals for you", "عروضك")
         case .cards: return T("Profile Cards", "بطاقات الحساب")
+        case .hud: return T("HUD & Music", "الواجهة والموسيقى")
         }
     }
     var icon: String {
@@ -46,6 +49,7 @@ enum StoreTab: String, CaseIterable, Identifiable {
         case .coins: return "bolt.circle.fill"
         case .deals: return "tag.fill"
         case .cards: return "person.text.rectangle.fill"
+        case .hud: return "plus.viewfinder"
         }
     }
 }
@@ -87,6 +91,8 @@ struct StoreView: View {
         GeometryReader { g in
             ZStack {
                 Backdrop(name: "bg_store", dim: 0.35)
+                // build 40: the Store has its own look (warm gold hangar)
+                ScreenAmbience(kind: .store)
                 VStack(spacing: 8) {
                     HStack(alignment: .top, spacing: 10) {
                         BackButton(title: T("STORE", "المتجر")) { app.go(.home) }
@@ -184,10 +190,11 @@ struct StoreView: View {
         case .deals: DealsTab(preview: $preview)
         case .cards: ProfileCardsTab(preview: $preview)
         case .skins: SkinsTab(weapon: $skinWeapon, preview: $preview)
-        case .effects: CosmeticGridTab(cats: [.beam, .hit, .kill, .muzzle], sub: $sub, preview: $preview)
+        case .effects: CosmeticGridTab(cats: [.beam, .trail, .hit, .kill, .muzzle], sub: $sub, preview: $preview)
         case .backgrounds: CosmeticGridTab(cats: [.background], sub: $sub, preview: $preview)
-        case .frames: CosmeticGridTab(cats: [.frame, .avatar, .card], sub: $sub, preview: $preview)
-        case .emotes: CosmeticGridTab(cats: [.emote, .glove, .charm], sub: $sub, preview: $preview)
+        case .frames: CosmeticGridTab(cats: [.avatar, .frame, .banner, .namecolor, .title], sub: $sub, preview: $preview)
+        case .emotes: CosmeticGridTab(cats: [.emote, .victory, .glove, .charm], sub: $sub, preview: $preview)
+        case .hud: CosmeticGridTab(cats: [.crosshair, .hud, .music], sub: $sub, preview: $preview)
         case .crates: CratesTab(allowed: loot.allowed(store.profile), blockedCountry: loot.blockedCountry) { c, n in confirmCrate = (c, n) }
         case .spins: spinsTab(size)
         case .bundles: BundlesTab()
@@ -308,6 +315,7 @@ struct CosmeticSwatch: View {
                     Image(systemName: item.symbol).font(.system(size: s * 0.34, weight: .bold)).foregroundStyle(item.color)
                 case .card:
                     RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [item.color, item.color2], startPoint: .leading, endPoint: .trailing))
+                        .overlay(Pattern40(seed: Seed40.of(item.id), c1: item.color, c2: item.color2).clipShape(RoundedRectangle(cornerRadius: 6)))
                         .frame(width: g.size.width * 0.9, height: s * 0.4)
                     Image(systemName: item.symbol).font(.system(size: s * 0.2)).foregroundStyle(.white.opacity(0.6)).offset(x: g.size.width * 0.28)
                 case .title:
@@ -371,22 +379,23 @@ struct CosmeticCard: View {
                         .padding(.horizontal, 4).padding(.vertical, 1).background(Capsule().fill(Theme.danger)).padding(3)
                 }
             }
-            Text(item.name).font(Theme.label(12, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(item.name).font(Theme.label(12, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
             RarityTag(r: item.rarity)
             Group {
                 if worn {
-                    Text(T("EQUIPPED", "مجهّز")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.teal)
+                    Text(T("EQUIPPED", "مجهّز")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.teal).lineLimit(1).minimumScaleFactor(0.5)
                 } else if owned {
-                    Text(T("OWNED", "مملوك")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.dim)
+                    Text(T("OWNED", "مملوك")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.5)
                 } else if offToday && price > 0 {
                     Text(T("IN ROTATION", "بالتدوير")).font(Theme.label(9, .heavy)).foregroundStyle(Theme.dim)
                 } else if lockLevel > 0 && price > 0 {
                     Label(T("LEVEL", "مستوى") + " \(lockLevel)", systemImage: "lock.fill").font(Theme.label(9, .heavy)).foregroundStyle(Theme.dim)
                 } else if price > 0 {
+                    // build 40 (owner IMG_0351: "11... -2..."): compact price on one line, discount as a small badge
                     HStack(spacing: 3) {
-                        CrystalIcon(size: 13)
-                        Text(price.grouped).font(Theme.number(12)).foregroundStyle(Theme.amberHot)
-                        if let d = discount { Text("-\(d)%").font(Theme.label(10, .heavy)).foregroundStyle(Theme.danger) }
+                        PriceTag(price: price, size: 12)
+                        if let d = discount { Text("-\(d)%").font(Theme.label(9, .heavy)).foregroundStyle(.black).lineLimit(1).fixedSize()
+                            .padding(.horizontal, 3).background(Capsule().fill(Theme.danger)) }
                     }
                     .environment(\.layoutDirection, .leftToRight)
                 } else {
@@ -397,8 +406,8 @@ struct CosmeticCard: View {
             .frame(height: 16)
         }
         .padding(6)
-        .background(Plate(cut: 8).fill(Color(hex: 0x10161B, alpha: 0.9)))
-        .overlay(Plate(cut: 8).stroke(worn ? Theme.teal : item.rarity.color.opacity(0.55), lineWidth: worn ? 2 : 1))
+        // build 40: each tier has its own frame shape / effect
+        .tierFrame(item.rarity, selected: worn)
         .rarityLife(item.rarity, float: false)
         .opacity(offToday && !owned ? 0.6 : 1)
         .accessibilityIdentifier("cos." + item.id)
@@ -456,7 +465,7 @@ struct FeaturedTab: View {
                 Spacer()
                 ResetTimer()
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7), spacing: 7) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 6), spacing: 7) {
                 ForEach(Array(f.items.enumerated()).filter { !p.ownsCos($0.element.id) }, id: \.element.id) { i, c in
                     let price = i == 0 ? StoreRotation.price(c, discount: f.discount) : c.price
                     CosmeticCard(item: c, price: price, discount: i == 0 ? f.discount : nil, owned: p.ownsCos(c.id), worn: p.wearing(c.cat) == c.id)
@@ -464,7 +473,7 @@ struct FeaturedTab: View {
                 }
             }
             Text(T("THIS WEEK ONLY", "هذا الأسبوع فقط")).font(Theme.title(18)).foregroundStyle(Theme.danger)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7), spacing: 7) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 6), spacing: 7) {
                 ForEach(StoreRotation.weeklyLimited().filter { !p.ownsCos($0.id) }) { c in
                     CosmeticCard(item: c, price: c.price, owned: p.ownsCos(c.id), worn: p.wearing(c.cat) == c.id,
                                  lockLevel: p.level >= c.unlockLevel ? 0 : c.unlockLevel, limited: true)
@@ -525,27 +534,65 @@ struct SkinsTab: View {
     @EnvironmentObject var store: ProfileStore
     @Binding var weapon: String
     @Binding var preview: PreviewItem?
+    /// Build 40 (owner IMG_0353: a tiny strip and a huge empty space): weapon picker with pictures, then a proper grid
+    /// of every finish with its name, tier frame and price.
     var body: some View {
         let p = store.profile
+        let owned = Catalog.weapons.filter { p.owns(weapon: $0.id) }
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(Catalog.weapons.filter { p.owns(weapon: $0.id) }) { w in
-                        Button { weapon = w.id } label: {
-                            Text(w.name).font(Theme.label(12, .bold)).foregroundStyle(weapon == w.id ? Color.black : Theme.text)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(Capsule().fill(weapon == w.id ? Theme.amberHot : Color.black.opacity(0.5)))
+                    ForEach(owned) { w in
+                        Button { Haptics.shared.tick(); weapon = w.id } label: {
+                            VStack(spacing: 2) {
+                                Art.image(Art.thumb(w.id, p.skin(for: w.id))).resizable().scaledToFit().frame(width: 74, height: 28)
+                                Text(w.name).font(Theme.label(9, .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                                    .foregroundStyle(weapon == w.id ? Color.black : Theme.text)
+                            }
+                            .padding(5).frame(width: 96)
+                            .background(Plate(cut: 6).fill(weapon == w.id ? AnyShapeStyle(Theme.amberHot) : AnyShapeStyle(Color.black.opacity(0.5))))
                         }
+                        .buttonStyle(PressScale())
                     }
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7), spacing: 7) {
+            Text(Catalog.weapon(weapon).name + " · " + T("FINISHES", "الأشكال")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.amberHot)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(Catalog.skins) { s in
-                    SkinCell(weapon: weapon, skin: s, owned: p.owns(skin: s.id, of: weapon), selected: p.skin(for: weapon) == s.id)
+                    SkinTile40(weapon: weapon, skin: s, owned: p.owns(skin: s.id, of: weapon), selected: p.skin(for: weapon) == s.id)
                         .onTapGesture { preview = .skin(weapon, s.id) }
                 }
             }
         }
+    }
+}
+
+struct SkinTile40: View {
+    let weapon: String
+    let skin: Skin
+    let owned: Bool
+    let selected: Bool
+    var body: some View {
+        let r = Crates.skinRarity(skin.id)
+        VStack(spacing: 3) {
+            Art.image(Art.thumb(weapon, skin.id)).resizable().scaledToFit().frame(height: 52)
+                .shadow(color: r.color.opacity(0.5), radius: 6)
+            Text(skin.name).font(Theme.label(12, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+            HStack(spacing: 6) {
+                RarityTag(r: r)
+                if selected {
+                    Text(T("EQUIPPED", "مجهّز")).font(Theme.label(10, .heavy)).foregroundStyle(Theme.teal).lineLimit(1).minimumScaleFactor(0.5)
+                } else if owned {
+                    Text(T("OWNED", "مملوك")).font(Theme.label(10, .heavy)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.5)
+                } else {
+                    PriceTag(price: skin.price, size: 11)
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .tierFrame(r, selected: selected)
+        .accessibilityIdentifier("skin." + skin.id)
     }
 }
 
@@ -559,13 +606,15 @@ struct CosmeticGridTab: View {
         let cat = cats[min(max(0, sub), cats.count - 1)]
         VStack(alignment: .leading, spacing: 8) {
             if cats.count > 1 {
-                HStack(spacing: 6) {
-                    ForEach(cats.indices, id: \.self) { i in
-                        Button { Haptics.shared.tick(); sub = i } label: {
-                            Label(cats[i].title, systemImage: cats[i].icon).font(Theme.label(12, .bold))
-                                .foregroundStyle(sub == i ? Color.black : Theme.text)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(Capsule().fill(sub == i ? Theme.teal : Color.black.opacity(0.5)))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(cats.indices, id: \.self) { i in
+                            Button { Haptics.shared.tick(); sub = i } label: {
+                                Label(cats[i].title, systemImage: cats[i].icon).font(Theme.label(12, .bold)).lineLimit(1)
+                                    .foregroundStyle(sub == i ? Color.black : Theme.text)
+                                    .padding(.horizontal, 10).padding(.vertical, 6)
+                                    .background(Capsule().fill(sub == i ? Theme.teal : Color.black.opacity(0.5)))
+                            }
                         }
                     }
                 }
@@ -579,11 +628,11 @@ struct CosmeticGridTab: View {
                 Spacer()
                 ResetTimer()
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7), spacing: 7) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 6), spacing: 7) {
                 ForEach(limited + today) { c in card(c, p, limited: limited.contains(c), off: false) }
             }
             Text(T("NOT ON SALE TODAY · owned items are in My Items", "مو معروض اليوم · أغراضك بصفحة أغراضي")).font(Theme.label(11, .heavy)).foregroundStyle(Theme.dim).padding(.top, 4)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 7), spacing: 7) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 6), spacing: 7) {
                 ForEach(rest) { c in card(c, p, limited: false, off: c.sellable) }
             }
         }
@@ -602,31 +651,46 @@ struct BundleCard: View {
     @EnvironmentObject var store: ProfileStore
     @EnvironmentObject var app: AppModel
     let bundle: Bundle37
+    /// Build 40 (owner / shots39: bundles ran off the right edge): fixed-size pictures (at most 4), text that scales,
+    /// a compact buy button that always fits.
     var body: some View {
         let owned = store.bundleOwned(bundle)
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             if let w = bundle.weapon {
-                Art.image(Art.thumb(w, Catalog.weapon(w).defaultSkin)).resizable().scaledToFit().frame(width: 110, height: 70)
+                Art.image(Art.thumb(w, Catalog.weapon(w).defaultSkin)).resizable().scaledToFit().frame(width: 84, height: 52)
             }
-            ForEach(bundle.items, id: \.self) { i in
-                if let c = Cosmetics.item(i) { CosmeticSwatch(item: c).frame(width: 64, height: 64).background(Color.white.opacity(0.05)) }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(bundle.name).font(Theme.title(20)).foregroundStyle(Theme.text)
-                Text(contents)
-                    .font(Theme.label(11)).foregroundStyle(Theme.dim)
-            }
-            Spacer()
-            if owned {
-                Text(T("OWNED", "مملوك")).font(Theme.label(13, .heavy)).foregroundStyle(Theme.teal)
-            } else {
-                PriceButton(title: T("BUY", "اشترِ"), price: bundle.price, afford: store.profile.sparks >= bundle.price) {
-                    if store.buyBundle(bundle) { Haptics.shared.reward(); SFX.shared.play("spin_win", volume: 0.7); app.say(T("Bundle unlocked", "انفتحت الباقة")) }
-                    else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+            ForEach(Array(bundle.items.prefix(bundle.weapon == nil ? 4 : 3)), id: \.self) { i in
+                if let c = Cosmetics.item(i) {
+                    CosmeticVisual(item: c).frame(width: 46, height: 46).background(Color.white.opacity(0.05)).clipShape(RoundedRectangle(cornerRadius: 5))
                 }
             }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bundle.name).font(Theme.title(17)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+                Text(contents).font(Theme.label(10)).foregroundStyle(Theme.dim).lineLimit(2).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if owned {
+                Text(T("OWNED", "مملوك")).font(Theme.label(12, .heavy)).foregroundStyle(Theme.teal).lineLimit(1).fixedSize()
+            } else {
+                Button {
+                    Haptics.shared.ui()
+                    if store.buyBundle(bundle) { Haptics.shared.reward(); SFX.shared.play("spin_win", volume: 0.7); app.say(T("Bundle unlocked", "انفتحت الباقة")) }
+                    else { app.say(T("You need more Sparks.", "تحتاج شرارات أكثر.")) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(T("BUY", "اشترِ")).font(Theme.title(16)).lineLimit(1).fixedSize()
+                        PriceTag(price: bundle.price, size: 13, color: .white)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).frame(height: 38)
+                    .background(Hex(cut: 8).fill(LinearGradient(colors: store.profile.sparks >= bundle.price ? [Color(hex: 0xF2A23A), Color(hex: 0xB85E12)] : [Color(hex: 0x3A3F44), Color(hex: 0x24282C)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(Hex(cut: 8).stroke(Theme.amberHot.opacity(0.8), lineWidth: 1.2))
+                }
+                .buttonStyle(PressScale())
+                .fixedSize()
+            }
         }
-        .padding(10)
+        .padding(8)
         .background(Plate(cut: 10).fill(Color(hex: 0x10161B, alpha: 0.9)))
         .overlay(Plate(cut: 10).stroke(Theme.amber.opacity(0.5), lineWidth: 1))
         .accessibilityIdentifier("bundle." + bundle.id)
@@ -678,43 +742,28 @@ struct CratesTab: View {
     let blockedCountry: Bool
     let open: (CrateDef, Int) -> Void
     @State private var odds: CrateDef?
+    @State private var shardsPage = false
     var body: some View {
         let p = store.profile
         VStack(alignment: .leading, spacing: 8) {
-            if !allowed { LootBlockedNote(blockedCountry: blockedCountry) }
-            // build 39 (owner IMG_0343): real crate art with names and tier colours; tap to open (odds confirm first)
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(Crates.all) { c in
-                    let tint = Color(hex: c.tint)
-                    VStack(spacing: 5) {
-                        CrateArt(tint: tint).frame(height: 92).padding(.top, 4)
-                            .onTapGesture { if allowed { open(c, 1) } }
-                            .accessibilityIdentifier("crate.art." + c.id)
-                        Text(c.name).font(Theme.title(15)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
-                        Text(pityText(c, p)).font(Theme.label(9.5, .semibold)).foregroundStyle(Theme.teal).lineLimit(1).minimumScaleFactor(0.6)
-                        Button { odds = c } label: {
-                            Label(T("Odds", "النسب"), systemImage: "percent").font(Theme.label(10.5, .bold)).foregroundStyle(Theme.text)
-                                .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(Color.black.opacity(0.55)))
-                        }
-                        .accessibilityIdentifier("crate.odds." + c.id)
-                        if allowed {
-                            HStack(spacing: 5) {
-                                MiniPrice(title: "×1", price: c.price, afford: p.sparks >= c.price) { open(c, 1) }
-                                    .accessibilityIdentifier("crate.\(c.id).1")
-                                MiniPrice(title: "×10", price: c.priceTen, afford: p.sparks >= c.priceTen) { open(c, 10) }
-                            }
-                        }
-                    }
-                    .padding(7)
-                    .frame(maxWidth: .infinity)
-                    .background(Plate(cut: 10).fill(LinearGradient(colors: [tint.opacity(0.18), Color(hex: 0x10161B, alpha: 0.92)], startPoint: .top, endPoint: .bottom)))
-                    .overlay(Plate(cut: 10).stroke(tint.opacity(0.7), lineWidth: 1))
+            // build 40 (owner IMG_0349/0350: the crate art scrolled away and only the buttons stayed): crates and the
+            // Shard shop are two pages, so the crates never scroll
+            HStack(spacing: 6) {
+                pageChip(T("CRATES", "الصناديق"), "shippingbox.fill", !shardsPage) { shardsPage = false }
+                pageChip(T("SHARD SHOP", "متجر الشظايا"), "seal.fill", shardsPage) { shardsPage = true }
+                Spacer()
+                if !shardsPage {
+                    Text(T("Odds always shown before you pay · 10 cost 9", "النسب تنعرض قبل الدفع · العشرة بسعر تسعة")).font(Theme.label(9.5)).foregroundStyle(Theme.dim).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
-            Text(T("The odds are always shown before you pay. Ten crates cost nine. Duplicates turn into shards for the Shard shop.",
-                   "النسب تنعرض دائماً قبل الدفع. عشر صناديق بسعر تسعة. المكرر يصير شظايا لمتجر الشظايا."))
-                .font(Theme.label(10.5)).foregroundStyle(Theme.dim)
-            ShardShop()
+            if shardsPage {
+                ShardShop()
+            } else {
+                if !allowed { LootBlockedNote(blockedCountry: blockedCountry) }
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Crates.all) { c in crateCard(c, p) }
+                }
+            }
         }
         .overlay {
             if let c = odds {
@@ -733,6 +782,43 @@ struct CratesTab: View {
             }
         }
     }
+
+    private func pageChip(_ title: String, _ icon: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.shared.tick(); action() } label: {
+            Label(title, systemImage: icon).font(Theme.label(11, .heavy)).lineLimit(1)
+                .foregroundStyle(on ? Color.black : Theme.text)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(on ? Theme.teal : Color.black.opacity(0.5)))
+        }
+    }
+
+    private func crateCard(_ c: CrateDef, _ p: Profile) -> some View {
+        let tint = Color(hex: c.tint)
+        return VStack(spacing: 4) {
+            CrateArt(tint: tint).frame(width: 120, height: 84)
+                .onTapGesture { if allowed { open(c, 1) } }
+                .accessibilityIdentifier("crate.art." + c.id)
+            Text(c.name).font(Theme.title(15)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
+            Text(pityText(c, p)).font(Theme.label(9.5, .semibold)).foregroundStyle(Theme.teal).lineLimit(1).minimumScaleFactor(0.6)
+            Button { odds = c } label: {
+                Label(T("Odds", "النسب"), systemImage: "percent").font(Theme.label(10.5, .bold)).foregroundStyle(Theme.text)
+                    .padding(.horizontal, 9).padding(.vertical, 3).background(Capsule().fill(Color.black.opacity(0.55)))
+            }
+            .accessibilityIdentifier("crate.odds." + c.id)
+            if allowed {
+                HStack(spacing: 5) {
+                    MiniPrice(title: "×1", price: c.price, afford: p.sparks >= c.price) { open(c, 1) }
+                        .accessibilityIdentifier("crate.\(c.id).1")
+                    MiniPrice(title: "×10", price: c.priceTen, afford: p.sparks >= c.priceTen) { open(c, 10) }
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .background(Plate(cut: 10).fill(LinearGradient(colors: [tint.opacity(0.22), Color(hex: 0x10161B, alpha: 0.92)], startPoint: .top, endPoint: .bottom)))
+        .overlay(Plate(cut: 10).stroke(tint.opacity(0.8), lineWidth: 1.2))
+    }
+
     private func fillerText(_ c: CrateDef) -> String {
         let share = ((c.odds[.common] ?? 0) + (c.odds[.rare] ?? 0)) * Crates.fillerShare
         return T("Includes small Sparks / shards drops: ", "يشمل جوائز صغيرة شرارات / شظايا: ") + OddsTable.pct(share, total: 100)
@@ -754,9 +840,9 @@ struct MiniPrice: View {
     var body: some View {
         Button(action: { Haptics.shared.ui(); action() }) {
             HStack(spacing: 4) {
-                Text(title).font(Theme.title(15))
+                Text(title).font(Theme.title(15)).lineLimit(1).fixedSize()
                 CrystalIcon(size: 13)
-                Text(price.grouped).font(Theme.number(12))
+                Text(price.compact).font(Theme.number(12)).lineLimit(1).fixedSize()
             }
             .foregroundStyle(afford ? .white : Theme.dim)
             .padding(.horizontal, 8).frame(minHeight: 34)
@@ -815,6 +901,8 @@ struct PreviewOverlay: View {
     @EnvironmentObject var app: AppModel
     let item: PreviewItem
     let close: () -> Void
+    /// Build 40 try before buy: turn the weapon 360 on the stand and test fire it.
+    @State private var fireTick = 0
     var body: some View {
         ZStack {
             Color.black.opacity(0.7).ignoresSafeArea().onTapGesture(perform: close)
@@ -824,6 +912,20 @@ struct PreviewOverlay: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(title).font(Theme.title(26)).foregroundStyle(Theme.text).lineLimit(2).minimumScaleFactor(0.6)
                         Text(subtitle).font(Theme.label(13)).foregroundStyle(Theme.dim)
+                        if let w = weaponID {
+                            Button {
+                                let x = Catalog.weapon(w)
+                                Haptics.shared.shot(heavy: x.kick >= 1.3)
+                                SFX.shared.play(x.sound, volume: 0.9)
+                                fireTick += 1
+                            } label: {
+                                Label(T("TEST FIRE · drag to turn 360°", "جرّب الرمي · اسحب للتدوير ٣٦٠°"), systemImage: "scope").font(Theme.label(11, .heavy)).foregroundStyle(.black)
+                                    .lineLimit(1).minimumScaleFactor(0.6)
+                                    .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(Catalog.weapon(w).beamColor))
+                            }
+                            .buttonStyle(PressScale())
+                            .accessibilityIdentifier("preview.testfire")
+                        }
                         action
                         GlassButton(title: T("Close", "إغلاق"), tint: Theme.steel, height: 40, action: close).frame(width: 200)
                     }
@@ -849,9 +951,20 @@ struct PreviewOverlay: View {
                 }
             }
         case .weapon(let w):
-            WeaponHero(weapon: w, skin: Catalog.weapon(w).defaultSkin, glow: Catalog.weapon(w).beamColor)
+            ZStack {
+                WeaponStage(weapon: Catalog.weapon(w), skin: Catalog.weapon(w).defaultSkin, fireTick: fireTick)
+                if WeaponStage.twoD && fireTick > 0 { BeamPreview(core: .white, glow: Catalog.weapon(w).beamColor).frame(width: 120, height: 20).offset(x: -150).id(fireTick) }
+            }
         case .skin(let w, let s):
-            WeaponHero(weapon: w, skin: s, glow: Catalog.weapon(w).rarity.color)
+            WeaponStage(weapon: Catalog.weapon(w), skin: s, fireTick: fireTick)
+        }
+    }
+
+    private var weaponID: String? {
+        switch item {
+        case .weapon(let w): return w
+        case .skin(let w, _): return w
+        case .cosmetic: return nil
         }
     }
 

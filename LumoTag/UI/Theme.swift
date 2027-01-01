@@ -175,6 +175,8 @@ struct LightSweep: ViewModifier {
                 }
             }
             .allowsHitTesting(false)
+            // build 40 (owner IMG_0359 / shots39: a grey bar next to EQUIPPED / START): the band stays inside the button
+            .mask(content)
         )
     }
 }

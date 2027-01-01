@@ -284,9 +284,11 @@ extension SettingsView {
 /// Account tab (own view: it needs Game Center and alerts).
 struct AccountSettings: View {
     @EnvironmentObject var store: ProfileStore
+    @EnvironmentObject var app: AppModel
     @ObservedObject private var gc = GameCenter.shared
     @State private var confirmReset = false
     @State private var confirmTestReset = false
+    @State private var showDelete = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -335,6 +337,9 @@ struct AccountSettings: View {
                     Boot.apply(store.profile.settings)
                 }
                 ButtonRow(title: T("Reset progress", "صفّر التقدم"), icon: "trash", destructive: true) { confirmReset = true }
+                // build 40 (owner 17:17 PST; Apple 5.1.1(v)): permanent account deletion
+                ButtonRow(title: T("Delete account permanently", "احذف الحساب نهائياً"), icon: "person.crop.circle.badge.xmark", destructive: true) { showDelete = true }
+                    .accessibilityIdentifier("account.delete")
             }
             // build 38: where every Spark came from and went (TEST = Apple sandbox purchase, no money charged)
             SSection(T("Sparks history", "سجل الشرارات")) {
@@ -356,8 +361,18 @@ struct AccountSettings: View {
             Text(T("Sparks go to 0 and every bought or won item is removed (weapons back to the starter). Records, level and settings stay.",
                    "الشرارات تصير ٠ وينشال كل غرض مشترى أو مربوح (الأسلحة ترجع للأول). الأرقام والمستوى والإعدادات تبقى."))
         }
+        .sheet(isPresented: $showDelete) {
+            DeleteAccountView {
+                showDelete = false
+                store.deleteAccount()
+                Boot.apply(store.profile.settings)
+                app.showSettings = false
+                app.go(.splash)
+            } cancel: { showDelete = false }
+        }
         .confirmationDialog(T("Reset all progress?", "تصفّر كل التقدم؟"), isPresented: $confirmReset, titleVisibility: .visible) {
             Button(T("Reset progress", "صفّر التقدم"), role: .destructive) {
+                store.allowDowngradeOnce = true
                 store.update { p in
                     let keep = p.settings, sign = p.signIn, by = p.birthYear
                     p = Profile(); p.settings = keep; p.signIn = sign; p.birthYear = by; p.onboarded = true; p.safetyOK = true
@@ -523,6 +538,53 @@ struct QualityNow: View {
         case .high: return T("High", "عالية")
         case .balanced: return T("Balanced", "متوازنة")
         case .saver: return T("Saver", "توفير")
+        }
+    }
+}
+
+
+/// Build 40 delete account: type DELETE, then confirm once more. Everything on this phone and in iCloud is wiped.
+struct DeleteAccountView: View {
+    let confirm: () -> Void
+    let cancel: () -> Void
+    @State private var typed = ""
+    @State private var ask = false
+    var body: some View {
+        ZStack {
+            Color(hex: 0x0B0F13).ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(T("Delete account permanently", "احذف الحساب نهائياً"), systemImage: "exclamationmark.triangle.fill")
+                        .font(Theme.title(24)).foregroundStyle(Theme.danger)
+                    Text(T("This deletes your Babylon account: level, XP, Sparks, every item, weapons, records, season, badges, your photo, the save on this phone and the copy in your iCloud. Sparks and items bought are lost and cannot be restored. It cannot be undone.",
+                           "هذا يحذف حسابك ببابل: المستوى والخبرة والشرارات وكل الأغراض والأسلحة والأرقام والموسم والأوسمة وصورتك، والحفظ على جهازك والنسخة بـ iCloud. الشرارات والأغراض المشتراة تروح وما ترجع. وما ينفع تتراجع."))
+                        .font(Theme.label(14)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    Text(T("Sign in with Apple: to also remove the app's link to your Apple ID, open Settings > your name > Sign-In & Security > Sign in with Apple > Babylon AR > Stop Using.",
+                           "تسجيل الدخول عبر Apple: حتى تشيل ربط اللعبة بـ Apple ID، افتح الإعدادات > اسمك > تسجيل الدخول والأمان > تسجيل الدخول عبر Apple > Babylon AR > إيقاف الاستخدام."))
+                        .font(Theme.label(12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                    Text(T("Type DELETE to continue", "اكتب DELETE حتى تكمل")).font(Theme.label(13, .bold)).foregroundStyle(Theme.amberHot)
+                    TextField("DELETE", text: $typed).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .font(Theme.number(18)).padding(10).background(Plate(cut: 6).fill(Color.white.opacity(0.08)))
+                        .accessibilityIdentifier("delete.field")
+                    HStack(spacing: 12) {
+                        GlassButton(title: T("Cancel", "إلغاء"), tint: Theme.steel, height: 44, action: cancel).frame(width: 160)
+                        Button { ask = true } label: {
+                            Text(T("Delete my account", "احذف حسابي")).font(Theme.label(16, .heavy)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(Hex(cut: 9).fill(typed.trimmingCharacters(in: .whitespaces).uppercased() == "DELETE" ? Theme.danger : Color.gray.opacity(0.4)))
+                        }
+                        .disabled(typed.trimmingCharacters(in: .whitespaces).uppercased() != "DELETE")
+                        .accessibilityIdentifier("delete.go")
+                    }
+                }
+                .padding(24)
+            }
+        }
+        .preferredColorScheme(.dark)
+        .confirmationDialog(T("Delete everything now?", "تحذف كل شي هسه؟"), isPresented: $ask, titleVisibility: .visible) {
+            Button(T("Delete permanently", "احذف نهائياً"), role: .destructive, action: confirm)
+        } message: {
+            Text(T("Last chance: this cannot be undone.", "آخر فرصة: ما تكدر تتراجع."))
         }
     }
 }

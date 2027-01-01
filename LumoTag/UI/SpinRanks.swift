@@ -116,9 +116,13 @@ struct WheelView: View {
                 Plate(cut: 12, cutTopLeading: true, cutBottomTrailing: true, cutTopTrailing: true, cutBottomLeading: false)
                     .fill(LinearGradient(colors: [Color(hex: 0x3B4247), Color(hex: 0x15191C)], startPoint: .top, endPoint: .bottom))
                     .frame(width: s * 0.5, height: s * 0.16).offset(y: s * 0.5)
-                // outer metal ring
-                Circle().fill(AngularGradient(colors: [Color(hex: 0x6B747A), Color(hex: 0x2A3034), Color(hex: 0x8A949A), Color(hex: 0x23282B), Color(hex: 0x6B747A)], center: .center))
-                Circle().stroke(Theme.amber.opacity(0.5), lineWidth: 2).padding(s * 0.035)
+                // outer ring: the same gold ring as the premium wheel (build 40: one wheel style)
+                Circle().fill(AngularGradient(colors: [Color(hex: 0x6B5A2A), Color(hex: 0x2A2210), Color(hex: 0x9A7A3A), Color(hex: 0x2A2210), Color(hex: 0x6B5A2A)], center: .center))
+                Circle().stroke(Theme.amber.opacity(0.6), lineWidth: 2).padding(s * 0.035)
+                ForEach(0..<24, id: \.self) { i in
+                    Circle().fill(Theme.amberHot.opacity(i % 2 == 0 ? 0.9 : 0.35)).frame(width: s * 0.018, height: s * 0.018)
+                        .offset(y: -s * 0.482).rotationEffect(.degrees(Double(i) * 15))
+                }
                 // rotating disc
                 ZStack {
                     ForEach(0..<SpinWheel.count, id: \.self) { i in
@@ -135,11 +139,12 @@ struct WheelView: View {
                 }
                 .padding(s * 0.06)
                 .rotationEffect(.degrees(rotation))
-                // hub
-                Circle().fill(RadialGradient(colors: [Color(hex: 0x5A6368), Color(hex: 0x1A1E21)], center: .center, startRadius: 0, endRadius: s * 0.14))
+                // hub (build 40, owner IMG_0361: the centre was empty): a gold hub with the Babylon crystal
+                Circle().fill(RadialGradient(colors: [Color(hex: 0x3A2E14), Color(hex: 0x120E06)], center: .center, startRadius: 0, endRadius: s * 0.14))
                     .frame(width: s * 0.26, height: s * 0.26)
-                Circle().stroke(Theme.steel.opacity(0.5), lineWidth: 2).frame(width: s * 0.26, height: s * 0.26)
-                Circle().fill(Color(hex: 0x0E1113)).frame(width: s * 0.1, height: s * 0.1)
+                Circle().stroke(LinearGradient(colors: [Theme.amberHot, Theme.amberDeep], startPoint: .top, endPoint: .bottom), lineWidth: 3).frame(width: s * 0.26, height: s * 0.26)
+                CrystalIcon(size: s * 0.13)
+                Text("BABYLON").font(.system(size: s * 0.022, weight: .black).width(.expanded)).foregroundStyle(Theme.amberHot).offset(y: s * 0.085)
                 // pointer
                 Pointer().fill(LinearGradient(colors: [Theme.amberHot, Theme.amberDeep], startPoint: .top, endPoint: .bottom))
                     .frame(width: s * 0.09, height: s * 0.1)
@@ -202,42 +207,59 @@ struct PrizeIcon: View {
     }
 }
 
+/// Build 40 (owner IMG_0361: the reward icon sat on top of "+40 XP"): the reward picture above, the number below,
+/// a burst + scale reveal.
 struct RewardReveal: View {
     let outcome: SpinOutcome
     @State private var pop = false
+    @State private var rays = false
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             ZStack {
-                Circle().fill(RadialGradient(colors: [Theme.amberHot.opacity(0.75), Theme.amber.opacity(0.2), .clear], center: .center, startRadius: 0, endRadius: 150))
-                    .frame(width: 300, height: 300)
-                    .scaleEffect(pop ? 1 : 0.3)
-                    .blendMode(.plusLighter)
-                if let k = outcome.skinKey {
-                    let parts = k.split(separator: ".").map(String.init)
-                    Art.image(Art.thumb(parts.first ?? "vex", parts.last ?? "factory")).resizable().scaledToFit().frame(width: 220)
-                } else if outcome.chest {
-                    Art.image("chest").resizable().scaledToFit().frame(width: 250)
-                } else if outcome.sparks > 0 {
-                    CrystalIcon(size: 110).offset(y: -30)
-                } else {
-                    Image(systemName: "star.circle.fill").font(.system(size: 120)).foregroundStyle(Theme.teal)
+                ForEach(0..<12, id: \.self) { i in
+                    Capsule().fill(LinearGradient(colors: [Theme.amberHot.opacity(0), Theme.amberHot.opacity(0.5)], startPoint: .bottom, endPoint: .top))
+                        .frame(width: 8, height: 80).offset(y: -55)
+                        .rotationEffect(.degrees(Double(i) * 30 + (rays ? 30 : 0)))
                 }
-                Text(amount).font(.system(size: 62, weight: .black).width(.expanded))
-                    .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFFE1A0), Theme.amber, Color(hex: 0x9C4A0C)], startPoint: .top, endPoint: .bottom))
-                    .shadow(color: .black.opacity(0.7), radius: 4, y: 2)
-                    .minimumScaleFactor(0.5).lineLimit(1)
-                    .offset(y: 10)
+                .opacity(pop ? 1 : 0)
+                Circle().fill(RadialGradient(colors: [Theme.amberHot.opacity(0.7), Theme.amber.opacity(0.15), .clear], center: .center, startRadius: 0, endRadius: 90))
+                    .frame(width: 180, height: 180)
+                    .blendMode(.plusLighter)
+                icon
+                    .scaleEffect(pop ? 1 : 0.2)
+                    .rotationEffect(.degrees(pop ? 0 : -25))
             }
-            .frame(height: 210)
-            .scaleEffect(pop ? 1 : 0.4)
-            Text(T("YOU WON", "ربحت")).font(Theme.title(30)).foregroundStyle(.white)
+            .frame(height: 130)
+            Text(amount).font(.system(size: 44, weight: .black).width(.expanded))
+                .foregroundStyle(LinearGradient(colors: [Color(hex: 0xFFE1A0), Theme.amber, Color(hex: 0x9C4A0C)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.7), radius: 4, y: 2)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .opacity(pop ? 1 : 0).offset(y: pop ? 0 : 14)
+            Text(T("YOU WON", "ربحت")).font(Theme.title(24)).foregroundStyle(.white)
         }
         .environment(\.layoutDirection, .leftToRight)
-        .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.6)) { pop = true } }
+        .onAppear {
+            if SnapshotEnv.active { pop = true; return }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.55)) { pop = true }
+            withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) { rays = true }
+        }
         .accessibilityIdentifier("spin.reveal")
+    }
+    @ViewBuilder private var icon: some View {
+        if let k = outcome.skinKey {
+            let parts = k.split(separator: ".").map(String.init)
+            Art.image(Art.thumb(parts.first ?? "vex", parts.last ?? "factory")).resizable().scaledToFit().frame(width: 180, height: 90)
+        } else if outcome.chest {
+            Art.image("chest").resizable().scaledToFit().frame(width: 150, height: 110)
+        } else if outcome.sparks > 0 {
+            CrystalIcon(size: 96)
+        } else {
+            Image(systemName: "star.circle.fill").font(.system(size: 90)).foregroundStyle(Theme.teal).shadow(color: Theme.teal.opacity(0.7), radius: 10)
+        }
     }
     private var amount: String {
         if outcome.skinKey != nil { return T("NEW SKIN", "شكل جديد") }
+        if outcome.chest { return T("CHEST", "صندوق") }
         if outcome.sparks > 0 { return "+\(outcome.sparks.grouped)" }
         return "+\(outcome.xp) XP"
     }
