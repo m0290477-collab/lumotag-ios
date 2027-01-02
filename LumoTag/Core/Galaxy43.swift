@@ -138,7 +138,8 @@ enum World43: Int, CaseIterable, Codable, Identifiable {
     var boss: Boss43 { Boss43(rawValue: rawValue) ?? .etemen }
     /// Missions cleared (any stars) needed to open this galaxy: the previous galaxy's boss must be beaten.
     var unlockRule: String {
-        rawValue == 0 ? T("Open", "مفتوحة") : T("Beat \(World43(rawValue: rawValue - 1)!.boss.title)", "اغلب \(World43(rawValue: rawValue - 1)!.boss.title)")
+        guard let prev = World43(rawValue: rawValue - 1) else { return T("Open", "مفتوحة") }
+        return T("Beat \(prev.boss.title)", "اغلب \(prev.boss.title)")
     }
 }
 
@@ -283,7 +284,8 @@ enum Boss43: Int, CaseIterable, Codable, Identifiable {
     /// Health of each weak point per phase (phase 1: two side points, phase 2: the same points rebuilt and harder,
     /// phase 3: the exposed core).
     func phaseHP(_ phase: Int) -> Int {
-        let base = [1_200, 1_500, 1_800, 2_100, 2_500][rawValue]
+        // b47 (Grok equations 2027-01-02): weak-point HP x1.35
+        let base = [1_620, 2_025, 2_430, 2_835, 3_375][rawValue]
         switch phase {
         case 1: return base
         case 2: return base * 14 / 10
@@ -293,8 +295,10 @@ enum Boss43: Int, CaseIterable, Codable, Identifiable {
     /// Weak points open in a phase ("wp0", "wp1" on phases 1-2, the core "wp2" on phase 3).
     static func weakPoints(_ phase: Int) -> [String] { phase >= 3 ? ["wp2"] : ["wp0", "wp1"] }
     /// Seconds between the boss's volleys per phase.
-    func volleyEvery(_ phase: Int) -> Double { max(0.55, [2.0, 1.8, 1.6, 1.4, 1.2][rawValue] - Double(phase - 1) * 0.35) }
-    var reward: Int { [1_500, 2_200, 3_000, 4_000, 6_000][rawValue] }
+    /// b47: phases 2 and 3 fire a little faster (0.42 s per phase, was 0.35).
+    func volleyEvery(_ phase: Int) -> Double { max(0.5, [2.0, 1.8, 1.6, 1.4, 1.2][rawValue] - Double(phase - 1) * 0.42) }
+    /// b47 (Grok equations): was 1,500 / 2,200 / 3,000 / 4,000 / 6,000.
+    var reward: Int { [700, 1_000, 1_350, 1_800, 2_500][rawValue] }
     var scale: Float { self == .etemen ? 1.7 : 1.0 }
     var distance: Float { self == .etemen ? 46 : 40 }
 }
@@ -325,29 +329,30 @@ enum Ship43: String, CaseIterable, Codable, Identifiable {
         }
     }
     var model: String { self == .shedu ? "ship42" : "ship43_" + rawValue }
-    var hull: Int { [100, 150, 90, 110, 100, 160][Self.allCases.firstIndex(of: self)!] }
-    var shield: Int { [50, 60, 40, 50, 90, 80][Self.allCases.firstIndex(of: self)!] }
+    private var idx: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    var hull: Int { [100, 150, 90, 110, 100, 160][idx] }
+    var shield: Int { [50, 60, 40, 50, 90, 80][idx] }
     /// Fire-rate multiplier (lower = faster).
-    var rate: Double { [1.0, 1.1, 0.95, 0.8, 1.0, 0.85][Self.allCases.firstIndex(of: self)!] }
+    var rate: Double { [1.0, 1.1, 0.95, 0.8, 1.0, 0.85][idx] }
     /// Damage multiplier.
-    var power: Double { [1.0, 1.25, 0.95, 1.05, 1.0, 1.35][Self.allCases.firstIndex(of: self)!] }
+    var power: Double { [1.0, 1.25, 0.95, 1.05, 1.0, 1.35][idx] }
     /// Aim speed multiplier.
-    var agility: Double { [1.0, 0.85, 1.35, 1.1, 1.0, 0.95][Self.allCases.firstIndex(of: self)!] }
+    var agility: Double { [1.0, 0.85, 1.35, 1.1, 1.0, 0.95][idx] }
     /// Gravity Pulse charge speed.
-    var pulseGain: Double { [1.0, 0.9, 1.0, 1.0, 1.4, 1.1][Self.allCases.firstIndex(of: self)!] }
+    var pulseGain: Double { [1.0, 0.9, 1.0, 1.0, 1.4, 1.1][idx] }
     /// Credits price (0 = owned from the start; Marduk also needs player level 20).
-    var price: Int { [0, 6_000, 9_000, 14_000, 20_000, 32_000][Self.allCases.firstIndex(of: self)!] }
+    var price: Int { [0, 6_000, 9_000, 14_000, 20_000, 32_000][idx] }
     var level: Int { self == .marduk ? 20 : 1 }
-    var hullHex: UInt32 { [0x8C949E, 0x5A6470, 0xB8BEC6, 0xB8923A, 0x2A5A66, 0x2A2E36][Self.allCases.firstIndex(of: self)!] }
-    var trimHex: UInt32 { [0xC9A040, 0xC9A040, 0xC9A040, 0x1E3C8C, 0xC9A040, 0x8A1A16][Self.allCases.firstIndex(of: self)!] }
-    var glowHex: UInt32 { [0x6FD3FF, 0xFFB43C, 0x45E6D6, 0x4FB8FF, 0x5BFF9A, 0xC9A0FF][Self.allCases.firstIndex(of: self)!] }
+    var hullHex: UInt32 { [0x8C949E, 0x5A6470, 0xB8BEC6, 0xB8923A, 0x2A5A66, 0x2A2E36][idx] }
+    var trimHex: UInt32 { [0xC9A040, 0xC9A040, 0xC9A040, 0x1E3C8C, 0xC9A040, 0x8A1A16][idx] }
+    var glowHex: UInt32 { [0x6FD3FF, 0xFFB43C, 0x45E6D6, 0x4FB8FF, 0x5BFF9A, 0xC9A0FF][idx] }
     var portrait: String { "ship43p_" + rawValue }
     /// Skins: hull colour variations (index 0 = factory).
     static let skins: [(en: String, ar: String, hull: UInt32?, glow: UInt32?, price: Int)] = [
         ("Factory", "المصنع", nil, nil, 0),
         ("Lapis", "اللازورد", 0x1E3C8C, 0xFFD45A, 2_500),
         ("Obsidian", "السبج", 0x15171B, 0xC04BFF, 2_500),
-        ("Gold of Ur", "ذهب أور", 0xC9A040, 0x4FB8FF, 5_000),
+        ("Gold of Ur", "ذهب أور", 0xC9A040, 0x4FB8FF, 7_500),   // b47: rare look +50 %
     ]
 }
 
@@ -418,7 +423,8 @@ enum ShipWeapon43: String, CaseIterable, Codable, Identifiable {
     /// Damage at an upgrade level (1...5): +15 % per level.
     func damage(level: Int) -> Int { Int((Double(damage) * (1 + 0.15 * Double(max(1, min(5, level)) - 1))).rounded()) }
     /// Price of the next level (credits).
-    static func upgradePrice(_ next: Int) -> Int { [0, 0, 1_500, 3_500, 7_000, 12_000][max(0, min(5, next))] }
+    /// b47 sinks (Grok: levels 3-5 +40-70 %): was 1,500 / 3,500 / 7,000 / 12,000.
+    static func upgradePrice(_ next: Int) -> Int { [0, 0, 1_500, 4_900, 10_500, 20_400][max(0, min(5, next))] }
     /// Level 1 of the beam and the missiles must be bought first.
     var unlockPrice: Int { self == .plasma ? 0 : (self == .beam ? 3_000 : 5_000) }
 }
@@ -450,7 +456,8 @@ enum Upgrade43: String, CaseIterable, Codable, Identifiable {
         case .engine: return "flame"
         }
     }
-    static func price(_ next: Int) -> Int { [0, 0, 1_200, 2_800, 5_500, 9_500][max(0, min(5, next))] }
+    /// b47 sinks: was 1,200 / 2,800 / 5,500 / 9,500.
+    static func price(_ next: Int) -> Int { [0, 0, 1_200, 3_900, 8_300, 16_200][max(0, min(5, next))] }
 }
 
 // MARK: missions (30)
@@ -489,7 +496,8 @@ struct Mission43: Identifiable, Equatable {
         case .boss: return 3
         }
     }
-    var reward: Int { isBoss ? world.boss.reward : 400 + world.rawValue * 250 + index * 60 }
+    /// b47 (Grok equations): 160 + world x 90 + index x 35 (was 400 + world x 250 + index x 60).
+    var reward: Int { isBoss ? world.boss.reward : 160 + world.rawValue * 90 + index * 35 }
     /// Stars: 1 = cleared, 2 = health >= 50 % left, 3 = health >= 80 % left.
     static func stars(cleared: Bool, healthLeft: Double) -> Int {
         guard cleared else { return 0 }
@@ -524,27 +532,28 @@ struct Achievement43: Identifiable, Equatable {
     let symbol: String
     let reward: Int
     var title: String { T(en, ar) }
+    /// b47 (Grok equations): every reward is ~45 % of build 46.
     static let all: [Achievement43] = [
-        .init(id: "g.first", en: "First flight", ar: "أول طيران", symbol: "airplane", reward: 200),
-        .init(id: "g.k100", en: "100 kills", ar: "١٠٠ تدمير", symbol: "scope", reward: 400),
-        .init(id: "g.k1000", en: "1,000 kills", ar: "١٬٠٠٠ تدمير", symbol: "target", reward: 1_500),
-        .init(id: "g.pulse5", en: "Pulse five at once", ar: "نبضة تطيّح خمسة سوا", symbol: "hurricane", reward: 600),
-        .init(id: "g.wave10", en: "Survival wave 10", ar: "موجة ١٠ بالصمود", symbol: "shield.lefthalf.filled", reward: 800),
-        .init(id: "g.wave20", en: "Survival wave 20", ar: "موجة ٢٠ بالصمود", symbol: "shield.fill", reward: 2_000),
-        .init(id: "g.m6", en: "Tigris cleared", ar: "خلّصت دجلة", symbol: "1.circle.fill", reward: 800),
-        .init(id: "g.m12", en: "Ishtar cleared", ar: "خلّصت عشتار", symbol: "2.circle.fill", reward: 1_000),
-        .init(id: "g.m18", en: "Etemen cleared", ar: "خلّصت إيتيمين", symbol: "3.circle.fill", reward: 1_200),
-        .init(id: "g.m24", en: "Marduk cleared", ar: "خلّصت مردوخ", symbol: "4.circle.fill", reward: 1_500),
-        .init(id: "g.m30", en: "All 30 missions", ar: "كل الـ٣٠ مهمة", symbol: "star.circle.fill", reward: 3_000),
-        .init(id: "g.stars90", en: "90 stars", ar: "٩٠ نجمة", symbol: "sparkles", reward: 5_000),
-        .init(id: "g.boss1", en: "First boss down", ar: "أول زعيم طاح", symbol: "crown", reward: 600),
-        .init(id: "g.boss5", en: "All 5 bosses", ar: "الزعماء الخمسة", symbol: "crown.fill", reward: 4_000),
-        .init(id: "g.nodmg", en: "Boss without a scratch", ar: "زعيم بدون خدش", symbol: "heart.fill", reward: 2_500),
-        .init(id: "g.e10k", en: "Endless 10,000", ar: "لانهائي ١٠٬٠٠٠", symbol: "infinity", reward: 800),
-        .init(id: "g.e50k", en: "Endless 50,000", ar: "لانهائي ٥٠٬٠٠٠", symbol: "infinity.circle.fill", reward: 2_500),
-        .init(id: "g.ships3", en: "Three ships", ar: "ثلاث سفن", symbol: "airplane.circle", reward: 800),
-        .init(id: "g.ships6", en: "The full hangar", ar: "الحظيرة كاملة", symbol: "airplane.circle.fill", reward: 3_000),
-        .init(id: "g.max", en: "A weapon at level 5", ar: "سلاح بمستوى ٥", symbol: "bolt.fill", reward: 1_200),
+        .init(id: "g.first", en: "First flight", ar: "أول طيران", symbol: "airplane", reward: 100),
+        .init(id: "g.k100", en: "100 kills", ar: "١٠٠ تدمير", symbol: "scope", reward: 180),
+        .init(id: "g.k1000", en: "1,000 kills", ar: "١٬٠٠٠ تدمير", symbol: "target", reward: 700),
+        .init(id: "g.pulse5", en: "Pulse five at once", ar: "نبضة تطيّح خمسة سوا", symbol: "hurricane", reward: 270),
+        .init(id: "g.wave10", en: "Survival wave 10", ar: "موجة ١٠ بالصمود", symbol: "shield.lefthalf.filled", reward: 360),
+        .init(id: "g.wave20", en: "Survival wave 20", ar: "موجة ٢٠ بالصمود", symbol: "shield.fill", reward: 900),
+        .init(id: "g.m6", en: "Tigris cleared", ar: "خلّصت دجلة", symbol: "1.circle.fill", reward: 360),
+        .init(id: "g.m12", en: "Ishtar cleared", ar: "خلّصت عشتار", symbol: "2.circle.fill", reward: 450),
+        .init(id: "g.m18", en: "Etemen cleared", ar: "خلّصت إيتيمين", symbol: "3.circle.fill", reward: 540),
+        .init(id: "g.m24", en: "Marduk cleared", ar: "خلّصت مردوخ", symbol: "4.circle.fill", reward: 680),
+        .init(id: "g.m30", en: "All 30 missions", ar: "كل الـ٣٠ مهمة", symbol: "star.circle.fill", reward: 1_400),
+        .init(id: "g.stars90", en: "90 stars", ar: "٩٠ نجمة", symbol: "sparkles", reward: 2_200),
+        .init(id: "g.boss1", en: "First boss down", ar: "أول زعيم طاح", symbol: "crown", reward: 270),
+        .init(id: "g.boss5", en: "All 5 bosses", ar: "الزعماء الخمسة", symbol: "crown.fill", reward: 1_800),
+        .init(id: "g.nodmg", en: "Boss without a scratch", ar: "زعيم بدون خدش", symbol: "heart.fill", reward: 1_100),
+        .init(id: "g.e10k", en: "Endless 10,000", ar: "لانهائي ١٠٬٠٠٠", symbol: "infinity", reward: 360),
+        .init(id: "g.e50k", en: "Endless 50,000", ar: "لانهائي ٥٠٬٠٠٠", symbol: "infinity.circle.fill", reward: 1_100),
+        .init(id: "g.ships3", en: "Three ships", ar: "ثلاث سفن", symbol: "airplane.circle", reward: 360),
+        .init(id: "g.ships6", en: "The full hangar", ar: "الحظيرة كاملة", symbol: "airplane.circle.fill", reward: 1_400),
+        .init(id: "g.max", en: "A weapon at level 5", ar: "سلاح بمستوى ٥", symbol: "bolt.fill", reward: 540),
     ]
 }
 
@@ -693,7 +702,7 @@ struct GalaxyConfig43: Equatable {
         var mission: Mission43?
         if mode == .mission {
             mission = Mission43.all.first { x.unlocked($0) && !x.cleared($0) } ?? Mission43.all[0]
-            world = mission!.world
+            world = mission?.world ?? .tigris
         }
         if mode == .boss {
             let b = Boss43.allCases.last { x.unlocked($0) } ?? .etemen
@@ -748,7 +757,7 @@ enum GameDifficulty: String, CaseIterable, Identifiable {
     var startHP: Double { [1.6, 1.3, 1.0][index] }
     /// Camera Play: damage the player takes (x).
     var arIncoming: Double { [0.55, 0.75, 1.0][index] }
-    private var index: Int { GameDifficulty.allCases.firstIndex(of: self)! }
+    private var index: Int { GameDifficulty.allCases.firstIndex(of: self) ?? 1 }
 }
 
 final class GalaxyLogic43 {
@@ -820,7 +829,7 @@ final class GalaxyLogic43 {
         }
     }
     /// Damage after difficulty and ramp (what a hit really costs).
-    func incoming(_ n: Int) -> Int { max(1, Int((Double(n) * difficulty.incoming * (0.55 + 0.45 * ramp)).rounded())) }
+    func incoming(_ n: Int) -> Int { max(1, Int((Double(n) * difficulty.incoming * Self.foeDamageK * (0.55 + 0.45 * ramp)).rounded())) }
     /// Multiplier on an enemy's time between shots.
     var fireGapScale: Double { difficulty.fireGap * (1.5 - 0.5 * ramp) }
     /// Metres an enemy shot misses by at most (aimed at a random point this far around you).
@@ -870,7 +879,10 @@ final class GalaxyLogic43 {
         if cfg.mode == .survival { t *= 1 + Double(wave - 1) * 0.06 }
         return t
     }
-    func hp(_ f: Foe43) -> Int { max(1, Int((Double(f.hp) * toughness * difficulty.foeHP).rounded())) }
+    /// b47 (Grok equations): enemies live 30 % longer and hit 20 % harder than build 46.
+    static let foeHPk = 1.30
+    static let foeDamageK = 1.20
+    func hp(_ f: Foe43) -> Int { max(1, Int((Double(f.hp) * toughness * difficulty.foeHP * Self.foeHPk).rounded())) }
     func waveSize(_ w: Int) -> Int { 6 + w * 2 }
     /// Survival: every 5th wave brings an elite Bulwark escort.
     var eliteWave: Bool { cfg.mode == .survival && wave % 5 == 0 }
@@ -1061,16 +1073,19 @@ final class GalaxyLogic43 {
     /// Build 46 (audit M2): set before the reward is read when this mission / boss was already cleared with as many
     /// stars (full reward only on the first clear or a star upgrade, then a fifth).
     var repeatClear = false
+    /// Build 47 (Grok anti-farm): set before the reward is read from how many Galaxy runs already paid credits today
+    /// (1-5 x1.0, 6-10 x0.6, then x0.3). Applies to the whole run's credits; achievements and daily tasks are not cut.
+    var dailyMult = 1.0
     /// Credits earned: score share + mission / boss reward on a win (scaled by difficulty: Easy 0.6, Normal 1, Hard 1.4).
     var credits: Int {
         guard !quit else { return 0 }
-        var c = min(score / 20, 1_500)
+        var c = Double(min(score / 20, 1_500))
         if victory {
             let k = difficulty.creditK * (repeatClear ? 0.2 : 1)
-            if let m = cfg.mission { c += Int((Double(m.reward) * k).rounded()) }
-            else if let b = cfg.boss { c += Int((Double(b.reward) * k).rounded()) }
+            if let m = cfg.mission { c += (Double(m.reward) * k).rounded() }
+            else if let b = cfg.boss { c += (Double(b.reward) * k).rounded() }
         }
-        return c
+        return Int((c * max(0, min(1, dailyMult))).rounded())
     }
     func result() -> MatchResult {
         let acc = shots == 0 ? 0 : hits * 100 / shots
@@ -1098,6 +1113,7 @@ extension Extras43 {
     mutating func apply(_ l: GalaxyLogic43, now: Date = TrustedClock.now()) -> [Achievement43] {
         rollDaily(now)
         credits += l.credits
+        if !l.quit { daily[Self.paidKey, default: 0] += 1 }
         kills += l.kills
         pulses += l.pulsesUsed
         if l.cfg.mode == .survival { bestWave = max(bestWave, l.wave) }
@@ -1131,6 +1147,40 @@ extension Extras43 {
         give("g.ships3", ships.count >= 3); give("g.ships6", ships.count >= 6)
         give("g.max", weapons.values.contains { $0 >= 5 })
         return got
+    }
+
+    /// b47: Galaxy runs that paid credits today (UTC day of `daily`).
+    static let paidKey = "paidRuns"
+    /// Grok equation 6: x1.0 for the first 5 runs of the day, x0.6 for runs 6-10, x0.3 after.
+    static func galaxyRewardMultiplier(runsToday: Int) -> Double {
+        if runsToday <= 5 { return 1.0 }
+        if runsToday <= 10 { return 0.6 }
+        return 0.3
+    }
+    /// The multiplier the NEXT finished run gets (it counts as run n+1 of today).
+    func nextRunMultiplier(_ now: Date = TrustedClock.now()) -> Double {
+        var t = self; t.rollDaily(now)
+        return Self.galaxyRewardMultiplier(runsToday: (t.daily[Self.paidKey] ?? 0) + 1)
+    }
+    /// b47 sink (Grok 7): replaying a mission already cleared costs 40-80 credits (by galaxy), a boss already beaten
+    /// 100-200. First tries and retries of an uncleared mission / boss stay free, as do Survival and Endless.
+    static func replayPrice(mission m: Mission43) -> Int { m.isBoss ? replayPrice(boss: m.world.boss) : 40 + m.world.rawValue * 10 }
+    static func replayPrice(boss b: Boss43) -> Int { 100 + b.rawValue * 25 }
+    func replayCost(_ c: GalaxyConfig43) -> Int {
+        if let m = c.mission {
+            if m.isBoss { return bosses.contains(m.world.boss.rawValue) ? Self.replayPrice(boss: m.world.boss) : 0 }
+            return cleared(m) ? Self.replayPrice(mission: m) : 0
+        }
+        if let b = c.boss, c.mode == .boss { return bosses.contains(b.rawValue) ? Self.replayPrice(boss: b) : 0 }
+        return 0
+    }
+    /// Takes the replay price (nil = paid or free).
+    mutating func payReplay(_ c: GalaxyConfig43) -> BuyError? {
+        let cost = replayCost(c)
+        guard cost > 0 else { return nil }
+        if credits < cost { return .credits(cost - credits) }
+        credits -= cost
+        return nil
     }
 
     enum BuyError: Error, Equatable { case credits(Int), level(Int), owned }

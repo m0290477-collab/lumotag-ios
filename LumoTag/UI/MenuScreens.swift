@@ -212,13 +212,23 @@ struct HomeView: View {
                         VStack(alignment: .trailing, spacing: 6) {
                             // build 41 (owner IMG_0370): the Season card sits right above PLAY; the weekly mode moves into PLAY's caption
                             SeasonCard41(profile: p) { app.go(.season) }
-                            VStack(spacing: 2) {
-                                AmberButton(title: T("PLAY", "العب"), height: 58, minWidth: 214) { app.go(.modes) }
-                                    .accessibilityIdentifier("home.play")
-                                Text(T("WEEKLY: ", "الأسبوعي: ") + WeeklyMode40.current().title)
+                            // b47 (owner 01:37 / 02:23): playing with friends in the same room is the headline, first on
+                            // Home; PLAY (solo camera modes + Galaxy) sits beside it
+                            VStack(alignment: .trailing, spacing: 2) {
+                                HStack(spacing: 8) {
+                                    GlassButton(title: T("PLAY", "العب"), tint: Theme.steel, height: 58, icon: "play.fill") { app.go(.modes) }
+                                        .frame(width: compact ? 104 : 130)
+                                        .accessibilityIdentifier("home.play")
+                                    AmberButton(title: T("FRIENDS", "الأصدقاء"), height: 58, minWidth: compact ? 176 : 214) {
+                                        app.partyMode = .ffa; app.go(.lobby)
+                                    }
+                                    .accessibilityIdentifier("home.friends")
+                                }
+                                .environment(\.layoutDirection, .leftToRight)
+                                Text(T("SAME ROOM · 2-8 PHONES · NO INTERNET", "نفس الغرفة · ٢-٨ أجهزة · بدون إنترنت"))
                                     .font(Theme.label(9.5, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
-                                    .frame(maxWidth: 214)
-                                    .padding(.bottom, Device41.pad ? 8 : 0)   // b43: iPad weekly line off the bottom edge
+                                    .frame(maxWidth: compact ? 288 : 352, alignment: .trailing)
+                                    .padding(.bottom, Device41.pad ? 8 : 0)   // b43: iPad line off the bottom edge
                             }
                         }
                     }
@@ -341,7 +351,7 @@ struct ModesView: View {
                         let w = min(h * 0.74, (g.size.width - 60) / 2.6)
                         HStack(spacing: 18) {
                             ModeCard40(art: "mode41_g_camera", title: T("CAMERA PLAY", "لعب الكاميرا"),
-                                       line: Device41.worldTracking ? T("Your room is the arena · 13 AR modes", "غرفتك هي الساحة · ١٣ طور AR")
+                                       line: Device41.worldTracking ? T("Your room is the arena · 13 camera modes", "غرفتك هي الساحة · ١٣ طور كاميرا")
                                                                     : T("Needs an iPhone / iPad with ARKit world tracking", "يحتاج آيفون / آيباد يدعم ARKit"),
                                        tint: Color(hex: 0xFFB43C), badge: nil, selected: false, width: w, height: h)
                                 .opacity(Device41.worldTracking ? 1 : 0.5)

@@ -381,6 +381,11 @@ struct Galaxy43Hub: View {
                     Image(systemName: open ? "seal.fill" : "lock.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(open ? G43.gold : Theme.dim)
                     // b46 (audit M2): the reward this run would really pay (difficulty; a fifth once cleared)
                     Text(open ? "+\(Int((Double(m.reward) * GameDifficulty.current.creditK * (st > 0 ? 0.2 : 1)).rounded()).grouped)" : T("LOCKED", "مقفولة")).font(Theme.label(10, .bold)).foregroundStyle(Theme.dim)
+                    // b47: replaying a cleared mission has a small price
+                    if open && st > 0 {
+                        Spacer(minLength: 2)
+                        Text(T("Replay \(Extras43.replayPrice(mission: m))", "إعادة \(Extras43.replayPrice(mission: m))")).font(Theme.label(9, .heavy)).foregroundStyle(G43.gold.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.7)
+                    }
                 }
             }
             .padding(8)
@@ -393,9 +398,7 @@ struct Galaxy43Hub: View {
     }
 
     private func launch(_ c: GalaxyConfig43) {
-        app.galaxyConfig = c
-        app.galaxyRun += 1
-        app.go(.match(c.mode.gameMode))
+        if let msg = app.startGalaxy(c, store: store) { say(msg) }
     }
 }
 
@@ -930,6 +933,7 @@ struct Galaxy43PlayView: View {
         result = r
         stars = l.stars
         l.repeatClear = store.profile.x43.isRepeat(l)
+        l.dailyMult = store.profile.x43.nextRunMultiplier()
         earned = l.credits
         app.lastSparksBefore = store.profile.sparks
         let rec = store.record(r, difficulty: l.difficulty)
@@ -987,15 +991,11 @@ struct Galaxy43PlayView: View {
                     GlassButton(title: T("Upgrade", "طوّر"), tint: G43.gold, height: 40) { app.galaxyConfig = nil; app.galaxyPage = .upgrades; app.go(.galaxy) }.frame(width: 120)
                     if let n = nextMission, win {
                         AmberButton(title: T("NEXT", "التالي"), height: 40, minWidth: 150) {
-                            app.galaxyConfig = GalaxyConfig43.make(.mission, world: n.world, mission: n, x: store.profile.x43, level: store.profile.level)
-                            app.galaxyRun += 1
-                            app.go(.match(.trial))
+                            if let msg = app.startGalaxy(GalaxyConfig43.make(.mission, world: n.world, mission: n, x: store.profile.x43, level: store.profile.level), store: store) { app.say(msg) }
                         }
                     } else {
                         AmberButton(title: T("RETRY", "إعادة"), height: 40, minWidth: 150) {
-                            app.galaxyConfig = GalaxyConfig43.make(config.mode, world: config.world, mission: config.mission, boss: config.boss, x: store.profile.x43, level: store.profile.level)
-                            app.galaxyRun += 1
-                            app.go(.match(config.mode.gameMode))
+                            if let msg = app.startGalaxy(GalaxyConfig43.make(config.mode, world: config.world, mission: config.mission, boss: config.boss, x: store.profile.x43, level: store.profile.level), store: store) { app.say(msg) }
                         }
                         .accessibilityIdentifier("galaxy43.continue")
                     }
@@ -1050,15 +1050,11 @@ struct Galaxy43PlayView: View {
                     HStack(spacing: 8) {
                         GlassButton(title: T("Menu", "القائمة"), tint: Theme.steel, height: 40) { app.galaxyConfig = nil; app.go(.galaxy) }.frame(width: 120)
                         GlassButton(title: T("Retry", "إعادة"), tint: G43.cyan, height: 40) {
-                            app.galaxyConfig = GalaxyConfig43.make(config.mode, world: config.world, mission: config.mission, boss: config.boss, x: store.profile.x43, level: store.profile.level)
-                            app.galaxyRun += 1
-                            app.go(.match(config.mode.gameMode))
+                            if let msg = app.startGalaxy(GalaxyConfig43.make(config.mode, world: config.world, mission: config.mission, boss: config.boss, x: store.profile.x43, level: store.profile.level), store: store) { app.say(msg) }
                         }.frame(width: 120)
                         if let n = nextMission {
                             AmberButton(title: T("NEXT MISSION", "المهمة الجاية"), height: 40, minWidth: 170) {
-                                app.galaxyConfig = GalaxyConfig43.make(.mission, world: n.world, mission: n, x: store.profile.x43, level: store.profile.level)
-                                app.galaxyRun += 1
-                                app.go(.match(.trial))
+                                if let msg = app.startGalaxy(GalaxyConfig43.make(.mission, world: n.world, mission: n, x: store.profile.x43, level: store.profile.level), store: store) { app.say(msg) }
                             }
                         }
                     }
@@ -1429,5 +1425,28 @@ struct DifficultyPicker44: View {
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("galaxy.difficulty")
+    }
+}
+
+
+// MARK: - b47: one way into a Galaxy run (replay price of a cleared mission / beaten boss)
+
+extension AppModel {
+    /// Starts a Galaxy run; returns a message instead when a replay costs more credits than the player has.
+    @discardableResult
+    func startGalaxy(_ c: GalaxyConfig43, store: ProfileStore) -> String? {
+        let cost = store.profile.x43.replayCost(c)
+        if cost > 0 {
+            var err: Extras43.BuyError?
+            store.update { err = $0.x43.payReplay(c) }
+            if case .credits(let n)? = err {
+                return T("Replaying a cleared mission costs \(cost) credits. You need \(n) more: Survival and Endless pay credits.",
+                         "إعادة مهمة مخلّصة تكلف \(cost) رصيد. ينقصك \(n): الصمود واللانهائي يعطون رصيد.")
+            }
+        }
+        galaxyConfig = c
+        galaxyRun += 1
+        go(.match(c.mode.gameMode))
+        return nil
     }
 }

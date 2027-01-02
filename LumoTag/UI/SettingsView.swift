@@ -274,7 +274,7 @@ extension SettingsView {
         let info = Bundle.main.infoDictionary ?? [:]
         let v: String = (info["CFBundleShortVersionString"] as? String) ?? "1.0"
         let b: String = (info["CFBundleVersion"] as? String) ?? ""
-        let head: String = "Babylon AR · " + T("version", "الإصدار") + " \(v) (\(b))"
+        let head: String = "Babylon · " + T("version", "الإصدار") + " \(v) (\(b))"
         let credit: String = T("First-person arms: \"fps arms (rigged)\" by para (OpenGameArt, CC0), posed and skinned for Babylon. Glove textures: ambientCG (CC0). Weapons, drones, sounds and everything else made for Babylon.",
                                "الأيادي: \"fps arms (rigged)\" من para (OpenGameArt، CC0) مركّبة ومحرّكة لبابل. خامات القفازات: ambientCG (CC0). الأسلحة والدرونات والأصوات وكل الباقي مصنوع لبابل.")
         return head + "\n" + credit
@@ -373,13 +373,17 @@ struct AccountSettings: View {
             SSection(T("Sparks history", "سجل الشرارات")) {
                 SparkHistoryView()
             }
+            // b47 (security review): compiled in only when CI runs with tools=yes (TestFlight-only binaries), and even
+            // then shown only on an Apple sandbox receipt (TestFlight / Xcode), never on an App Store install.
             #if TESTFLIGHT_TOOLS
+            if Shop.sandboxBuild {
             SSection(T("Tester tools (TestFlight only)", "أدوات الاختبار (TestFlight فقط)")) {
                 // build 38 (owner 12:10 PST: Sparks appeared without buying): no free Sparks / unlock buttons any more
                 ButtonRow(title: T("Reset test balance & items", "صفّر رصيد وأغراض الاختبار"), icon: "arrow.counterclockwise", destructive: true) { confirmTestReset = true }
                 ButtonRow(title: T("Reset daily spin", "صفّر العجلة"), icon: "dial.medium") { store.update { $0.lastSpinDay = nil } }
                 ButtonRow(title: "+300 LP", icon: "trophy") { store.update { $0.league.lp += 300 } }
                 ButtonRow(title: T("Replay first launch", "أعد أول تشغيل"), icon: "arrow.uturn.backward") { store.update { $0.onboarded = false; $0.safetyOK = false; $0.birthYear = nil } }
+            }
             }
             #endif
         }
@@ -434,7 +438,7 @@ enum Reminder {
             guard ok else { return }
             let content = UNMutableNotificationContent()
             content.title = T("Your daily spin is ready", "لفّتك اليومية جاهزة")
-            content.body = T("Spin the wheel in Babylon AR for free Sparks.", "لف العجلة ببابل واحصل شرارات مجاناً.")
+            content.body = T("Spin the wheel in Babylon for free Sparks.", "لف العجلة ببابل واحصل شرارات مجاناً.")
             var dc = DateComponents()
             dc.hour = 20
             let req = UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: true))
@@ -599,8 +603,8 @@ struct DeleteAccountView: View {
                     Text(T("This deletes your Babylon account: level, XP, Sparks, every item, weapons, records, season, badges, your photo, the save on this phone and the copy in your iCloud. Sparks and items bought are lost and cannot be restored. It cannot be undone.",
                            "هذا يحذف حسابك ببابل: المستوى والخبرة والشرارات وكل الأغراض والأسلحة والأرقام والموسم والأوسمة وصورتك، والحفظ على جهازك والنسخة بـ iCloud. الشرارات والأغراض المشتراة تروح وما ترجع. وما ينفع تتراجع."))
                         .font(Theme.label(14)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
-                    Text(T("Sign in with Apple: to also remove the app's link to your Apple ID, open Settings > your name > Sign-In & Security > Sign in with Apple > Babylon AR > Stop Using.",
-                           "تسجيل الدخول عبر Apple: حتى تشيل ربط اللعبة بـ Apple ID، افتح الإعدادات > اسمك > تسجيل الدخول والأمان > تسجيل الدخول عبر Apple > Babylon AR > إيقاف الاستخدام."))
+                    Text(T("Sign in with Apple: to also remove the app's link to your Apple ID, open Settings > your name > Sign-In & Security > Sign in with Apple > Babylon > Stop Using.",
+                           "تسجيل الدخول عبر Apple: حتى تشيل ربط اللعبة بـ Apple ID، افتح الإعدادات > اسمك > تسجيل الدخول والأمان > تسجيل الدخول عبر Apple > Babylon > إيقاف الاستخدام."))
                         .font(Theme.label(12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     Text(T("Type DELETE to continue", "اكتب DELETE حتى تكمل")).font(Theme.label(13, .bold)).foregroundStyle(Theme.amberHot)
                     TextField("DELETE", text: $typed).textInputAutocapitalization(.characters).autocorrectionDisabled()

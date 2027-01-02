@@ -12,7 +12,10 @@ enum Progression {
     /// XP needed to go from `level` to `level + 1` (level 1...499).
     static func need(_ level: Int) -> Int {
         let l = Double(max(1, min(maxLevel - 1, level)))
-        return Int((250 + 18 * pow(l, 1.5)).rounded())
+        // b47 (Grok equations 2027-01-02): the early curve is steeper (x1.7 to level 30, x1.35 to level 50)
+        let base = 250 + 18 * pow(l, 1.5)
+        let early: Double = l <= 30 ? 1.7 : (l <= 50 ? 1.35 : 1.0)
+        return Int((base * early).rounded())
     }
 
     /// Total XP from level 1 to the start of `level`.
@@ -59,9 +62,10 @@ enum Progression {
         if seconds < 30 { xp /= 3 } else if seconds < 60 { xp = xp * 8 / 10 }   // b44: short runs were cut to a fifth
         // b44 (owner: "+0 XP after 7 kills"): real play always pays something
         if kills > 0 || seconds >= 20 { xp = max(xp, 12 + min(kills, 40) * 3) }
-        return max(0, min(runXPCap, xp))
+        // b47 (Grok equations): 68 % of build 46, capped at 240
+        return max(0, min(runXPCap, Int(Double(xp) * 0.68)))
     }
-    static let runXPCap = 360
+    static let runXPCap = 240
     /// Build 46 (audit: median weapon in 1-2 weeks at 30 min a day): a run pays 0-15 Sparks (the daily curve of
     /// `dailyFactor` applies in `record`), a first win each UTC day adds `firstWinSparks`. Weapons cost 0.3x build 45.
     static func runSparks(score: Int, victory: Bool, quit: Bool) -> Int {

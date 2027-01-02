@@ -330,7 +330,7 @@ struct ShareCard40: View {
                 shareStat(T("Badges", "الأوسمة"), "\(Achievements40.unlocked(p).count)")
             }
             .padding(.horizontal, 10)
-            Text("Babylon AR · " + T("laser battles in your room", "معارك ليزر بغرفتك")).font(Theme.label(11, .semibold)).foregroundStyle(Theme.dim).padding(.horizontal, 10)
+            Text("Babylon · " + T("laser battles in your room", "معارك ليزر بغرفتك")).font(Theme.label(11, .semibold)).foregroundStyle(Theme.dim).padding(.horizontal, 10)
         }
         .padding(12)
         .frame(width: 420)

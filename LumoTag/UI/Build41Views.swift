@@ -212,7 +212,7 @@ struct ShareCard41: View {
                         Spacer()
                         Text("ID " + p.x.playerID).font(Theme.number(20)).foregroundStyle(Theme.dim)
                     }
-                    Text("Babylon AR · " + T("laser battles in your room and in space", "معارك ليزر بغرفتك وبالفضاء")).font(Theme.label(20, .semibold)).foregroundStyle(Theme.amberHot)
+                    Text("Babylon · " + T("laser battles in your room and in space", "معارك ليزر بغرفتك وبالفضاء")).font(Theme.label(20, .semibold)).foregroundStyle(Theme.amberHot)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -266,7 +266,7 @@ final class ShareItem41: NSObject, UIActivityItemSource {
 
     @MainActor static func present(_ p: Profile) {
         guard let img = ShareCard41.render(p) else { return }
-        let item = ShareItem41(image: img, title: p.name + " · Babylon AR")
+        let item = ShareItem41(image: img, title: p.name + " · Babylon")
         let vc = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let root = scenes.flatMap(\.windows).first(where: { $0.isKeyWindow })?.rootViewController else { return }

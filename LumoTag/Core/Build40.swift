@@ -335,7 +335,7 @@ enum Report40 {
         var c = URLComponents()
         c.scheme = "mailto"
         c.path = email
-        c.queryItems = [URLQueryItem(name: "subject", value: "Babylon AR report: player \(p.id)"),
+        c.queryItems = [URLQueryItem(name: "subject", value: "Babylon report: player \(p.id)"),
                         URLQueryItem(name: "body", value: "Player ID: \(p.id)\nName: \(p.name)\nReason: inappropriate photo or name\n")]
         if let u = c.url { UIApplication.shared.open(u) }
     }

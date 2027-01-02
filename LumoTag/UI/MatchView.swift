@@ -356,7 +356,7 @@ struct CameraDeniedView: View {
                 VStack(spacing: 14) {
                     Image(systemName: "camera.fill").font(.system(size: 38, weight: .semibold)).foregroundStyle(Theme.teal)
                     Text(T("Camera access is off", "الكاميرا مقفولة")).font(Theme.title(30)).foregroundStyle(Theme.text)
-                    Text(T("Babylon AR shows your room through the rear camera so drones can fly around you. Nothing is recorded or uploaded. Turn on Camera for Babylon AR in Settings to play.",
+                    Text(T("Babylon shows your room through the rear camera so drones can fly around you. Nothing is recorded or uploaded. Turn on Camera for Babylon in Settings to play.",
                            "بابل يعرض غرفتك من الكاميرا الخلفية حتى تطير الدرونات حولك. ما نسجل ولا نرفع أي شي. شغّل الكاميرا لبابل من الإعدادات حتى تلعب."))
                         .font(Theme.label(14)).foregroundStyle(Theme.dim).multilineTextAlignment(.center).frame(maxWidth: 460)
                     HStack(spacing: 12) {

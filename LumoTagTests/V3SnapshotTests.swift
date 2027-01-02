@@ -111,7 +111,7 @@ final class V3SnapshotTests: XCTestCase {
             p.x40.weaponMatches = ["storm": 21, "vex": 14, "lance": 6, "duals": 1]
             p.x40.modePlays = ["waves": 18, "timeAttack": 9, "bossRush": 4, "sniperDuel": 6, "zone": 5]
             p.x40.modeScores = ["waves": [900, 1_200, 1_650, 1_400, 2_100, 2_450, 1_980, 2_300], "timeAttack": [2_100, 3_400, 3_900]]
-            p.x40.roomCode = "4701"
+            p.x40.roomCode = "K7QM4T"
             p.history = [MatchRecord(mode: "waves", score: 2_450, kills: 22, accuracy: 86, wave: 7, victory: false, date: Date().timeIntervalSince1970 - 600, seconds: 312, won: true),
                          MatchRecord(mode: "sniperDuel", score: 1_500, kills: 15, accuracy: 74, wave: 3, victory: true, date: Date().timeIntervalSince1970 - 7_200, seconds: 141, won: true)]
         }

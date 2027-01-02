@@ -37,8 +37,11 @@ struct LMesh {
         var cell: [Float]?
         var core: [Float]?
         var parts: [PartHeader]
+        /// Build 47 packed form ("LMSQ"): per-part quantisation ranges.
+        var q: [QPart]?
     }
-    enum LoadError: Error { case missing, badMagic, truncated, badHeader }
+    private struct QPart: Decodable { var pmin: [Float]; var pmax: [Float]; var umin: [Float]; var umax: [Float]; var wide: Bool }
+    enum LoadError: Error { case missing, badMagic, truncated, badHeader, badPack }
 
     let id: String
     let kind: String
@@ -61,6 +64,7 @@ struct LMesh {
     }
 
     static func parse(_ data: Data) throws -> LMesh {
+        if data.count >= 16, data.prefix(4) == Data("LMSQ".utf8) { return try parsePacked(data) }
         guard data.count >= 12, data.prefix(4) == Data("LMSH".utf8) else { throw LoadError.badMagic }
         let bytes = [UInt8](data)
         func u32(_ at: Int) -> Int {
@@ -114,6 +118,14 @@ struct LMesh {
             parts.append(Part(name: p.name, material: p.material, positions: pos, normals: nrm, uvs: uv, indices: idx, pivot: v3(p.pivot, .zero)))
         }
         guard off == bytes.count else { throw LoadError.truncated }
+        return assemble(h, parts)
+    }
+
+    private static func assemble(_ h: Header, _ parts: [Part]) -> LMesh {
+        func v3(_ a: [Float]?, _ fallback: SIMD3<Float>) -> SIMD3<Float> {
+            guard let a, a.count == 3 else { return fallback }
+            return SIMD3<Float>(a[0], a[1], a[2])
+        }
         let mn = v3(h.bboxMin, .zero), mx = v3(h.bboxMax, .zero)
         var out = LMesh(id: h.id, kind: h.kind, bboxMin: mn, bboxMax: mx, muzzle: v3(h.muzzle, SIMD3<Float>(0, 0, mn.z)),
                         grip: v3(h.grip, .zero), parts: parts)
@@ -121,6 +133,86 @@ struct LMesh {
         if let g = h.cell, g.count == 3 { out.cell = SIMD3<Float>(g[0], g[1], g[2]) }
         if let g = h.core, g.count == 3 { out.core = SIMD3<Float>(g[0], g[1], g[2]) }
         return out
+    }
+
+    /// Build 47 (app size): "LMSQ" = the same model packed. Positions and UVs are 16-bit steps inside each part's
+    /// range (~0.01 mm on a suit), normals octahedral 2 x 16-bit (~0.03 degrees), indices 16-bit when they fit; every
+    /// stream is stored planar and delta-coded, then raw-deflated. Made by b47/pack47.py from the LMSH files.
+    static func parsePacked(_ data: Data) throws -> LMesh {
+        let bytes = [UInt8](data)
+        func u32(_ at: Int) -> Int {
+            Int(UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8 | UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24)
+        }
+        let jsonLen = u32(8), rawLen = u32(12)
+        guard bytes.count >= 16 + jsonLen else { throw LoadError.truncated }
+        guard let h = try? JSONDecoder().decode(Header.self, from: Data(bytes[16..<(16 + jsonLen)])), let q = h.q, q.count == h.parts.count
+        else { throw LoadError.badHeader }
+        let packed = Data(bytes[(16 + jsonLen)...])
+        guard let raw = try? (packed as NSData).decompressed(using: .zlib) as Data, raw.count == rawLen else { throw LoadError.badPack }
+        let rb = [UInt8](raw)
+        var off = 0
+        func stream16(_ n: Int) throws -> [UInt16] {
+            guard off + n * 2 <= rb.count else { throw LoadError.truncated }
+            var out = [UInt16](repeating: 0, count: n)
+            var acc: UInt16 = 0
+            for i in 0..<n {
+                let d = UInt16(rb[off + i * 2]) | UInt16(rb[off + i * 2 + 1]) << 8
+                acc = acc &+ d
+                out[i] = acc
+            }
+            off += n * 2
+            return out
+        }
+        func stream32(_ n: Int) throws -> [UInt32] {
+            guard off + n * 4 <= rb.count else { throw LoadError.truncated }
+            var out = [UInt32](repeating: 0, count: n)
+            var acc: UInt32 = 0
+            for i in 0..<n {
+                let o = off + i * 4
+                let d = UInt32(rb[o]) | UInt32(rb[o + 1]) << 8 | UInt32(rb[o + 2]) << 16 | UInt32(rb[o + 3]) << 24
+                acc = acc &+ d
+                out[i] = acc
+            }
+            off += n * 4
+            return out
+        }
+        var parts: [Part] = []
+        for (p, r) in zip(h.parts, q) {
+            guard r.pmin.count == 3, r.pmax.count == 3, r.umin.count == 2, r.umax.count == 2 else { throw LoadError.badHeader }
+            let n = p.vertexCount
+            let px = try stream16(n), py = try stream16(n), pz = try stream16(n)
+            let nx = try stream16(n), ny = try stream16(n)
+            let uu = try stream16(n), vv = try stream16(n)
+            let idx: [UInt32] = r.wide ? try stream32(p.indexCount) : try stream16(p.indexCount).map { UInt32($0) }
+            let pmin = SIMD3<Float>(r.pmin[0], r.pmin[1], r.pmin[2])
+            let pext = (SIMD3<Float>(r.pmax[0], r.pmax[1], r.pmax[2]) - pmin) / 65_535
+            let umin = SIMD2<Float>(r.umin[0], r.umin[1])
+            let uext = (SIMD2<Float>(r.umax[0], r.umax[1]) - umin) / 65_535
+            var pos = [SIMD3<Float>](), nrm = [SIMD3<Float>](), uv = [SIMD2<Float>]()
+            pos.reserveCapacity(n); nrm.reserveCapacity(n); uv.reserveCapacity(n)
+            for i in 0..<n {
+                pos.append(pmin + SIMD3<Float>(Float(px[i]), Float(py[i]), Float(pz[i])) * pext)
+                nrm.append(octDecode(Int16(bitPattern: nx[i]), Int16(bitPattern: ny[i])))
+                uv.append(umin + SIMD2<Float>(Float(uu[i]), Float(vv[i])) * uext)
+            }
+            guard idx.allSatisfy({ Int($0) < max(1, n) }) else { throw LoadError.badPack }
+            parts.append(Part(name: p.name, material: p.material, positions: pos, normals: nrm, uvs: uv, indices: idx,
+                              pivot: p.pivot.flatMap { $0.count == 3 ? SIMD3<Float>($0[0], $0[1], $0[2]) : nil } ?? .zero))
+        }
+        guard off == rb.count else { throw LoadError.truncated }
+        return assemble(h, parts)
+    }
+
+    /// Octahedral unit vector from two signed 16-bit values.
+    static func octDecode(_ a: Int16, _ b: Int16) -> SIMD3<Float> {
+        var x = max(-1, Float(a) / 32_767), y = max(-1, Float(b) / 32_767)
+        let z = 1 - abs(x) - abs(y)
+        let t = max(-z, 0)
+        x += x >= 0 ? -t : t
+        y += y >= 0 ? -t : t
+        let v = SIMD3<Float>(x, y, z)
+        let l = (v * v).sum().squareRoot()
+        return l > 1e-8 ? v / l : SIMD3<Float>(0, 0, 1)
     }
 }
 

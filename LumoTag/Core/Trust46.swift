@@ -163,28 +163,39 @@ final class KeychainSealBackend: SealBackend {
 
     func loadKey() -> Data? {
         if let c = cached { return c }
+        // b47 (security review): the key lives ONLY in the Keychain. A build-46 phone that had to keep it in
+        // UserDefaults moves it into the Keychain once (so its sealed save stays valid); the plain copy is always erased.
+        let legacy = UserDefaults.standard.data(forKey: Self.fallbackKey)
+        if legacy != nil { UserDefaults.standard.removeObject(forKey: Self.fallbackKey) }
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service,
                                 kSecAttrAccount as String: Self.keyAccount, kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
                                 kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: AnyObject?
         if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data, d.count == 32 { cached = d; return d }
-        if let d = UserDefaults.standard.data(forKey: Self.fallbackKey), d.count == 32 { cached = d; return d }
+        if let d = legacy, d.count == 32, addToKeychain(d) { cached = d; return d }
         return nil
     }
 
-    func storeKey(_ d: Data) {
-        cached = d
+    /// Writes the key to the Keychain (iCloud Keychain first, then this device only). Never to UserDefaults.
+    @discardableResult
+    private func addToKeychain(_ d: Data) -> Bool {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service,
                                    kSecAttrAccount as String: Self.keyAccount, kSecValueData as String: d]
         var sync = base
         sync[kSecAttrSynchronizable as String] = kCFBooleanTrue
         sync[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        if SecItemAdd(sync as CFDictionary, nil) == errSecSuccess { return }
+        if SecItemAdd(sync as CFDictionary, nil) == errSecSuccess { return true }
         var local = base
         local[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        if SecItemAdd(local as CFDictionary, nil) == errSecSuccess { return }
-        // no Keychain (very rare): keep working with a weaker key rather than losing the save
-        UserDefaults.standard.set(d, forKey: Self.fallbackKey)
+        return SecItemAdd(local as CFDictionary, nil) == errSecSuccess
+    }
+
+    func storeKey(_ d: Data) {
+        // b47: no UserDefaults fallback. If the Keychain refuses (very rare), the key stays in memory for this launch
+        // only: the save is still written, and next launch treats it as unsigned (non-strict, since the checkpoint
+        // also lives in the Keychain) instead of trusting a key anyone could read from the app's preferences.
+        cached = d
+        addToKeychain(d)
     }
 
     func checkpoint() -> Checkpoint46? {

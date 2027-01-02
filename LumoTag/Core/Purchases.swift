@@ -2,7 +2,8 @@ import Foundation
 import Security
 import StoreKit
 
-/// Sparks packs: the 10 consumable products in App Store Connect (no others). StoreKit 2 verifies every transaction on the
+/// Sparks packs: the 7 consumable products in App Store Connect (build 47, owner 2027-01-02: 7 packs, top $99.99;
+/// the $14.99, $199.99 and $299.99 packs were deleted). StoreKit 2 verifies every transaction on the
 /// phone; a Keychain ledger (same key as before) makes sure a transaction never pays out twice.
 enum SparkPacks {
     static let all: [(id: String, sparks: Int, usd: String)] = [
@@ -10,17 +11,14 @@ enum SparkPacks {
         ("com.irqus.lumotag.sparks.1200", 1_200, "$1.99"),
         ("com.irqus.lumotag.sparks.3000", 3_000, "$4.99"),
         ("com.irqus.lumotag.sparks.6500", 6_500, "$9.99"),
-        ("com.irqus.lumotag.sparks.10000", 10_000, "$14.99"),
         ("com.irqus.lumotag.sparks.14000", 14_000, "$19.99"),
         ("com.irqus.lumotag.sparks.37500", 37_500, "$49.99"),
         ("com.irqus.lumotag.sparks.80000", 80_000, "$99.99"),
-        ("com.irqus.lumotag.sparks.180000", 180_000, "$199.99"),
-        ("com.irqus.lumotag.sparks.300000", 300_000, "$299.99"),
     ]
     static var ids: [String] { all.map(\.id) }
     static func sparks(_ id: String) -> Int { all.first { $0.id == id }?.sparks ?? 0 }
-    /// The pack marked BEST: the one with the most Sparks per dollar (build 46, audit L3: was the 3,000 pack).
-    static let bestID = "com.irqus.lumotag.sparks.300000"
+    /// The pack marked BEST: the one with the most Sparks per dollar (build 46, audit L3; b47: the $99.99 pack).
+    static let bestID = "com.irqus.lumotag.sparks.80000"
     /// Picture used for a pack (four crystal piles, growing).
     static func art(_ id: String) -> String {
         guard let i = ids.firstIndex(of: id) else { return "pack_0" }

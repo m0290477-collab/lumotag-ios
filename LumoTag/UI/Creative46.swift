@@ -5,7 +5,7 @@ import UIKit
 //
 // 1. Cylinder-Seal share card: the result of a run pressed into clay like a rolling cylinder seal: the player's name
 //    in the game's own wedge script (an invented alphabet of wedge clusters, not real cuneiform), score, mode, weapon,
-//    a repeating frieze of lions and rosettes drawn in code, and the "Babylon AR" mark. One tap to the share sheet.
+//    a repeating frieze of lions and rosettes drawn in code, and the "Babylon" mark. One tap to the share sheet.
 // 2. Cuneiform Codex: a clay-tablet lore entry for every weapon (opened by mastery) and every enemy type (opened by
 //    drones destroyed), written for this game, revealed with a stylus-writing animation. Collection value instead of
 //    the old mastery Sparks.
@@ -218,7 +218,7 @@ struct SealCard46: View {
 
     @MainActor static func present(_ r: MatchResult, _ p: Profile) {
         guard let img = render(r, p) else { return }
-        let item = ShareItem41(image: img, title: p.name + " · " + r.score.grouped + " · Babylon AR")
+        let item = ShareItem41(image: img, title: p.name + " · " + r.score.grouped + " · Babylon")
         let vc = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let root = scenes.flatMap(\.windows).first(where: { $0.isKeyWindow })?.rootViewController else { return }

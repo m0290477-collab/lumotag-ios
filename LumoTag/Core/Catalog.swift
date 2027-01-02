@@ -181,7 +181,8 @@ enum GameMode: String, Codable, CaseIterable, Identifiable {
         }
         /// Camera Play = every AR mode (the room through the camera); Galaxy Play = no camera.
         var camera: Bool { self != .galaxy }
-        static var cameraGroups: [Group] { [.solo, .challenge, .party] }
+        /// b47 (owner 01:37: playing together in one room is the core idea): With friends comes first.
+        static var cameraGroups: [Group] { [.party, .solo, .challenge] }
     }
     var group: Group {
         switch self {

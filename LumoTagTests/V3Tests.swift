@@ -55,9 +55,10 @@ final class V3Tests: XCTestCase {
         XCTAssertEqual(others, [], "only the amber crystal may stand for Sparks")
         XCTAssertEqual(res.filter { $0.hasPrefix("crystal.") }.count, 1)
         // the store sells exactly the 10 consumable packs in App Store Connect
-        XCTAssertEqual(SparkPacks.ids.count, 10)
-        XCTAssertTrue(SparkPacks.ids.contains("com.irqus.lumotag.sparks.180000"))
-        XCTAssertTrue(SparkPacks.ids.contains("com.irqus.lumotag.sparks.300000"))
+        // b47: 7 packs, top $99.99; the $14.99 / $199.99 / $299.99 packs are gone
+        XCTAssertEqual(SparkPacks.ids.count, 7)
+        XCTAssertEqual(SparkPacks.all.map(\.usd), ["$0.99", "$1.99", "$4.99", "$9.99", "$19.99", "$49.99", "$99.99"])
+        for gone in ["com.irqus.lumotag.sparks.10000", "com.irqus.lumotag.sparks.180000", "com.irqus.lumotag.sparks.300000"] { XCTAssertFalse(SparkPacks.ids.contains(gone)) }
         XCTAssertTrue(SparkPacks.ids.allSatisfy { $0.hasPrefix("com.irqus.lumotag.sparks.") })
     }
 

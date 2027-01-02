@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import GameKit
 import MultipeerConnectivity
@@ -89,12 +90,70 @@ final class Net39: NSObject, ObservableObject {
     private var stateClock: Timer?
     // build 46 (audit M1, M8): who the host is, which player each connection is, kill rate limits, board at 2 Hz
     private var hostPeer: MCPeerID?
+    private var invited: Set<MCPeerID> = []
     private var hostPlayer: String?
     private var senderIDs: [String: String] = [:]
     private var killTimes: [String: [TimeInterval]] = [:]
     private var lastBoard: TimeInterval = 0
     private var boardPending = false
     static let maxKillsPerSecond = 3
+
+    // build 47 (security review): 6-character room code, only a 1-byte hint of it is advertised, the host lets each
+    // player in, and many wrong codes in a minute lock the door for a minute.
+    struct PendingJoin: Identifiable, Equatable {
+        let id = UUID()
+        let name: String
+        static func == (a: PendingJoin, b: PendingJoin) -> Bool { a.id == b.id }
+    }
+    @Published private(set) var pending: [PendingJoin] = []
+    private var pendingHandlers: [UUID: (Bool, MCSession?) -> Void] = [:]
+    private var wrongCodes: [TimeInterval] = []
+    private var lockedUntil: TimeInterval = 0
+    static let codeLength = 6
+    static let codeAlphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")   // no 0/O or 1/I
+    static let maxWrongPerMinute = 8
+
+    static func newCode() -> String {
+        var g = SystemRandomNumberGenerator()
+        return String((0..<codeLength).map { _ in codeAlphabet[Int(g.next() % UInt64(codeAlphabet.count))] })
+    }
+    static func isValidCode(_ c: String) -> Bool { c.count == codeLength && c.allSatisfy { codeAlphabet.contains($0) } }
+    /// What a typed code becomes: upper case, only the code's own characters, at most 6.
+    static func normalise(_ raw: String) -> String {
+        String(raw.uppercased().filter { codeAlphabet.contains($0) }.prefix(codeLength))
+    }
+    /// The hint advertised over Bonjour: 2 hex characters of a hash of the code (256 buckets), never the code itself.
+    static func tag(_ code: String) -> String {
+        SHA256.hash(data: Data(("babylon-room:" + code).utf8)).prefix(1).map { String(format: "%02x", $0) }.joined()
+    }
+    /// Host: a fresh code (the old one stops working at once).
+    func newRoomCode(_ p: inout Profile) {
+        p.x40.roomCode = Self.newCode()
+        guard isHost, kind == .room else { return }
+        code = p.x40.roomCode
+        advertiser?.stopAdvertisingPeer()
+        if let id = peer {
+            let adv = MCNearbyServiceAdvertiser(peer: id, discoveryInfo: ["tag": Self.tag(code)], serviceType: Self.service)
+            adv.delegate = self
+            adv.startAdvertisingPeer()
+            advertiser = adv
+        }
+        for h in pendingHandlers.values { h(false, nil) }
+        pendingHandlers = [:]; pending = []
+    }
+    /// Host: answers a player waiting at the door.
+    func answer(_ j: PendingJoin, allow: Bool) {
+        guard let h = pendingHandlers.removeValue(forKey: j.id) else { return }
+        pending.removeAll { $0.id == j.id }
+        let ok = allow && (session?.connectedPeers.count ?? 0) < Self.maxPlayers - 1
+        h(ok, ok ? session : nil)
+    }
+    /// Counts a wrong code; too many in a minute lock the room for a minute.
+    func noteWrongCode(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        wrongCodes = wrongCodes.filter { now - $0 < 60 } + [now]
+        if wrongCodes.count >= Self.maxWrongPerMinute { lockedUntil = now + 60; wrongCodes = [] }
+    }
+    func doorLocked(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool { now < lockedUntil }
 
     var active: Bool { kind != .none }
     var teams: Bool { startMode == .teams }
@@ -109,13 +168,14 @@ final class Net39: NSObject, ObservableObject {
         myPhoto = p.showsPhoto ? PhotoStore40.thumb() : nil
         if let ph = myPhoto { photos[m.id] = ph }
         // build 40 (owner IMG_0359: the code changed every time): the same code for this player every time
-        code = p.x40.roomCode.count == 4 ? p.x40.roomCode : String(format: "%04d", Int.random(in: 1_000...9_999))
+        // build 47: 6 characters (older 4-digit codes are replaced once); "New code" on the lobby changes it
+        code = Self.isValidCode(p.x40.roomCode) ? p.x40.roomCode : Self.newCode()
         let id = MCPeerID(displayName: String(p.name.prefix(30)))
         peer = id
         let s = MCSession(peer: id, securityIdentity: nil, encryptionPreference: .required)
         s.delegate = self
         session = s
-        let adv = MCNearbyServiceAdvertiser(peer: id, discoveryInfo: ["code": code], serviceType: Self.service)
+        let adv = MCNearbyServiceAdvertiser(peer: id, discoveryInfo: ["tag": Self.tag(code)], serviceType: Self.service)
         adv.delegate = self
         adv.startAdvertisingPeer()
         advertiser = adv
@@ -250,6 +310,8 @@ final class Net39: NSObject, ObservableObject {
         browser?.stopBrowsingForPeers(); browser = nil
         session?.disconnect(); session = nil
         match?.disconnect(); match = nil
+        for h in pendingHandlers.values { h(false, nil) }
+        pendingHandlers = [:]; pending = []; invited = []
         kind = .none; players = []; code = ""; isHost = false; feed = []; startMode = nil; status = ""; photos = [:]
         hostPeer = nil; hostPlayer = nil; senderIDs = [:]; killTimes = [:]; boardPending = false
     }
@@ -364,6 +426,8 @@ extension Net39: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyS
         DispatchQueue.main.async {
             switch state {
             case .connected:
+                // b47: the host is the one room that let us in (several rooms may share the 1-byte hint)
+                if !self.isHost && self.kind == .room && self.hostPeer == nil { self.hostPeer = peerID }
                 self.status = T("Connected", "متصل")
                 self.sayHello()
                 if self.isHost { self.broadcastBoard() }
@@ -382,17 +446,29 @@ extension Net39: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyS
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?,
                     invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        // the joiner sends the room code as context; a full room or a wrong code is declined
-        let ok = context.flatMap { String(data: $0, encoding: .utf8) } == code && (session?.connectedPeers.count ?? 0) < Self.maxPlayers - 1
-        invitationHandler(ok, ok ? session : nil)
+        // the joiner sends the room code as context; a full room, a wrong code or a locked door is declined, a right
+        // code waits for the host's "Let in" (declined by itself after 30 s)
+        DispatchQueue.main.async {
+            let sent = context.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            guard !self.doorLocked(), (self.session?.connectedPeers.count ?? 0) + self.pending.count < Self.maxPlayers - 1 else { invitationHandler(false, nil); return }
+            guard sent == self.code, !sent.isEmpty else { self.noteWrongCode(); invitationHandler(false, nil); return }
+            let j = PendingJoin(name: String(peerID.displayName.prefix(30)))
+            self.pendingHandlers[j.id] = invitationHandler
+            self.pending.append(j)
+            Haptics.shared.ui()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.answer(j, allow: false) }
+        }
     }
 
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        guard info?["code"] == code, let s = session else { return }
-        // the peer this phone joins is the room's host (only its board / start / kick are accepted)
-        DispatchQueue.main.async { self.hostPeer = peerID }
-        browser.invitePeer(peerID, to: s, withContext: code.data(using: .utf8), timeout: 20)
-        DispatchQueue.main.async { self.status = T("Joining…", "جاري الدخول…") }
+        // b47: rooms advertise only a 1-byte hint of their code; the code itself goes to the matching host only
+        guard info?["tag"] == Self.tag(code), let s = session else { return }
+        DispatchQueue.main.async {
+            guard self.hostPeer == nil, !self.invited.contains(peerID) else { return }
+            self.invited.insert(peerID)
+            browser.invitePeer(peerID, to: s, withContext: self.code.data(using: .utf8), timeout: 40)
+            self.status = T("Waiting for the host to let you in…", "ننتظر صاحب الغرفة يدخلك…")
+        }
     }
     func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
 }

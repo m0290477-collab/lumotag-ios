@@ -750,15 +750,26 @@ struct LobbyView: View {
                                             Text(T("CODE", "الرمز")).font(Theme.label(8, .heavy)).foregroundStyle(Theme.dim)
                                             Text(net.code).font(Theme.number(16)).foregroundStyle(Theme.amberHot).lineLimit(1).fixedSize()
                                         }
-                                        .frame(width: 64).padding(.vertical, 3).background(Plate(cut: 5).fill(Color.black.opacity(0.5)))
+                                        .frame(width: 86).padding(.vertical, 3).background(Plate(cut: 5).fill(Color.black.opacity(0.5)))
                                         .accessibilityIdentifier("lobby.code")
+                                        // b47: a fresh code at any time (the old one stops working)
+                                        Button { Haptics.shared.ui(); store.update { net.newRoomCode(&$0) } } label: {
+                                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.teal)
+                                                .frame(width: 30, height: 30).background(Circle().fill(Color.black.opacity(0.5)))
+                                        }
+                                        .accessibilityLabel(T("New code", "رمز جديد"))
+                                        .accessibilityIdentifier("lobby.newCode")
                                     } else {
-                                        TextField(T("Code", "الرمز"), text: $joinCode).keyboardType(.numberPad).font(Theme.number(16)).frame(width: 64)
+                                        TextField(T("Code", "الرمز"), text: $joinCode).keyboardType(.asciiCapable).textInputAutocapitalization(.characters)
+                                            .autocorrectionDisabled().font(Theme.number(15)).frame(width: 86)
                                             .padding(6).background(Plate(cut: 5).fill(Color.black.opacity(0.5)))
+                                            .onChange(of: joinCode) { _, v in let n = Net39.normalise(v); if n != v { joinCode = n } }
+                                            .environment(\.layoutDirection, .leftToRight)
+                                            .accessibilityIdentifier("lobby.codeField")
                                     }
                                     GlassButton(title: T("Join", "ادخل"), tint: Theme.steel, height: 36) {
-                                        let c = String(joinCode.filter(\.isNumber).prefix(4))
-                                        if c.count == 4 { net.join(p, code: c) } else { app.say(T("Enter the 4-digit room code.", "اكتب رمز الغرفة من ٤ أرقام.")) }
+                                        let c = Net39.normalise(joinCode)
+                                        if Net39.isValidCode(c) { net.join(p, code: c) } else { app.say(T("Enter the 6-character room code.", "اكتب رمز الغرفة من ٦ رموز.")) }
                                     }
                                 }
                             }
@@ -804,6 +815,27 @@ struct LobbyView: View {
                 }
             }
             .padding(.horizontal, 22).padding(.vertical, 10)
+            // b47: players at the door wait for the host's answer
+            if net.isHost, let j = net.pending.first {
+                VStack {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.crop.circle.badge.questionmark").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.amberHot)
+                        Text(T("\(j.name) wants to join", "\(j.name) يريد يدخل")).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 6)
+                        GlassButton(title: T("No", "لا"), tint: Theme.steel, height: 34) { net.answer(j, allow: false) }.frame(width: 70)
+                            .accessibilityIdentifier("lobby.decline")
+                        AmberButton(title: T("LET IN", "دخّله"), height: 34, minWidth: 100) { net.answer(j, allow: true) }
+                            .accessibilityIdentifier("lobby.letIn")
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Plate(cut: 8).fill(Color.black.opacity(0.85)))
+                    .overlay(Plate(cut: 8).stroke(Theme.amberHot.opacity(0.7), lineWidth: 1))
+                    .frame(maxWidth: 520)
+                    Spacer()
+                }
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let m = mini {
                 // build 40 (owner IMG_0360: the popup covered Join / Invite): it opens over the player list side
                 MiniProfileView(player: m, blocked: p.x.blocked.contains(m.id), isMe: m.id == p.x.playerID,
@@ -817,7 +849,7 @@ struct LobbyView: View {
         .background(ScreenAmbience(kind: .friends))
         .onAppear {
             mode = app.partyMode
-            store.update { if $0.x40.roomCode.count != 4 { $0.x40.roomCode = String(format: "%04d", Int.random(in: 1_000...9_999)) } }
+            store.update { if !Net39.isValidCode($0.x40.roomCode) { $0.x40.roomCode = Net39.newCode() } }
         }
         .accessibilityIdentifier("screen.lobby")
     }
