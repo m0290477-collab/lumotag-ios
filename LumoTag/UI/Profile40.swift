@@ -46,9 +46,10 @@ struct ProfileView: View {
                         .accessibilityIdentifier("profile.share")
                         // b46: Cuneiform Codex (lore tablets opened by mastery and drones destroyed)
                         Button { Haptics.shared.ui(); codex = true } label: {
-                            Label(T("Codex", "الألواح") + " \(Codex46.openCount(p))", systemImage: "books.vertical.fill").font(Theme.label(12, .bold)).foregroundStyle(Color(hex: 0xFFD27A))
+                            Label("\(Codex46.openCount(p))", systemImage: "books.vertical.fill").font(Theme.label(12, .bold)).foregroundStyle(Color(hex: 0xFFD27A))
                                 .padding(.horizontal, 10).frame(height: 34).background(Plate(cut: 7).fill(Color.black.opacity(0.55)))
                         }
+                        .accessibilityLabel(T("Codex", "الألواح"))
                         .accessibilityIdentifier("profile.codex")
                         CurrencyChip(amount: p.sparks)
                     }

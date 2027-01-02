@@ -188,7 +188,7 @@ struct TierWeaponCard: View {
             if mine {
                 EmptyView()
             } else if weapon.price == 0 && weapon.tier == 4 {
-                Text(T("Crates · Season", "صناديق · موسم")).font(Theme.label(9, .bold)).foregroundStyle(Theme.dim).lineLimit(1)
+                Text(T("Mastery 10 + Legendary", "إتقان ١٠ + الأسطوري"))   // b46: Mythic weapons are earned by play.font(Theme.label(9, .bold)).foregroundStyle(Theme.dim).lineLimit(1)
             } else if level < weapon.unlockLevel {
                 Label(T("LV \(weapon.unlockLevel)", "مستوى \(weapon.unlockLevel)"), systemImage: "lock.fill").font(Theme.label(9, .bold)).foregroundStyle(Theme.dim)
             } else {

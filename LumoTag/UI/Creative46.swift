@@ -22,15 +22,17 @@ struct Wedge46: Shape {
         let a = angle * .pi / 180
         let dir = CGPoint(x: cos(a), y: sin(a))
         let nrm = CGPoint(x: -dir.y, y: dir.x)
+        // a stylus wedge: a wide triangular head tapering to a long sharp tail
         let head = CGPoint(x: c.x - dir.x * len, y: c.y - dir.y * len)
         let tip = CGPoint(x: c.x + dir.x * len, y: c.y + dir.y * len)
-        let w = len * 0.42
+        let w = len * 0.55
+        let neck = CGPoint(x: head.x + dir.x * len * 0.6, y: head.y + dir.y * len * 0.6)
         p.move(to: CGPoint(x: head.x + nrm.x * w, y: head.y + nrm.y * w))
         p.addLine(to: CGPoint(x: head.x - nrm.x * w, y: head.y - nrm.y * w))
-        p.addLine(to: CGPoint(x: head.x + dir.x * len * 0.55, y: head.y + dir.y * len * 0.55))
-        p.closeSubpath()
-        p.move(to: CGPoint(x: head.x + dir.x * len * 0.5, y: head.y + dir.y * len * 0.5))
+        p.addLine(to: CGPoint(x: neck.x - nrm.x * w * 0.18, y: neck.y - nrm.y * w * 0.18))
         p.addLine(to: tip)
+        p.addLine(to: CGPoint(x: neck.x + nrm.x * w * 0.18, y: neck.y + nrm.y * w * 0.18))
+        p.closeSubpath()
         return p
     }
 }
@@ -59,7 +61,7 @@ struct WedgeText46: View {
                     ZStack(alignment: .topLeading) {
                         ForEach(Array(WedgeScript46.glyph(ch).enumerated()), id: \.offset) { _, w in
                             Wedge46(angle: w.angle).fill(color)
-                                .frame(width: size * 0.42, height: size * 0.42)
+                                .frame(width: size * 0.5, height: size * 0.5)
                                 .offset(x: size * w.x, y: size * w.y)
                         }
                     }
@@ -94,7 +96,13 @@ struct Frieze46: View {
                     var p = Path()
                     let b = CGRect(x: x + step * 0.12, y: size.height * 0.3, width: step * 0.76, height: size.height * 0.34)
                     p.addRoundedRect(in: b, cornerSize: CGSize(width: b.height * 0.4, height: b.height * 0.4))
-                    p.addEllipse(in: CGRect(x: b.maxX - b.height * 0.4, y: b.minY - b.height * 0.55, width: b.height * 0.95, height: b.height * 0.95))
+                    // head with a full mane (a ring of tufts), then the legs and a curled tail
+                    let hc = CGPoint(x: b.maxX + b.height * 0.05, y: b.minY - b.height * 0.05)
+                    for k in 0..<10 {
+                        let a = Double(k) * .pi / 5
+                        p.addEllipse(in: CGRect(x: hc.x + cos(a) * b.height * 0.55 - b.height * 0.2, y: hc.y + sin(a) * b.height * 0.55 - b.height * 0.2, width: b.height * 0.4, height: b.height * 0.4))
+                    }
+                    p.addEllipse(in: CGRect(x: hc.x - b.height * 0.45, y: hc.y - b.height * 0.45, width: b.height * 0.9, height: b.height * 0.9))
                     for k in 0..<4 {
                         let lx = b.minX + b.width * (0.12 + 0.25 * CGFloat(k))
                         p.addRect(CGRect(x: lx, y: b.maxY - 2, width: b.width * 0.07, height: size.height * 0.26))
