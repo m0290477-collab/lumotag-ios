@@ -144,8 +144,11 @@ final class V37Tests: XCTestCase {
         XCTAssertNil(store.profile.birthYear)
         // a build-36 player (signed in, no onboarding key) skips the new steps once
         let old = #"{"name":"X","signIn":"guest","sparks":10}"#.data(using: .utf8)!
-        d.set(old, forKey: ProfileStore.key)
-        let again = ProfileStore(defaults: d)
+        // b46: an upgrading phone has no sealed saves yet (a phone that wrote sealed saves refuses unsigned ones)
+        _ = d
+        let d2 = UserDefaults(suiteName: "babylon.t37old.\(UUID().uuidString)")!
+        d2.set(old, forKey: ProfileStore.key)
+        let again = ProfileStore(defaults: d2)
         XCTAssertTrue(again.profile.onboarded)
         XCTAssertEqual(again.profile.sparks, 10)
         var p = Profile()

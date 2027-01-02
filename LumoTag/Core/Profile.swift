@@ -415,9 +415,10 @@ final class ProfileStore: ObservableObject {
             // build 46 (audit H1): an edited save is kept aside (never deleted) and the newest valid copy is used
             defaults.set(defaults.data(forKey: Self.key), forKey: Self.key + ".quarantine")
             quarantined = true
-            if let b = backup, SaveSeal.accepts(b.v, strict: strict), b.p.x.playerID == m.p.x.playerID {
+            let vaultOK = SaveVault41.load(defaults).filter { SaveSeal.accepts(SaveSeal.check($0.data, sig: $0.sig, defaults), strict: strict) }
+            if let b = backup, SaveSeal.accepts(b.v, strict: strict) {
                 chosen = b.p; verdict = b.v
-            } else if let e = SaveVault41.load(defaults).first(where: { $0.playerID == m.p.x.playerID && SaveSeal.accepts(SaveSeal.check($0.data, sig: $0.sig, defaults), strict: strict) }),
+            } else if let e = vaultOK.first(where: { $0.playerID == m.p.x.playerID }) ?? vaultOK.first,
                       let p = try? JSONDecoder().decode(Profile.self, from: e.data) {
                 chosen = p; verdict = .valid
             } else {
