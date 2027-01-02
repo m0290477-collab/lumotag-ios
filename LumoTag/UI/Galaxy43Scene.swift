@@ -131,6 +131,7 @@ final class GalaxyScene43: NSObject, ObservableObject {
     }
     private var objs: [Obj] = []
     private var sky: ModelEntity?
+    private var starShell: ModelEntity?
     private var bossMarker: Entity?
     private var weakMarkers: [String: Entity] = [:]
     private var relayMarker: Entity?
@@ -172,6 +173,40 @@ final class GalaxyScene43: NSObject, ObservableObject {
 
     // MARK: view
 
+    /// b45: the near-star parallax shell (transparent RGBA panorama on a sphere inside the sky).
+    static func starShell(_ name: String, radius: Float = 150) -> ModelEntity? {
+        guard let u = Bundle.main.url(forResource: name, withExtension: "png"),
+              let tex = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: .color, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
+        let seg = 48, rings = 24
+        var pos: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
+        for j in 0...rings {
+            let v = Float(j) / Float(rings), th = v * .pi
+            for i in 0...seg {
+                let uu = Float(i) / Float(seg), ph = uu * 2 * .pi
+                pos.append(SIMD3<Float>(-sin(th) * sin(ph), cos(th), -sin(th) * cos(ph)) * radius)
+                uv.append(SIMD2<Float>(uu, 1 - v))
+            }
+        }
+        let w = UInt32(seg + 1)
+        for j in 0..<UInt32(rings) {
+            for i in 0..<UInt32(seg) {
+                let a = j * w + i, b = a + w
+                idx += [a, a + 1, b, a + 1, b + 1, b, a, b, a + 1, a + 1, b, b + 1]
+            }
+        }
+        var d = MeshDescriptor(name: "stars")
+        d.positions = MeshBuffers.Positions(pos)
+        d.textureCoordinates = MeshBuffers.TextureCoordinates(uv)
+        d.primitives = .triangles(idx)
+        guard let mesh = try? MeshResource.generate(from: [d]) else { return nil }
+        var m = UnlitMaterial()
+        m.color = .init(tint: .white, texture: MaterialParameters.Texture(tex))
+        m.blending = .transparent(opacity: .init(scale: 1, texture: MaterialParameters.Texture(tex)))
+        let e = ModelEntity(mesh: mesh, materials: [m])
+        e.name = "stars"
+        return e
+    }
+
     func makeView() -> ARView {
         if let v = view { return v }
         let v = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
@@ -180,6 +215,11 @@ final class GalaxyScene43: NSObject, ObservableObject {
         if let sk = Realism42.skySphere(cfg.world.sky) ?? Realism42.skySphere(cfg.world.light) {
             sky = sk
             world.addChild(sk)
+        }
+        // b45: a sparse near-star shell inside the sky that turns slowly with the distance flown (subtle parallax)
+        if let st = Self.starShell(cfg.world.stars) {
+            starShell = st
+            world.addChild(st)
         }
         v.environment.background = .color(.black)
         v.backgroundColor = .black
@@ -204,13 +244,28 @@ final class GalaxyScene43: NSObject, ObservableObject {
         let glow = cfg.glowColor ?? cfg.ship.glowHex
         if let real = Realism43.ship(cfg.ship, hull: cfg.hullColor, glow: glow) {
             ship = real
-            ship.scale = [0.7, 0.7, 0.7]
+            // b45 (owner: ship too small, flat): a bigger ship with its own rim light and engine glow
+            ship.scale = [0.92, 0.92, 0.92]
             for x: Float in [-0.15, 0.15] {
-                let t = ModelEntity(mesh: .generateBox(size: [0.08, 0.08, 0.9], cornerRadius: 0.04), materials: [Realism42.emissive(glow, 6.0)])
+                let t = ModelEntity(mesh: .generateBox(size: [0.08, 0.08, 0.9], cornerRadius: 0.04), materials: [Realism42.emissive(glow, 9.0)])
                 t.position = [x, 0, 1.12]
                 ship.addChild(t)
                 trails.append(t)
             }
+            let engine = PointLight()
+            engine.light.intensity = 9_000
+            engine.light.attenuationRadius = 2.2
+            engine.light.color = Realism42.ui(glow)
+            engine.position = [0, 0.1, 1.0]
+            ship.addChild(engine)
+            let shipRim = SpotLight()
+            shipRim.light.intensity = 26_000
+            shipRim.light.attenuationRadius = 6
+            shipRim.light.innerAngleInDegrees = 18
+            shipRim.light.outerAngleInDegrees = 34
+            shipRim.light.color = Realism42.ui(cfg.world.tint)
+            shipRim.look(at: [0, -0.55, -3.3], from: [0.2, 1.4, -6.2], relativeTo: nil)
+            cam.addChild(shipRim)
         } else {
             ship = Models41.ship(beam: [0.4, 0.8, 1])
             ship.scale = [0.55, 0.55, 0.55]
@@ -559,13 +614,17 @@ final class GalaxyScene43: NSObject, ObservableObject {
             cam.look(at: target, from: eye, upVector: simd_normalize(f.u + f.r * (-aim.x * 0.12)), relativeTo: nil)
             cockpitEntity?.position = .zero
             sky?.position = eye
+            starShell?.position = eye
+            starShell?.orientation = simd_quatf(angle: s * 0.0016, axis: [1, 0, 0])
         } else {
             // chase view: the camera follows the ship a little so moving feels like flying
             let eye = Self.center(s) + f.u * 0.9 + f.r * (shipOff.x * 0.25) + f.u * (shipOff.y * 0.15)
             let target = Self.center(s + 12) + f.u * 0.6 + f.r * (shipOff.x * 0.3)
             cam.look(at: target, from: eye, upVector: f.u, relativeTo: nil)
             sky?.position = eye
-            ship.position = [shipOff.x * 0.75, -0.55 + shipOff.y * 0.5, -3.2]
+            starShell?.position = eye
+            starShell?.orientation = simd_quatf(angle: s * 0.0016, axis: [1, 0, 0])
+            ship.position = [shipOff.x * 0.75, -0.62 + shipOff.y * 0.5, -3.45]
             // bank into the turn, pitch with climbs (movement feedback)
             let bank = -shipVel.x * 0.09 - (dashLeft > 0 ? dashDir.x * 0.6 : 0)
             ship.orientation = simd_quatf(angle: bank, axis: [0, 0, 1]) * simd_quatf(angle: shipVel.y * 0.04, axis: [1, 0, 0])

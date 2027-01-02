@@ -133,7 +133,8 @@ struct HomeView: View {
         let p = store.profile
         let w = p.equippedWeapon
         GeometryReader { g in
-            let compact = g.size.width < 740
+            // b45 (owner IMG_0414, iPhone 17 Pro Max): every phone puts the weapon name above the quick row; only iPad keeps it under the operator
+            let compact = g.size.width < 1000
             ZStack {
                 // build 38 (owner 12:06 PST): the equipped Background is the Home backdrop
                 MenuBackdrop(fallback: "bg_home")

@@ -11,11 +11,11 @@ final class V44Tests: XCTestCase {
 
     func testCleanSkies() {
         for w in World43.allCases {
-            XCTAssertTrue(w.sky.hasPrefix("sky44_"), "\(w) flies the clean b44 sky")
+            XCTAssertTrue(w.sky.hasPrefix("sky45_"), "\(w) flies the b45 cinematic sky")
             XCTAssertNotNil(Bundle.main.url(forResource: w.sky, withExtension: "jpg"), w.sky)
             XCTAssertNotNil(Bundle.main.url(forResource: w.view, withExtension: "jpg"), w.view)
             XCTAssertNotNil(Bundle.main.url(forResource: w.light, withExtension: "jpg"), "light \(w.light)")
-            XCTAssertNotNil(Art.ui("world44_\(w.rawValue)"), "galaxy card \(w)")
+            XCTAssertNotNil(Art.ui("world45_\(w.rawValue)"), "galaxy card \(w)")
             XCTAssertEqual(w.rockShare, 0, "no rocks in \(w)")
             XCTAssertFalse(w.crystals)
         }

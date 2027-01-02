@@ -91,11 +91,15 @@ enum World43: Int, CaseIterable, Codable, Identifiable {
         case .enlil: return T("A pale ice giant at the edge of the map.", "عملاق جليدي شاحب بحافة الخريطة.")
         }
     }
-    /// Build 44 (owner: "empty with only planets"): the clean deep-space panorama seen in play: a dark calm sky with
-    /// two big planets, no stars, dust or nebula noise, so nothing small can be mistaken for an enemy.
-    var sky: String { "sky44_" + key }
+    /// Build 45 (owner 17:10 "Galaxy why is it like this?": b44's sky rendered flat black with two cartoon planets):
+    /// a cinematic deep-space panorama per world: smooth nebula with colour depth and dust lanes, a soft volumetric
+    /// glow, a distant galaxy band, dim stars, a far sun, and properly lit planets (terminator, night side, atmosphere
+    /// rim, ring shadow). Still low-noise: nothing small or bright that could read as an enemy.
+    var sky: String { "sky45_" + key }
     /// The same sky as a forward view (menus, galaxy cards, preview frames).
-    var view: String { "sky44_" + key + "_view" }
+    var view: String { "sky45_" + key + "_view" }
+    /// Sparse near-star layer (RGBA) drawn on a slowly turning inner shell: subtle parallax while flying.
+    var stars: String { "stars45_" + key }
     /// The build-42 nebula panorama, kept only as image-based LIGHT on the craft (never drawn), so enemies stay lit.
     var light: String {
         switch self {

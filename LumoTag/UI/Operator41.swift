@@ -181,6 +181,24 @@ final class OperatorCoordinator: NSObject {
         for c in Array(pivot.children) { c.removeFromParent() }
         glowParts.removeAll()
         // build 42: the realistic operator (its hands are posed on the rifle grips); the old figure only as a fallback
+        // b45: the suit's own arm rig holds the weapon by its grip sockets (GripRig45); the b43/b42 baked pose only as fallback
+        if let g = GripRig45.operatorEntity(suitID: suitID, weapon: w, skin: Catalog.skin(skin)) {
+            let body = g.body
+            body.generateCollisionShapes(recursive: true)
+            pivot.addChild(body)
+            pulse = Realism42.pulses(suitID)
+            glowParts = body.children.compactMap { $0 as? ModelEntity }.filter { $0.name == "glow" }
+            glowHex = Realism42.palette(suitID).glow
+            let holder = Entity()
+            holder.name = "weaponHolder"
+            holder.addChild(g.gun)
+            if let c = charm {
+                Models41.part(holder, Models41.ball(0.03), Models41.glow(c.c1), g.pose.rightPalm + SIMD3<Float>(0.03, -0.09, 0.02))
+            }
+            holder.generateCollisionShapes(recursive: true)
+            pivot.addChild(holder)
+            return
+        }
         if let real = Realism43.suit(suitID) ?? Realism42.suit(suitID) {   // b43: baked sculpted-armour atlas
             let body = real.0
             let m = real.1

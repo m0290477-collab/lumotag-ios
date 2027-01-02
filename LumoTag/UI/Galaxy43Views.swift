@@ -107,14 +107,18 @@ struct Galaxy43Hub: View {
     var x: Extras43 { store.profile.x43 }
 
     var body: some View {
-        GeometryReader { g in
+        GeometryReader { g0 in
+            // b45 (iPad: Galaxy menus were drawn small): on iPad the pages are laid out at a phone-like size and the
+            // whole page is scaled up to fill the screen (same PadMenuScale factor the play view uses)
+            let k: CGFloat = Device41.pad ? PadMenuScale.factor(g0.size) : 1
+            let gs = CGSize(width: g0.size.width / k, height: g0.size.height / k)
             ZStack {
                 SpaceBackdrop43(world: backdropWorld)
                 Group {
                     switch page {
-                    case .menu: menu(g.size)
-                    case .galaxies(let m): galaxies(m, g.size)
-                    case .missions(let w): missions(w, g.size)
+                    case .menu: menu(gs)
+                    case .galaxies(let m): galaxies(m, gs)
+                    case .missions(let w): missions(w, gs)
                     case .ships: Hangar43(back: { go(.menu) })
                     case .weapons: Weapons43(back: { go(.menu) })
                     case .upgrades: Upgrades43(back: { go(.menu) })
@@ -122,11 +126,12 @@ struct Galaxy43Hub: View {
                     case .settings: GalaxySettings43(back: { go(.menu) })
                     }
                 }
-                // b44 iPad fix: on a tall (4:3) screen the pages keep a phone-like shape and sit centred, instead of
-                // filling only the top-left part of the screen
-                .frame(maxWidth: .infinity, maxHeight: min(g.size.height, max(360, g.size.width * 0.56)))
+                // b44 iPad fix: on a tall (4:3) screen the pages keep a phone-like shape and sit centred
+                .frame(maxWidth: .infinity, maxHeight: min(gs.height, max(360, gs.width * 0.56)))
                 .padding(.horizontal, 20).padding(.vertical, 10)
-                .frame(width: g.size.width, height: g.size.height)
+                .frame(width: gs.width, height: gs.height)
+                .scaleEffect(k)
+                .frame(width: g0.size.width, height: g0.size.height)
                 if let n = note {
                     VStack { Spacer(); Text(n).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).padding(10).background(Capsule().fill(Color.black.opacity(0.75))).padding(.bottom, 14) }
                         .transition(.opacity).allowsHitTesting(false)
@@ -307,7 +312,7 @@ struct Galaxy43Hub: View {
             }
         } label: {
             ZStack(alignment: .bottomLeading) {
-                if let img = Art.ui("world44_\(w.rawValue)") ?? Art.ui("world43_\(w.rawValue)") ?? Art.ui(w.view) {
+                if let img = Art.ui("world45_\(w.rawValue)") ?? Art.ui("world43_\(w.rawValue)") ?? Art.ui(w.view) {
                     Image(uiImage: img).resizable().scaledToFill().frame(width: cw, height: h).clipped()
                 }
                 if m == .boss, let bi = Art.ui("boss43p_\(w.boss.rawValue)") {
@@ -737,7 +742,8 @@ struct Galaxy43PlayView: View {
                         }
                         .onEnded { _ in lastDrag = .zero })
                     .simultaneousGesture(TapGesture(count: 2).onEnded { scene.recentre() })
-                let showHUD = phase == .playing || phase == .paused || (preview && phase != .intro)
+                // b45: the HUD (and its Shield / Pulse hint bubbles) never shows behind the results / rewards sheets
+                let showHUD = phase == .playing || phase == .paused || (preview && phase != .intro && phase != .victory && phase != .defeat && phase != .rewards)
                 if showHUD { Galaxy43Aim(scene: scene, size: g.size) }
                 if flash {
                     // b44: hits flash the screen EDGES red (the middle stays clear so you can still see)
@@ -958,7 +964,8 @@ struct Galaxy43PlayView: View {
                 HStack(spacing: 18) {
                     reward("sparkles", "+\((result?.sparks ?? 0).grouped)", T("Sparks", "شرارات"), Theme.amberHot)
                     reward("arrow.up.circle.fill", "+\((result?.xp ?? 0).grouped)", "XP", G43.cyan)
-                    reward("seal.fill", "+\(earned.grouped)", T("credits", "رصيد"), G43.gold)
+                    // b45: no "+0 credits" line
+                    if earned > 0 { reward("seal.fill", "+\(earned.grouped)", T("credits", "رصيد"), G43.gold) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(Plate(cut: 8).fill(Color.black.opacity(0.45)))
@@ -1020,7 +1027,7 @@ struct Galaxy43PlayView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(T("REWARDS", "الجوائز")).font(G43.title(24)).foregroundStyle(G43.gold)
                     HStack(spacing: 16) {
-                        reward("seal.fill", "+\(earned.grouped)", T("credits", "رصيد"), G43.gold)
+                        if earned > 0 { reward("seal.fill", "+\(earned.grouped)", T("credits", "رصيد"), G43.gold) }
                         reward("sparkles", "+\((result?.sparks ?? 0).grouped)", T("Sparks", "شرارات"), Theme.amberHot)
                         reward("arrow.up.circle.fill", "+\((result?.xp ?? 0).grouped)", "XP", G43.cyan)
                     }
