@@ -1483,6 +1483,24 @@ struct LobbyView: View {
                             if !net.code.isEmpty { Text(T("ROOM ", "الغرفة ") + net.code).font(Theme.number(18)).foregroundStyle(Theme.amberHot) }
                         }
                         if !net.status.isEmpty { Text(net.status).font(Theme.label(11)).foregroundStyle(Theme.teal) }
+                        // b47: players at the door wait for the host's answer (Let in / No)
+                        if net.isHost {
+                            ForEach(net.pending) { j in
+                                HStack(spacing: 8) {
+                                    Image(systemName: "person.crop.circle.badge.questionmark").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.amberHot)
+                                    Text(T("\(j.name) wants to join", "\(j.name) يريد يدخل")).font(Theme.label(12, .bold)).foregroundStyle(Theme.text)
+                                        .lineLimit(1).minimumScaleFactor(0.6)
+                                    Spacer(minLength: 4)
+                                    GlassButton(title: T("No", "لا"), tint: Theme.steel, height: 30) { net.answer(j, allow: false) }.frame(width: 60)
+                                        .accessibilityIdentifier("lobby.decline")
+                                    AmberButton(title: T("LET IN", "دخّله"), height: 30, minWidth: 86) { net.answer(j, allow: true) }
+                                        .accessibilityIdentifier("lobby.letIn")
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Plate(cut: 6).fill(Theme.amberHot.opacity(0.14)))
+                                .overlay(Plate(cut: 6).stroke(Theme.amberHot.opacity(0.7), lineWidth: 1))
+                            }
+                        }
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(spacing: 5) {
                                 ForEach(net.players) { pl in
@@ -1507,27 +1525,6 @@ struct LobbyView: View {
                 }
             }
             .padding(.horizontal, 22).padding(.vertical, 10)
-            // b47: players at the door wait for the host's answer
-            if net.isHost, let j = net.pending.first {
-                VStack {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.crop.circle.badge.questionmark").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.amberHot)
-                        Text(T("\(j.name) wants to join", "\(j.name) يريد يدخل")).font(Theme.label(13, .bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
-                        Spacer(minLength: 6)
-                        GlassButton(title: T("No", "لا"), tint: Theme.steel, height: 34) { net.answer(j, allow: false) }.frame(width: 70)
-                            .accessibilityIdentifier("lobby.decline")
-                        AmberButton(title: T("LET IN", "دخّله"), height: 34, minWidth: 100) { net.answer(j, allow: true) }
-                            .accessibilityIdentifier("lobby.letIn")
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Plate(cut: 8).fill(Color.black.opacity(0.85)))
-                    .overlay(Plate(cut: 8).stroke(Theme.amberHot.opacity(0.7), lineWidth: 1))
-                    .frame(maxWidth: 520)
-                    Spacer()
-                }
-                .padding(.top, 8)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
             if let m = mini {
                 // build 40 (owner IMG_0360: the popup covered Join / Invite): it opens over the player list side
                 MiniProfileView(player: m, blocked: p.x.blocked.contains(m.id), isMe: m.id == p.x.playerID,

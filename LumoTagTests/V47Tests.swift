@@ -52,8 +52,11 @@ final class V47Tests: XCTestCase {
             let base = 250 + 18 * pow(Double(l), 1.5)
             XCTAssertEqual(Progression.need(l), Int((base * 1.7).rounded()), "level \(l) x1.7")
         }
-        for l in [31, 40, 50] { XCTAssertEqual(Progression.need(l), Int(((250 + 18 * pow(Double(l), 1.5)) * 1.35).rounded()), "level \(l) x1.35") }
-        for l in [51, 100, 300] { XCTAssertEqual(Progression.need(l), Int((250 + 18 * pow(Double(l), 1.5)).rounded()), "level \(l) x1.0") }
+        for l in [40, 50] { XCTAssertEqual(Progression.need(l), Int(((250 + 18 * pow(Double(l), 1.5)) * 1.35).rounded()), "level \(l) x1.35") }
+        for l in [70, 100, 300] { XCTAssertEqual(Progression.need(l), Int((250 + 18 * pow(Double(l), 1.5)).rounded()), "level \(l) x1.0") }
+        // after level 50 the x1.0 value is lower, so a short plateau (+1 per level) keeps the curve monotonic
+        for l in 1..<(Progression.maxLevel - 1) { XCTAssertGreaterThan(Progression.need(l + 1), Progression.need(l), "level \(l + 1)") }
+        XCTAssertEqual(Progression.need(51), Progression.need(50) + 1)
         XCTAssertEqual(Progression.runXPCap, 240)
         let normal = 20 + 14 * 4 + 4 * 5 + 0 + 0
         XCTAssertEqual(Progression.matchXP(kills: 14, wave: 4, seconds: 190, win: false, quit: false, accuracy: 55), Int(Double(normal) * 0.68))

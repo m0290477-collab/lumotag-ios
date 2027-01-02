@@ -228,7 +228,7 @@ struct HomeView: View {
                                 Text(T("SAME ROOM · 2-8 PHONES · NO INTERNET", "نفس الغرفة · ٢-٨ أجهزة · بدون إنترنت"))
                                     .font(Theme.label(9.5, .heavy)).foregroundStyle(Theme.amberHot).lineLimit(1).minimumScaleFactor(0.6)
                                     .frame(maxWidth: compact ? 288 : 352, alignment: .trailing)
-                                    .padding(.bottom, Device41.pad ? 8 : 0)   // b43: iPad line off the bottom edge
+                                    .padding(.bottom, Device41.pad ? 14 : 0)   // b43/b47: iPad line off the bottom edge
                             }
                         }
                     }

@@ -10,13 +10,25 @@ enum Progression {
     static let bandSize = 25
 
     /// XP needed to go from `level` to `level + 1` (level 1...499).
-    static func need(_ level: Int) -> Int {
-        let l = Double(max(1, min(maxLevel - 1, level)))
-        // b47 (Grok equations 2027-01-02): the early curve is steeper (x1.7 to level 30, x1.35 to level 50)
+    static func need(_ level: Int) -> Int { needTable[max(1, min(maxLevel - 1, level))] }
+
+    /// b47 (Grok equations 2027-01-02): the early curve is steeper (x1.7 to level 30, x1.35 to level 50).
+    /// Grok's value is a floor, but a level never needs less than the one before it + 1, so the drop back to x1.0
+    /// after level 50 becomes a short plateau and the curve stays strictly increasing.
+    static func grokNeed(_ level: Int) -> Int {
+        let l = Double(level)
         let base = 250 + 18 * pow(l, 1.5)
-        let early: Double = l <= 30 ? 1.7 : (l <= 50 ? 1.35 : 1.0)
+        let early: Double = level <= 30 ? 1.7 : (level <= 50 ? 1.35 : 1.0)
         return Int((base * early).rounded())
     }
+
+    /// index = level (1...499); index 0 unused.
+    static let needTable: [Int] = {
+        var out = [0]
+        var prev = 0
+        for l in 1..<maxLevel { let v = max(grokNeed(l), prev + 1); out.append(v); prev = v }
+        return out
+    }()
 
     /// Total XP from level 1 to the start of `level`.
     static let cumulative: [Int] = {
