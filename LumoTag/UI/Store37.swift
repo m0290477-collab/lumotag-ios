@@ -492,7 +492,7 @@ struct FeaturedTab: View {
     var body: some View {
         let f = StoreRotation.featured()
         let p = store.profile
-        let bundle = Bundle37.all[abs(StoreRotation.weekIndex(Date())) % Bundle37.all.count]
+        let bundle = Bundle37.all[abs(StoreRotation.weekIndex(TrustedClock.now())) % Bundle37.all.count]
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(T("TODAY'S ITEMS", "أغراض اليوم")).font(Theme.title(20)).foregroundStyle(Theme.text)

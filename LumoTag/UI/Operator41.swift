@@ -174,6 +174,16 @@ final class OperatorCoordinator: NSObject {
     var pulse = false
     var clock: Float = 0
 
+    /// One box collider around an entity's visual bounds (taps only need a box).
+    static func boxCollider(_ e: Entity) {
+        let b = e.visualBounds(relativeTo: e)
+        let ext = b.extents
+        guard ext.x.isFinite, ext.x > 0, ext.y > 0, ext.z > 0 else { e.generateCollisionShapes(recursive: false); return }
+        var c = CollisionComponent(shapes: [ShapeResource.generateBox(size: ext).offsetBy(translation: b.center)])
+        c.mode = .default
+        e.components.set(c)
+    }
+
     func load(_ spec: SuitSpec, suitID: String, weapon w: Weapon, skin: String, charm: Cosmetic?) {
         let k = suitID + "|" + w.id + "." + skin + "|" + (charm?.id ?? "")
         guard k != key else { return }
@@ -184,7 +194,8 @@ final class OperatorCoordinator: NSObject {
         // b45: the suit's own arm rig holds the weapon by its grip sockets (GripRig45); the b43/b42 baked pose only as fallback
         if let g = GripRig45.operatorEntity(suitID: suitID, weapon: w, skin: Catalog.skin(skin)) {
             let body = g.body
-            body.generateCollisionShapes(recursive: true)
+            // b46 (audit M4): one box for taps instead of a collision shape per part
+            Self.boxCollider(body)
             pivot.addChild(body)
             pulse = Realism42.pulses(suitID)
             glowParts = body.children.compactMap { $0 as? ModelEntity }.filter { $0.name == "glow" }
@@ -195,7 +206,7 @@ final class OperatorCoordinator: NSObject {
             if let c = charm {
                 Models41.part(holder, Models41.ball(0.03), Models41.glow(c.c1), g.pose.rightPalm + SIMD3<Float>(0.03, -0.09, 0.02))
             }
-            holder.generateCollisionShapes(recursive: true)
+            Self.boxCollider(holder)
             pivot.addChild(holder)
             return
         }
@@ -390,5 +401,7 @@ struct OperatorStage3D: UIViewRepresentable {
         coordinator.sub?.cancel()
         coordinator.sub = nil
         v.scene.anchors.removeAll()
+        // b46 (audit H7): leaving the screen frees suit maps
+        Realism42.screenExit()
     }
 }

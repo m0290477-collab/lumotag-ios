@@ -19,8 +19,8 @@ enum SparkPacks {
     ]
     static var ids: [String] { all.map(\.id) }
     static func sparks(_ id: String) -> Int { all.first { $0.id == id }?.sparks ?? 0 }
-    /// The pack marked BEST (most Sparks per dollar of the first row).
-    static let bestID = "com.irqus.lumotag.sparks.3000"
+    /// The pack marked BEST: the one with the most Sparks per dollar (build 46, audit L3: was the 3,000 pack).
+    static let bestID = "com.irqus.lumotag.sparks.300000"
     /// Picture used for a pack (four crystal piles, growing).
     static func art(_ id: String) -> String {
         guard let i = ids.firstIndex(of: id) else { return "pack_0" }
@@ -105,9 +105,19 @@ final class Shop: ObservableObject {
     /// (reinstall / new phone / restore).
     @MainActor
     func checkPass() async {
+        var owned = false
         for await r in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let t) = r, t.revocationDate == nil, let n = Season41.season(ofProduct: t.productID) else { continue }
+            TrustedClock.shared.raiseFloor(t.signedDate)
+            owned = true
             store?.unlockPass(season: n)
+        }
+        // build 46 (audit H3): a refunded pass locks its items (kept, never deleted) until it is bought again
+        guard !owned else { return }
+        for await r in StoreKit.Transaction.all {
+            guard case .verified(let t) = r, t.productID == Season41.productSeason1, t.revocationDate != nil else { continue }
+            store?.update { $0.revokePass() }
+            break
         }
     }
 
@@ -165,16 +175,26 @@ final class Shop: ObservableObject {
         guard case .verified(let t) = r else { message = T("The purchase couldn't be verified.", "ما قدرنا نتأكد من الشراء."); return }
         // no save to pay into yet: leave the transaction unfinished so StoreKit delivers it again (never lost)
         guard let store else { return }
+        TrustedClock.shared.raiseFloor(t.signedDate)
         // build 41: the Season Pass is a non-consumable: it unlocks the premium track (no Sparks)
         if let n = Season41.season(ofProduct: t.productID) {
             if t.revocationDate == nil {
                 store.unlockPass(season: n)
                 if announce { message = T("Premium pass unlocked", "انفتحت التذكرة المميزة") }
             } else {
-                store.update { $0.x.seasonPremium = false }
+                // build 46 (audit H3): refunded: premium items are locked (not deleted), premium-track Sparks come off
+                store.update { $0.revokePass() }
             }
             await t.finish()
             return
+        }
+        if t.revocationDate != nil {
+            // build 46 (audit H3): a refunded Sparks pack takes its Sparks back (the balance shows 0 at the lowest)
+            let id = String(t.id)
+            let n = SparkPacks.sparks(t.productID)
+            var took = 0
+            store.update { took = $0.revokeIAP(tx: id, sparks: n, legacyGranted: Ledger.shared.granted.contains(id)) }
+            if took > 0 { message = T("A refunded Sparks pack was taken back (−\(took.grouped)).", "انسحبت باقة شرارات مسترجعة (−\(took.grouped)).") }
         }
         if t.revocationDate == nil {
             let test = Self.isSandbox(t)
@@ -190,8 +210,11 @@ final class Shop: ObservableObject {
             } else {
                 let n = Ledger.shared.record(transactionID: String(t.id), product: t.productID)
                 if n > 0 {
-                    store.update { $0.addSparks(n, "iap:" + (test ? "TEST" : t.productID.replacingOccurrences(of: "com.irqus.lumotag.", with: "")), test: test) }
-                    if announce { message = (test ? "TEST · " : "") + T("+\(n.grouped) Sparks", "+\(n.grouped) شرارة") }
+                    // build 46: paid into the synced ledger by transaction id (a second phone never counts it again)
+                    var paid = false
+                    let src = "iap:" + (test ? "TEST" : t.productID.replacingOccurrences(of: "com.irqus.lumotag.", with: ""))
+                    store.update { paid = $0.addIAP(tx: String(t.id), sparks: n, source: src, test: test) }
+                    if announce && paid { message = (test ? "TEST · " : "") + T("+\(n.grouped) Sparks", "+\(n.grouped) شرارة") }
                 }
             }
         }

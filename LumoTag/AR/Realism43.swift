@@ -16,6 +16,8 @@ enum Realism43 {
     static func atlas(_ suitID: String, _ map: String) -> String { "suit43_" + Realism42.key(suitID) + "_" + map }
 
     private static var suitMats: [String: PhysicallyBasedMaterial] = [:]
+    /// Build 46 (audit H7): at most 3 suits' materials (and so their maps) stay alive.
+    private static var suitOrder: [String] = []
     /// The suit's baked atlas material (albedo with AO, normal, roughness, metallic).
     static func suitSkin(_ suitID: String) -> PhysicallyBasedMaterial {
         if let m = suitMats[suitID] { return m }
@@ -29,6 +31,9 @@ enum Realism43 {
         m.clearcoat = .init(floatLiteral: 0.15)
         m.clearcoatRoughness = .init(scale: 0.2)
         suitMats[suitID] = m
+        suitOrder.removeAll { $0 == suitID }
+        suitOrder.append(suitID)
+        while suitOrder.count > 3 { suitMats[suitOrder.removeFirst()] = nil }
         return m
     }
 
@@ -143,5 +148,5 @@ enum Realism43 {
         return (holder, b.1)
     }
 
-    static func purge() { suitMats.removeAll() }
+    static func purge() { suitMats.removeAll(); suitOrder.removeAll() }
 }

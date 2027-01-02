@@ -394,8 +394,8 @@ enum Crates {
     static func pool(_ r: Rarity) -> [String] {
         var out = Cosmetics.all.filter { $0.inCrates && $0.rarity == r && !Cosmetics.isDefault($0.id) }.map(\.id)
         for w in Catalog.weapons { for s in Catalog.skins where skinRarity(s.id) == r { out.append("skin:\(w.id).\(s.id)") } }
-        // build 39: tier weapons drop too (Special and up)
-        if r.rank >= 1 { for w in Catalog.weapons { out.append("weapon:" + Tiers.variantID(w.id, r.rank)) } }
+        // build 46 (audit H5): looks only. Tier weapons (extra damage) are never in crates or spins any more; they are
+        // bought with Sparks or earned by play.
         return out
     }
 
@@ -459,11 +459,22 @@ enum Crates {
         while list.isEmpty, rr != .common { rr = Rarity.allCases[rr.rank - 1]; list = pool(rr) }
         let reward = list.isEmpty ? "title.default" : list[min(list.count - 1, Int(pick * Double(list.count)))]
         if owns(p, reward) {
-            p.shards += r.shards
-            return CrateResult(rarity: r, reward: reward, duplicate: true, shards: r.shards)
+            let n = duplicateSparks(r)
+            p.shards += n
+            return CrateResult(rarity: r, reward: reward, duplicate: true, shards: n)
         }
         grant(&p, reward)
         return CrateResult(rarity: r, reward: reward, duplicate: false, shards: 0)
+    }
+
+    /// Build 46: an item the player already owns pays a fair share of its store price in Sparks (20 %).
+    static func duplicateSparks(_ r: Rarity) -> Int { [60, 180, 500, 1_200, 3_000][max(0, min(4, r.rank))] }
+    /// Rarity of any reward string.
+    static func rarity(of reward: String) -> Rarity {
+        if reward.hasPrefix("weapon:") { return Tiers.rarity(Tiers.tier(String(reward.dropFirst(7)))) }
+        if reward.hasPrefix("skin:") { return skinRarity(String(reward.split(separator: ".").last ?? "factory")) }
+        if reward.hasPrefix("gship:") { return .epic }
+        return Cosmetics.item(reward)?.rarity ?? .rare
     }
 
     /// Shard shop: any store cosmetic for shards (price = Sparks price / 4), Mythics for 3,000.
@@ -474,9 +485,21 @@ enum Crates {
 
 enum PremiumSpin {
     enum Prize: Equatable { case sparks(Int), shards(Int), item(Rarity) }
-    static let price = 250
-    static let priceFive = 1_125
-    static let segments: [Prize] = [.sparks(150), .item(.rare), .sparks(400), .item(.epic), .shards(150), .item(.legendary), .sparks(2_000), .item(.mythic)]
+    /// Build 46 (audit H5): a spin no longer undercuts the store: 400 Sparks (5 for 1,800), smaller Sparks prizes,
+    /// looks only. Aiming for one rarity costs more than buying it (Rare ~1,340 vs 900, Epic ~3,300 vs 2,500).
+    static let price = 400
+    static let priceFive = 1_800
+    static let segments: [Prize] = [.sparks(40), .item(.rare), .sparks(100), .item(.epic), .shards(60), .item(.legendary), .sparks(500), .item(.mythic)]
+    /// Average Sparks a spin gives back (for tests and the odds sheet).
+    static var sparksBack: Double {
+        let total = weights.reduce(0, +)
+        return zip(segments, weights).reduce(0.0) { acc, sw in
+            switch sw.0 {
+            case .sparks(let n), .shards(let n): return acc + Double(n) * sw.1 / total
+            case .item: return acc
+            }
+        }
+    }
     static let weights: [Double] = [34, 27, 20, 11, 6, 1.6, 0.35, 0.05]
     static var count: Int { segments.count }
     static func pick(_ u: Double) -> Int {
@@ -511,9 +534,10 @@ enum PremiumSpin {
         case .item(let r):
             var list = Crates.pool(r).filter { !Crates.owns(p, $0) }
             if list.isEmpty { list = Crates.pool(r) }
-            guard !list.isEmpty else { p.shards += r.shards; return (i, nil, 0, r.shards) }
+            let dup = Crates.duplicateSparks(r)
+            guard !list.isEmpty else { p.shards += dup; return (i, nil, 0, dup) }
             let reward = list[min(list.count - 1, Int(pick * Double(list.count)))]
-            if Crates.owns(p, reward) { p.shards += r.shards; return (i, CrateResult(rarity: r, reward: reward, duplicate: true, shards: r.shards), 0, r.shards) }
+            if Crates.owns(p, reward) { p.shards += dup; return (i, CrateResult(rarity: r, reward: reward, duplicate: true, shards: dup), 0, dup) }
             Crates.grant(&p, reward)
             return (i, CrateResult(rarity: r, reward: reward, duplicate: false, shards: 0), 0, 0)
         }
@@ -543,7 +567,7 @@ enum StoreRotation {
     }
 
     /// Six Featured items for the day; slot 0 carries the daily discount (20-40 %).
-    static func featured(_ d: Date = Date()) -> (items: [Cosmetic], discount: Int) {
+    static func featured(_ d: Date = TrustedClock.now()) -> (items: [Cosmetic], discount: Int) {
         var g = Seeded(s: UInt64(max(0, dayIndex(d))) &* 2_654_435_761 &+ 97)
         let pool = Cosmetics.all.filter { $0.sellable && $0.rarity < .legendary }
         var picked: [Cosmetic] = []
@@ -561,7 +585,7 @@ enum StoreRotation {
 
     /// Build 38: each category sells only today's picks (seeded by the UTC day, the same for everyone). Legendary items
     /// are never in the daily picks: they come as this week's limited items, from crates or the Shard shop.
-    static func daily(_ cat: Cosmetic.Cat, count: Int = 6, _ d: Date = Date(), skip: Set<String> = []) -> [Cosmetic] {
+    static func daily(_ cat: Cosmetic.Cat, count: Int = 6, _ d: Date = TrustedClock.now(), skip: Set<String> = []) -> [Cosmetic] {
         let pool = Cosmetics.list(cat).filter { $0.sellable && $0.rarity < .legendary && !skip.contains($0.id) }
         guard !pool.isEmpty else { return [] }
         var g = Seeded(s: UInt64(max(0, dayIndex(d))) &* 40_503 &+ UInt64(Cosmetic.Cat.allCases.firstIndex(of: cat) ?? 0) &* 977 &+ 13)
@@ -576,7 +600,7 @@ enum StoreRotation {
     }
 
     /// Three Legendary items on sale only this week (Monday 00:00 UTC to Sunday 24:00).
-    static func weeklyLimited(_ d: Date = Date()) -> [Cosmetic] {
+    static func weeklyLimited(_ d: Date = TrustedClock.now()) -> [Cosmetic] {
         let pool = Cosmetics.all.filter { $0.sellable && $0.rarity == .legendary }
         guard !pool.isEmpty else { return [] }
         var g = Seeded(s: UInt64(max(0, weekIndex(d))) &* 7_919 &+ 31)
@@ -591,7 +615,7 @@ enum StoreRotation {
     }
 
     /// Whether a store item can be bought today (rotation + weekly limited).
-    static func onSale(_ c: Cosmetic, _ d: Date = Date()) -> Bool {
+    static func onSale(_ c: Cosmetic, _ d: Date = TrustedClock.now()) -> Bool {
         guard c.sellable else { return false }
         if c.rarity == .legendary { return weeklyLimited(d).contains(c) }
         return daily(c.cat, count: 6, d).contains(c) || featured(d).items.contains(c)
@@ -609,10 +633,10 @@ struct Bundle37: Identifiable {
     let sparksBonus: Int
     var name: String { T(nameEN, nameAR) }
     static let all: [Bundle37] = [
-        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 3_200, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
+        Bundle37(id: "starter", nameEN: "Starter Laser Pack", nameAR: "باقة البداية", price: 1_800, weapon: "smg", items: ["beam.3", "glove.1", "avatar.1"], sparksBonus: 0),
         Bundle37(id: "ishtar", nameEN: "Ishtar Collection", nameAR: "مجموعة عشتار", price: 4_500, weapon: nil, items: ["background.1", "frame.1", "card.1", "beam.5"], sparksBonus: 0),
-        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 13_000, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
-        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 30_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
+        Bundle37(id: "storm", nameEN: "Storm Operator", nameAR: "مشغّل العاصفة", price: 6_500, weapon: "arc", items: ["hit.10", "kill.1", "glove.5"], sparksBonus: 0),
+        Bundle37(id: "royal", nameEN: "Royal Babylon", nameAR: "بابل الملكية", price: 14_000, weapon: "warden", items: ["frame.7", "background.8", "glove.6", "muzzle.7"], sparksBonus: 0),
         // build 40 themed full sets (cheaper than buying the pieces one by one)
         Bundle37(id: "set.gardens", nameEN: "Hanging Gardens Set", nameAR: "طقم الجنائن المعلقة", price: 5_500, weapon: nil, items: ["background.4", "banner.5", "card.10", "namecolor.6"], sparksBonus: 0),
         Bundle37(id: "set.plasma", nameEN: "Plasma Storm Set", nameAR: "طقم عاصفة البلازما", price: 6_500, weapon: nil, items: ["banner.23", "trail.6", "hud.4", "namecolor.8"], sparksBonus: 0),
@@ -700,7 +724,7 @@ enum League {
 
     /// Applies one finished run to the league state (pure, unit-tested). Returns LP gained.
     @discardableResult
-    static func apply(_ r: MatchResult, to s: inout LeagueState, now: Date = Date(), weekend: Bool = false) -> Int {
+    static func apply(_ r: MatchResult, to s: inout LeagueState, now: Date = TrustedClock.now(), weekend: Bool = false) -> Int {
         roll(&s, now: now)
         if weekend && weekendOpen(now) && s.tourneyTries < weekendTries {
             s.tourneyTries += 1

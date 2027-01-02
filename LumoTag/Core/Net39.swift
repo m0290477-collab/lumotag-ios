@@ -87,6 +87,14 @@ final class Net39: NSObject, ObservableObject {
     // online
     private var match: GKMatch?
     private var stateClock: Timer?
+    // build 46 (audit M1, M8): who the host is, which player each connection is, kill rate limits, board at 2 Hz
+    private var hostPeer: MCPeerID?
+    private var hostPlayer: String?
+    private var senderIDs: [String: String] = [:]
+    private var killTimes: [String: [TimeInterval]] = [:]
+    private var lastBoard: TimeInterval = 0
+    private var boardPending = false
+    static let maxKillsPerSecond = 3
 
     var active: Bool { kind != .none }
     var teams: Bool { startMode == .teams }
@@ -198,14 +206,35 @@ final class Net39: NSObject, ObservableObject {
     }
 
     private func applyKill(from id: String, points: Int) {
-        // host authority: one kill = one message, points capped to a real drone's worth
+        // host authority: one kill = one message, points capped to a real drone's worth, at most 3 kills a second
         guard let i = players.firstIndex(where: { $0.id == id }) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        var times = (killTimes[id] ?? []).filter { now - $0 < 1 }
+        guard times.count < Self.maxKillsPerSecond else { killTimes[id] = times; return }
+        times.append(now)
+        killTimes[id] = times
         players[i].kills += 1
         players[i].score += max(0, min(points, 1_000))
         broadcastBoard()
     }
 
-    private func broadcastBoard() { send(NetMsg(t: "board", board: players), reliable: true) }
+    /// Build 46 (audit M8): the board goes out at most twice a second (kills in between are sent together).
+    private func broadcastBoard() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastBoard >= 0.5 {
+            lastBoard = now
+            send(NetMsg(t: "board", board: players), reliable: true)
+        } else if !boardPending {
+            boardPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, 0.5 - (now - lastBoard))) { [weak self] in
+                guard let self else { return }
+                self.boardPending = false
+                guard self.active else { return }
+                self.lastBoard = ProcessInfo.processInfo.systemUptime
+                self.send(NetMsg(t: "board", board: self.players), reliable: true)
+            }
+        }
+    }
 
     private func startState() {
         stateClock?.invalidate()
@@ -222,6 +251,7 @@ final class Net39: NSObject, ObservableObject {
         session?.disconnect(); session = nil
         match?.disconnect(); match = nil
         kind = .none; players = []; code = ""; isHost = false; feed = []; startMode = nil; status = ""; photos = [:]
+        hostPeer = nil; hostPlayer = nil; senderIDs = [:]; killTimes = [:]; boardPending = false
     }
 
     func kick(_ id: String) {
@@ -243,15 +273,18 @@ final class Net39: NSObject, ObservableObject {
         }
     }
 
-    fileprivate func receive(_ d: Data) {
-        guard let m = try? JSONDecoder().decode(NetMsg.self, from: d) else { return }
-        DispatchQueue.main.async { self.handle(m) }
+    fileprivate func receive(_ d: Data, sender: String, fromHost: Bool) {
+        guard d.count < 200_000, let m = try? JSONDecoder().decode(NetMsg.self, from: d) else { return }
+        DispatchQueue.main.async { self.handle(m, sender: sender, fromHost: fromHost) }
     }
 
-    private func handle(_ m: NetMsg) {
+    private func handle(_ m: NetMsg, sender: String, fromHost: Bool) {
+        // build 46 (audit M1): only the host may send the board, start a match or remove a player
+        if ["board", "start", "kick"].contains(m.t) && (isHost || !fromHost) { return }
         switch m.t {
         case "hello":
             guard let p = m.p, !blocked.contains(p.id) else { if let p = m.p, isHost { kick(p.id) }; return }
+            if senderIDs[sender] == nil { senderIDs[sender] = p.id }
             if isHost {
                 guard players.count < Self.maxPlayers else { return }
                 upsert(p)
@@ -272,15 +305,22 @@ final class Net39: NSObject, ObservableObject {
             startMode = m.mode.flatMap { GameMode(rawValue: $0) }
             startState()
         case "kill":
-            guard let id = m.by, !blocked.contains(id) else { return }
-            if let p = players.first(where: { $0.id == id }) { feedAdd(FeedLine(who: p.name, level: p.level, points: m.points ?? 0)) }
+            // the connection's own player id (from its hello), never an id written in the message by someone else
+            guard let id = senderIDs[sender] ?? m.by, !blocked.contains(id) else { return }
+            if let p = players.first(where: { $0.id == id }) { feedAdd(FeedLine(who: p.name, level: p.level, points: min(m.points ?? 0, 1_000))) }
             if isHost { applyKill(from: id, points: m.points ?? 0) }
         case "state":
-            // between board updates: only fills in a friend's live numbers when they are ahead of the board
+            // between board updates: only fills in a friend's live numbers when they are ahead of the board (and close)
             guard let p = m.p, !blocked.contains(p.id), let i = players.firstIndex(where: { $0.id == p.id }) else { return }
-            if !isHost && p.score > players[i].score { players[i].score = p.score; players[i].kills = p.kills }
+            if !isHost && p.score > players[i].score && p.score <= players[i].score + 3_000 { players[i].score = p.score; players[i].kills = p.kills }
         case "done":
-            guard isHost, let p = m.p else { return }
+            guard isHost, var p = m.p else { return }
+            if let id = senderIDs[sender], id != p.id { return }
+            // a final score is clamped to what the host counted (+10 %, a little slack for the last kill in flight)
+            if let cur = players.first(where: { $0.id == p.id }) {
+                p.score = min(p.score, Int(Double(cur.score) * 1.1) + 1_000)
+                p.kills = min(p.kills, cur.kills + 2)
+            }
             upsert(p)
             broadcastBoard()
         case "kick":
@@ -333,7 +373,9 @@ extension Net39: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyS
             }
         }
     }
-    func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) { receive(data) }
+    func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        receive(data, sender: "mc:\(peerID.hash)", fromHost: hostPeer.map { $0 == peerID } ?? false)
+    }
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
@@ -347,6 +389,8 @@ extension Net39: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyS
 
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         guard info?["code"] == code, let s = session else { return }
+        // the peer this phone joins is the room's host (only its board / start / kick are accepted)
+        DispatchQueue.main.async { self.hostPeer = peerID }
         browser.invitePeer(peerID, to: s, withContext: code.data(using: .utf8), timeout: 20)
         DispatchQueue.main.async { self.status = T("Joining…", "جاري الدخول…") }
     }
@@ -371,11 +415,14 @@ extension Net39: GKMatchmakerViewControllerDelegate, GKMatchDelegate {
         // the host is the player with the smallest Game Center id (everyone agrees without a server)
         let ids = (match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]).sorted()
         isHost = ids.first == GKLocalPlayer.local.gamePlayerID
+        hostPlayer = ids.first
         if var m = me { m.host = isHost; me = m; players = [m] }
         status = T("Connected", "متصل")
         sayHello()
     }
-    func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) { receive(data) }
+    func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
+        receive(data, sender: "gk:" + player.gamePlayerID, fromHost: player.gamePlayerID == hostPlayer)
+    }
     func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
         DispatchQueue.main.async {
             if state == .connected { self.sayHello(); if self.isHost { self.broadcastBoard() } }

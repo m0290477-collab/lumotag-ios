@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import Metal
 import RealityKit
 import UIKit
@@ -55,15 +56,73 @@ enum Realism42 {
 
     // MARK: textures
 
+    // Build 46 (audit H7): the texture cache has a byte budget (least recently used maps go first), suit roughness /
+    // metal maps load at 1024, and on 4 GB phones (iPhone SE 3) every suit map loads at 1024 and skies at 2048.
     private static var texCache: [String: TextureResource] = [:]
+    private static var texOrder: [String] = []
+    private static var texBytes: [String: Int] = [:]
+    static var lowMemory: Bool { ProcessInfo.processInfo.physicalMemory <= 4_600_000_000 }
+    static var texBudget: Int { lowMemory ? 120_000_000 : 220_000_000 }
+    static var cachedBytes: Int { texBytes.values.reduce(0, +) }
+    static var cachedCount: Int { texCache.count }
+    /// Estimated GPU bytes of a texture with its mip chain (RGBA8).
+    static func bytes(_ t: TextureResource) -> Int { t.width * t.height * 4 * 4 / 3 }
+    /// Longest side a map may load at (0 = as shipped).
+    static func maxSide(_ name: String, _ semantic: TextureResource.Semantic) -> Int {
+        guard name.hasPrefix("suit43_") else { return lowMemory ? 1_024 : 0 }
+        if semantic == .raw { return 1_024 }
+        return lowMemory || Quality.shared.tier == .saver ? 1_024 : 0
+    }
+
+    static func loadTexture(_ u: URL, name: String, semantic: TextureResource.Semantic, maxSide: Int) -> TextureResource? {
+        let opts = TextureResource.CreateOptions(semantic: semantic, mipmapsMode: .allocateAndGenerateAll)
+        if maxSide > 0, let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int, max(w, h) > maxSide {
+            let thumb: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: maxSide,
+                                          kCGImageSourceCreateThumbnailWithTransform: false, kCGImageSourceShouldCacheImmediately: true]
+            if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumb as CFDictionary),
+               let t = try? TextureResource.generate(from: cg, withName: name, options: opts) { return t }
+        }
+        return try? TextureResource.load(contentsOf: u, withName: name, options: opts)
+    }
+
+    private static func remember(_ k: String, _ t: TextureResource) {
+        texCache[k] = t
+        texBytes[k] = bytes(t)
+        texOrder.removeAll { $0 == k }
+        texOrder.append(k)
+        trim(to: texBudget, keep: k)
+    }
+
+    /// Drops least recently used maps until the cache fits `budget` (materials still using a map keep it alive).
+    static func trim(to budget: Int, keep: String? = nil) {
+        while cachedBytes > budget, let first = texOrder.first(where: { $0 != keep }) {
+            texOrder.removeAll { $0 == first }
+            texCache[first] = nil
+            texBytes[first] = nil
+        }
+    }
+
     static func tex(_ name: String, _ semantic: TextureResource.Semantic) -> MaterialParameters.Texture? {
         let k = name + "#\(semantic)"
-        if let t = texCache[k] { return MaterialParameters.Texture(t) }
+        if let t = texCache[k] {
+            texOrder.removeAll { $0 == k }
+            texOrder.append(k)
+            return MaterialParameters.Texture(t)
+        }
         guard let u = Bundle.main.url(forResource: name, withExtension: "jpg"),
-              let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: semantic, mipmapsMode: .allocateAndGenerateAll))
+              let t = loadTexture(u, name: name, semantic: semantic, maxSide: maxSide(name, semantic))
         else { return nil }
-        texCache[k] = t
+        remember(k, t)
         return MaterialParameters.Texture(t)
+    }
+
+    /// Leaving Home / Armory / Galaxy: suit materials and half the cache go (build 46, audit H7).
+    static func screenExit() {
+        Realism43.purge()
+        trim(to: texBudget / 2)
+        skyCache.removeAll()
     }
 
     /// A physically based surface: colour over a grain map, roughness map, normal map.
@@ -134,7 +193,7 @@ enum Realism42 {
         return (m, res)
     }
 
-    static func purge() { meshCache.removeAll(); texCache.removeAll(); skyCache.removeAll() }
+    static func purge() { meshCache.removeAll(); texCache.removeAll(); texOrder.removeAll(); texBytes.removeAll(); skyCache.removeAll() }
 
     /// A model as an entity tree; parts with a pivot sit under an entity named after their piece ("ring0", "core").
     static func model(_ name: String, material: (String) -> RealityKit.Material) -> (Entity, LMesh)? {
@@ -271,8 +330,10 @@ enum Realism42 {
         let tex: TextureResource
         if let t = skyCache[name] { tex = t } else {
             guard let u = Bundle.main.url(forResource: name, withExtension: "jpg"),
-                  let t = try? TextureResource.load(contentsOf: u, withName: name, options: TextureResource.CreateOptions(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
+                  let t = loadTexture(u, name: name, semantic: .color, maxSide: lowMemory ? 2_048 : 0)
             else { return nil }
+            // b46: one sky at a time (a 4096 x 2048 sky is ~45 MB with mips)
+            skyCache.removeAll()
             skyCache[name] = t; tex = t
         }
         let seg = 48, rings = 24

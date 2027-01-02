@@ -62,12 +62,13 @@ enum Progression {
         return max(0, min(runXPCap, xp))
     }
     static let runXPCap = 360
-    /// Build 43 (owner: "a run floods Sparks"): a run pays 0-5 Sparks; a first win each UTC day adds `firstWinSparks`.
+    /// Build 46 (audit: median weapon in 1-2 weeks at 30 min a day): a run pays 0-15 Sparks (the daily curve of
+    /// `dailyFactor` applies in `record`), a first win each UTC day adds `firstWinSparks`. Weapons cost 0.3x build 45.
     static func runSparks(score: Int, victory: Bool, quit: Bool) -> Int {
         guard !quit else { return 0 }
-        return min(5, max(score >= 200 ? 1 : 0, score / 300 + (victory ? 1 : 0)))   // b44: at least 1 after real play
+        return min(15, max(score >= 200 ? 2 : 0, score / 250 + (victory ? 3 : 0)))
     }
-    static let firstWinSparks = 25
+    static let firstWinSparks = 60
 
     /// Diminishing returns by how many runs already paid XP today (UTC): 1-8 full, 9-16 half, 17-30 quarter, then 5 %.
     static func dailyFactor(_ runsToday: Int) -> Double {
@@ -173,7 +174,7 @@ extension Profile {
 
     /// Adds XP with the build-39 daily curve. Returns the XP actually given.
     @discardableResult
-    mutating func gainXP(_ base: Int, now: Date = Date()) -> Int {
+    mutating func gainXP(_ base: Int, now: Date = TrustedClock.now()) -> Int {
         guard base > 0 else { return 0 }
         let day = Progression.dayKey(now)
         if x.xpDay != day { x.xpDay = day; x.xpRuns = 0 }

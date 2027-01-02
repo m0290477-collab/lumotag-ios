@@ -536,7 +536,7 @@ struct SeasonView: View {
         df.dateStyle = .medium
         df.timeStyle = .none
         df.locale = Locale(identifier: L.isAR ? "ar" : "en_US")
-        let today = p.x41.seasonDay == SpinWheel.dayKey(Date()) ? p.x41.seasonDayXP : 0
+        let today = p.x41.seasonDay == SpinWheel.dayKey(TrustedClock.now()) ? p.x41.seasonDayXP : 0
         return HStack(spacing: 10) {
             Text(T("SEASON \(Season41.number())", "الموسم \(Season41.number())")).font(Theme.label(10, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A)).lineLimit(1).fixedSize()
             Text(T("8 weeks · \(df.string(from: Season41.starts())) – \(df.string(from: Season41.ends()))", "٨ أسابيع · \(df.string(from: Season41.starts())) – \(df.string(from: Season41.ends()))"))
@@ -594,7 +594,7 @@ struct SeasonView: View {
             // build 41: weekly missions are the main season XP source (+ daily missions +\(Season41.dailyMissionXP) each)
             Text(T("THIS WEEK · +\(Season41.weeklyXP) XP each", "هالأسبوع · +\(Season41.weeklyXP) XP لكل وحدة")).font(Theme.label(11, .heavy)).foregroundStyle(Color(hex: 0x8CFF9A))
             ForEach(Season41.weeklies) { w in
-                let cur = p.x41.weekKey == Season41.weekKey(Date())
+                let cur = p.x41.weekKey == Season41.weekKey(TrustedClock.now())
                 let n = cur ? (p.x41.weekly[w.id] ?? 0) : 0
                 HStack {
                     Image(systemName: n >= w.goal ? "checkmark.circle.fill" : "circle").foregroundStyle(n >= w.goal ? Theme.teal : Theme.dim)

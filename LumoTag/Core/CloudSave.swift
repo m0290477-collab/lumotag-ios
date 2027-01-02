@@ -19,24 +19,28 @@ final class CloudSave {
         return FileManager.default.ubiquityIdentityToken == nil ? nil : NSUbiquitousKeyValueStore.default
         #endif
     }
-    private var pending: Data?
+    static let sigKey = "babylon.v46.sig"
+    private var pending: (data: Data, sig: String)?
     private var scheduled = false
     /// Tests and snapshots switch it off.
     var enabled = true
     private(set) var lastPush: Date?
-    var onRemoteChange: ((Data) -> Void)?
+    /// Build 46: called with the iCloud copy and its seal when another device changed it.
+    var onRemoteChange: ((Data, String?) -> Void)?
 
     private init() {
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, let d = self.remote(), let cb = self.onRemoteChange else { return }
-            cb(d.data)
+            cb(d.data, d.sig)
         }
     }
 
     /// Called on every local save; written to iCloud at most every 4 seconds.
-    func push(_ data: Data, profile: Profile) {
-        guard enabled, kv != nil, data.count < 900_000 else { return }
-        pending = data
+    func push(_ data: Data, sig: String, profile: Profile) {
+        guard enabled, kv != nil else { return }
+        // build 46 (audit §7): a save too big for iCloud is never silently dropped from sync without a trace
+        guard data.count < 900_000 else { UserDefaults.standard.set(data.count, forKey: "babylon.v46.cloudTooBig"); return }
+        pending = (data, sig)
         guard !scheduled else { return }
         scheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.flush() }
@@ -44,35 +48,52 @@ final class CloudSave {
 
     func flush() {
         scheduled = false
-        guard let d = pending, let kv else { return }
+        guard let p = pending, let kv else { return }
         pending = nil
         let now = Date().timeIntervalSince1970
-        kv.set(d, forKey: Self.key)
+        kv.set(p.data, forKey: Self.key)
+        kv.set(p.sig, forKey: Self.sigKey)
         kv.set(now, forKey: Self.stampKey)
         UserDefaults.standard.set(now, forKey: Self.stampKey)
         kv.synchronize()
         lastPush = Date()
     }
 
-    /// The iCloud copy and when it was written.
-    func remote() -> (data: Data, stamp: Double)? {
+    /// The iCloud copy, its seal and when it was written.
+    func remote() -> (data: Data, sig: String?, stamp: Double)? {
         guard enabled, let kv, let d = kv.data(forKey: Self.key) else { return nil }
-        return (d, kv.double(forKey: Self.stampKey))
+        return (d, kv.string(forKey: Self.sigKey), kv.double(forKey: Self.stampKey))
     }
 
-    /// At launch: the iCloud copy wins when it is newer than this phone's last write (reinstall / new phone).
+    /// At launch (and when another device writes): the iCloud copy is MERGED into this phone's save field by field
+    /// (build 46, audit C1). A whole copy never replaces the save any more.
+    @discardableResult
     func restoreIfNewer(into store: ProfileStore) -> Bool {
         guard let kv else { return false }
         kv.synchronize()
         guard let r = remote() else { return false }
-        let local = UserDefaults.standard.double(forKey: Self.stampKey)
-        guard r.stamp > local + 1, let p = try? JSONDecoder().decode(Profile.self, from: r.data) else { return false }
-        // never replace a richer local save with an emptier one from another device by mistake
-        if store.profile.matches > p.matches + 3 && local > 0 { return false }
-        // build 40 (bug A1): an emptier copy never replaces a richer save on this phone
-        if p.progressWeight < store.profile.progressWeight && !store.profile.looksFresh { return false }
-        UserDefaults.standard.set(r.stamp, forKey: Self.stampKey)
-        store.profile = p
+        return Self.mergeRemote(r.data, sig: r.sig, into: store)
+    }
+
+    /// Merges a remote copy into the store. A copy whose seal was made with this phone's key but does not match was
+    /// edited and is ignored; another player's save goes to the vault instead of being mixed in.
+    @discardableResult
+    static func mergeRemote(_ data: Data, sig: String?, into store: ProfileStore) -> Bool {
+        guard let remote = try? JSONDecoder().decode(Profile.self, from: data) else { return false }
+        let v = SaveSeal.check(data, sig: sig, store.defaults)
+        guard v != .tampered else { return false }
+        var incoming = remote
+        if v != .valid { incoming.x46.bestRuns = [:]; incoming.x46.rankedBests = [:] }
+        let local = store.profile
+        guard SaveMerge46.sameLineage(local, incoming) else {
+            // a different player's save: a fresh local save takes it, otherwise it is kept in the vault
+            if local.looksFresh && !incoming.looksFresh { store.profile = incoming; return true }
+            SaveVault41.keep(incoming, data: data, in: store.defaults)
+            return false
+        }
+        let merged = SaveMerge46.merge(local, incoming)
+        guard merged != local else { return false }
+        store.profile = merged
         return true
     }
 

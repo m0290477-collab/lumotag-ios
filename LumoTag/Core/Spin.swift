@@ -52,7 +52,7 @@ enum SpinWheel {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    static func available(_ p: Profile, now: Date = Date()) -> Bool { p.lastSpinDay != dayKey(now) }
+    static func available(_ p: Profile, now: Date = TrustedClock.now()) -> Bool { p.lastSpinDay != dayKey(now) }
 
     /// Weighted pick with a value in 0..<1.
     static func pick(_ u: Double) -> Int {
@@ -86,7 +86,7 @@ enum SpinWheel {
     }
 
     /// Spins (if today's spin is still free), grants the prize into the store and returns what was won.
-    static func spin(_ store: ProfileStore, now: Date = Date(), random u: Double = Double.random(in: 0..<1),
+    static func spin(_ store: ProfileStore, now: Date = TrustedClock.now(), random u: Double = Double.random(in: 0..<1),
                      skinRandom: Double = Double.random(in: 0..<1)) -> SpinOutcome? {
         guard available(store.profile, now: now) else { return nil }
         let i = pick(u)
@@ -105,7 +105,7 @@ enum SpinWheel {
         let day = dayKey(now)
         store.update { p in
             p.addSparks(sparks, "spin")
-            p.xp += xp
+            p.addBonusXP(xp)   // b46 (audit L1)
             if let k = skinKey, !p.ownedSkins.contains(k) { p.ownedSkins.append(k) }
             p.lastSpinDay = day
         }

@@ -52,7 +52,7 @@ final class GameCenter: ObservableObject {
     }
 
     func submit(_ value: Int, mode: GameMode) {
-        guard isSignedIn, let board = mode.board, value > 0 else { return }
+        guard isSignedIn, let board = mode.board, GCIntegrity.valueOK(mode, value) else { return }
         GKLeaderboard.submitScore(value, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [board]) { _ in }
     }
 
@@ -88,7 +88,9 @@ final class GameCenter: ObservableObject {
             guard let r = await load(mode) else { continue }
             let key = mode.rawValue
             let local = store.profile.bests[key]
-            if BestsSync.shouldSubmit(local: local, remote: r.mine, lowerIsBetter: mode.lowerIsBetter), let l = local {
+            // b46 (audit C2): only bests backed by a sealed, plausible, non-Easy run record are sent
+            let ranked = GCIntegrity.submittable(store.profile).first { $0.mode == mode }?.value
+            if BestsSync.shouldSubmit(local: ranked, remote: r.mine, lowerIsBetter: mode.lowerIsBetter), let l = ranked {
                 submit(l, mode: mode)
             }
             let merged = BestsSync.merge(local: local, remote: r.mine, lowerIsBetter: mode.lowerIsBetter)

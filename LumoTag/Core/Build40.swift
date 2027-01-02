@@ -97,8 +97,18 @@ enum Mastery40 {
     static let kills = [10, 30, 60, 100, 160, 240, 350, 500, 700, 1_000]
     static func level(_ k: Int) -> Int { kills.filter { k >= $0 }.count }
     static func next(_ k: Int) -> Int? { kills.first { k < $0 } }
-    /// Shards given when a mastery level is reached.
-    static func reward(_ level: Int) -> Int { 40 * level }
+    /// Build 46 (audit H6): mastery pays XP (was 40 x level Shards = 2,200 Sparks a weapon, the biggest hidden faucet).
+    static func reward(_ level: Int) -> Int { 60 * level }
+    /// Mastery level 10 with a weapon whose Legendary version is owned earns its Mythic version (earned only, never sold).
+    static let mythicLevel = 10
+    /// Grants the Mythic version when mastery 10 is reached with the Legendary version owned.
+    static func checkMythic(_ p: inout Profile, _ base: String) {
+        let myth = Tiers.variantID(base, 4)
+        guard level(p.x40.weaponKills[base] ?? 0) >= mythicLevel, p.ownedWeapons.contains(Tiers.variantID(base, 3)),
+              !p.ownedWeapons.contains(myth) else { return }
+        p.ownedWeapons.append(myth)
+        if !p.x46.mythicEarned.contains(base) { p.x46.mythicEarned.append(base) }
+    }
     static func title(_ level: Int) -> String {
         switch level {
         case 0: return T("Untrained", "بدون تدريب")
@@ -179,7 +189,7 @@ enum Achievements40 {
 /// Weekly rotating mode (featured on the Modes screen; the same for everyone, changes Monday 00:00 UTC).
 enum WeeklyMode40 {
     static let pool: [GameMode] = [.oneShot, .sniperDuel, .zone, .core, .ladder, .survival, .vsBots]
-    static func current(_ d: Date = Date()) -> GameMode { pool[((StoreRotation.weekIndex(d) % pool.count) + pool.count) % pool.count] }
+    static func current(_ d: Date = TrustedClock.now()) -> GameMode { pool[((StoreRotation.weekIndex(d) % pool.count) + pool.count) % pool.count] }
 }
 
 // MARK: - Own photo (PhotosPicker): square, downscaled, kept as a file on this phone
@@ -236,15 +246,19 @@ extension ProfileStore {
     /// countdown and pauses (wall clock), new achievements.
     func after40(_ r: MatchResult, weapon: String, wallSeconds: Double) {
         update { p in
+            // b46 (audit H6): Galaxy Play runs ("galaxy") no longer count for the Camera Play weapon's mastery
             let w = Tiers.base(weapon)
-            let before = Mastery40.level(p.x40.weaponKills[w] ?? 0)
-            p.x40.weaponKills[w, default: 0] += max(0, r.kills)
-            p.x40.weaponMatches[w, default: 0] += 1
-            let after = Mastery40.level(p.x40.weaponKills[w] ?? 0)
-            let paid = p.x40.masteryPaid[w] ?? before
-            if after > paid {
-                for l in (paid + 1)...after { p.shards += Mastery40.reward(l) }
-                p.x40.masteryPaid[w] = after
+            if weapon != "galaxy" && Catalog.weapons.contains(where: { $0.id == w }) {
+                let before = Mastery40.level(p.x40.weaponKills[w] ?? 0)
+                p.x40.weaponKills[w, default: 0] += max(0, r.kills)
+                p.x40.weaponMatches[w, default: 0] += 1
+                let after = Mastery40.level(p.x40.weaponKills[w] ?? 0)
+                let paid = p.x40.masteryPaid[w] ?? before
+                if after > paid {
+                    for l in (paid + 1)...after { p.addBonusXP(Mastery40.reward(l)) }
+                    p.x40.masteryPaid[w] = after
+                }
+                Mastery40.checkMythic(&p, w)
             }
             let m = r.mode.rawValue
             p.x40.modePlays[m, default: 0] += 1

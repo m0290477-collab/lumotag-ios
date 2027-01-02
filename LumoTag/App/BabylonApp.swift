@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum Screen: Equatable {
     case splash, signIn, home, modes, armory, store, spin, ranks, results
@@ -86,7 +87,10 @@ struct BabylonApp: App {
                 .environmentObject(store)
                 .environmentObject(app)
                 .onAppear { Boot.run(store) }
-                .onChange(of: phase) { _, p in if p == .active { Quality.shared.refresh() } }
+                .onChange(of: phase) { _, p in
+                    if p == .active { Quality.shared.refresh(); TrustedClock.shared.refreshFromNetwork() }
+                    if p == .background || p == .inactive { store.flushSave(); CloudSave.shared.flush() }
+                }
         }
     }
 }
@@ -95,8 +99,12 @@ enum Boot {
     static func run(_ store: ProfileStore) {
         // build 39: a newer iCloud copy of the save (reinstall / new phone on the same Apple ID) comes back by itself
         if CloudSave.shared.restoreIfNewer(into: store) { apply(store.profile.settings) }
-        CloudSave.shared.onRemoteChange = { d in
-            if let p = try? JSONDecoder().decode(Profile.self, from: d), p.matches > store.profile.matches, p.progressWeight >= store.profile.progressWeight { store.profile = p }
+        CloudSave.shared.onRemoteChange = { d, sig in _ = CloudSave.mergeRemote(d, sig: sig, into: store) }
+        // build 46: the trusted clock asks apple.com for the time (dailies never trust a changed phone clock)
+        TrustedClock.shared.refreshFromNetwork()
+        // build 46 (audit H7): a memory warning frees every cached suit / sky map and mesh
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            Realism42.purge(); Realism43.purge(); GripRig45.purge()
         }
         if let u = store.profile.x.appleUser {
             AppleSignIn.check(u) { ok in if !ok { store.update { $0.x.appleUser = nil; if $0.signIn == .apple { $0.signIn = .guest } } } }

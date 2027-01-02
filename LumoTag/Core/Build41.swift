@@ -58,15 +58,15 @@ enum Season41 {
     static let xpPerLevel = 1_000
     static var totalXP: Int { levels * xpPerLevel }
 
-    static func number(_ d: Date = Date()) -> Int {
+    static func number(_ d: Date = TrustedClock.now()) -> Int {
         let w = StoreRotation.weekIndex(d) - epochWeek
         return (w >= 0 ? w / weeks : (w - weeks + 1) / weeks) + 1
     }
-    static func key(_ d: Date = Date()) -> String { "P\(number(d))" }
-    static func starts(_ d: Date = Date()) -> Date {
+    static func key(_ d: Date = TrustedClock.now()) -> String { "P\(number(d))" }
+    static func starts(_ d: Date = TrustedClock.now()) -> Date {
         Date(timeIntervalSince1970: Double((number(d) - 1) * weeks + epochWeek) * 604_800 + 345_600)
     }
-    static func ends(_ d: Date = Date()) -> Date { starts(d).addingTimeInterval(Double(weeks) * 604_800) }
+    static func ends(_ d: Date = TrustedClock.now()) -> Date { starts(d).addingTimeInterval(Double(weeks) * 604_800) }
 
     // match XP: modest, with a daily soft cap (full, then half, then a tenth) and a hard cap
     // b43 economy (audit H1): up to 150 a match, daily cap 2,500 (30-60 min a day finishes the pass in ~6-7 weeks)
@@ -106,8 +106,9 @@ enum Season41 {
     static func weekKey(_ d: Date) -> String { "W\(StoreRotation.weekIndex(d))" }
 
     /// Adds season XP from a finished match (after the daily curve of match XP).
-    static func addMatch(_ p: inout Profile, got: Int, now: Date = Date()) {
+    static func addMatch(_ p: inout Profile, got: Int, now: Date = TrustedClock.now()) {
         Season39.roll(&p, now: now)
+        if p.x.season == "P1" { p.x46.s1Level = max(p.x46.s1Level, Season39.level(p.x.seasonXP)) }
         let day = SpinWheel.dayKey(now)
         if p.x41.seasonDay != day { p.x41.seasonDay = day; p.x41.seasonDayXP = 0 }
         let add = capped(matchXP(got), today: p.x41.seasonDayXP)
@@ -123,7 +124,7 @@ enum Season41 {
     }
 
     /// Counts a match toward this week's missions (each pays `weeklyXP` once a week).
-    static func applyWeekly(_ r: MatchResult, to p: inout Profile, now: Date = Date()) {
+    static func applyWeekly(_ r: MatchResult, to p: inout Profile, now: Date = TrustedClock.now()) {
         let k = weekKey(now)
         if p.x41.weekKey != k { p.x41.weekKey = k; p.x41.weekly = [:]; p.x41.weeklyDone = [] }
         guard r.sparks > 0 || r.ranked else { return }
@@ -154,12 +155,21 @@ enum Season41 {
 
 extension ProfileStore {
     /// A verified pass purchase (or restore): the premium track of that season unlocks while it runs.
-    func unlockPass(season n: Int, now: Date = Date()) {
+    func unlockPass(season n: Int, now: Date = TrustedClock.now()) {
         update { p in
             Season39.roll(&p, now: now)
-            guard Season41.number(now) == n, !p.x.seasonPremium else { return }
-            p.x.seasonPremium = true
-            p.logPurchase("pass:" + p.x.season, 0)
+            guard Season41.product(n) != nil else { return }
+            if n == 1 { p.x46.s1Owned = true }
+            p.unrevokePass()
+            let cur = Season41.number(now)
+            if cur == n {
+                guard !p.x.seasonPremium else { return }
+                p.x.seasonPremium = true
+                p.logPurchase("pass:" + p.x.season, 0)
+            } else if n == 1 && cur > 1 {
+                // build 46 (audit H4): Season 1 premium stays restorable in any later season
+                p.restoreSeason1Items()
+            }
         }
     }
 }
@@ -466,6 +476,8 @@ enum SaveVault41 {
         var matches: Int
         var saved: Double
         var data: Data
+        /// Build 46: the copy's seal (nil in older vaults).
+        var sig: String?
     }
     static func load(_ d: UserDefaults) -> [Entry] {
         guard let raw = d.data(forKey: key), let list = try? JSONDecoder().decode([Entry].self, from: raw) else { return [] }
@@ -477,7 +489,8 @@ enum SaveVault41 {
         let id = p.x.playerID
         guard !id.isEmpty, !p.looksFresh else { return load(d) }
         var list = load(d)
-        let e = Entry(playerID: id, weight: p.progressWeight, level: p.level, sparks: p.sparks, matches: p.matches, saved: now.timeIntervalSince1970, data: data)
+        let e = Entry(playerID: id, weight: p.progressWeight, level: p.level, sparks: p.sparks, matches: p.matches, saved: now.timeIntervalSince1970, data: data,
+                      sig: SaveSeal.seal(data, d))
         if let i = list.firstIndex(where: { $0.playerID == id }) {
             guard e.weight >= list[i].weight else { return list }
             list[i] = e

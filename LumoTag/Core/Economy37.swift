@@ -94,7 +94,7 @@ extension ProfileStore {
         p.league.lastSeasonTier = nil
     }
 
-    func rollLeague() { update { League.roll(&$0.league, now: Date()); Self.paySeason(&$0) } }
+    func rollLeague() { update { League.roll(&$0.league, now: TrustedClock.now()); Self.paySeason(&$0) } }
 }
 
 /// Paid crates and premium spins are hidden where the law asks for it (Belgium, the Netherlands) and for players

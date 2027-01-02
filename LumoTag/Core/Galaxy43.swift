@@ -561,7 +561,7 @@ enum Daily43 {
         Task(key: "weak", en: "Break 4 boss weak points", ar: "كسّر ٤ نقاط ضعف زعماء", target: 4, reward: 600),
         Task(key: "shield", en: "Block 10 hits with the shield", ar: "صد ١٠ ضربات بالدرع", target: 10, reward: 300),
     ]
-    static func today(_ d: Date = Date()) -> [Task] {
+    static func today(_ d: Date = TrustedClock.now()) -> [Task] {
         let day = StoreRotation.dayIndex(d)
         var g = StoreRotation.Seeded(s: UInt64(max(0, day)) &* 2_654_435_761 &+ 43)
         var picks: [Task] = []
@@ -653,7 +653,7 @@ struct Extras43: Codable, Equatable {
     func ownsSkin(_ s: Ship43, _ i: Int) -> Bool { i == 0 || ownedSkins.contains("\(s.rawValue).\(i)") }
 
     /// Rolls the daily missions over to a new UTC day.
-    mutating func rollDaily(_ d: Date = Date()) {
+    mutating func rollDaily(_ d: Date = TrustedClock.now()) {
         let k = "D\(StoreRotation.dayIndex(d))"
         guard dailyDay != k else { return }
         dailyDay = k; daily = [:]; dailyClaimed = []
@@ -722,6 +722,8 @@ enum GameDifficulty: String, CaseIterable, Identifiable {
         case .hard: return T("Hard", "صعب")
         }
     }
+    /// Build 46: Galaxy mission / boss reward multiplier.
+    var creditK: Double { [0.6, 1.0, 1.4][index] }
     /// Damage the player takes (x). Before b44 everything was 1.0 and felt like Hard+.
     var incoming: Double { [0.5, 0.72, 1.05][index] }
     /// Time between enemy shots (x, bigger = fewer shots).
@@ -1056,13 +1058,17 @@ final class GalaxyLogic43 {
     // MARK: result
 
     var stars: Int { Mission43.stars(cleared: victory, healthLeft: healthFraction) }
-    /// Credits earned: score share + mission / boss reward on a win.
+    /// Build 46 (audit M2): set before the reward is read when this mission / boss was already cleared with as many
+    /// stars (full reward only on the first clear or a star upgrade, then a fifth).
+    var repeatClear = false
+    /// Credits earned: score share + mission / boss reward on a win (scaled by difficulty: Easy 0.6, Normal 1, Hard 1.4).
     var credits: Int {
         guard !quit else { return 0 }
         var c = min(score / 20, 1_500)
         if victory {
-            if let m = cfg.mission { c += m.reward }
-            else if let b = cfg.boss { c += b.reward }
+            let k = difficulty.creditK * (repeatClear ? 0.2 : 1)
+            if let m = cfg.mission { c += Int((Double(m.reward) * k).rounded()) }
+            else if let b = cfg.boss { c += Int((Double(b.reward) * k).rounded()) }
         }
         return c
     }
@@ -1079,9 +1085,17 @@ final class GalaxyLogic43 {
 // MARK: - applying a finished run to the save
 
 extension Extras43 {
+    /// Build 46: this run is a repeat of a mission / boss already cleared with at least as many stars.
+    func isRepeat(_ l: GalaxyLogic43) -> Bool {
+        guard l.victory else { return false }
+        if let m = l.cfg.mission { return (stars[m.id] ?? 0) >= l.stars && stars[m.id] != nil }
+        if let b = l.cfg.boss { return bosses.contains(b.rawValue) }
+        return false
+    }
+
     /// Adds a run's credits, stars, bests, daily progress and returns the achievements it unlocked.
     @discardableResult
-    mutating func apply(_ l: GalaxyLogic43, now: Date = Date()) -> [Achievement43] {
+    mutating func apply(_ l: GalaxyLogic43, now: Date = TrustedClock.now()) -> [Achievement43] {
         rollDaily(now)
         credits += l.credits
         kills += l.kills

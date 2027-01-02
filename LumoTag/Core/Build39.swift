@@ -121,7 +121,7 @@ enum Tiers {
         let b = Catalog.weapons.first { $0.id == base(id) } ?? Catalog.weapons[0]
         let t = tier(id)
         guard t > 0 else { return b }
-        let price = t == 4 ? 0 : Int((Double(max(b.price, 2_000)) * priceFactor[t] / 100).rounded()) * 100
+        let price = t == 4 ? 0 : Int((Double(max(b.price, 700)) * priceFactor[t] / 100).rounded()) * 100   // b46: base prices x0.3, floor 700
         let mix = beam[t]
         let bc = SIMD3<Float>((b.beam.x + mix.x * 2) / 3, (b.beam.y + mix.y * 2) / 3, (b.beam.z + mix.z * 2) / 3)
         return Weapon(id: variantID(b.id, t), nameEN: b.nameEN + suffixEN[t], nameAR: b.nameAR + suffixAR[t], rarity: rarity(t),
@@ -181,15 +181,15 @@ enum Season39 {
     struct Reward: Equatable { let sparks: Int; let shards: Int; let item: String? }
 
     /// Build 41: seasons are 8 weeks (Season41), no longer the league's 4-week blocks.
-    static func key(_ d: Date = Date()) -> String { Season41.key(d) }
-    static func ends(_ d: Date = Date()) -> Date { Season41.ends(d) }
+    static func key(_ d: Date = TrustedClock.now()) -> String { Season41.key(d) }
+    static func ends(_ d: Date = TrustedClock.now()) -> Date { Season41.ends(d) }
     static let themes: [(String, String, UInt32, UInt32, String)] = [
         ("Ishtar Rising", "صعود عشتار", 0x1B3A9A, 0xFFD45A, "building.columns.fill"),
         ("Tigris Storm", "عاصفة دجلة", 0x0A3A4A, 0x45E6D6, "cloud.bolt.fill"),
         ("Lion of Babylon", "أسد بابل", 0x4A2A08, 0xFFB43C, "pawprint.fill"),
         ("Hanging Gardens", "الجنائن المعلقة", 0x0E3A22, 0x5BFF6A, "leaf.fill"),
     ]
-    static func theme(_ d: Date = Date()) -> (name: String, c1: Color, c2: Color, symbol: String) {
+    static func theme(_ d: Date = TrustedClock.now()) -> (name: String, c1: Color, c2: Color, symbol: String) {
         let t = themes[abs(Season41.number(d) - 1) % themes.count]
         return (T(t.0, t.1), Color(hex: t.2), Color(hex: t.3), t.4)
     }
@@ -253,8 +253,12 @@ enum Season39 {
         if let i = tracks.free[lv] { return Reward(sparks: 0, shards: 0, item: i) }
         return Reward(sparks: 0, shards: 40, item: nil)
     }
+    /// Build 46: the premium track's level-50 reward (a Mythic look; never a weapon).
+    static let premiumFinale: String = Cosmetics.all.first { $0.rarity == .mythic && $0.nameEN == "Ishtar Rainbow" }?.id
+        ?? Cosmetics.all.first { $0.rarity == .mythic && $0.cat != .title && $0.cat != .suit }?.id ?? "suit.16"
     static func premium(_ lv: Int) -> Reward {
-        if lv == 50 { return Reward(sparks: 0, shards: 0, item: "weapon:" + Tiers.variantID("warden", 4)) }
+        // b46 (audit H8): the finale is a Mythic cosmetic, not the strongest weapon (that one is earned by play now)
+        if lv == 50 { return Reward(sparks: 0, shards: 0, item: premiumFinale) }
         if let n = premiumSparks[lv] { return Reward(sparks: n, shards: 0, item: nil) }
         if let i = tracks.premium[lv] { return Reward(sparks: 0, shards: 0, item: i) }
         return Reward(sparks: 0, shards: 80, item: nil)
@@ -275,19 +279,20 @@ enum Season39 {
     ]
 
     /// New season bookkeeping (pure).
-    static func roll(_ p: inout Profile, now: Date = Date()) {
+    static func roll(_ p: inout Profile, now: Date = TrustedClock.now()) {
         let k = key(now)
         guard p.x.season != k else { return }
         // build 41: a save from the old 4-week seasons ("S743") keeps its progress and pass in the new 8-week season
         if p.x.season.hasPrefix("S") && k == "P1" { p.x.season = k; return }
         // b43 (audit C1): rewards a player reached are theirs forever: anything reached but not claimed is granted
         // before the track resets for the new season
+        if p.x.season == "P1" { p.x46.s1Level = max(p.x46.s1Level, level(p.x.seasonXP)); if p.x.seasonPremium { p.x46.s1Owned = true } }
         if !p.x.season.isEmpty {
             let reached = level(p.x.seasonXP)
             if reached >= 1 {
                 for lv in 1...reached {
                     if !p.x.seasonFree.contains(lv) { p.x.seasonFree.append(lv); grant(&p, free(lv)) }
-                    if p.x.seasonPremium && !p.x.seasonPaid.contains(lv) { p.x.seasonPaid.append(lv); grant(&p, premium(lv)) }
+                    if p.x.seasonPremium && !p.x.seasonPaid.contains(lv) { p.x.seasonPaid.append(lv); p.notePassReward(premium(lv)); grant(&p, premium(lv)) }
                 }
             }
         }
@@ -295,7 +300,7 @@ enum Season39 {
     }
 
     /// Match XP also fills the season pass (diminished XP only).
-    static func addProgress(_ p: inout Profile, xp: Int, now: Date = Date()) {
+    static func addProgress(_ p: inout Profile, xp: Int, now: Date = TrustedClock.now()) {
         roll(&p, now: now)
         p.x.seasonXP += max(0, xp)
         p.x.seasonBest = max(p.x.seasonBest, p.x.seasonXP)
@@ -307,7 +312,7 @@ enum Season39 {
         guard before < m.goal else { return }
         let after = min(m.goal, before + n)
         p.x.seasonMissions[id] = after
-        if after >= m.goal { p.x.seasonXP += m.xp }
+        if after >= m.goal { Season41.addMissionXP(&p, m.xp) }
     }
 
     static func apply(_ r: MatchResult, to p: inout Profile, friends: Bool = false) {
@@ -323,7 +328,7 @@ enum Season39 {
         if r.sparks > 0 { p.addSparks(r.sparks, "season") }
         if r.shards > 0 { p.shards += r.shards }
         if let i = r.item {
-            if Crates.owns(p, i) { p.shards += 120 } else { Crates.grant(&p, i) }
+            if Crates.owns(p, i) { p.shards += Crates.duplicateSparks(Crates.rarity(of: i)) } else { Crates.grant(&p, i) }
         }
     }
 
@@ -334,7 +339,7 @@ enum Season39 {
         guard lv >= 1, lv <= levels, level(p.x.seasonXP) >= lv else { return false }
         if premium {
             guard p.x.seasonPremium, !p.x.seasonPaid.contains(lv) else { return false }
-            p.x.seasonPaid.append(lv); grant(&p, Self.premium(lv))
+            p.x.seasonPaid.append(lv); p.notePassReward(Self.premium(lv)); grant(&p, Self.premium(lv))
         } else {
             guard !p.x.seasonFree.contains(lv) else { return false }
             p.x.seasonFree.append(lv); grant(&p, free(lv))
@@ -345,7 +350,7 @@ enum Season39 {
     /// Local season ranking: the player among 49 seeded rivals of the same season (same for everyone that season).
     /// Build 40 (owner: remove made-up players): the player's own season XP and the XP each goal needs (pass level 10 /
     /// 25 / 40 / 50). No invented names.
-    static func ranking(_ p: Profile, now: Date = Date()) -> [(name: String, xp: Int, me: Bool)] {
+    static func ranking(_ p: Profile, now: Date = TrustedClock.now()) -> [(name: String, xp: Int, me: Bool)] {
         var rows: [(name: String, xp: Int, me: Bool)] = [10, 25, 40, 50].map { l in
             (name: T("Goal: pass level \(l)", "الهدف: مستوى \(l)"), xp: l * xpPerLevel, me: false)
         }
@@ -386,7 +391,7 @@ enum Deals39 {
     }
 
     /// Today's personal deals (3 items, 15-45 % off) for this player.
-    static func today(_ p: Profile, now: Date = Date()) -> [Deal] {
+    static func today(_ p: Profile, now: Date = TrustedClock.now()) -> [Deal] {
         var g = seed(p, now)
         let liked = Set(p.x.lookedAt.compactMap { Cosmetics.item($0)?.cat })
         let gone = p.soldOut
@@ -408,7 +413,7 @@ enum Deals39 {
 
     /// The one-time special of today (08:00-20:00 UTC window), if any is left. A special that was shown once never
     /// comes back after its window (Extras39.specialsSeen keeps "id|end").
-    static func special(_ p: Profile, now: Date = Date()) -> Deal? {
+    static func special(_ p: Profile, now: Date = TrustedClock.now()) -> Deal? {
         let seenEnded = Set(p.x.specialsSeen.compactMap { e -> String? in
             let k = e.split(separator: "|").map(String.init)
             guard k.count == 2, let end = Double(k[1]) else { return nil }
@@ -429,7 +434,7 @@ enum Deals39 {
     }
 
     /// Records the special on show; every special whose window has ended is gone for good.
-    static func markSeen(_ p: inout Profile, now: Date = Date()) {
+    static func markSeen(_ p: inout Profile, now: Date = TrustedClock.now()) {
         if let s = special(p, now: now) {
             let key = s.id + "|\(Int(s.ends.timeIntervalSince1970))"
             if !p.x.specialsSeen.contains(key) { p.x.specialsSeen.append(key) }
@@ -451,7 +456,7 @@ enum Deals39 {
 
 extension ProfileStore {
     @discardableResult
-    func buyDeal(_ d: Deals39.Deal, now: Date = Date()) -> Bool {
+    func buyDeal(_ d: Deals39.Deal, now: Date = TrustedClock.now()) -> Bool {
         guard let c = d.item, !profile.ownsCos(c.id), now < d.ends else { return false }
         let cost = Deals39.price(d)
         guard cost > 0, profile.sparks >= cost else { return false }

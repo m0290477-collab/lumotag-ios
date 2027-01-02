@@ -187,7 +187,9 @@ struct LeagueState: Codable, Equatable {
 struct Profile: Codable, Equatable {
     var name = "Guest"
     var signIn: SignInKind?
-    var sparks = 0
+    /// Build 46: the spendable balance, always equal to the Sparks ledger's (x46.ledger); setting it records the
+    /// difference in the ledger, so every path that changes Sparks stays mergeable across devices.
+    var sparks = 0 { didSet { reconcileSparks() } }
     var xp = 0
     var ownedWeapons: [String] = ["vex"]
     /// "weapon.skin" keys bought or won (each weapon's default skin is always owned).
@@ -237,6 +239,8 @@ struct Profile: Codable, Equatable {
     var x41 = Extras41()
     // build 43: Galaxy Play progress (credits, ships, weapons, missions, bosses, achievements, settings)
     var x43 = Extras43()
+    // build 46: Sparks ledger, pass lock/restore, Game Center run records, trusted time
+    var x46 = Extras46()
 
     init() {}
 
@@ -252,7 +256,8 @@ struct Profile: Codable, Equatable {
 
     mutating func addSparks(_ n: Int, _ source: String, test: Bool = false) {
         guard n != 0 else { return }
-        sparks = max(0, sparks + n)
+        x46.ledger.add(n, device: Device46.id)
+        sparks = x46.ledger.balance
         sparkLog.insert(SparkEntry(amount: n, source: source, balance: sparks, date: Date().timeIntervalSince1970, test: test), at: 0)
         if sparkLog.count > 200 { sparkLog = Array(sparkLog.prefix(200)) }
     }
@@ -265,14 +270,18 @@ struct Profile: Codable, Equatable {
     /// Paid crates / premium spins are for adults only (Apple 3.1.1 + age 17+ rating).
     var adult: Bool { (age() ?? 0) >= 18 }
     func ownsCos(_ id: String) -> Bool {
-        Cosmetics.isDefault(id) || id.hasPrefix("flag.") || cos.contains(id) || (id.hasPrefix("suit.") && Suits41.owned(id, level: level))
+        if Cosmetics.isDefault(id) || id.hasPrefix("flag.") || (id.hasPrefix("suit.") && Suits41.owned(id, level: level)) { return true }
+        return cos.contains(id) && !passLocked(id)
     }
-    func wearing(_ c: Cosmetic.Cat) -> String? { worn[c.rawValue] }
+    func wearing(_ c: Cosmetic.Cat) -> String? {
+        guard let w = worn[c.rawValue], !passLocked(w) else { return nil }
+        return w
+    }
 
 
-    func owns(weapon id: String) -> Bool { ownedWeapons.contains(id) }
+    func owns(weapon id: String) -> Bool { ownedWeapons.contains(id) && !passLocked("weapon:" + id) }
     func owns(skin: String, of weapon: String) -> Bool {
-        Catalog.weapon(weapon).defaultSkin == skin || ownedSkins.contains(Catalog.skinKey(weapon, skin))
+        Catalog.weapon(weapon).defaultSkin == skin || (ownedSkins.contains(Catalog.skinKey(weapon, skin)) && !passLocked("skin:" + Catalog.skinKey(weapon, skin)))
     }
     func skin(for weapon: String) -> String {
         let s = skins[weapon] ?? Catalog.weapon(weapon).defaultSkin
@@ -285,7 +294,7 @@ struct Profile: Codable, Equatable {
         case name, signIn, sparks, xp, ownedWeapons, ownedSkins, equipped, skins, bests, top3, lastSpinDay, matches, shots, hits, kills, settings
         case onboarded, birthYear, safetyOK, cos, worn, shards, pity, crates, history, league, bestWave
         case sparkLog, tutorialSeen, loginDay, loginStreak, missionsDay, missions, missionProgress, missionsClaimed
-        case x, x40, x41, x43
+        case x, x40, x41, x43, x46
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -329,6 +338,20 @@ struct Profile: Codable, Equatable {
         x40 = c.v(.x40, Extras40())
         x41 = c.v(.x41, Extras41())
         x43 = c.v(.x43, Extras43())
+        x46 = c.v(.x46, Extras46())
+        if !c.contains(.x46) {
+            // build 46: the balance so far becomes the ledger's shared base (the same on every device that migrates the
+            // same save, so a merge never counts it twice); the premium items already claimed are remembered for refunds
+            x46 = Extras46()
+            x46.ledger.base = max(0, sparks)
+            x46.passItems = x.seasonPaid.sorted().compactMap { Season39.premium($0).item }
+            x46.passSparks = x.seasonPaid.reduce(0) { $0 + Season39.premium($1).sparks }
+            if x.season == "P1" || x.season.hasPrefix("S") {
+                x46.s1Level = Season39.level(x.seasonXP)
+                x46.s1Owned = x.seasonPremium
+            }
+        }
+        sparks = x46.ledger.balance
         if !x.seconds.isFinite { x.seconds = 0 }
         if !x40.timeFixed {
             // build 40 (owner: hours played always 0.0): the time of the matches already in the history counts
@@ -369,45 +392,111 @@ final class ProfileStore: ObservableObject {
         }
     }
 
+    /// Build 46: how the save was found at launch (Settings > Account shows a line when a copy was refused).
+    private(set) var integrity: SaveSeal.Verdict = .valid
+    private(set) var quarantined = false
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let backup: Profile? = defaults.data(forKey: Self.backupKey).flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
-        if let d = defaults.data(forKey: Self.key), let p = try? JSONDecoder().decode(Profile.self, from: d) {
+        let strict = SaveSeal.strict(defaults)
+        let cp = SaveSeal.backend(defaults).checkpoint()
+        func read(_ k: String) -> (p: Profile, v: SaveSeal.Verdict)? {
+            guard let d = defaults.data(forKey: k), let p = try? JSONDecoder().decode(Profile.self, from: d) else { return nil }
+            return (p, SaveSeal.check(d, sig: defaults.string(forKey: k + ".sig"), defaults))
+        }
+        let main = read(Self.key)
+        let backup = read(Self.backupKey)
+        var chosen: Profile?
+        var verdict = SaveSeal.Verdict.valid
+        if let m = main, SaveSeal.accepts(m.v, strict: strict) {
             // build 40 (bug A1): a save that looks never-played while the backup holds real progress comes back
-            if p.looksFresh, let b = backup, !b.looksFresh { profile = b } else { profile = p }
-        } else if let d = defaults.data(forKey: Self.key) {
+            if m.p.looksFresh, let b = backup, !b.p.looksFresh, SaveSeal.accepts(b.v, strict: strict) { chosen = b.p; verdict = b.v } else { chosen = m.p; verdict = m.v }
+        } else if let m = main {
+            // build 46 (audit H1): an edited save is kept aside (never deleted) and the newest valid copy is used
+            defaults.set(defaults.data(forKey: Self.key), forKey: Self.key + ".quarantine")
+            quarantined = true
+            if let b = backup, SaveSeal.accepts(b.v, strict: strict), b.p.x.playerID == m.p.x.playerID {
+                chosen = b.p; verdict = b.v
+            } else if let e = SaveVault41.load(defaults).first(where: { $0.playerID == m.p.x.playerID && SaveSeal.accepts(SaveSeal.check($0.data, sig: $0.sig, defaults), strict: strict) }),
+                      let p = try? JSONDecoder().decode(Profile.self, from: e.data) {
+                chosen = p; verdict = .valid
+            } else {
+                var p = m.p
+                p.sanitizeUntrusted(checkpoint: cp)
+                chosen = p; verdict = .tampered
+            }
+        } else if let d = defaults.data(forKey: Self.key), main == nil {
             // unreadable save: keep the bytes, never overwrite them with an empty profile
             defaults.set(d, forKey: Self.key + ".unreadable")
-            profile = backup ?? Profile()
-        } else if let b = backup {
-            profile = b
+            if let b = backup, SaveSeal.accepts(b.v, strict: strict) { chosen = b.p; verdict = b.v }
+        } else if let b = backup, SaveSeal.accepts(b.v, strict: strict) {
+            chosen = b.p; verdict = b.v
+        }
+        if var p = chosen {
+            if verdict == .foreignKey || verdict == .unsigned { p.sanitizeUntrusted(checkpoint: strict ? cp : nil) }
+            profile = p
         } else {
             var p = Profile()
-            let old = Self.oldSparks(defaults)
-            if old > 0 { p.addSparks(old, "old") }
+            if !defaults.bool(forKey: Self.oldImportedKey) {
+                let old = Self.oldSparks(defaults)
+                if old > 0 { p.addSparks(old, "old") }
+                defaults.set(true, forKey: Self.oldImportedKey)
+            }
             profile = p
         }
+        integrity = verdict
         L.current = L.resolve(profile.settings.lang)
-        save()
+        if defaults === UserDefaults.standard { TrustedClock.shared.adoptSaved(profile.x46.timeHW) }
+        writeNow()
         // build 41: every richer copy on this phone (any player ID) is kept so it can be brought back
         collectOldCopies()
     }
+    static let oldImportedKey = "babylon.v46.oldImported"
 
     /// Sparks balance of the pre-v3 save (read once, best effort; the old save is left as it was).
+    static let oldCap = 20_000
     static func oldSparks(_ d: UserDefaults) -> Int {
         var data = d.data(forKey: oldKey)
         if data == nil, let s = d.string(forKey: oldKey) { data = s.data(using: .utf8) }
         guard let data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return 0 }
-        if let n = obj["sparks"] as? Int { return max(0, min(n, 1_000_000)) }
-        if let n = obj["sparks"] as? Double { return max(0, min(Int(n), 1_000_000)) }
+        // build 46 (audit H1): capped at what the old game could really hold for a free player, once per phone
+        if let n = obj["sparks"] as? Int { return max(0, min(n, oldCap)) }
+        if let n = obj["sparks"] as? Double, n.isFinite { return max(0, min(Int(n), oldCap)) }
         return 0
     }
 
+    /// Build 46 (audit M3): saves are coalesced (one write per 0.3 s burst of changes) on the phone; tests and
+    /// previews (other UserDefaults) still write at once.
+    lazy var debounced: Bool = defaults === UserDefaults.standard && NSClassFromString("XCTestCase") == nil
+    private var pendingSave: DispatchWorkItem?
+
     func save() {
         if !profile.x.seconds.isFinite { profile.x.seconds = 0; return }
+        guard debounced else { writeNow(); return }
+        pendingSave?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.pendingSave = nil; self?.writeNow() }
+        pendingSave = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+    }
+
+    /// Writes a pending save now (app going to the background).
+    func flushSave() {
+        guard pendingSave != nil else { return }
+        pendingSave?.cancel()
+        pendingSave = nil
+        writeNow()
+    }
+
+    /// Encodes, seals (HMAC) and writes the save, its backup, the vault and the iCloud copy.
+    func writeNow() {
+        if !profile.x.seconds.isFinite { profile.x.seconds = 0 }
+        let hw = TrustedClock.shared.highWater
+        if hw > profile.x46.timeHW + 3_600 { profile.x46.timeHW = hw }
         guard let d = try? JSONEncoder().encode(profile) else { return }
+        let sig = SaveSeal.seal(d, defaults)
         defaults.set(d, forKey: Self.key)
-        CloudSave.shared.push(d, profile: profile)
+        defaults.set(sig, forKey: Self.key + ".sig")
+        CloudSave.shared.push(d, sig: sig, profile: profile)
         // build 41: the richest save of this player ID also goes to the vault (cheap: only when it grew)
         if profile.progressWeight > vaultWeight {
             vaultWeight = profile.progressWeight
@@ -417,9 +506,11 @@ final class ProfileStore: ObservableObject {
         let bw = defaults.integer(forKey: Self.backupKey + ".w")
         if allowDowngradeOnce || profile.progressWeight >= bw {
             defaults.set(d, forKey: Self.backupKey)
+            defaults.set(sig, forKey: Self.backupKey + ".sig")
             defaults.set(profile.progressWeight, forKey: Self.backupKey + ".w")
             allowDowngradeOnce = false
         }
+        SaveSeal.backend(defaults).setCheckpoint(Checkpoint46(keyID: SaveSeal.keyID(defaults), sparks: profile.x46.ledger.balance, premium: profile.x.seasonPremium))
     }
 
     static let convertedKey = "babylon.shardsConverted.pending.v44"
@@ -457,22 +548,29 @@ final class ProfileStore: ObservableObject {
     // MARK: - Match results
 
     /// Records a finished run; returns (new best?, place on the podium 0...2 or nil).
+    /// Build 46: the value to send to Game Center after the last `record` (nil = nothing new that may be sent).
+    var lastRankedBest: Int?
+
     @discardableResult
-    func record(_ r: MatchResult) -> (newBest: Bool, place: Int?) {
+    func record(_ r: MatchResult, difficulty: GameDifficulty = .current) -> (newBest: Bool, place: Int?) {
         var newBest = false
         var place: Int?
+        var rankedNew: Int?
+        let now = TrustedClock.now()
+        defer { lastRankedBest = rankedNew }
         update { p in
             p.matches += 1
             p.shots += r.shots
             p.hits += r.hits
             p.kills += r.kills
-            p.addSparks(r.sparks, "match")
+            // b46: run Sparks follow the daily curve (full for 8 runs, then half, a quarter, a fifth)
+            p.addSparks(Int((Double(r.sparks) * Progression.dailyFactor(p.x.xpDay == Progression.dayKey(now) ? p.x.xpRuns : 0)).rounded()), "match")
             // b43: the only bigger per-run Sparks: the first win of each UTC day
-            if r.isWin && !r.mode.party, p.x43.firstWinDay != Progression.dayKey(Date()) {
-                p.x43.firstWinDay = Progression.dayKey(Date())
+            if r.isWin && !r.mode.party, p.x43.firstWinDay != Progression.dayKey(now) {
+                p.x43.firstWinDay = Progression.dayKey(now)
                 p.addSparks(Progression.firstWinSparks, "firstwin")
             }
-            let got = p.gainXP(r.xp)
+            let got = p.gainXP(r.xp, now: now)
             p.x.lastXP = got
             p.x.seconds += max(0, r.seconds)
             if r.isWin { p.x.winsTotal += 1 }
@@ -480,7 +578,7 @@ final class ProfileStore: ObservableObject {
             p.history.insert(MatchRecord(mode: r.mode.rawValue, score: r.score, kills: r.kills, accuracy: r.accuracy, wave: r.wave,
                                          victory: r.victory, date: Date().timeIntervalSince1970, seconds: r.seconds, won: r.isWin), at: 0)
             if p.history.count > 30 { p.history = Array(p.history.prefix(30)) }
-            Season41.addMatch(&p, got: got)
+            Season41.addMatch(&p, got: got, now: now)
             Season39.apply(r, to: &p)
             guard r.ranked, let v = r.rankValue else { return }
             let lower = r.mode.lowerIsBetter
@@ -494,6 +592,15 @@ final class ProfileStore: ObservableObject {
             list = Array(list.prefix(3))
             p.top3[key] = list
             place = list.firstIndex(of: v)
+            // build 46 (audit C2): Game Center only gets plausible, non-Easy runs, each backed by a sealed run record
+            if difficulty != .easy, GCIntegrity.plausible(r) {
+                let old = p.x46.rankedBests[key]
+                if old == nil || (lower ? v < (old ?? 0) : v > (old ?? 0)) {
+                    p.x46.rankedBests[key] = v
+                    p.x46.bestRuns[key] = RunRecord46(value: v, seconds: r.seconds, diff: difficulty.rawValue, t: now.timeIntervalSince1970)
+                    rankedNew = v
+                }
+            }
         }
         return (newBest, place)
     }

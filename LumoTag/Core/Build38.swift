@@ -35,10 +35,10 @@ enum Flags38 {
 enum DailyLogin {
     static let rewards: [Int] = [10, 10, 15, 15, 20, 25, 60]   // b43 economy: was 150...1,200 (3,450 a week), now 155 a week
 
-    static func due(_ p: Profile, now: Date = Date()) -> Bool { p.loginDay != SpinWheel.dayKey(now) }
+    static func due(_ p: Profile, now: Date = TrustedClock.now()) -> Bool { p.loginDay != SpinWheel.dayKey(now) }
 
     /// Day of the streak (0...6) the next claim pays.
-    static func nextIndex(_ p: Profile, now: Date = Date()) -> Int {
+    static func nextIndex(_ p: Profile, now: Date = TrustedClock.now()) -> Int {
         let yesterday = SpinWheel.dayKey(now.addingTimeInterval(-86_400))
         guard let last = p.loginDay, last == yesterday else { return 0 }
         return p.loginStreak % rewards.count
@@ -46,7 +46,7 @@ enum DailyLogin {
 
     /// Pays today's reward once (pure on the profile; returns Sparks given, 0 when already claimed today).
     @discardableResult
-    static func claim(_ p: inout Profile, now: Date = Date()) -> Int {
+    static func claim(_ p: inout Profile, now: Date = TrustedClock.now()) -> Int {
         guard due(p, now: now) else { return 0 }
         let i = nextIndex(p, now: now)
         let n = rewards[i]
@@ -79,19 +79,20 @@ struct Mission: Identifiable, Equatable {
 
 enum Missions {
     static let pool: [Mission] = [
-        Mission(id: "kills", goal: 30, sparks: 15, xp: 120),
-        Mission(id: "matches", goal: 3, sparks: 10, xp: 100),
-        Mission(id: "hits", goal: 60, sparks: 10, xp: 100),
-        Mission(id: "wave", goal: 6, sparks: 20, xp: 140),
-        Mission(id: "score", goal: 2_500, sparks: 20, xp: 140),
-        Mission(id: "boss", goal: 1, sparks: 25, xp: 160),
-        Mission(id: "accuracy", goal: 70, sparks: 15, xp: 120),
-        Mission(id: "timeattack", goal: 2, sparks: 10, xp: 100),
+        // b46: Sparks doubled with the weapon-price cut (median weapon in ~12 days at 30 min a day)
+        Mission(id: "kills", goal: 30, sparks: 30, xp: 120),
+        Mission(id: "matches", goal: 3, sparks: 20, xp: 100),
+        Mission(id: "hits", goal: 60, sparks: 20, xp: 100),
+        Mission(id: "wave", goal: 6, sparks: 40, xp: 140),
+        Mission(id: "score", goal: 2_500, sparks: 40, xp: 140),
+        Mission(id: "boss", goal: 1, sparks: 50, xp: 160),
+        Mission(id: "accuracy", goal: 70, sparks: 30, xp: 120),
+        Mission(id: "timeattack", goal: 2, sparks: 20, xp: 100),
     ]
     static func mission(_ id: String) -> Mission? { pool.first { $0.id == id } }
 
     /// Today's three missions (seeded by the UTC day).
-    static func today(_ d: Date = Date()) -> [String] {
+    static func today(_ d: Date = TrustedClock.now()) -> [String] {
         var g = StoreRotation.Seeded(s: UInt64(max(0, StoreRotation.dayIndex(d))) &* 92_821 &+ 5)
         var out: [String] = []
         var n = 0
@@ -104,7 +105,7 @@ enum Missions {
     }
 
     /// New day: new missions, progress back to zero.
-    static func roll(_ p: inout Profile, now: Date = Date()) {
+    static func roll(_ p: inout Profile, now: Date = TrustedClock.now()) {
         let day = SpinWheel.dayKey(now)
         guard p.missionsDay != day else { return }
         p.missionsDay = day
@@ -114,7 +115,7 @@ enum Missions {
     }
 
     /// Counts a finished match toward today's missions.
-    static func apply(_ r: MatchResult, to p: inout Profile, now: Date = Date()) {
+    static func apply(_ r: MatchResult, to p: inout Profile, now: Date = TrustedClock.now()) {
         roll(&p, now: now)
         guard r.sparks > 0 || r.ranked else { return }   // a run left early counts for nothing
         for id in p.missions {
@@ -143,7 +144,7 @@ enum Missions {
         guard let m = mission(id), p.missions.contains(id), done(p, id), !p.missionsClaimed.contains(id) else { return false }
         p.missionsClaimed.append(id)
         p.addSparks(m.sparks, "mission")
-        p.xp += m.xp
+        p.addBonusXP(m.xp)   // b46 (audit L1): counts for lifetime XP too
         return true
     }
 
@@ -170,7 +171,7 @@ extension ProfileStore {
     }
 
     /// Can this store item be bought right now (on sale today, level reached, not owned)?
-    func canBuy(_ c: Cosmetic, now: Date = Date()) -> Bool {
+    func canBuy(_ c: Cosmetic, now: Date = TrustedClock.now()) -> Bool {
         !profile.ownsCos(c.id) && StoreRotation.onSale(c, now) && profile.level >= c.unlockLevel
     }
 

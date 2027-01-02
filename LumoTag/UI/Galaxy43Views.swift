@@ -924,10 +924,11 @@ struct Galaxy43PlayView: View {
         let r = l.result()
         result = r
         stars = l.stars
+        l.repeatClear = store.profile.x43.isRepeat(l)
         earned = l.credits
         app.lastSparksBefore = store.profile.sparks
-        let rec = store.record(r)
-        store.after40(r, weapon: store.profile.equipped, wallSeconds: Date().timeIntervalSince(opened))
+        let rec = store.record(r, difficulty: l.difficulty)
+        store.after40(r, weapon: "galaxy", wallSeconds: Date().timeIntervalSince(opened))
         app.lastResult = r
         app.lastPlace = rec.place
         app.lastNewBest = rec.newBest
@@ -935,7 +936,8 @@ struct Galaxy43PlayView: View {
         var got: [Achievement43] = []
         store.update { got = $0.x43.apply(l) }
         unlocked = got
-        if rec.newBest, l.difficulty != .easy, let v = r.rankValue { GameCenter.shared.submit(v, mode: r.mode) }
+        // b46 (audit C2): only a plausible non-Easy run backed by a run record reaches Game Center
+        if let v = store.lastRankedBest { GameCenter.shared.submit(v, mode: r.mode) }
         SFX.shared.inMatch = false
         SFX.shared.play(l.victory ? "spin_win" : "explosion", volume: 0.8)
         phase = l.victory ? .victory : .defeat

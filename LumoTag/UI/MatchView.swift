@@ -330,7 +330,8 @@ struct MatchView: View {
         app.lastNewBest = rec.newBest
         app.lastLP = store.afterMatch(r, weekend: app.weekendRun && mode == .timeAttack)
         app.weekendRun = false
-        if rec.newBest, let v = r.rankValue { GameCenter.shared.submit(v, mode: r.mode) }
+        // b46 (audit C2): never Easy, never an implausible score; a sealed run record backs every submission
+        if let v = store.lastRankedBest { GameCenter.shared.submit(v, mode: r.mode) }
         Net39.shared.localFinished(score: r.score, kills: r.kills)
         DispatchQueue.main.async { arena.stop() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { app.go(r.ranked || r.score > 0 ? .results : .home) }

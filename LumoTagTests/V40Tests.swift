@@ -84,11 +84,12 @@ final class V40Tests: XCTestCase {
     func testMasteryAndModeStatsAfterMatch() {
         let (s, _) = freshStore()
         let r = MatchResult(mode: .waves, score: 2_400, shots: 50, hits: 40, kills: 35, wave: 6, seconds: 200, victory: true, sparks: 100, xp: 100, ranked: true)
-        let shards = s.profile.sparks   // b44: mastery Shards arrive as Sparks (one currency)
+        let sparks = s.profile.sparks, xp = s.profile.xp   // b46: mastery pays XP, not Sparks
         s.after40(r, weapon: "storm@2", wallSeconds: 260)
         XCTAssertEqual(s.profile.x40.weaponKills["storm"], 35, "tier variants count for the base weapon")
         XCTAssertEqual(s.profile.mastery("storm@3"), 2)
-        XCTAssertGreaterThanOrEqual(s.profile.sparks, shards + Mastery40.reward(1) + Mastery40.reward(2))
+        XCTAssertEqual(s.profile.sparks, sparks)
+        XCTAssertEqual(s.profile.xp, xp + Mastery40.reward(1) + Mastery40.reward(2))
         XCTAssertEqual(s.profile.shards, 0)
         XCTAssertEqual(s.profile.x40.modeScores["waves"], [2_400])
         XCTAssertEqual(s.profile.x40.modePlays["waves"], 1)

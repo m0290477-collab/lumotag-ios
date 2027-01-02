@@ -202,7 +202,7 @@ final class V37Tests: XCTestCase {
         XCTAssertEqual(PremiumSpin.pick(0.9999), PremiumSpin.count - 1)
         var p = Profile()
         let r = PremiumSpin.spin(&p, u: 0, pick: 0)
-        XCTAssertEqual(r.sparks, 150)
+        XCTAssertEqual(r.sparks, 40)   // b46: smaller Sparks prizes
         let day = Date(timeIntervalSince1970: 1_800_000_000)
         let a = StoreRotation.featured(day), b = StoreRotation.featured(day)
         XCTAssertEqual(a.items, b.items, "same Featured items for everyone on a day")
