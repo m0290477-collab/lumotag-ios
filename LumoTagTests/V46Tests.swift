@@ -339,7 +339,8 @@ final class V46Tests: XCTestCase {
         let prices = Catalog.weapons.map(\.price).filter { $0 > 0 }.sorted()
         let median = prices[prices.count / 2]
         // casual 30 min a day: 7 runs (~10 Sparks), first win 60 x 0.8, login ~22, 2 missions ~31, spin ~9
-        let casual = 7.0 * 10 + 48 + 22 + 2 * 31 + 9
+        let runs: Double = 70, firstWin: Double = 48, login: Double = 22, missions: Double = 62, spin: Double = 9
+        let casual: Double = runs + firstWin + login + missions + spin
         let days = Double(median) / casual
         XCTAssertLessThanOrEqual(days, 14, "median weapon within two weeks at 30 min a day")
         XCTAssertGreaterThanOrEqual(days, 5, "and still a goal")

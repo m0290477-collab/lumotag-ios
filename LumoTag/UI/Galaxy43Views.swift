@@ -123,7 +123,7 @@ struct Galaxy43Hub: View {
                     case .weapons: Weapons43(back: { go(.menu) })
                     case .upgrades: Upgrades43(back: { go(.menu) })
                     case .achievements: Achievements43(back: { go(.menu) })
-                    case .settings: GalaxySettings43(back: { go(.menu) })
+                    case .settings: GalaxySettings43(back: { go(.menu) }, tall: gs.width / max(1, gs.height) < 1.6)
                     }
                 }
                 // b44 iPad fix: on a tall (4:3) screen the pages keep a phone-like shape and sit centred
@@ -354,7 +354,7 @@ struct Galaxy43Hub: View {
             TopBar43(title: w.title, credits: x.credits) { go(.galaxies(.mission)) }
             let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
             LazyVGrid(columns: cols, spacing: 8) {
-                ForEach(Mission43.of(w)) { m in missionTile(m, height: max(56, min(110, (size.height - 90) / 2))) }
+                ForEach(Mission43.of(w)) { m in missionTile(m, height: max(56, min(size.width / max(1, size.height) < 1.6 ? 210 : 110, (size.height - 90) / 2))) }   // b46: iPad tiles fill the page
             }
             Spacer(minLength: 0)
         }
@@ -379,7 +379,8 @@ struct Galaxy43Hub: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
                     Image(systemName: open ? "seal.fill" : "lock.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(open ? G43.gold : Theme.dim)
-                    Text(open ? "+\(m.reward.grouped)" : T("LOCKED", "مقفولة")).font(Theme.label(10, .bold)).foregroundStyle(Theme.dim)
+                    // b46 (audit M2): the reward this run would really pay (difficulty; a fifth once cleared)
+                    Text(open ? "+\(Int((Double(m.reward) * GameDifficulty.current.creditK * (st > 0 ? 0.2 : 1)).rounded()).grouped)" : T("LOCKED", "مقفولة")).font(Theme.label(10, .bold)).foregroundStyle(Theme.dim)
                 }
             }
             .padding(8)
@@ -648,6 +649,8 @@ struct Achievements43: View {
 struct GalaxySettings43: View {
     @EnvironmentObject var store: ProfileStore
     let back: () -> Void
+    /// b46: a 4:3 screen (iPad): roomier layout so the page is filled.
+    var tall = false
     @AppStorage("babylon.galaxy.firstPerson.v44") private var firstPerson = false
     var x: Extras43 { store.profile.x43 }
     var body: some View {
@@ -655,7 +658,7 @@ struct GalaxySettings43: View {
             TopBar43(title: T("GALAXY SETTINGS", "إعدادات المجرة"), credits: x.credits, back: back)
             ScrollView(.vertical, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: tall ? 20 : 8) {
                         Text(T("DIFFICULTY", "الصعوبة")).font(Theme.label(10, .heavy)).foregroundStyle(Theme.dim)
                         DifficultyPicker44()
                         Picker(T("View", "العرض"), selection: $firstPerson) {
@@ -667,15 +670,17 @@ struct GalaxySettings43: View {
                         Toggle(T("Motion aim (gyro)", "التصويب بالحركة"), isOn: Binding(get: { store.profile.x43.motionAim }, set: { v in store.update { $0.x43.motionAim = v } }))
                         Toggle(T("Invert up / down", "اعكس فوق / جوه"), isOn: Binding(get: { store.profile.x43.invertY }, set: { v in store.update { $0.x43.invertY = v } }))
                     }
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: tall ? 20 : 8) {
                         slider(T("Aim sensitivity", "حساسية التصويب"), Binding(get: { store.profile.x43.sensitivity }, set: { v in store.update { $0.x43.sensitivity = v } }), 0.4...2.5)
                         slider(T("Music volume", "صوت الموسيقى"), Binding(get: { store.profile.settings.musicVolume }, set: { v in store.update { $0.settings.musicVolume = v }; SFX.shared.musicVolume = Float(v) }), 0...1)
                         slider(T("Sound effects volume", "صوت المؤثرات"), Binding(get: { store.profile.settings.sfxVolume }, set: { v in store.update { $0.settings.sfxVolume = v }; SFX.shared.sfxVolume = Float(v) }), 0...1)
                         Toggle(T("Music in runs", "موسيقى باللعب"), isOn: Binding(get: { store.profile.settings.musicInMatch }, set: { v in store.update { $0.settings.musicInMatch = v } }))
                     }
                 }
-                .font(Theme.label(13)).foregroundStyle(Theme.text).tint(G43.cyan)
-                .padding(12)
+                .font(Theme.label(tall ? 15 : 13)).foregroundStyle(Theme.text).tint(G43.cyan)
+                .padding(tall ? 20 : 12)
+                // b46 (b45 leftover): on iPad the settings plate fills the page instead of the top third
+                .frame(minHeight: tall ? 400 : 0, alignment: .top)
                 .background(Plate(cut: 12).fill(Color.black.opacity(0.55)))
                 .overlay(Plate(cut: 12).stroke(G43.line, lineWidth: 1))
             }
