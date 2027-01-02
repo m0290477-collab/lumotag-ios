@@ -173,7 +173,7 @@ struct SealCard46: View {
                 Rectangle().fill(ink.opacity(0.6)).frame(height: 3).padding(.horizontal, 60)
                 WedgeText46(text: profile.name, size: 54, color: ink)
                 Text(profile.name).font(.system(size: 30, weight: .heavy, design: .serif)).foregroundStyle(ink.opacity(0.85))
-                HStack(spacing: 38) {
+                HStack(spacing: 20) {
                     cell(T("SCORE", "النتيجة"), result.score.grouped)
                     cell(T("MODE", "الطور"), result.mode.title.uppercased())
                     cell(T("DRONES", "درونات"), "\(result.kills)")
@@ -183,17 +183,20 @@ struct SealCard46: View {
                 Frieze46(height: 64).padding(.horizontal, 40).scaleEffect(x: -1, y: 1)
             }
             .padding(.vertical, 60)
-            VStack {
-                Spacer()
-                HStack {
-                    Text("BABYLON AR").font(.system(size: 26, weight: .black, design: .serif)).foregroundStyle(Color(hex: 0xFFD27A))
-                    Spacer()
-                    Text(T("Sealed in Babylon", "مختوم ببابل")).font(.system(size: 22, weight: .semibold, design: .serif)).foregroundStyle(Color(hex: 0xFFD27A).opacity(0.8))
-                }
-                .padding(.horizontal, 50).padding(.bottom, 8)
-            }
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .overlay(alignment: .bottom) {
+            // footer lives in the dark 40 pt band under the clay, never past the card's edge
+            HStack {
+                Text("BABYLON AR").font(.system(size: 22, weight: .black, design: .serif)).foregroundStyle(Color(hex: 0xFFD27A))
+                Spacer()
+                Text(T("Sealed in Babylon", "مختوم ببابل")).font(.system(size: 19, weight: .semibold, design: .serif)).foregroundStyle(Color(hex: 0xFFD27A).opacity(0.8))
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 50)
+            .frame(height: 40)
+        }
+        .clipped()
         .environment(\.layoutDirection, L.layout)
         .preferredColorScheme(.dark)
     }
@@ -203,7 +206,7 @@ struct SealCard46: View {
             Text(a).font(.system(size: 18, weight: .bold, design: .serif)).foregroundStyle(Color(hex: 0x3A2414).opacity(0.7))
             Text(b).font(.system(size: 32, weight: .black, design: .serif)).foregroundStyle(Color(hex: 0x3A2414)).lineLimit(1).minimumScaleFactor(0.5)
         }
-        .frame(maxWidth: 250)
+        .frame(width: 240)
     }
 
     @MainActor static func render(_ r: MatchResult, _ p: Profile) -> UIImage? {
