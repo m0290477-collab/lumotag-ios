@@ -421,4 +421,36 @@ final class V3SnapshotTests: XCTestCase {
             shoot("99g_season", lang, r, devices: ds) { SeasonView() }
         }
     }
+
+    /// Build 47: friends-first Home, hardened room lobby (6-character code, let-in banner), Galaxy missions with the
+    /// replay price, the 7-pack Sparks tab, settings account, modes with With friends first.
+    func testSnapshotV47() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false; Net39.shared.leave() }
+        let ds = Self.devices41
+        for lang in [Lang.en, Lang.ar] {
+            let r = rich41(lang)
+            r.update { p in
+                p.birthYear = 1990
+                p.x43.credits = 1_850
+                p.x43.stars = [0: 3, 1: 3, 2: 2, 3: 1, 4: 2, 5: 3, 6: 2, 7: 1]
+                p.x43.bosses = [0]
+                p.x40.roomCode = "K7QM4T"
+            }
+            shoot("a0_home", lang, r, devices: ds) { HomeView() }
+            Net39.shared.leave()
+            shoot("a1_lobby_join", lang, r, devices: ds) { LobbyView() }
+            var me = NetPlayer.me(r.profile); me.host = true
+            let friends = [me, NetPlayer(id: "88231", name: "Ali", level: 12, league: 2, weapon: "vex"), NetPlayer(id: "44120", name: "Zainab", level: 7, league: 1, weapon: "storm")]
+            Net39.shared.previewHost(code: "K7QM4T", players: friends, waiting: "Hussein's iPhone")
+            shoot("a2_lobby_host", lang, r, devices: ds) { LobbyView() }
+            Net39.shared.leave()
+            shoot("a3_modes_camera", lang, r, devices: ds) { ModesView(camera: true) }
+            shoot("a4_galaxy_missions", lang, r, devices: ds) { Galaxy43Hub(page: .missions(.tigris)) }
+            shoot("a5_galaxy_upgrades", lang, r, devices: ds) { Galaxy43Hub(page: .upgrades) }
+            shoot("a6_store_coins", lang, r, devices: ds) { StoreView(tab: .coins) }
+            shoot("a7_settings", lang, r, devices: ds) { SettingsView() }
+        }
+    }
 }

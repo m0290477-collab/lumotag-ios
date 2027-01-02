@@ -155,6 +155,15 @@ final class Net39: NSObject, ObservableObject {
     }
     func doorLocked(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool { now < lockedUntil }
 
+    #if DEBUG
+    /// Snapshot tests only: a hosted room with players and one player at the door (no radio).
+    func previewHost(code c: String, players ps: [NetPlayer], waiting: String?) {
+        kind = .room; isHost = true; code = c; players = ps
+        status = T("Room open. Friends nearby join with the code.", "الغرفة مفتوحة. الأصدقاء القريبين يدخلون بالرمز.")
+        pending = waiting.map { [PendingJoin(name: $0)] } ?? []
+    }
+    #endif
+
     var active: Bool { kind != .none }
     var teams: Bool { startMode == .teams }
 

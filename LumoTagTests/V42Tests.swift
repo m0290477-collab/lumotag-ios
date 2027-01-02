@@ -89,8 +89,8 @@ final class V42Tests: XCTestCase {
         let pieces = Set(st.parts.compactMap { $0.piece })
         XCTAssertTrue(pieces.isSuperset(of: ["ring0", "ring1", "core"]), "turning rings + core")
         for i in 0..<4 { XCTAssertGreaterThan(try LMesh.load("ast42_\(i)").triangleCount, 800, "asteroid \(i) is a real rock mesh") }
-        XCTAssertTrue(try LMesh.load("tunnel42").parts.contains { $0.role == "plasma" })
-        for i in 0..<2 { XCTAssertNoThrow(try LMesh.load("crystal42_\(i)")) }
+        // b47: tunnel42 / crystal42 were unused and are deleted
+        XCTAssertNil(LMesh.url("tunnel42")); XCTAssertNil(LMesh.url("crystal42_0"))
         XCTAssertNotNil(Bundle.main.url(forResource: "sky42_station", withExtension: "jpg"), "station sky")
         #if !arch(x86_64)
         // RealityKit entities only on an Apple-silicon Simulator or a real iPhone (the Intel CI Simulator has no usable Metal engine)
