@@ -393,4 +393,32 @@ final class V3SnapshotTests: XCTestCase {
             shoot("96_modes_top", lang, r, devices: ds) { ModesView() }
         }
     }
+
+    /// Build 46: Cylinder-Seal card, Cuneiform Codex, rebalanced store / spin screens, results and profile headers.
+    func testSnapshotV46() throws {
+        guard outDir != nil else { throw XCTSkip("SNAPSHOT_DIR not set") }
+        SnapshotEnv.active = true
+        defer { SnapshotEnv.active = false }
+        let ds = Self.devices41
+        let card = [Device(name: "card", size: SealCard46.size, insets: EdgeInsets())]
+        for lang in [Lang.en, Lang.ar] {
+            let r = rich41(lang)
+            r.update { p in
+                p.birthYear = 1990
+                p.kills = 260
+                p.x40.weaponKills = ["storm": 120, "vex": 40, "lance": 75]
+                p.x46.codexSeen = ["w.vex"]
+            }
+            let run = MatchResult(mode: .waves, score: 8_450, shots: 90, hits: 70, kills: 48, wave: 9, seconds: 320, victory: true, sparks: 12, xp: 200, ranked: true)
+            shoot("97_seal_card", lang, r, devices: card) { SealCard46(result: run, profile: r.profile) }
+            shoot("98_codex", lang, r, devices: ds) { CodexSheet46() }
+            shoot("99_store_spins", lang, r, devices: ds) { StoreView(tab: .spins) }
+            shoot("99b_store_crates", lang, r, devices: ds) { StoreView(tab: .crates) }
+            shoot("99c_store_coins", lang, r, devices: ds) { StoreView(tab: .coins) }
+            shoot("99d_store_weapons", lang, r, devices: ds) { StoreView(tab: .weapons) }
+            shoot("99e_results", lang, r, app: resultsApp(), wait: 1.2, devices: ds) { ResultsView() }
+            shoot("99f_profile", lang, r, devices: ds) { ProfileView() }
+            shoot("99g_season", lang, r, devices: ds) { SeasonView() }
+        }
+    }
 }

@@ -27,6 +27,7 @@ struct ProfileView: View {
     @State private var pick: PhotosPickerItem?
     init(tab: ProfileTab = .overview) { _tab = State(initialValue: tab) }
 
+    @State private var codex = false
     var body: some View {
         let p = store.profile
         GeometryReader { g in
@@ -43,6 +44,12 @@ struct ProfileView: View {
                                 .padding(.horizontal, 10).frame(height: 34).background(Plate(cut: 7).fill(Color.black.opacity(0.55)))
                         }
                         .accessibilityIdentifier("profile.share")
+                        // b46: Cuneiform Codex (lore tablets opened by mastery and drones destroyed)
+                        Button { Haptics.shared.ui(); codex = true } label: {
+                            Label(T("Codex", "الألواح") + " \(Codex46.openCount(p))", systemImage: "books.vertical.fill").font(Theme.label(12, .bold)).foregroundStyle(Color(hex: 0xFFD27A))
+                                .padding(.horizontal, 10).frame(height: 34).background(Plate(cut: 7).fill(Color.black.opacity(0.55)))
+                        }
+                        .accessibilityIdentifier("profile.codex")
                         CurrencyChip(amount: p.sparks)
                     }
                     HStack(alignment: .top, spacing: 12) {
@@ -57,6 +64,7 @@ struct ProfileView: View {
             }
         }
         .onAppear { if let t = app.profileTab { tab = t; if t == .look { cat = .suit }; app.profileTab = nil } }
+        .fullScreenCover(isPresented: $codex) { CodexSheet46().environmentObject(store) }
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task {

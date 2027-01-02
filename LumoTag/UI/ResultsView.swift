@@ -35,6 +35,14 @@ struct ResultsView: View {
                             .frame(maxWidth: min(460 * s, g.size.width * 0.42))
                             .scaleEffect(appear ? 1 : 1.3).opacity(appear ? 1 : 0)
                         HStack {
+                            // b46: Cylinder-Seal share card of this run
+                            if r.ranked && r.score > 0 {
+                                Button { Haptics.shared.ui(); SealCard46.present(r, p) } label: {
+                                    Label(T("Seal & share", "اختم وشارك"), systemImage: "seal.fill").font(Theme.label(12 * s, .bold)).foregroundStyle(Color(hex: 0xFFD27A))
+                                        .padding(.horizontal, 10).frame(height: 32 * s).background(Capsule().fill(Color.black.opacity(0.55)))
+                                }
+                                .accessibilityIdentifier("results.seal")
+                            }
                             Spacer()
                             CurrencyChip(amount: shownSparks ?? p.sparks)
                         }
