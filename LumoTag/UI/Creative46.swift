@@ -77,47 +77,76 @@ struct Frieze46: View {
     var height: CGFloat = 70
     var body: some View {
         Canvas { ctx, size in
-            let clay = Color(hex: 0x5A3A22)
-            let step = height * 1.6
-            var x: CGFloat = 0
-            var i = 0
-            while x < size.width + step {
-                if i % 2 == 0 {
-                    // rosette: eight petals around a dot
-                    let c = CGPoint(x: x + step / 2, y: size.height / 2)
-                    for k in 0..<8 {
-                        let a = Double(k) * .pi / 4
-                        let p = CGPoint(x: c.x + cos(a) * height * 0.22, y: c.y + sin(a) * height * 0.22)
-                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - height * 0.09, y: p.y - height * 0.09, width: height * 0.18, height: height * 0.18)), with: .color(clay))
-                    }
-                    ctx.fill(Path(ellipseIn: CGRect(x: c.x - height * 0.1, y: c.y - height * 0.1, width: height * 0.2, height: height * 0.2)), with: .color(clay))
-                } else {
-                    // a striding lion in simple strokes (our own silhouette)
-                    var p = Path()
-                    let b = CGRect(x: x + step * 0.12, y: size.height * 0.3, width: step * 0.76, height: size.height * 0.34)
-                    p.addRoundedRect(in: b, cornerSize: CGSize(width: b.height * 0.4, height: b.height * 0.4))
-                    // head with a full mane (a ring of tufts), then the legs and a curled tail
-                    let hc = CGPoint(x: b.maxX + b.height * 0.05, y: b.minY - b.height * 0.05)
-                    for k in 0..<10 {
-                        let a = Double(k) * .pi / 5
-                        p.addEllipse(in: CGRect(x: hc.x + cos(a) * b.height * 0.55 - b.height * 0.2, y: hc.y + sin(a) * b.height * 0.55 - b.height * 0.2, width: b.height * 0.4, height: b.height * 0.4))
-                    }
-                    p.addEllipse(in: CGRect(x: hc.x - b.height * 0.45, y: hc.y - b.height * 0.45, width: b.height * 0.9, height: b.height * 0.9))
-                    for k in 0..<4 {
-                        let lx = b.minX + b.width * (0.12 + 0.25 * CGFloat(k))
-                        p.addRect(CGRect(x: lx, y: b.maxY - 2, width: b.width * 0.07, height: size.height * 0.26))
-                    }
-                    p.move(to: CGPoint(x: b.minX, y: b.minY + 4))
-                    p.addQuadCurve(to: CGPoint(x: b.minX - step * 0.1, y: b.minY - b.height * 0.5), control: CGPoint(x: b.minX - step * 0.12, y: b.minY + 6))
-                    ctx.stroke(p, with: .color(clay), lineWidth: 3)
-                    ctx.fill(p, with: .color(clay.opacity(0.55)))
-                }
-                x += step
-                i += 1
-            }
+            Frieze46.draw(&ctx, size: size, height: height)
         }
         .frame(height: height)
     }
+
+    private static func draw(_ ctx: inout GraphicsContext, size: CGSize, height: CGFloat) {
+        let clay: Color = Color(hex: 0x5A3A22)
+        let step: CGFloat = height * 1.6
+        var x: CGFloat = 0
+        var i: Int = 0
+        while x < size.width + step {
+            if i % 2 == 0 {
+                rosette(&ctx, x: x, step: step, size: size, height: height, clay: clay)
+            } else {
+                lion(&ctx, x: x, step: step, size: size, clay: clay)
+            }
+            x += step
+            i += 1
+        }
+    }
+
+    /// rosette: eight petals around a dot
+    private static func rosette(_ ctx: inout GraphicsContext, x: CGFloat, step: CGFloat, size: CGSize, height: CGFloat, clay: Color) {
+        let cx: CGFloat = x + step / 2
+        let cy: CGFloat = size.height / 2
+        let r: CGFloat = height * 0.22
+        let pr: CGFloat = height * 0.09
+        for k in 0..<8 {
+            let a: CGFloat = CGFloat(k) * CGFloat.pi / 4
+            let px: CGFloat = cx + cos(a) * r
+            let py: CGFloat = cy + sin(a) * r
+            let rect = CGRect(x: px - pr, y: py - pr, width: pr * 2, height: pr * 2)
+            ctx.fill(Path(ellipseIn: rect), with: .color(clay))
+        }
+        let cr: CGFloat = height * 0.1
+        ctx.fill(Path(ellipseIn: CGRect(x: cx - cr, y: cy - cr, width: cr * 2, height: cr * 2)), with: .color(clay))
+    }
+
+    /// a striding lion in simple strokes (our own silhouette): body, full mane, legs, curled tail
+    private static func lion(_ ctx: inout GraphicsContext, x: CGFloat, step: CGFloat, size: CGSize, clay: Color) {
+        var p = Path()
+        let b = CGRect(x: x + step * 0.12, y: size.height * 0.3, width: step * 0.76, height: size.height * 0.34)
+        let bh: CGFloat = b.height
+        p.addRoundedRect(in: b, cornerSize: CGSize(width: bh * 0.4, height: bh * 0.4))
+        let hx: CGFloat = b.maxX + bh * 0.05
+        let hy: CGFloat = b.minY - bh * 0.05
+        let ring: CGFloat = bh * 0.55
+        let tuft: CGFloat = bh * 0.2
+        for k in 0..<10 {
+            let a: CGFloat = CGFloat(k) * CGFloat.pi / 5
+            let tx: CGFloat = hx + cos(a) * ring - tuft
+            let ty: CGFloat = hy + sin(a) * ring - tuft
+            p.addEllipse(in: CGRect(x: tx, y: ty, width: tuft * 2, height: tuft * 2))
+        }
+        let head: CGFloat = bh * 0.45
+        p.addEllipse(in: CGRect(x: hx - head, y: hy - head, width: head * 2, height: head * 2))
+        let legW: CGFloat = b.width * 0.07
+        let legH: CGFloat = size.height * 0.26
+        for k in 0..<4 {
+            let lx: CGFloat = b.minX + b.width * (0.12 + 0.25 * CGFloat(k))
+            p.addRect(CGRect(x: lx, y: b.maxY - 2, width: legW, height: legH))
+        }
+        p.move(to: CGPoint(x: b.minX, y: b.minY + 4))
+        let tail = CGPoint(x: b.minX - step * 0.1, y: b.minY - bh * 0.5)
+        let ctl = CGPoint(x: b.minX - step * 0.12, y: b.minY + 6)
+        p.addQuadCurve(to: tail, control: ctl)
+        ctx.stroke(p, with: .color(clay), lineWidth: 3)
+        ctx.fill(p, with: .color(clay.opacity(0.55)))
+    }
+
 }
 
 // MARK: Cylinder-Seal share card
